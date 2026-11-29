@@ -25,9 +25,11 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import math
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from fractions import Fraction
 
+from orbexa.common.intervals import _ARB_LOCK
 from orbexa.models.dynamics.relative import NonlinearModelBounds
 
 
@@ -183,12 +185,20 @@ class DragDistinguishability:
         self.ambiguity = ambiguity
         self.precision_bits = int(precision_bits)
 
-    def _arb(self):
-        """Return the Arb constructor with the working precision applied."""
+    @staticmethod
+    def _arb():
+        """Return the Arb constructor."""
         import flint
 
-        flint.ctx.prec = self.precision_bits
         return flint.arb
+
+    @contextmanager
+    def _precision(self):
+        """Hold the shared Arb lock at the working precision, then restore it."""
+        import flint
+
+        with _ARB_LOCK, flint.ctx.workprec(self.precision_bits):
+            yield
 
     @staticmethod
     def _ball(arb, value: Fraction):
@@ -202,7 +212,7 @@ class DragDistinguishability:
         difference times ``c`` bounds the acceleration difference. ``K_r``
         (1/s^2) and ``K_v`` (1/s) are Lipschitz bounds of one spacecraft's
         acceleration: central gravity ``2 mu / r^3``, the J2 gradient bound
-        ``102 J2 mu R^2 / r^5``, and the drag terms from the density gradient,
+        ``102 |J2| mu R^2 / r^5``, and the drag terms from the density gradient,
         the air rotation and the airspeed.
         """
         arb = self._arb()
@@ -233,7 +243,7 @@ class DragDistinguishability:
         pressure = density * airspeed**2 / 2
         gravity = 2 * mu / low**3 + (
             102
-            * ball(arb, _upper(model.j2))
+            * ball(arb, max(abs(_lower(model.j2)), abs(_upper(model.j2))))
             * mu
             * ball(arb, Fraction(model.gravity_reference_radius_m)) ** 2
             / low**5
@@ -270,7 +280,6 @@ class DragDistinguishability:
         points in m^2/kg. With both omitted the gap spans the whole prior of
         the model, which is the largest difference any two candidates can have.
         """
-        arb = self._arb()
         if first is None and second is None:
             spread = sum(
                 _upper(interval) - _lower(interval)
@@ -283,7 +292,10 @@ class DragDistinguishability:
                 abs(Fraction(repr(float(a))) - Fraction(repr(float(b))))
                 for a, b in zip(first, second)
             )
-        return _float_up(self._coefficients(arc)[0] * self._ball(arb, spread))
+        with self._precision():
+            return _float_up(
+                self._coefficients(arc)[0] * self._ball(self._arb(), spread)
+            )
 
     def certificate(
         self, arc: DragArc, duration_s, first=None, second=None
@@ -291,41 +303,37 @@ class DragDistinguishability:
         """Compare two drag points, or the whole prior, over ``duration_s`` seconds.
 
         Outputs: a ``DistinguishabilityCertificate``. Raises ValueError for a
-        negative duration.
+        duration that is not positive.
         """
-        if duration_s < 0:
-            raise ValueError("Arc duration must be non-negative")
-        arb = self._arb()
-        gap = arb(self.acceleration_gap(arc, first, second))
-        position, velocity = self._response(arc, duration_s)
+        if not duration_s > 0:
+            raise ValueError("Arc duration must be positive")
         hidden_position = self.ambiguity.position_m(arc.minimum_range_m)
         hidden_velocity = self.ambiguity.velocity_m_s()
-        ball = self._ball
-        proved = bool(
-            gap * position <= ball(arb, hidden_position)
-            and gap * velocity <= ball(arb, hidden_velocity)
-        )
-        resolvable = (
-            math.inf
-            if duration_s == 0
-            else _float_down(
+        with self._precision():
+            arb, ball = self._arb(), self._ball
+            gap = arb(self.acceleration_gap(arc, first, second))
+            position, velocity = self._response(arc, duration_s)
+            proved = bool(
+                gap * position <= ball(arb, hidden_position)
+                and gap * velocity <= ball(arb, hidden_velocity)
+            )
+            resolvable = _float_down(
                 min(
                     ball(arb, hidden_position) / position,
                     ball(arb, hidden_velocity) / velocity,
                     key=lambda value: value.lower(),
                 )
             )
-        )
-        return DistinguishabilityCertificate(
-            float(duration_s),
-            float(gap.upper()),
-            _float_up(gap * position),
-            _float_up(gap * velocity),
-            float(hidden_position),
-            float(hidden_velocity),
-            resolvable,
-            proved,
-        )
+            return DistinguishabilityCertificate(
+                float(duration_s),
+                float(gap.upper()),
+                _float_up(gap * position),
+                _float_up(gap * velocity),
+                float(hidden_position),
+                float(hidden_velocity),
+                resolvable,
+                proved,
+            )
 
     def horizon_s(
         self, arc: DragArc, first=None, second=None, *, limit_s=86400.0, steps=48

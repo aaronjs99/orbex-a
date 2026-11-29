@@ -72,7 +72,8 @@ class IdentifiabilityCommand:
         """Return the bound record of one study declaration.
 
         Inputs: the configuration and study paths, range lower bounds (m) and
-        durations (s). The arc radius interval is the configured semi-major
+        durations (s). Study options are resolved through
+        ``NonlinearStudyOptions`` so omitted defaults apply. The arc radius interval is the configured semi-major
         axis scaled by the largest prior eccentricity and widened by the
         relative position limit of the plant.
         Outputs: a JSON-compatible dictionary with the input digests, the arc,
@@ -84,21 +85,34 @@ class IdentifiabilityCommand:
             DragDistinguishability,
             MeasurementAmbiguity,
         )
-        from orbexa.mission.profile import reference_environment
+        from orbexa.estimation.navigation.records import StudySensorProfile
+        from orbexa.mission.profile import (
+            NonlinearStudyOptions,
+            controller_prior,
+            reference_environment,
+        )
         from orbexa.models.configuration.model import SimulationConfig
 
         config = SimulationConfig.load(str(config_path))
         study = json.loads(Path(study_path).read_text())
-        options = study["options"]
+        declared = dict(study["options"])
+        declared.pop("scope", None)
+        if "sensor" in declared:
+            sensor = dict(declared["sensor"])
+            sensor.pop("scope", None)
+            declared["sensor"] = StudySensorProfile(**sensor)
+        options = NonlinearStudyOptions(**declared)
         model = reference_environment(
             config,
-            sigma_target=tuple(options["target_sigma_prior_m2_kg"]),
-            sigma_chaser=tuple(options["chaser_sigma_prior_m2_kg"]),
+            sigma_target=options.target_sigma_prior_m2_kg,
+            sigma_chaser=options.chaser_sigma_prior_m2_kg,
         )
-        ambiguity = MeasurementAmbiguity.from_profile(options["sensor"])
+        ambiguity = MeasurementAmbiguity.from_profile(options.sensor)
         bound = DragDistinguishability(model, ambiguity)
         axis = float(config.orbit.semi_major_axis)
-        eccentricity = float(options["controller_parameter_prior"]["eccentricity"][1])
+        eccentricity = float(
+            controller_prior(config, options).feasible_sets["eccentricity"][1]
+        )
         margin = float(model.relative_position_limit_m)
         radius = (
             axis * (1 - eccentricity) - margin,
