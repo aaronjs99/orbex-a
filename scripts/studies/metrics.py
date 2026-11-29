@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 from fractions import Fraction
 
+from orbexa.common.equity import burden_equity
+
 
 def completion_progress_endpoint(lifecycle, approach_end_time_s):
     """Retain admitted physical progress when a later hybrid stage refuses."""
@@ -99,6 +101,7 @@ def collect_study_metrics(approach, completion, runner, directory, error=None):
             set_width={},
             effort={},
             fuel_bound=None,
+            fuel_equity=None,
             fallback_counts={},
             deadline_misses=None,
             failures=[error],
@@ -292,5 +295,12 @@ def collect_study_metrics(approach, completion, runner, directory, error=None):
         update_wall_timing=metadata.get("update_wall_timing", []),
         failures=failure,
         completion=None if completion is None else completion.to_dict(),
+    )
+    debits = (result["fuel_bound"] or {}).get("translation_fuel_debit_kg")
+    result["fuel_equity"] = (
+        None
+        if not debits
+        else burden_equity(list(debits.values()))
+        | {"unit": "kg", "scope": "Sharing of the per-chaser translation fuel debit"}
     )
     return result

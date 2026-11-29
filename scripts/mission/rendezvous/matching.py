@@ -10,6 +10,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import numpy as np
+from orbexa.common.equity import burden_equity
 from scipy.optimize import linear_sum_assignment
 
 POLICIES = ("total", "equitable")
@@ -57,21 +58,15 @@ class PatchMatching:
 
     @staticmethod
     def equity(lengths_m) -> dict:
-        """Return burden measures of per-chaser route lengths (m).
+        """Return ``burden_equity`` of per-chaser route lengths (m).
 
-        Outputs: ``total_m``, ``longest_m``, ``spread_m`` (longest minus
-        shortest) and ``jain_index``, which is ``(sum x)^2 / (n sum x^2)`` and
-        equals 1 when every chaser flies the same length. Raises ValueError for
-        an empty or non-positive list.
+        Outputs: ``total_m``, ``longest_m``, ``spread_m`` and ``jain_index``.
+        Raises ValueError for an empty, non-finite or negative list.
         """
-        lengths = np.asarray(lengths_m, dtype=float)
-        if lengths.ndim != 1 or not len(lengths) or np.any(lengths <= 0):
-            raise ValueError("Route lengths must be a nonempty positive list")
+        measures = burden_equity(lengths_m)
         return {
-            "total_m": float(lengths.sum()),
-            "longest_m": float(lengths.max()),
-            "spread_m": float(lengths.max() - lengths.min()),
-            "jain_index": float(
-                lengths.sum() ** 2 / (len(lengths) * (lengths**2).sum())
-            ),
+            "total_m": measures["total"],
+            "longest_m": measures["largest"],
+            "spread_m": measures["spread"],
+            "jain_index": measures["jain_index"],
         }
