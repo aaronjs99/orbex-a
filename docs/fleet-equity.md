@@ -70,3 +70,8 @@ spend about 3% of the effort of the largest spender. That comes from the
 release geometry of the transfer, which the weighting cannot change. Over this
 prefix the weighting moved every measure slightly toward equity and did not
 raise the total. Its effect over a complete approach is not measured.
+
+The unevenness shrinks as the transfer continues. An 80-update run without
+weighting (76.9 s, with visibility gating declared and no outage) ended with a
+fuel-debit Jain index of 0.974, a largest debit of 34.4 g and a total of
+225.4 g.

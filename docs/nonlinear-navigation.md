@@ -104,8 +104,14 @@ On the Envisat geometry all eight patches are on one face. From 3,000 random
 directions the target is visible from about half of them at 300 m and from
 0.40 at 5 m; a 0.1 rad cone lowers that to 0.06 at 5 m. A capped two-update
 central run with a 1 mrad cone hid range/bearing for all eight chasers from the
-start and still executed both updates on GNSS and propagation. No complete
-mission has been run with visibility on.
+start and still executed both updates on GNSS and propagation.
+
+A capped central adaptive/dynamic run of 80 updates (76.9 s of flight, about
+185 degrees of target rotation, all in the carrier transfer near 300 m) with
+occlusion gating and no cone recorded no outage for any chaser: at least one
+patch stayed in view throughout. The run kept its target margins, pair spacing
+and tube containment. So this prefix does not exercise an outage, and no
+complete mission has been run with visibility on.
 
 ## Nonlinear target truth, observed preview and occupied pose
 
