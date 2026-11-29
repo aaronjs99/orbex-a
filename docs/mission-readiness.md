@@ -39,6 +39,13 @@ This is not a proof of full nonlinear indistinguishability. Manufactured
 informative cases qualify the estimator's arithmetic, not useful learning on
 the mission or adaptive superiority.
 
+The [drag identifiability bound](drag-identifiability.md) proves that this
+retention is not an estimator defect. For the declared sensors the whole drag
+prior is worst-case indistinguishable for 135.6 s at ranges of 30 m or more,
+and the 21 s comparison arms are shorter. No estimator can guarantee a
+contraction on them. L9 therefore closes as Bounded for the approach; the long attached
+and coast arcs are outside the bound and remain the place to identify drag.
+
 Online timing includes current observations, integrity checks, feedback,
 admission, dispatch and resource commitment. Numerical plant integration and
 synthetic packet generation are measured separately; durable evidence I/O is

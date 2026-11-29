@@ -18,6 +18,7 @@ Guides for the models, proofs and mission stages, and the design record. Start w
 | `continuous-safety.md` | Continuous held-input reachability and swept safety | none | `adtmpc-design.md`, `terminal-tracking.md`, `theory.md` |
 | `control-foundations.md` | ORBEX-A: control foundations for adaptive orbital capture | `finite-contact.md`, `fleet-fallback.md`, `mission-lifecycle.md`, `nonlinear-mission.md`, `sensed-tube.md`, `terminal-handoff.md`, +1 more | none |
 | `deployment.md` | Carrier deployment and compact free flight | `nonlinear-mission.md` | `theory.md` |
+| `drag-identifiability.md` | Drag identifiability bound | none | `mission-readiness.md` |
 | `envisat.md` | Envisat geometry and physical assumptions | none | `mission-lifecycle.md` |
 | `finite-contact.md` | Finite compliant capture | none | `architecture.md`, `control-foundations.md`, `mission-lifecycle.md`, `mission-readiness.md`, `nonlinear-mission.md`, `theory.md` |
 | `fleet-fallback.md` | Finite nonlinear fleet feedback fallback | none | `control-foundations.md`, `mission-readiness.md`, `nonlinear-mission.md`, `terminal-tracking.md`, `theory.md` |
