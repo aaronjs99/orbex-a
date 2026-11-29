@@ -26,6 +26,7 @@ from orbexa.control.tubes.specification import ProspectiveContactConstraint
 from orbexa.estimation.adaptation.nonlinear import NonlinearMissionAdaptation
 from orbexa.estimation.navigation.filter import BoundedNavigationFilter
 from orbexa.estimation.navigation.sensors import SensorSuite
+from orbexa.estimation.navigation.visibility import VisibilityGate
 from orbexa.mission.approach.planning import PlanningStep
 from orbexa.mission.approach.state import CoupledMissionState
 from orbexa.mission.execution.coordinator import (
@@ -330,7 +331,14 @@ class NonlinearMissionRunner:
             clock=self.clock,
             model_bounds=self.model,
             point_truth=self.truth_model,
-            sensor_suite=SensorSuite(self.options.sensor),
+            sensor_suite=SensorSuite(
+                self.options.sensor,
+                visibility=(
+                    None
+                    if self.options.sensor_visibility is None
+                    else VisibilityGate(design.geometry, self.options.sensor_visibility)
+                ),
+            ),
             actuator_realization=actuator,
             actuation_prior=CommandDependentActuationPrior(
                 gain_error=self.options.actuator_gain_error,
@@ -1158,6 +1166,14 @@ class NonlinearMissionRunner:
                 for v in self.update_wall_timing
             ),
             attempted_updates=len(self.update_wall_timing),
+            sensor_visibility=(
+                None
+                if self.options.sensor_visibility is None
+                else {
+                    "options": self.options.sensor_visibility.as_dict(),
+                    "outages": self.executor.sensors.outages.as_dict(),
+                }
+            ),
             planning_schedule={
                 "method": (
                     "Jacobi-prior-fleet-preview-with-joint-admission"

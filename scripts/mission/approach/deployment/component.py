@@ -55,6 +55,7 @@ class CompositeDeploymentOptions:
     staging_position_tolerance_m: float = 0.15
     staging_velocity_tolerance_m_per_rad: float = 0.20
     attachment_patch_ids: tuple[str, ...] | None = None
+    attachment_matching: str = "total"
 
     def __post_init__(self):
         """Normalise and validate the options.
@@ -167,6 +168,7 @@ class CompositePatchDeployment:
             clearance_m=config.mission.target_barrier_clearance,
             minimum_pair_separation_m=config.mpc.min_chaser_separation,
             route_buffer_m=self.options.route_buffer_m,
+            matching=self.options.attachment_matching,
         )
         direction = np.asarray(self.options.release_direction_body)
         if self.options.release_center_body_m is None:

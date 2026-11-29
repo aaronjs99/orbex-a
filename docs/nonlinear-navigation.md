@@ -77,6 +77,36 @@ The filter's target pose/rate propagation requires explicit whole-window rate an
 
 The pose point now advances with midpoint observed body rate and the prescribed reference-frame motion. Its support adds rate uncertainty, bounded angular acceleration, clock uncertainty, and an Arb enclosure of the floating rotation evaluation error. A delayed packet therefore does not leave its point estimate frozen at acquisition. Body-rate packet components are in target-body axes; its rotation maps that body into the reference axes.
 
+## Sensor visibility
+
+`VisibilityGate` (`estimation/navigation/visibility.py`) decides from truth
+whether a chaser can observe the target. The fiducials are the attachment patch
+points, lifted off their dilated surface along the patch normal. A fiducial is
+in view when:
+
+- the segment from the chaser to it misses every component box, each dilated by
+  its geometry uncertainty; and
+- it lies inside a cone of `field_of_view_half_angle_rad` about the line from
+  the chaser to the target centre of mass, when a cone is declared.
+
+The chaser sees the target when at least `minimum_visible_fiducials` are in
+view. A hidden sample emits no range/bearing packet, so the filter sees a gap
+and propagates, as it does for a dropout. GNSS and target-pose packets are not
+gated. The cone assumes a sensor pointed at the target centre; chaser attitude
+is not used.
+
+Declare it with `sensor_visibility` in the study options. Without it every
+in-range sample is visible and the run is unchanged. With it, the run metadata
+records the declaration and each chaser's outage intervals under
+`sensor_visibility`.
+
+On the Envisat geometry all eight patches are on one face. From 3,000 random
+directions the target is visible from about half of them at 300 m and from
+0.40 at 5 m; a 0.1 rad cone lowers that to 0.06 at 5 m. A capped two-update
+central run with a 1 mrad cone hid range/bearing for all eight chasers from the
+start and still executed both updates on GNSS and propagation. No complete
+mission has been run with visibility on.
+
 ## Nonlinear target truth, observed preview and occupied pose
 
 `orbexa.models.targets.nonlinear.NonlinearTargetTruth(template,clock,point_model,initial_target_state,...)` propagates executed target ephemeris, physical seconds, scalar-last inertial quaternion and body rate together. `.advance(end_q)` extends executed coverage only. Queries beyond executed coverage refuse. The template contributes declared geometry, mass/inertia and initial body-to-reference quaternion/rate, not its analytical future trajectory. The inertial axes are the declared initial-reference basis; no GCRF or Earth-orientation epoch is inferred.

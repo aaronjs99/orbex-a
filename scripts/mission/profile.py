@@ -16,6 +16,7 @@ from fractions import Fraction
 import numpy as np
 from orbexa.estimation.adaptation.belief import ParameterBelief
 from orbexa.estimation.navigation.records import StudySensorProfile
+from orbexa.estimation.navigation.visibility import VisibilityOptions
 from orbexa.mission.approach.deployment.component import (
     CompositeDeploymentOptions,
     CompositePatchDeployment,
@@ -65,6 +66,8 @@ class NonlinearStudyOptions:
     planning_workers: int = 8
     fallback_fuel_reserve_kg: float = 10.0
     sensor: StudySensorProfile = field(default_factory=StudySensorProfile)
+    # None keeps every in-range sample visible; a declaration gates range/bearing.
+    sensor_visibility: VisibilityOptions | None = None
     # Legacy keeps saved adaptive/frozen declarations unchanged. Enabled lets
     # both arms share initial orbit conditioning before online membership.
     initial_orbit_conditioning: str = "legacy"
@@ -118,6 +121,7 @@ class NonlinearStudyOptions:
                 "chaser_sigma_prior_m2_kg",
                 "nominal_body_spin_rad_s",
                 "deployment",
+                "sensor_visibility",
                 "completion",
                 "far_contingency",
                 "carrier_transfer_duration_rad",
@@ -240,6 +244,15 @@ class NonlinearStudyOptions:
                 "Extra near-refuge holds must be distinct increasing integers above 1024"
             )
         object.__setattr__(self, "near_refuge_extra_holds", extra)
+        if self.sensor_visibility is not None:
+            visibility = self.sensor_visibility
+            if hasattr(visibility, "items"):
+                visibility = VisibilityOptions(**dict(visibility))
+            if not isinstance(visibility, VisibilityOptions):
+                raise TypeError(
+                    "Sensor visibility must declare VisibilityOptions or its named fields"
+                )
+            object.__setattr__(self, "sensor_visibility", visibility)
         if self.deployment is not None:
             declared = self.deployment
             if hasattr(declared, "items"):

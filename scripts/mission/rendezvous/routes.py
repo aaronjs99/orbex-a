@@ -14,7 +14,7 @@ import itertools
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.optimize import linear_sum_assignment
+from orbexa.mission.rendezvous.matching import PatchMatching
 
 
 def _positive(value, name, *, zero=False):
@@ -94,18 +94,21 @@ class CompositeAttachmentPlanner:
         clearance_m,
         minimum_pair_separation_m,
         route_buffer_m=0.05,
+        matching="total",
     ):
         """Build the enlarged component boxes and the clear waypoint set.
 
         Raises TypeError when geometry is not a SpacecraftGeometry and ValueError for
-        an invalid radius, clearance, buffer or a pair separation below twice the bus
-        radius. Lengths are in m.
+        an invalid radius, clearance, buffer, matching policy or a pair separation
+        below twice the bus radius. Lengths are in m; matching names a
+        ``PatchMatching`` policy.
         """
         from orbexa.models.geometry.composite import SpacecraftGeometry
 
         if not isinstance(geometry, SpacecraftGeometry):
             raise TypeError("Attachment routes require an explicit SpacecraftGeometry")
         self.geometry = geometry
+        self.matching = PatchMatching(matching)
         self.body_radius = _positive(body_radius_m, "Route bus radius")
         self.tube_radius = _positive(
             reference_tube_radius_m, "Route tube radius", zero=True
@@ -271,7 +274,7 @@ class CompositeAttachmentPlanner:
         """Assign chasers to patches and route them sequentially.
 
         Patches with a clear corridor between their staging and final points are
-        candidates; chasers are matched to minimize total route length, and the matching
+        candidates; chasers are matched by the planner's matching policy, and the matching
         is rejected when selected final or staging points are within the pair radius.
         Routes are then planned one at a time, shortest first, with the other chasers
         held at their current points.
@@ -321,7 +324,7 @@ class CompositeAttachmentPlanner:
                 if route is not None:
                     costs[row, col] = self.length(route)
         try:
-            rows, cols = linear_sum_assignment(costs)
+            rows, cols = self.matching(costs)
         except ValueError as error:
             raise ValueError(
                 "The finite route search found no complete patch matching; this is not a physical unreachability proof"
