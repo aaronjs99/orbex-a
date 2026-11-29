@@ -155,7 +155,7 @@ Files: `mission/execution/{coordinator,plant}.py`, `evidence/journal.py`, `solve
 
 Files: `estimation/navigation/{sensors,records,filter}.py`, `models/geometry/composite.py`.
 
-- [ ] Add FOV cones and component occlusion against the expanded target solids. Occluded samples become declared dropouts.
+- [x] Add FOV cones and component occlusion against the expanded target solids (`estimation/navigation/visibility.py`, declared by `sensor_visibility`). Hidden samples emit no range/bearing packet and outage intervals are recorded in the run metadata.
 - [ ] Gate: the central case runs end to end with visibility on. Record the outage durations.
 
 ## W7 Identification (L9). Budget: 3 iterations

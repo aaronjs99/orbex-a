@@ -11,6 +11,7 @@ import numpy as np
 from orbexa.common.intervals import IntervalBox
 from orbexa.estimation.navigation.noise import PhysicalSlotNoise
 from orbexa.estimation.navigation.records import SensorPacket, StudySensorProfile
+from orbexa.estimation.navigation.visibility import OutageLedger
 from orbexa.models.dynamics.reference_frame import exact
 from orbexa.proofs.nonlinear import FRAME
 
@@ -31,14 +32,18 @@ def _reported_additive_support(reported, declared_error):
 class SensorSuite:
     """Truth-side packet generator; never inject this object into a planner."""
 
-    def __init__(self, profile=None):
+    def __init__(self, profile=None, *, visibility=None):
         """Create the generator, its seeded RNG and, if keyed, the noise field.
 
-        Inputs: profile: StudySensorProfile, default StudySensorProfile().
-        State: sequence starts at 0, per-agent range biases are empty and no
-        acquisition time has been recorded.
+        Inputs: profile: StudySensorProfile, default StudySensorProfile();
+        visibility: optional callable ``(relative_position_lvlh_m,
+        target_rotation)`` returning a record with ``visible``, such as a
+        VisibilityGate. Without it every in-range sample is visible.
+        State: sequence starts at 0, per-agent range biases are empty, no
+        acquisition time has been recorded and the outage ledger is empty.
         """
         self.profile = profile or StudySensorProfile()
+        self.visibility, self.outages = visibility, OutageLedger()
         self.rng = np.random.default_rng(self.profile.seed)
         self.noise = (
             PhysicalSlotNoise(
@@ -93,7 +98,8 @@ class SensorSuite:
         Returns () without recording the time when it is less than
         acquisition_period_s after the last acquisition. A time inside a dropout burst
         is recorded and returns (). Range/bearing is omitted for an agent whose truth
-        range is outside [minimum_range_m, maximum_range_m] or that drops out; the
+        range is outside [minimum_range_m, maximum_range_m], that the visibility
+        gate hides or that drops out; the
         target pose is omitted on a target dropout.
         State: sets last_acquisition_s, advances sequence and caches range biases.
         Raises ValueError for a non-finite time, a time before the last acquisition,
@@ -179,6 +185,11 @@ class SensorSuite:
                     frame="inertial-cartesian-si-v1",
                 )
             distance = float(np.linalg.norm(state[:3]))
+            if self.visibility is not None:
+                seen = self.visibility(state[:3], rotation).visible
+                self.outages.record(agent, time, seen)
+                if not seen:
+                    continue
             if (
                 distance < profile.minimum_range_m
                 or distance > profile.maximum_range_m
