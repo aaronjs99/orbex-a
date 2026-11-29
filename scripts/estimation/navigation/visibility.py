@@ -28,7 +28,7 @@ class VisibilityOptions:
     the line to the target centre of mass, or None for no cone;
     ``surface_offset_m`` (m) lifts each fiducial off its dilated surface along
     the patch normal so its own component does not hide it. Raises ValueError for
-    a count below one, an angle outside (0, pi] or a negative offset.
+    a count below one, an angle outside (0, pi] or a non-positive offset.
     """
 
     minimum_visible_fiducials: int = 1
@@ -45,8 +45,8 @@ class VisibilityOptions:
         angle = self.field_of_view_half_angle_rad
         if angle is not None and not 0 < float(angle) <= math.pi:
             raise ValueError("Field-of-view half-angle must lie in (0, pi]")
-        if not math.isfinite(self.surface_offset_m) or self.surface_offset_m < 0:
-            raise ValueError("Fiducial surface offset must be finite and nonnegative")
+        if not math.isfinite(self.surface_offset_m) or self.surface_offset_m <= 0:
+            raise ValueError("Fiducial surface offset must be finite and positive")
 
     def as_dict(self) -> dict:
         """Return the declaration as a JSON-compatible dictionary."""
