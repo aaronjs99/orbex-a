@@ -181,6 +181,13 @@ class NonlinearMissionRecorder:
         self._held_input_effort = effort
         self.all_certified &= certified
 
+    def held_input_effort(self) -> dict:
+        """Return each chaser's acknowledged squared-input integral as a float.
+
+        The integral is over the reference anomaly, in (m/rad^2)^2 rad.
+        """
+        return {key: float(value) for key, value in self._held_input_effort.items()}
+
     def record_execution(
         self, state, outcome, planning, phase, *, truth_relatives, hold_records=()
     ):
