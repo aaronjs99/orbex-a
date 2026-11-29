@@ -147,7 +147,7 @@ Files: `mission/execution/{coordinator,plant}.py`, `evidence/journal.py`, `solve
 - [ ] Profile the complete command cycle. Attack the largest costs first: per-agent proof parallelism, warm starts, cached geometry and incremental admission.
   - Measured on 2026-11-25 with a capped central adaptive/dynamic run (`--steps 3`, one machine, no hardware claim): 3 updates take about 40 to 70 s wall, depending on machine load. Per update, planning and proof take 3.2 to 4.8 s and execution qualification takes 4.6, 10.2 and 13 s for updates 0, 1 and 2.
   - cProfile ranks `exact_record`/`fingerprint` (control/fallback/refuge.py) and `SpacecraftGeometry.fingerprint` (models/geometry/composite.py) highest, but both changes were tried and neither gave a reliable wall-clock gain (alternating base/new runs: 73.1 vs 67.1 s, then 66.9 vs 67.0 s). Both were dropped. cProfile overstates many small calls, so a profile rank alone is not a speed-up.
-  - Open lead: execution qualification grows with the update index. Find what scales with history before a 1200-update run.
+  - Checked on 2026-11-29 with a capped 9-update run (profiled, sharing the machine with a second run): wall time per update was 38.3, 40.3, 51.3, 37.7, 37.2, 49.1, 39.6, 49.7 and 42.3 s, with no trend in the update index. The earlier three-update rise was run-to-run variation. Nothing was found that scales with history through 9 updates; longer runs are not measured.
 - [ ] Optional real-time proposal comparator (CasADi/RTI). It passes the same admission and GEKKO stays the reference.
 - [ ] Gate: report the deadline miss rate on the declared hardware, with fallback safety held on every missed hold. A full meet closes L7 as Demonstrated. Otherwise L7 closes as Bounded: measured latency plus proved fallback continuity.
 
@@ -162,6 +162,7 @@ Files: `estimation/navigation/{sensors,records,filter}.py`, `models/geometry/com
 
 Files: `estimation/membership/nonlinear.py`, `estimation/adaptation/{smid,nonlinear,belief}.py`, the integral membership estimator.
 
+- [x] Certified worst-case indistinguishability of the drag prior for the declared sensors (`estimation/membership/distinguishability.py`, `orbexa-identifiability`, [guide](../../drag-identifiability.md)): the approach is Bounded, with a 135.6 s horizon at 30 m or more. Still open: the same question on the long attached and coast arcs.
 - [ ] Compute certified distinguishability between drag candidates for the declared sensors, clock and mission duration (W2–W4 arcs). This covers the integral constraints over the long attached-flight and coast arcs, where drag dominates.
 - [ ] If the bound shows separability, implement multi-epoch linked evidence. Optionally add safe excitation inside the admitted tube.
 - [ ] Gate: either a certified support contraction on the mission record (Demonstrated), or the certified non-identifiability bound (Bounded). Do not narrow the declared noise or density.

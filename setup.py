@@ -67,6 +67,7 @@ setup(
             "orbexa-run-nonlinear = orbexa.cli.run_nonlinear:main",
             "orbexa-serve-studio = orbexa.cli.serve_studio:main",
             "orbexa-figures = orbexa.cli.figures:main",
+            "orbexa-identifiability = orbexa.cli.identifiability:main",
         ]
     },
 )

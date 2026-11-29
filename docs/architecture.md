@@ -74,7 +74,7 @@ do not receive forwarding modules.
 | 9 | `studies/` | Matched adaptive/frozen by dynamic/fixed arms, their records and metrics |
 | 10 | `figures/` | Plots, renderers, publishing and the browser Studio assets |
 | 11 | `service/` | Live job control, snapshots and the loopback HTTP adapter |
-| 12 | `cli/` | The `orbexa-run-nonlinear`, `orbexa-serve-studio` and `orbexa-figures` commands |
+| 12 | `cli/` | The `orbexa-run-nonlinear`, `orbexa-serve-studio`, `orbexa-figures` and `orbexa-identifiability` commands |
 
 Imports only go downward through this order.
 
