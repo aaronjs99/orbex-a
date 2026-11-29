@@ -156,6 +156,7 @@ Files: `mission/execution/{coordinator,plant}.py`, `evidence/journal.py`, `solve
 Files: `estimation/navigation/{sensors,records,filter}.py`, `models/geometry/composite.py`.
 
 - [x] Add FOV cones and component occlusion against the expanded target solids (`estimation/navigation/visibility.py`, declared by `sensor_visibility`). Hidden samples emit no range/bearing packet and outage intervals are recorded in the run metadata.
+  - Prefix result, 2026-11-29: a capped 80-update central run (76.9 s, carrier transfer near 300 m) with occlusion gating recorded no outage and stayed safe. The gate below is still open.
 - [ ] Gate: the central case runs end to end with visibility on. Record the outage durations.
 
 ## W7 Identification (L9). Budget: 3 iterations
@@ -226,5 +227,5 @@ Baseline at `0fd25e6`: 278 of 340 Python files need `ruff format`. `ruff check` 
 
 - **L7 may be physically out of reach** for eight-agent interval proofs within 30 ms on commodity hardware. The Bounded exit stops this from blocking the release.
 - **L9 is likely non-identifiable** at approach scale. Including the long post-capture arcs is the realistic route to contraction.
-- **Compute.** Full factorial and robustness runs need hours per arm. They need a dedicated machine, not an ephemeral cloud session.
+- **Compute.** Full factorial and robustness runs need hours per arm. They need a dedicated machine, not an ephemeral cloud session. Confirmed on 2026-11-29: the cloud container was reclaimed once the session went idle, which stopped a full central run at update 53 of 1200 after 22 minutes. A run survives only while the session stays active, at about 23 to 27 s per update.
 - **W2 failure cascades** to W3 and W4. If W2 exhausts its budget, the closed mission becomes Bounded. W3 and W4 still close their components from the furthest certified prefix.
