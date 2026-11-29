@@ -73,6 +73,8 @@ class CoupledMissionPlanner:
         self.scenario = scenario
         self.config = scenario.config
         self.controller = controller
+        # Optional EffortEquityPolicy; None keeps the configured input cost.
+        self.effort_equity = None
 
     def tube_spec(
         self,
@@ -311,10 +313,15 @@ class CoupledMissionPlanner:
                         "min_separation": scenario.safety.min_chaser_separation,
                     }
                 )
+            input_cost = (
+                cfg.mpc.R
+                if self.effort_equity is None
+                else cfg.mpc.R * self.effort_equity.weight(key)
+            )
             kwargs = {
                 "mean_motion": params["mean_motion"],
                 "state_cost_matrix": scenario.reference.phase_state_weights(phase),
-                "input_cost_matrix": cfg.mpc.R,
+                "input_cost_matrix": input_cost,
                 "dynamic_tube": spec.to_extra_params(),
                 "target_params": target,
                 "pairwise_constraints": pairwise,
@@ -419,7 +426,7 @@ class CoupledMissionPlanner:
                     "pairwise_constraints": pairwise,
                     "bounds": problem_bounds,
                     "state_cost_matrix": kwargs["state_cost_matrix"],
-                    "input_cost_matrix": cfg.mpc.R,
+                    "input_cost_matrix": input_cost,
                     "terminal_cost_matrix": kwargs.get("terminal_cost_matrix"),
                     "solver_options": cfg.solver.options(),
                     "start_anomaly": q,

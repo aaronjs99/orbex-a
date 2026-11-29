@@ -8,7 +8,8 @@ Guides for the models, proofs and mission stages, and the design record. Start w
 |---|---|---|---|
 | `superpowers/` | Design specs and implementation plans. | none | none |
 | `adtmpc-design.md` | ADTMPC tracking, docking, and physical-coordinate contract | `continuous-safety.md`, `mission-lifecycle.md`, `physical-terminal.md`, `research-review.md`, `theory-audit.md`, `theory.md` | none |
-| `architecture.md` | ORBEX-A architecture | `finite-contact.md`, `mission-lifecycle.md`, `nonlinear-mission.md`, `nonlinear-navigation.md`, `nonlinear-solver.md` | none |
+| `architecture.md` | ORBEX-A architecture | `fleet-equity.md` | Fleet equity | `deployment.md` | none |
+| `finite-contact.md`, `mission-lifecycle.md`, `nonlinear-mission.md`, `nonlinear-navigation.md`, `nonlinear-solver.md` | none |
 | `arrival-policy.md` | Arrival with a fixed deadline | none | `theory.md` |
 | `attached-flight.md` | Attached flight | none | `nonlinear-mission.md` |
 | `chaser-attitude.md` | Free-flying chaser attitude before capture | `mission-lifecycle.md` | `mission-lifecycle.md` |
