@@ -68,7 +68,8 @@ class EffortEquityPolicy:
         """Return the input-cost multiplier of one chaser.
 
         Outputs: 1.0 for an unobserved chaser or a zero fleet mean, otherwise
-        the clipped ``(burden / mean) ** exponent``.
+        the clipped ``(burden / mean) ** exponent``, evaluated in logarithms
+        so a large exponent saturates at a bound.
         """
         burden = self.burdens.get(str(chaser_id))
         if burden is None:
@@ -77,7 +78,10 @@ class EffortEquityPolicy:
         if mean <= 0:
             return 1.0
         low, high = self.options.weight_bounds
-        return min(high, max(low, (burden / mean) ** self.options.exponent))
+        if burden <= 0:
+            return low
+        scaled = self.options.exponent * math.log(burden / mean)
+        return math.exp(min(math.log(high), max(math.log(low), scaled)))
 
     def as_dict(self) -> dict:
         """Return the options and the current weight of every observed chaser."""
