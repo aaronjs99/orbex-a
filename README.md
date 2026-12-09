@@ -131,6 +131,7 @@ states the remaining obligations.
 | `package.xml`, `resource/` | ROS 2 `ament_python` package manifest and resource marker. | none | `colcon` |
 | `INSTALL.md` | Installation, extras, ROS 2 build and figure commands. | none | readers |
 | `AGENTS.md` | Standing rules for code, documentation and workflow. | none | maintainers |
+| `CITATION.cff` | Machine-readable citation: the software (version 2.3.0) and the IEEE Aerospace Conference paper. | none | readers |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md` | Project license and the notice for adapted third-party ideas. | none | readers |
 
 ## License

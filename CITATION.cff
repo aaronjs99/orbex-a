@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use ORBEX-A, please cite the paper below."
+title: "ORBEX-A"
+type: software
+license: GPL-2.0-only
+version: 2.3.0
+repository-code: "https://github.com/aaronjs99/orbex-a"
+preferred-citation:
+  type: conference-paper
+  title: "Capturing Tumbling Objects in Orbit with Adaptive Tube Model Predictive Control"
+  authors:
+    - family-names: Sabu
+      given-names: Aaron John
+    - family-names: Lopez
+      given-names: Brett T.
+  conference:
+    name: "IEEE Aerospace Conference"
+  year: 2025
+  doi: "10.1109/AERO63441.2025.11068695"
