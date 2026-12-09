@@ -32,6 +32,9 @@ the whole terminal tube meets the position and physical-speed gates.
 | ADTMPC | GEKKO/IPOPT nominal motion, dynamic tube and feedback bandwidth; sensing-aware held-input reserve | `control`, `solvers` |
 | Navigation | Bounded range/bearing, pose/rate and own-GNSS products with bias, acquisition time, latency and dropout | `estimation` |
 | Adaptation | Initial osculating eccentricity inference and nonlinear set-membership parameter exclusion | `estimation` |
+| Drag identifiability | Certified bound on when no estimator can separate drag candidates from an arc (`orbexa-identifiability`) | `estimation`, `cli` |
+| Sensor visibility | Target-occlusion and field-of-view gating of range/bearing samples, with outage records | `estimation` |
+| Fleet equity | Equitable chaser-to-patch matching, effort-equity weighting and fuel-sharing measures | `mission`, `common` |
 | Motion admission | Independent interval flows, every spacecraft component and peer, finite backup and fuel reservation | `control`, `mission` |
 | Attachment | Finite positioners, compliant pad contact, friction, finite bonds and settling/load gates | `mission` |
 | Post-contact flight | Actual assembled mass/inertia, external thrusters, propellant and environmental dynamics | `mission` |
@@ -70,9 +73,9 @@ python run.py --case central --adaptation adaptive --bandwidth dynamic
 The launcher supplies `config/envisat.yaml`, `config/spacecraft/envisat.json`
 and `config/nonlinear-study.json`; override them explicitly when needed. The
 installed command is `orbexa-run-nonlinear`, and `python -S run.py --help` needs
-no scientific packages. Each invocation runs one declared case and arm. Run all
-four adaptive/frozen belief by dynamic/fixed bandwidth arms for each case to
-form a matched study.
+no scientific packages. Each invocation runs one declared case and arm. A matched
+study runs all four arms, adaptive or frozen adaptation crossed with dynamic or
+fixed bandwidth, for each case.
 
 Each run writes its records to a new
 `data/nonlinear/<case>/<adaptation>-<bandwidth>/<UTC run id>/` directory. Rendered
@@ -89,11 +92,14 @@ holds `source-manifest.json`, `study-manifest.json`, `approach/`, `completion/`,
 
 ```bash
 orbexa-figures mission data/nonlinear/central/adaptive-dynamic/<run id>
+orbexa-identifiability --config config/envisat.yaml --study config/nonlinear-study.json
 python serve.py
 ```
 
 `orbexa-figures` renders a run's plots, and a matched comparison of arms with its
-`comparison` subcommand, into `results/`. `python serve.py` starts the local
+`comparison` subcommand, into `results/`. `orbexa-identifiability` writes the drag
+distinguishability bound for a study to `results/identifiability/`, with the
+method in [drag identifiability](docs/drag-identifiability.md). `python serve.py` starts the local
 Studio at `http://127.0.0.1:8881/studio/`, where release distance, spacing and
 target-spin knobs start fresh native solver runs through a loopback API. The
 browser is a viewer; it does not run GEKKO.
@@ -107,7 +113,9 @@ recorded output of real runs, each bound to its source and input hashes:
 - the matched study comparison, which refuses unmatched sources, declarations or
   grids, and reports failed and capped arms;
 - [mission readiness](docs/mission-readiness.md), which separates what is
-  verified, what is only a component check, and what is open.
+  verified, what is only a component check, and what is open;
+- the drag identifiability bound, which is computed from the declared plant and
+  sensor supports, not simulated, and states its own limits.
 
 No complete sensed mission from the 300 m release through disposal has been
 recorded, and no run establishes a real-time deadline or useful drag learning.
@@ -145,6 +153,10 @@ GPL-2.0-only. See `LICENSE`.
   title={Capturing Tumbling Objects in Orbit with Adaptive Tube Model Predictive Control},
   author={Aaron John Sabu and Brett T. Lopez},
   booktitle={IEEE Aerospace Conference},
-  year={2025}
+  year={2025},
+  doi={10.1109/AERO63441.2025.11068695}
 }
 ```
+
+[`CITATION.cff`](CITATION.cff) holds the same paper and the software version in
+machine-readable form.
