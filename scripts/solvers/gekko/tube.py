@@ -857,8 +857,13 @@ class GekkoDynamicTube:
         # Projecting those slacks back after the solve can spoil the original
         # nonlinear terminal constraint despite a successful native status.
         # These are hard tube/geometry bounds, so keep them unrelaxed.
+        # The adaptive barrier parameter can jump to about 1e12 on the first
+        # iterations and throw a nearly feasible seed across a neighbouring
+        # chaser, where the pair-spacing row is locally infeasible. The cap
+        # changes the path to the optimum, not the problem or its tolerances.
         m.solver_options = [
             "bound_relax_factor 0",
+            "mu_max 1e3",
             "output_file " + NATIVE_IPOPT_LOG,
             "file_print_level 5",
         ]

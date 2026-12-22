@@ -15,6 +15,14 @@ bounds. The maintained ADTMPC backend therefore sets native
 the intended hard bounds; it does not weaken the independent residual gate.
 See the [official IPOPT option definition](https://coin-or.github.io/Ipopt/OPTIONS.html#OPT_bound_relax_factor).
 
+Every attempt also sets `mu_max 1e3`, which caps IPOPT's barrier parameter.
+Without it the parameter could rise to about 1e12 in the first iterations and
+throw a nearly feasible seed across a neighbouring chaser. The solve then ended
+at a locally infeasible point of the pair-spacing row although a valid plan
+existed. The cap changes the path to the optimum, not the problem or its
+tolerances. In a replay of 12 saved failures it solved all 12, and on 22 problems
+that already solved it gave the same objective within 3e-9 relative.
+
 In one chaser MPC subproblem reconstructed from an eight-chaser sequential run,
 the earlier backend returned success
 while the normalized terminal-velocity constraint had residual approximately
