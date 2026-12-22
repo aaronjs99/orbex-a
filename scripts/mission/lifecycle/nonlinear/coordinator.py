@@ -49,7 +49,6 @@ def complete_nonlinear_mission(
     completion_runner=None,
     stage_sink=None,
     drag_area_m2_by_name=None,
-    verified_approach_boundary=None,
 ):
     """Run actual saved approach -> observed attitude -> finite contact -> disposal.
 
@@ -83,20 +82,7 @@ def complete_nonlinear_mission(
         and hold_records is not None,
         "supply model, clock, design and the complete full nonlinear hold journal",
     )
-    if verified_approach_boundary is None:
-        arrival_verification = verify_nonlinear_arrival(approach, clock=clock)
-    else:
-        from orbexa.mission.lifecycle.nonlinear.bridge import (
-            VerifiedClosedApproachBoundary,
-        )
-
-        _require(
-            type(verified_approach_boundary) is VerifiedClosedApproachBoundary,
-            "an independently verified typed old-source boundary is required",
-        )
-        arrival_verification = verified_approach_boundary.verify(
-            approach, model=model, clock=clock, design=design, hold_records=hold_records
-        )
+    arrival_verification = verify_nonlinear_arrival(approach, clock=clock)
     _require(
         digest(approach.metadata["scenario"]["vehicle_design"])
         == digest(design.as_dict()),

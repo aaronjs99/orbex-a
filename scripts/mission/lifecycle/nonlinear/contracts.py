@@ -22,7 +22,6 @@ from orbexa.control.fallback.refuge import fingerprint as exact_fingerprint
 _COMPLETION_SOURCE_FILES = (
     "mission/lifecycle/nonlinear/coordinator.py",
     "mission/lifecycle/nonlinear/boundary.py",
-    "mission/lifecycle/nonlinear/bridge.py",
     "mission/contact/boundary.py",
     "mission/contact/dynamics/rotation.py",
     "mission/contact/dynamics/strain.py",
