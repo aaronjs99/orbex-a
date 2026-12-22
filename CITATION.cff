@@ -2,6 +2,11 @@ cff-version: 1.2.0
 message: "If you use ORBEX-A, please cite the paper below."
 title: "ORBEX-A"
 type: software
+authors:
+  - family-names: Sabu
+    given-names: Aaron John
+  - family-names: Lopez
+    given-names: Brett T.
 license: GPL-2.0-only
 version: 2.3.0
 repository-code: "https://github.com/aaronjs99/orbex-a"

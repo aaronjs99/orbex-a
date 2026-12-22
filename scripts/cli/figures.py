@@ -60,7 +60,10 @@ class FiguresCommand:
 
     @staticmethod
     def mission(run: Path, output: Path) -> dict:
-        """Render mission plots, and lifecycle plots when a lifecycle was recorded.
+        """Render mission plots, and lifecycle plots when assembly states exist.
+
+        A run whose attachment failed records a lifecycle without assembly
+        states; its lifecycle artifacts are reported as skipped.
 
         Outputs: a summary with the output folder, written artifacts and the
         artifacts skipped for missing data.
@@ -72,7 +75,9 @@ class FiguresCommand:
         plots = NonlinearMissionPlots.from_directory(run, output / "plots")
         written = [str(path) for path, _label in plots.render()]
         skipped = dict(plots.skipped_artifacts)
-        if plots.lifecycle is not None:
+        if plots.lifecycle is not None and not plots.lifecycle.get("assembly_history"):
+            skipped["lifecycle"] = "No recorded assembly states are available"
+        elif plots.lifecycle is not None:
             lifecycle = LifecycleRenderer(output / "lifecycle")
             lifecycle.render(plots.lifecycle)
             written.append(str(output / "lifecycle"))
@@ -88,8 +93,8 @@ class FiguresCommand:
         from orbexa.figures.data.comparison import MatchedNonlinearComparison
 
         report = MatchedNonlinearComparison(arms, output)
-        written = report.render()
-        return {"output_dir": str(output), "artifacts": [str(p) for p in written or []]}
+        written = [str(path) for path, _label in report.render()]
+        return {"output_dir": str(output), "artifacts": written}
 
 
 main = FiguresCommand()
