@@ -579,26 +579,17 @@ def compose_deployment(config, design, preview, options):
     deployment = options.deployment
     if deployment is None:
         deployment = CompositeDeploymentOptions(
-            carrier_center_lvlh_m=(0.0, 0.0, options.release_distance_m),
-            carrier_transfer_duration_rad=(
-                0.18
-                if options.carrier_transfer_duration_rad is None
-                else options.carrier_transfer_duration_rad
-            ),
-            release_clearance_m=4.0,
-            separation_buffer_m=0.1,
-            staging_offset_m=2.0,
-            route_buffer_m=0.08,
-            reference_tube_radius_m=0.025,
-            reference_speed_m_per_rad=2000.0,
-            reference_acceleration_m_per_rad2=50000.0,
-            minimum_segment_duration_rad=0.008,
-            staging_position_tolerance_m=0.2,
-            staging_velocity_tolerance_m_per_rad=15.0,
+            carrier_center_lvlh_m=(0.0, 0.0, options.release_distance_m)
         )
-        # Preserve the requested physical pitch after the prospective tube buffer.
+        duration = options.carrier_transfer_duration_rad
         deployment = replace(
             deployment,
+            carrier_transfer_duration_rad=(
+                deployment.carrier_transfer_duration_rad
+                if duration is None
+                else duration
+            ),
+            # Keep the requested physical pitch after the prospective tube buffer.
             separation_buffer_m=options.release_pitch_m
             - config.mpc.min_chaser_separation
             - 2 * deployment.reference_tube_radius_m,

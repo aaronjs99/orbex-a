@@ -71,19 +71,20 @@ and `options.release_pitch_m`. Set `options.carrier_transfer_duration_rad` to
 change its approach timing while retaining the same deployment geometry.
 Omitting it preserves the 0.18 rad reference. Timing selects a reference;
 it does not relax the nonlinear, stopping-path, sensing or fuel checks.
-For an off-axis carrier, selected patches or
+For an off-axis carrier, another release direction, selected patches or
 different route timing, supply `options.deployment` using the named fields of
-`CompositeDeploymentOptions`. Its `carrier_center_lvlh_m` is required. When
+`CompositeDeploymentOptions`. Its `carrier_center_lvlh_m` is required; omitted
+fields keep the values of the short form with 1.8 m pitch and 0.18 rad. When
 this object is present it controls deployment; the short-form distance and
 pitch are unused. If the short-form duration is also supplied, it must match
-the duration in that object. Reference speed, acceleration and tube settings schedule a
-route whose feasibility still requires the controller and admission checks.
+the duration in that object. Reference speed, acceleration and tube settings
+schedule a route whose feasibility still requires the controller and admission
+checks.
 
 Docking starts once every chaser passes the deployment's staging checks. Their
 tolerances are `staging_position_tolerance_m` and
-`staging_velocity_tolerance_m_per_rad` in `options.deployment`, 0.15 m and
-0.2 m/rad when omitted there; the short form uses 0.2 m and 15 m/rad. The
-orbit/controller YAML keys `mission.rendezvous_standoff`,
+`staging_velocity_tolerance_m_per_rad` in `options.deployment`, 0.2 m and
+15 m/rad when omitted. The orbit/controller YAML keys `mission.rendezvous_standoff`,
 `mission.rendezvous_capture_radius`, `mission.rendezvous_position_tolerance` and
 `mission.rendezvous_velocity_tolerance` do not affect these missions. Only the
 generic `MissionReferencePolicy`, which no mission command uses, reads them.

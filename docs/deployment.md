@@ -22,7 +22,7 @@ $$p_i=(1-s)C+R(q)(sc+\delta_i).$$
 Both derivatives of $s$ vanish at each end. Position, anomaly velocity and
 acceleration therefore join the delayed body-frame proximity routes
 continuously. Pair differences are $R(q)(\delta_i-\delta_j)$, preserving the
-compact grid's reference spacing. This does not prove target clearance or
+release rings' reference spacing. This does not prove target clearance or
 control feasibility: all eleven components, actual controls and continuous
 swept admission remain binding for every executed hold. The displayed carrier
 is initial release context; launch and mechanical ejection are not simulated.
@@ -39,6 +39,28 @@ The reference geometry is a proposal: input bounds, ancillary reserves, tubes,
 pair constraints and target exclusion remain with the planner and the admission
 layer, and no deployment geometry certifies them.
 
+The cluster is a staggered ring around the release direction. Even chasers stand
+on one ring and odd chasers on a second ring above it, turned by half a step.
+Every chaser is one release pitch from its neighbours and all have the same
+distance from the axis: 1.273 m for eight chasers at 1.8 m pitch. The release
+direction is `release_direction_body` when it is declared. Otherwise it is the
+target's initial spin axis, on the side that faces the carrier. A target without
+spin uses the normal of its first attachment patch.
+
+A reference that turns with the target needs an acceleration of the squared turn
+rate times its distance from the spin axis. On that axis the distance is small
+and equal, so the transfer and the wait before a route cost every chaser nearly
+the same. A chaser that stops at its waiting point also stays clear of the
+turning target.
+
+Reference input from release to the staging points of the Envisat study, computed
+on 23 December 2026 from the reference kinematics and the controller's orbital
+model. These values are not flown.
+
+| Release | Smallest / largest effort, first 9 updates | Largest effort ((m/rad^2)^2 rad) | Jain index | Largest delta-v (m/s) | Total delta-v (m/s) | Staging (rad) |
+|---|---|---|---|---|---|---|
+| Square grid beside the spin axis (study v11 and older) | 0.02 | 2.67e8 | 0.958 | 13.6 | 85.7 | 0.936 |
+| Staggered ring on the spin axis | 0.83 | 5.65e7 | 0.997 | 4.3 | 32.0 | 0.760 |
 
 ## Patch matching and route equity
 

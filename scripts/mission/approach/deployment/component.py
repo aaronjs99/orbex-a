@@ -39,41 +39,45 @@ class CompositeDeploymentOptions:
     These limits schedule a geometric reference; they do not prove bounded
     control feasibility. A common carrier/release mechanism is not simulated.
     carrier_center_lvlh_m is a historical name: it holds coordinates (m) in the
-    commanded reference-orbit frame.
+    commanded reference-orbit frame. Without a release_direction_body the deployment
+    takes the direction from the target's spin axis.
     """
 
-    release_direction_body: tuple[float, float, float] = (0.0, -1.0, 0.0)
+    release_direction_body: tuple[float, float, float] | None = None
     release_center_body_m: tuple[float, float, float] | None = None
     carrier_center_lvlh_m: tuple[float, float, float] | None = None
     carrier_transfer_duration_rad: float = 0.18
     release_clearance_m: float = 4.0
-    separation_buffer_m: float = 0.10
+    separation_buffer_m: float = 0.45
     staging_offset_m: float = 2.0
-    route_buffer_m: float = 0.05
-    reference_tube_radius_m: float = 0.002
-    reference_speed_m_per_rad: float = 20.0
-    reference_acceleration_m_per_rad2: float = 50.0
-    minimum_segment_duration_rad: float = 0.10
-    staging_position_tolerance_m: float = 0.15
-    staging_velocity_tolerance_m_per_rad: float = 0.20
+    route_buffer_m: float = 0.08
+    reference_tube_radius_m: float = 0.025
+    reference_speed_m_per_rad: float = 2000.0
+    reference_acceleration_m_per_rad2: float = 50000.0
+    minimum_segment_duration_rad: float = 0.008
+    staging_position_tolerance_m: float = 0.2
+    staging_velocity_tolerance_m_per_rad: float = 15.0
     attachment_patch_ids: tuple[str, ...] | None = None
     attachment_matching: str = "total"
 
     def __post_init__(self):
         """Normalise and validate the options.
 
-        Scales the release direction to a unit vector, converts points to tuples and
-        requires the listed lengths, durations, speeds and tolerances to be positive
-        (the reference tube radius may be zero). Raises ValueError for a zero release
-        direction or attachment patch IDs that are empty, repeated or not nonempty
-        strings.
+        Scales a declared release direction to a unit vector, converts points to
+        tuples and requires the listed lengths, durations, speeds and tolerances to be
+        positive (the reference tube radius may be zero). Raises ValueError for a zero
+        release direction or attachment patch IDs that are empty, repeated or not
+        nonempty strings.
         """
-        direction = _point(self.release_direction_body, "Release direction")
-        if np.linalg.norm(direction) == 0:
-            raise ValueError("Release direction must be nonzero")
-        object.__setattr__(
-            self, "release_direction_body", tuple(direction / np.linalg.norm(direction))
-        )
+        if self.release_direction_body is not None:
+            direction = _point(self.release_direction_body, "Release direction")
+            if np.linalg.norm(direction) == 0:
+                raise ValueError("Release direction must be nonzero")
+            object.__setattr__(
+                self,
+                "release_direction_body",
+                tuple(direction / np.linalg.norm(direction)),
+            )
         if self.release_center_body_m is not None:
             object.__setattr__(
                 self,
@@ -117,6 +121,24 @@ class CompositeDeploymentOptions:
             ):
                 raise ValueError("Attachment patch IDs must be nonempty unique strings")
             object.__setattr__(self, "attachment_patch_ids", ids)
+
+
+def staggered_ring(count):
+    """Return ``count`` points one unit from their neighbours, equally far from an axis.
+
+    Even slots form a ring around the third axis. Odd slots form a second ring above
+    it, turned by half a step, so the two are the ends of an antiprism.
+    Outputs: a (count, 3) array in units of the neighbour spacing; the lower ring lies
+    in the plane of the origin.
+    """
+    slots = count + count % 2
+    radius = 0.5 / np.sin(2 * np.pi / slots) if slots > 2 else 0.5 * (count - 1)
+    rise = np.sqrt(max(0.0, 1.0 - (2 * radius * np.sin(np.pi / slots)) ** 2))
+    index = np.arange(count)
+    angle = 2 * np.pi * index / slots
+    return np.column_stack(
+        (radius * np.cos(angle), radius * np.sin(angle), rise * (index % 2))
+    )
 
 
 class CompositePatchDeployment:
@@ -172,7 +194,7 @@ class CompositePatchDeployment:
             route_buffer_m=self.options.route_buffer_m,
             matching=self.options.attachment_matching,
         )
-        direction = np.asarray(self.options.release_direction_body)
+        direction = self.release_direction()
         if self.options.release_center_body_m is None:
             vertices = np.concatenate(
                 [
@@ -191,11 +213,7 @@ class CompositePatchDeployment:
         tangent = np.cross(direction, np.eye(3)[int(np.argmin(np.abs(direction)))])
         tangent /= np.linalg.norm(tangent)
         second = np.cross(direction, tangent)
-        width = int(np.ceil(np.sqrt(self.count)))
-        offsets = np.array(
-            [(i % width) * tangent + (i // width) * second for i in range(self.count)]
-        )
-        offsets -= np.mean(offsets, axis=0)
+        offsets = staggered_ring(self.count) @ np.array([tangent, second, direction])
         self.release_pitch = (
             config.mpc.min_chaser_separation
             + 2 * self.options.reference_tube_radius_m
@@ -259,6 +277,27 @@ class CompositePatchDeployment:
         self.release_center_lvlh_m = (
             self.rotation_kinematics(0.0)[0] @ self.release_center
         )
+
+    def release_direction(self):
+        """Return the unit body-frame direction from the target to the release centre.
+
+        This is the declared direction. Without one it is the target's initial spin
+        axis, about which a waiting chaser co-rotates with the smallest lever arm, on
+        the side that faces the carrier. The first attachment patch decides the side
+        when the carrier is abeam or absent, and its normal is the axis of a target
+        without spin.
+        """
+        if self.options.release_direction_body is not None:
+            return np.asarray(self.options.release_direction_body)
+        patch = self.target.geometry.attachment_patches[0]
+        normal = np.asarray(patch.normal_body, dtype=float)
+        spin = np.asarray(self.target.initial_body_angular_velocity, dtype=float)
+        axis, facing = (spin if np.any(spin) else normal), normal
+        if self.options.carrier_center_lvlh_m is not None:
+            facing = normal + self.rotation_kinematics(0.0)[0].T @ np.asarray(
+                self.options.carrier_center_lvlh_m
+            )
+        return axis * np.copysign(1.0, axis @ facing) / np.linalg.norm(axis)
 
     @property
     def transfer_anomaly(self):
