@@ -24,7 +24,7 @@ from typing import Any
 
 import numpy as np
 
-logger = logging.getLogger("orbexa.common.io_utils")
+logger = logging.getLogger(__name__)
 
 
 def save_data(filename: str | Path, data: Any) -> bool:
@@ -60,7 +60,7 @@ def save_data(filename: str | Path, data: Any) -> bool:
         temporary = None
         return True
     except Exception as error:
-        logger.error("[io_utils] Error saving %s: %s", filename, error)
+        logger.error("Error saving %s: %s", filename, error)
         return False
     finally:
         if temporary is not None:

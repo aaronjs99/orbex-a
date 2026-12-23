@@ -9,7 +9,8 @@ import math
 from dataclasses import asdict
 
 from orbexa.common.layout import PACKAGE_ROOT
-from orbexa.evidence.artifacts import _sha, _write_json
+from orbexa.common.serialization import file_digest
+from orbexa.evidence.artifacts import _write_json
 from orbexa.evidence.native import NativeSolverLedger
 
 
@@ -77,9 +78,9 @@ def _execute_nonlinear_job(settings, parameters, directory, messages, run_event)
         directory / "source-inputs.json",
         {
             "paths": inputs,
-            "sha256": {name: _sha(path) for name, path in inputs.items()},
+            "sha256": {name: file_digest(path) for name, path in inputs.items()},
             "runtime_python_sha256": {
-                str(path.relative_to(PACKAGE_ROOT)): _sha(path)
+                str(path.relative_to(PACKAGE_ROOT)): file_digest(path)
                 for path in PACKAGE_ROOT.rglob("*.py")
             },
             "parameters": parameters.as_dict(),
@@ -180,8 +181,10 @@ def _execute_nonlinear_job(settings, parameters, directory, messages, run_event)
     approach.metadata["live_execution_route"] = "sensed_nonlinear"
     manifest = directory / "snapshot-manifest.json"
     approach.metadata["live_source_binding"] = {
-        "source_inputs_sha256": _sha(directory / "source-inputs.json"),
-        "snapshot_manifest_sha256": _sha(manifest) if manifest.is_file() else None,
+        "source_inputs_sha256": file_digest(directory / "source-inputs.json"),
+        "snapshot_manifest_sha256": file_digest(manifest)
+        if manifest.is_file()
+        else None,
         "frozen_package": str(PACKAGE_ROOT),
         "scope": "Closed archive receipt and immutable job source/input manifests; recorded after production to avoid self-reference",
     }

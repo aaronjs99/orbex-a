@@ -6,9 +6,9 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 from collections import deque
-from hashlib import sha256
 
 from orbexa.common.intervals import IntervalBox
+from orbexa.common.serialization import text_digest
 from orbexa.estimation.navigation.boxes import _product, intersect
 from orbexa.estimation.navigation.moments import _AccelerationMomentLedger
 from orbexa.estimation.navigation.records import NavigationEstimate
@@ -122,7 +122,7 @@ class BoundedNavigationFilter:
         self.encloser = encloser or NonlinearFlowEncloser()
         self.packet_ids, self.sensor_ids = [], set()
         self._accepted_packet_ids, self._packet_history = set(), ()
-        self.packet_history_id = sha256().hexdigest()
+        self.packet_history_id = text_digest("")
         self.allowed_sensor_ids = set(sensor_fingerprints)
         self.status, self.reason = "VALID", "Initial declared navigation prior"
 
@@ -622,9 +622,9 @@ class BoundedNavigationFilter:
                 continue
             self.packet_ids.append(packet.packet_id)
             self._accepted_packet_ids.add(packet.packet_id)
-            self.packet_history_id = sha256(
-                (self.packet_history_id + packet.packet_id).encode()
-            ).hexdigest()
+            self.packet_history_id = text_digest(
+                self.packet_history_id + packet.packet_id
+            )
             self.sensor_ids.add(packet.sensor_model_fingerprint)
             self.reason = reason
         return self.estimate()

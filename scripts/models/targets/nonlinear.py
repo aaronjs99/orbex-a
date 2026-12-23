@@ -365,13 +365,16 @@ class _NonlinearTargetQueries:
         """Return the template collision declaration updated with the current attitude.
 
         The template declaration for ``operation`` is evaluated once at ``initial_q``
-        and cached. The returned copy carries the rotation matrix at ``anom``, the
-        attitude model, the reference frame id and the reference clock fingerprint.
+        and cached without its attitude angles. The returned copy carries the rotation
+        matrix at ``anom``, the attitude model, the reference frame id and the reference
+        clock fingerprint.
         """
         if operation not in self._collision_declarations:
-            self._collision_declarations[operation] = copy.deepcopy(
+            declaration = copy.deepcopy(
                 self._template.collision_params(operation, float(self.initial_q))
             )
+            declaration.pop("orientation", None)
+            self._collision_declarations[operation] = declaration
         result = copy.deepcopy(self._collision_declarations[operation])
         result.update(
             rotation_matrix=self.rotation_matrix_at(anom).tolist(),

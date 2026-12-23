@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
+from orbexa.common.serialization import fingerprint
 from orbexa.control.tubes.sensed import (
     _outward_tube_endpoint,
     _upper,
     measurement_radius,
 )
 from orbexa.estimation.navigation.boxes import midpoint
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 from orbexa.proofs.orbital import (
     OrbitalHoldContext,
     OrbitalHoldProofService,

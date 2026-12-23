@@ -238,7 +238,7 @@ def verified_nonlinear_holds(approach, *, binding, timeline, body_radii):
         "relative_velocity_limit_m_per_rad",
     ):
         expected_target_id.pop(key)
-    from orbexa.models.dynamics.reference_frame import fingerprint
+    from orbexa.common.serialization import fingerprint
 
     target_id = fingerprint(expected_target_id)
     _require(

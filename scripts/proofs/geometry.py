@@ -10,7 +10,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -24,6 +23,7 @@ from orbexa.common.intervals import (
     _exact,
     _ProofUnresolved,
 )
+from orbexa.common.serialization import canonical_json
 from orbexa.proofs.reachability import (
     FRAME,
     CollisionCertificate,
@@ -92,7 +92,7 @@ def _geometry_context(geometry):
             )
     context = geometry.as_dict()
     # Reject nonfinite or nonserializable provenance before accepting a shape.
-    json.dumps(context, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    canonical_json(context)
     return parts, context, str(geometry.fingerprint)
 
 

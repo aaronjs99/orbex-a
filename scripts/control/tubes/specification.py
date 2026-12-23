@@ -23,13 +23,12 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
-from numbers import Real
 from typing import Any
 
 import numpy as np
+from orbexa.common.serialization import canonical_json, fingerprint
 from orbexa.control.terminal.contact import ContactGoalSpeedBound
-from orbexa.control.terminal.region import TerminalRegion
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 
 
 @dataclass(frozen=True)
@@ -206,14 +205,7 @@ class ProspectiveContactConstraint:
         KeyError, OverflowError or ArithmeticError.
         """
         try:
-            return cls(
-                json.dumps(
-                    cls._validated(record),
-                    sort_keys=True,
-                    separators=(",", ":"),
-                    allow_nan=False,
-                )
-            )
+            return cls(canonical_json(cls._validated(record)))
         except (TypeError, KeyError, OverflowError, ArithmeticError) as error:
             raise ValueError("Malformed prospective contact evidence") from error
 
@@ -295,8 +287,6 @@ class DynamicTubeSpec:
     terminal_velocity_tolerance: float
     enforce_terminal: bool = False
     terminal_start_index: int | None = None
-    terminal_region: TerminalRegion | None = None
-    terminal_planning_fraction: float | None = None
     measurement_error_abs: np.ndarray | None = None
     nominal_endpoint_error_abs: np.ndarray | None = None
     stage_peak_padding_abs: np.ndarray | None = None
@@ -311,12 +301,11 @@ class DynamicTubeSpec:
         Requires finite nonnegative arrays of the stated shapes, positive
         lambda_gain, hold_width, tolerances and ordered positive alpha_bounds that
         contain alpha_initial. Replaces arrays with float copies, alpha_bounds with a
-        float tuple, a terminal_region mapping with a ``TerminalRegion``, a
-        contact_terminal mapping with a ``ProspectiveContactConstraint`` and
-        terminal_start_index and terminal_planning_fraction with int and float.
-        Terminal start index, region, planning fraction and contact evidence require
-        enforce_terminal; contact evidence must have ``horizon_steps`` nodes.
-        Raises ValueError when any check fails.
+        float tuple, a contact_terminal mapping with a
+        ``ProspectiveContactConstraint`` and terminal_start_index with an int.
+        Terminal start index and contact evidence require enforce_terminal; contact
+        evidence must have ``horizon_steps`` nodes. Raises ValueError when any check
+        fails.
         """
         delta_a = np.asarray(self.delta_A, dtype=float)
         if delta_a.ndim != 3 or delta_a.shape[1:] != (3, 6) or len(delta_a) < 1:
@@ -429,29 +418,6 @@ class DynamicTubeSpec:
                     "An enabled terminal suffix requires an integer start index inside the horizon"
                 )
             self.terminal_start_index = int(self.terminal_start_index)
-        if self.terminal_region is not None:
-            if isinstance(self.terminal_region, dict):
-                self.terminal_region = TerminalRegion.from_dict(self.terminal_region)
-            if (
-                not isinstance(self.terminal_region, TerminalRegion)
-                or not self.enforce_terminal
-            ):
-                raise ValueError(
-                    "A required terminal region needs enabled terminal constraints"
-                )
-        if self.terminal_planning_fraction is not None:
-            fraction = self.terminal_planning_fraction
-            if (
-                isinstance(fraction, bool)
-                or not isinstance(fraction, Real)
-                or not np.isfinite(float(fraction))
-                or not 0 < fraction <= 1
-                or not self.enforce_terminal
-            ):
-                raise ValueError(
-                    "An enabled terminal planning fraction must lie in (0,1]"
-                )
-            self.terminal_planning_fraction = float(fraction)
         if self.contact_terminal is not None:
             if isinstance(self.contact_terminal, Mapping):
                 self.contact_terminal = ProspectiveContactConstraint.from_dict(
@@ -482,8 +448,6 @@ class DynamicTubeSpec:
             if item.name
             not in (
                 "terminal_start_index",
-                "terminal_region",
-                "terminal_planning_fraction",
                 "measurement_error_abs",
                 "nominal_endpoint_error_abs",
                 "stage_peak_padding_abs",
@@ -501,10 +465,6 @@ class DynamicTubeSpec:
             result["stage_peak_padding_abs"] = self.stage_peak_padding_abs.copy()
         if self.terminal_start_index is not None:
             result["terminal_start_index"] = self.terminal_start_index
-        if self.terminal_region is not None:
-            result["terminal_region"] = self.terminal_region.as_dict()
-        if self.terminal_planning_fraction is not None:
-            result["terminal_planning_fraction"] = self.terminal_planning_fraction
         if self.contact_terminal is not None:
             result["contact_terminal"] = self.contact_terminal.as_dict()
         if self.applied_actuator_input_error_abs is not None:

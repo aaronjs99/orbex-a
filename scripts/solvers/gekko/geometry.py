@@ -10,12 +10,11 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 from numbers import Integral
 
 import numpy as np
+from orbexa.common.serialization import fingerprint
 from orbexa.models.geometry.composite import OBBComponent
 
 _OBB_NOMINAL_VERTICES = OBBComponent.nominal_vertices_body_m
@@ -598,18 +597,13 @@ class GekkoReferenceCorridorGeometry(GekkoCompositeGeometry):
             "target_rotations": self.rotations.tolist(),
             "witnesses": self.witnesses,
         }
-        fingerprint = hashlib.sha256(
-            json.dumps(
-                context, sort_keys=True, separators=(",", ":"), allow_nan=False
-            ).encode()
-        ).hexdigest()
         return dict(
             super().summary(margins),
             mode="reference_corridor",
             stricter_reference_corridor=True,
             witness_policy="initial-iterate-component-support-v1",
             witness_count=len(self.witnesses),
-            witness_fingerprint=fingerprint,
+            witness_fingerprint=fingerprint(context),
             witness_source="per-node current-state nominal RK4 control rollout (node zero prescribed) and initial predicted tube",
             initial_iterate_dynamic_feasibility_claim=False,
             constant_geometry_objective=self.constant_geometry_objective,

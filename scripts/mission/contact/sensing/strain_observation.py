@@ -11,7 +11,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 from fractions import Fraction
 
 import numpy as np
@@ -22,16 +21,16 @@ from orbexa.common.intervals import (
     _ProofUnresolved,
 )
 from orbexa.common.layout import PACKAGE_ROOT
+from orbexa.common.serialization import file_digest, fingerprint
 from orbexa.mission.contact.dynamics.rotation import auxiliary_initial, intersect
 from orbexa.mission.contact.dynamics.strain import initial_strain_boxes
 from orbexa.mission.contact.sensing.observation import ContactObservationBounds
 from orbexa.models.dynamics.attitude import finite_vector
-from orbexa.models.dynamics.reference_frame import fingerprint
 from orbexa.proofs.numerics.rigid_interval import matvec, scale, subtract, transpose
 from scipy.spatial.transform import Rotation
 
 _SOURCE = {
-    name: hashlib.sha256((PACKAGE_ROOT / name).read_bytes()).hexdigest()
+    name: file_digest(PACKAGE_ROOT / name)
     for name in (
         "mission/contact/sensing/strain_observation.py",
         "mission/contact/enclosure.py",

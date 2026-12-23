@@ -158,8 +158,7 @@ class CompositeDeploymentPolicy(MissionReferencePolicy):
         current_reference,
         anom,
         horizon_steps,
-        matrices,
-        time_periapsis,
+        dynamics,
     ):
         """Return the reference states and feedforward inputs over the horizon.
 
@@ -173,17 +172,16 @@ class CompositeDeploymentPolicy(MissionReferencePolicy):
                 current_reference,
                 anom,
                 horizon_steps,
-                matrices,
-                time_periapsis,
+                dynamics,
             )
         index = chaser.docking_candidate_index
         return sample_tracking_reference(
             anom + np.arange(horizon_steps) * self.config.anom_step,
             lambda q: self.deployment.kinematics(index, q)[0],
             lambda q: self.deployment.kinematics(index, q)[1],
-            lambda q: matrices[0](q, time_periapsis),
-            matrices[1](),
-            lambda q: matrices[4](q, time_periapsis),
+            dynamics.state_matrix,
+            dynamics.input_matrix,
+            dynamics.disturbance,
         )
 
     def scenario_metadata(self):

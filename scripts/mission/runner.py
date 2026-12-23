@@ -16,6 +16,7 @@ from fractions import Fraction
 import numpy as np
 from orbexa.common.host import host_error
 from orbexa.common.intervals import IntervalBox
+from orbexa.common.serialization import fingerprint
 from orbexa.control.fallback.records import PerformanceAttempt
 from orbexa.control.terminal.contact import (
     ContactReachPolicy,
@@ -57,7 +58,7 @@ from orbexa.mission.safety.target_bounds import (
     observed_point_goal_bounds,
     preview_error_bounds,
 )
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 from orbexa.models.targets.nonlinear import NonlinearTargetPreview, NonlinearTargetTruth
 from orbexa.proofs.attitude import AttitudeFlowEncloser
 from orbexa.proofs.nonlinear import NonlinearFlowEncloser
@@ -1081,7 +1082,7 @@ class NonlinearMissionRunner:
                 )
             if planning is None:
                 planning = PlanningStep(
-                    matrices=(),
+                    dynamics=None,
                     parameters={},
                     success=False,
                     messages=[] if failed is None else [failed.message],

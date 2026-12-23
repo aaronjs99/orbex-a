@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 from fractions import Fraction
 
-from orbexa.models.dynamics.reference_frame import fingerprint
+from orbexa.common.serialization import fingerprint
 
 
 def radial_status(box, radius_m):

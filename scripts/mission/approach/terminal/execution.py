@@ -10,8 +10,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -19,6 +17,7 @@ from typing import Any
 
 from orbexa.common.encoding import _encode
 from orbexa.common.intervals import IntervalBox, _exact
+from orbexa.common.serialization import fingerprint
 from orbexa.control.terminal.physical import (
     PhysicalTerminalBoundsBuilder,
     PhysicalTerminalFleet,
@@ -49,11 +48,7 @@ MIDPOINT_EXECUTION_SCHEMA = "orbexa.physical_terminal_execution.midpoint.v1"
 
 def _digest(value):
     """Return the SHA256 hex digest of the canonical JSON encoding of value."""
-    return hashlib.sha256(
-        json.dumps(
-            _encode(value), sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode("utf-8")
-    ).hexdigest()
+    return fingerprint(_encode(value))
 
 
 def terminal_execution_policy(record):
@@ -403,7 +398,7 @@ class PhysicalTerminalRunner:
                     or not isinstance(caller.get("source_approach_lineage"), dict)
                 ):
                     raise ValueError(
-                        "Actual midpoint execution must identify the original approach and arrival/region/transition lineage"
+                        "Actual midpoint execution must identify the original approach and its arrival lineage"
                     )
             self.source_context["terminal_stage"] = {
                 "schema": "orbexa.physical_terminal_stage.v1",

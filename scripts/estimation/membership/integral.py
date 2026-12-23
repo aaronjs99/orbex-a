@@ -27,7 +27,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from uuid import uuid4
 
-from orbexa.models.dynamics.reference_frame import bounds, exact, fingerprint
+from orbexa.common.serialization import fingerprint
+from orbexa.models.dynamics.reference_frame import bounds, exact
 
 
 def _add(a, b):

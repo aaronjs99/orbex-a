@@ -23,7 +23,7 @@ from types import MappingProxyType, SimpleNamespace
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox, _exact, _float_outward
-from orbexa.common.serialization import digest, plain
+from orbexa.common.serialization import digest, file_digest, plain
 from orbexa.control.terminal.physical import (
     PhysicalTerminalBoundsBuilder,
     PhysicalTerminalErrorBounds,
@@ -667,7 +667,7 @@ class PhysicalTerminalHandoff:
         journal = terminal_result_path.with_name("continuous-certificates.jsonl.gz")
         journal_sha = None
         if journal.is_file():
-            journal_sha = hashlib.sha256(journal.read_bytes()).hexdigest()
+            journal_sha = file_digest(journal)
             with gzip.open(journal, "rt", encoding="utf-8") as stream:
                 journal_count = 0
                 for journal_count, line in enumerate(stream, 1):

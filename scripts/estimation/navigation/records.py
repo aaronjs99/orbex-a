@@ -10,9 +10,10 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from orbexa.common.intervals import IntervalBox
+from orbexa.common.serialization import fingerprint
 from orbexa.estimation.navigation.boxes import midpoint
 from orbexa.estimation.navigation.noise import PhysicalSlotNoise
-from orbexa.models.dynamics.reference_frame import bounds, exact, fingerprint
+from orbexa.models.dynamics.reference_frame import bounds, exact
 from orbexa.proofs.nonlinear import FRAME
 
 

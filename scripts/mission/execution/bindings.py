@@ -12,7 +12,8 @@ import copy
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.common.serialization import fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 
 
 class PerformanceStageBindings:
@@ -120,12 +121,12 @@ class PerformanceStageBindings:
 
         Outputs:
         - (bindings, matrix): bindings maps agent key to (copied sources,
-          planning.matrices[0]) for `check`; matrix is the nominal drag dynamics matrix
-          generator. Raises ValueError when the Arb source is unavailable or any check
-          fails.
+          planning.dynamics) for `check`; matrix returns the nominal drag dynamics
+          matrix at an anomaly. Raises ValueError when the Arb source is unavailable or
+          any check fails.
         """
         from orbexa.control.fallback.refuge import exact_record
-        from orbexa.models.dynamics.orbital import orbital_ellp_drag
+        from orbexa.models.dynamics.orbital import OrbitalDragDynamics
         from orbexa.proofs.nonlinear import (
             _SOURCE_SHA256 as residual_source,
         )
@@ -143,14 +144,7 @@ class PerformanceStageBindings:
             tuple(b["lower"] for b in self.config.mpc.input_bounds),
             tuple(b["upper"] for b in self.config.mpc.input_bounds),
         )
-        matrix = orbital_ellp_drag(
-            anom_step=float(self.config.anom_step),
-            **{
-                name: params[name]
-                for name in ("eccentricity", "alpha", "beta", "semi_major_axis", "mu")
-            },
-            theta0=params.get("theta0", 0),
-        )[0][0]
+        matrix = OrbitalDragDynamics.from_parameters(params).state_matrix
         bindings = {}
         for key, data in stage.items():
             spec = planning.plans[key].spec
@@ -248,7 +242,7 @@ class PerformanceStageBindings:
             proof = {
                 "method": "strict-nonlinear-first-stage-source-binding-v1",
                 "snapshot": snapshot,
-                "nominal_matrix_generator": "orbexa.models.dynamics.orbital_ellp_drag",
+                "nominal_matrix_generator": "orbexa.models.dynamics.orbital.OrbitalDragDynamics",
                 "nominal_coefficients": coefficients.as_dict(),
                 "nominal_coefficients_id": coefficients.fingerprint,
                 "eta_required": tuple(map(str, eta_required)),
@@ -264,19 +258,19 @@ class PerformanceStageBindings:
                     if name != "identity"
                 }
             )
-            bindings[key] = (sources, planning.matrices[0])
+            bindings[key] = (sources, planning.dynamics)
         return bindings, matrix
 
     def check(self, planning, planner, bindings):
         """Raise ValueError if any bound stage source changed since `bind`.
 
-        It compares the agent keys, the identity of the `planning.matrices[0]` callback
-        and the current sources of each agent. It mutates nothing.
+        It compares the agent keys, the identity of the `planning.dynamics` object and
+        the current sources of each agent. It mutates nothing.
         """
         if set(bindings) != set(planning.plans) or any(
-            planning.matrices[0] is not callback
+            planning.dynamics is not dynamics
             or self._sources(planning, planner, key) != sources
-            for key, (sources, callback) in bindings.items()
+            for key, (sources, dynamics) in bindings.items()
         ):
             raise ValueError(
                 "Planning stage/nominal/residual source changed after preflight binding"

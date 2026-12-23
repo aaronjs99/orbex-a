@@ -9,13 +9,13 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Patch
+from orbexa.common.serialization import file_digest
 from orbexa.figures.plots.canvas import artifact_subplots
 from orbexa.figures.plots.nonlinear import reference_density_coefficient
 from orbexa.figures.style import _STYLE
@@ -33,15 +33,6 @@ def _read(path):
     """Return the parsed JSON content of the UTF-8 file at ``path``."""
     with Path(path).open(encoding="utf-8") as stream:
         return json.load(stream)
-
-
-def _sha(path):
-    """Return the SHA-256 hex digest of the file at ``path``, read in 1 MiB blocks."""
-    result = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            result.update(block)
-    return result.hexdigest()
 
 
 def _inside(directory, relative):
@@ -221,7 +212,7 @@ class MatchedNonlinearComparison:
                 "Retained Python source files differ from the complete manifest map"
             )
         for name, identity in package.items():
-            if _sha(_inside(directory, "runtime/orbexa/" + name)) != identity:
+            if file_digest(_inside(directory, "runtime/orbexa/" + name)) != identity:
                 raise ValueError("Retained Python source hash changed: " + name)
         inputs = source.get("inputs", {})
         if not {"config", "spacecraft", "study"} <= set(inputs):
@@ -229,7 +220,7 @@ class MatchedNonlinearComparison:
                 "Source manifest lacks explicit config/spacecraft/study inputs"
             )
         for name, item in inputs.items():
-            if _sha(_inside(directory, item["frozen"])) != item["sha256"]:
+            if file_digest(_inside(directory, item["frozen"])) != item["sha256"]:
                 raise ValueError("Retained explicit input hash changed: " + name)
         declaration = _read(_inside(directory, inputs["study"]["frozen"]))
         if declaration.get(
@@ -299,7 +290,7 @@ class MatchedNonlinearComparison:
                     "adaptation": ["adaptive", "frozen"],
                     "bandwidth": ["dynamic", "fixed"],
                 }
-                or study.get("source_manifest_sha256") != _sha(source_path)
+                or study.get("source_manifest_sha256") != file_digest(source_path)
             ):
                 raise ValueError(
                     "Resolved prospective manifest disagrees with the complete copied declaration/source"
@@ -330,8 +321,8 @@ class MatchedNonlinearComparison:
             binding = metadata.get("study_source_binding")
             if binding is not None:
                 if (
-                    binding.get("source_manifest_sha256") != _sha(source_path)
-                    or binding.get("study_manifest_sha256") != _sha(study_path)
+                    binding.get("source_manifest_sha256") != file_digest(source_path)
+                    or binding.get("study_manifest_sha256") != file_digest(study_path)
                     or (
                         binding.get("selected_case"),
                         binding.get("adaptation"),
@@ -375,9 +366,9 @@ class MatchedNonlinearComparison:
             "study": study,
             "declaration": declaration,
             "metrics": metrics,
-            "source_sha256": _sha(source_path),
-            "metrics_sha256": _sha(directory / "study-metrics.json"),
-            "study_sha256": None if study is None else _sha(study_path),
+            "source_sha256": file_digest(source_path),
+            "metrics_sha256": file_digest(directory / "study-metrics.json"),
+            "study_sha256": None if study is None else file_digest(study_path),
             "approach_binding_verified": binding_verified,
         }
 
@@ -608,7 +599,7 @@ class MatchedNonlinearComparison:
             self._widths()
             self._success_times()
         manifest = {
-            "verification_sha256": _sha(path),
+            "verification_sha256": file_digest(path),
             "artifacts": [
                 {"path": p.name, "label": label} for p, label in self.artifacts
             ],

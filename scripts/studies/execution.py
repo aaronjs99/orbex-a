@@ -15,11 +15,11 @@ from functools import partial
 from pathlib import Path
 
 from orbexa.common.host import host_error
+from orbexa.common.serialization import file_digest
 from orbexa.evidence.snapshots import MissionSnapshotStore
 from orbexa.evidence.source import (
     RunDirectoryClaim,
     StudySourceFreezer,
-    hash_file,
     runtime_environment,
 )
 from orbexa.studies.metrics import collect_study_metrics
@@ -347,10 +347,12 @@ class StudyArmExecution:
             self.source = self.archive.close()
         self.approach.metadata["proof_archive"] = self.source.as_dict()
         self.approach.metadata["study_source_binding"] = {
-            "source_manifest_sha256": hash_file(
+            "source_manifest_sha256": file_digest(
                 self.directory / "source-manifest.json"
             ),
-            "study_manifest_sha256": hash_file(self.directory / "study-manifest.json"),
+            "study_manifest_sha256": file_digest(
+                self.directory / "study-manifest.json"
+            ),
             "study_id": self.declaration["study_id"],
             "selected_case": self.case,
             "adaptation": self.adaptation,
@@ -391,7 +393,7 @@ class StudyArmExecution:
                 "model_bounds": self.runner.model.as_dict(),
                 "point_truth": self.runner.truth_model.as_dict(),
                 "reference_clock": self.runner.clock.as_dict(),
-                "source_manifest_sha256": hash_file(
+                "source_manifest_sha256": file_digest(
                     self.directory / "source-manifest.json"
                 ),
                 "execution_cap_updates": self.cap,

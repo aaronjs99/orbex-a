@@ -11,10 +11,8 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import copy
-import hashlib
 from dataclasses import dataclass
 from fractions import Fraction
-from pathlib import Path
 
 import numpy as np
 from orbexa.common.intervals import (
@@ -24,7 +22,7 @@ from orbexa.common.intervals import (
     _ProofUnresolved,
 )
 from orbexa.common.layout import PACKAGE_ROOT
-from orbexa.models.dynamics.reference_frame import fingerprint
+from orbexa.common.serialization import file_digest, fingerprint
 from orbexa.proofs.numerics.rigid_interval import (
     add as _add,
 )
@@ -49,9 +47,9 @@ from orbexa.proofs.numerics.rigid_interval import (
     subtract as _sub,
 )
 
-_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+_SOURCE_SHA256 = file_digest(__file__)
 _SOURCE_FILES = {
-    name: hashlib.sha256((PACKAGE_ROOT / name).read_bytes()).hexdigest()
+    name: file_digest(PACKAGE_ROOT / name)
     for name in (
         "mission/attached/loads.py",
         "proofs/numerics/rigid_interval.py",

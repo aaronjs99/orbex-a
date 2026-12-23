@@ -25,12 +25,11 @@ Copyright: Aaron John Sabu
 """
 
 import logging
-from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 from orbexa.common.contracts import SolverResult
-from orbexa.control.mpc.problem import build_from_dynamics
+from orbexa.control.mpc.problem import build_mpc_problem
 from orbexa.solvers.registry import get_solver
 
 logger = logging.getLogger(__name__)
@@ -69,69 +68,30 @@ class MPCController:
 
     def solve_step(
         self,
-        initial_state: np.ndarray,
-        final_state: np.ndarray,
+        *,
+        dynamics,
         control_input_0: np.ndarray,
-        start_anom: float,
-        anom_step: float,
-        num_steps: int,
-        dynamics: tuple[Callable, np.ndarray, np.ndarray, np.ndarray, Callable],
         bounds: tuple[list[dict], list[dict]],
-        time_periapsis: float = 0.0,
-        eccentricity: float = 0.0,
-        **kwargs,
+        **problem,
     ) -> SolverResult:
-        """
-        Solve a single MPC optimization step.
+        """Build the problem of one planning update and solve it.
 
         Args:
-            initial_state: Initial state vector (n,)
-            final_state: Target/reference state vector (n,)
+            dynamics: AffineDynamics of the prediction model
             control_input_0: Initial control guess (m,)
-            start_anom: Current simulation anomaly
-            anom_step: Anomaly step size
-            num_steps: MPC horizon length
-            dynamics: Tuple of (A_func, B, Q, R, d_func)
             bounds: Tuple of (state_bounds, input_bounds)
-            time_periapsis: Time of periapsis (for orbital dynamics)
-            eccentricity: Orbit eccentricity
-            **kwargs: Additional parameters (dynamic_tube, target_params, etc.)
+            **problem: Remaining arguments of ``build_mpc_problem``
 
         Returns:
             SolverResult with optimized trajectory
         """
-        A_func, B, state_cost_matrix, input_cost_matrix, d_func = dynamics
         state_bounds, input_bounds = bounds
-        state_cost_matrix = kwargs.get("state_cost_matrix", state_cost_matrix)
-        input_cost_matrix = kwargs.get("input_cost_matrix", input_cost_matrix)
-
-        # Prepare additional kwargs, avoiding duplicates for Q and R
-        extra_kwargs = kwargs.copy()
-        extra_kwargs.pop("state_cost_matrix", None)
-        extra_kwargs.pop("input_cost_matrix", None)
-        extra_kwargs.pop("control_0", None)
-
-        # Build the MPC problem
-        problem = build_from_dynamics(
-            A_func=A_func,
-            input_matrix=B,
-            state_cost_matrix=state_cost_matrix,
-            input_cost_matrix=input_cost_matrix,
-            d_func=d_func,
-            initial_state=initial_state,
-            final_state=final_state,
-            control_0=control_input_0,
-            start_anom=start_anom,
-            num_steps=num_steps,
-            anom_step=anom_step,
-            time_periapsis=time_periapsis,
-            eccentricity=eccentricity,
-            state_bounds=state_bounds,
-            input_bounds=input_bounds,
-            **extra_kwargs,
+        return self._solver.solve_problem(
+            build_mpc_problem(
+                dynamics,
+                control_0=control_input_0,
+                state_bounds=state_bounds,
+                input_bounds=input_bounds,
+                **problem,
+            )
         )
-
-        # Solve using the abstracted solver
-        result = self._solver.solve_problem(problem)
-
-        return result

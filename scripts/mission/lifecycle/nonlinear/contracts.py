@@ -8,15 +8,13 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import copy
-import hashlib
-import json
 import re
 from fractions import Fraction
 from math import isqrt
 
 from orbexa.common.intervals import IntervalBox
 from orbexa.common.layout import PACKAGE_ROOT
-from orbexa.common.serialization import digest
+from orbexa.common.serialization import digest, file_digest, fingerprint
 from orbexa.control.fallback.refuge import fingerprint as exact_fingerprint
 
 _COMPLETION_SOURCES = (
@@ -42,9 +40,7 @@ def nonlinear_completion_source_identity():
     """
     sources = [PACKAGE_ROOT / name for name in _COMPLETION_SOURCES]
     files = {
-        path.relative_to(PACKAGE_ROOT).as_posix(): hashlib.sha256(
-            path.read_bytes()
-        ).hexdigest()
+        path.relative_to(PACKAGE_ROOT).as_posix(): file_digest(path)
         for source in sources
         for path in (source.rglob("*.py") if source.is_dir() else (source,))
     }
@@ -52,12 +48,9 @@ def nonlinear_completion_source_identity():
         "schema": "orbexa.nonlinear_completion_source_bundle.v1",
         "files": files,
     }
-    encoded = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode(
-        "utf-8"
-    )
     return {
         "schema": manifest["schema"],
-        "sha256": hashlib.sha256(encoded).hexdigest(),
+        "sha256": fingerprint(manifest),
         "files": files,
     }
 

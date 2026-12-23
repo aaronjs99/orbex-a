@@ -9,7 +9,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 import itertools
 import json
 import math
@@ -22,6 +21,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 import numpy as np
+from orbexa.common.serialization import fingerprint
 
 
 def _real(value, name, *, nonnegative=False, positive=False):
@@ -584,11 +584,7 @@ class SpacecraftGeometry:
         The encoding uses sorted keys, compact separators and rejects NaN and
         infinity.
         """
-        return hashlib.sha256(
-            json.dumps(
-                self._payload(), sort_keys=True, separators=(",", ":"), allow_nan=False
-            ).encode("utf-8")
-        ).hexdigest()
+        return fingerprint(self._payload())
 
     def as_dict(self):
         """Return the payload dict with its fingerprint added."""

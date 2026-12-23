@@ -8,7 +8,8 @@ from __future__ import annotations
 import shutil
 
 from orbexa.common.layout import PACKAGE_ROOT
-from orbexa.evidence.artifacts import _sha, _write_json
+from orbexa.common.serialization import file_digest
+from orbexa.evidence.artifacts import _write_json
 
 
 def _freeze_job(settings, directory):
@@ -25,7 +26,7 @@ def _freeze_job(settings, directory):
             A dict keyed by path relative to PACKAGE_ROOT, skipping __pycache__.
         """
         return {
-            str(path.relative_to(source)): _sha(path)
+            str(path.relative_to(source)): file_digest(path)
             for path in source.rglob("*.py")
             if "__pycache__" not in path.parts
         }
@@ -37,7 +38,7 @@ def _freeze_job(settings, directory):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / name, target)
     if inventory() != before or any(
-        _sha(destination / name) != value for name, value in before.items()
+        file_digest(destination / name) != value for name, value in before.items()
     ):
         raise RuntimeError(
             "Source changed during job snapshot; retry with a coherent source"
@@ -51,9 +52,9 @@ def _freeze_job(settings, directory):
     ):
         original = getattr(settings, name)
         frozen = inputs / (name + original.suffix)
-        expected = _sha(original)
+        expected = file_digest(original)
         shutil.copyfile(original, frozen)
-        if _sha(original) != expected or _sha(frozen) != expected:
+        if file_digest(original) != expected or file_digest(frozen) != expected:
             raise RuntimeError("An explicit input changed during job snapshot")
         changes[name] = frozen
         input_records[name] = {

@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from orbexa.common.intervals import IntervalBox
+from orbexa.common.serialization import fingerprint
 from orbexa.control.actuation import CommandDependentActuationPrior
 from orbexa.estimation.membership.nonlinear import (
     NonlinearMembershipContractor,
@@ -23,7 +24,7 @@ from orbexa.estimation.membership.nonlinear import (
     NonlinearTransitionObservation,
 )
 from orbexa.estimation.navigation.boxes import intersect
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 from orbexa.models.dynamics.relative import NonlinearModelBounds
 from orbexa.proofs.nonlinear import NonlinearFlowEncloser
 from orbexa.proofs.reachability import HeldInputRequest

@@ -12,13 +12,12 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Callable
 from fractions import Fraction
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox, _ProofUnresolved
+from orbexa.common.serialization import fingerprint, text_digest
 from orbexa.mission.contact.contracts import (
     ContactBodyState,
     FiniteContactOptions,
@@ -478,17 +477,13 @@ class FiniteContactSimulator:
                     for end, numerical in zip(certificate.rotation_endpoint, rotations)
                 )
                 proof = certificate.as_dict()
-                proof_hash = hashlib.sha256(
-                    json.dumps(proof, sort_keys=True, separators=(",", ":")).encode()
-                ).hexdigest()
+                proof_hash = fingerprint(proof)
                 previous = recorder.continuous_enclosure["proof_chain_sha256"] or ""
                 if conditioning is not None:
-                    previous = hashlib.sha256(
-                        (previous + conditioning["identity"]).encode()
-                    ).hexdigest()
-                recorder.continuous_enclosure["proof_chain_sha256"] = hashlib.sha256(
-                    (previous + proof_hash).encode()
-                ).hexdigest()
+                    previous = text_digest(previous + conditioning["identity"])
+                recorder.continuous_enclosure["proof_chain_sha256"] = text_digest(
+                    previous + proof_hash
+                )
                 recorder.continuous_enclosure["accepted_steps"] += 1
                 recorder.continuous_enclosure["accepted_duration_s"] = t
                 recorder.continuous_enclosure["exact_accepted_duration_s"] = str(

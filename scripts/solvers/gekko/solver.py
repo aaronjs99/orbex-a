@@ -28,7 +28,6 @@ from orbexa.solvers.constraints import (
     affine_rows,
     bound_arrays,
     pairwise_rows,
-    target_data,
     target_poses,
 )
 from orbexa.solvers.proposals import AffinePrediction
@@ -202,7 +201,7 @@ class GekkoSolver(SolverBase):
             Raises ValueError for a composite target, a side corridor or another
             operation, which have no equations here.
         """
-        target = target_data(problem)
+        target = problem.extra_params.get("target_params") or {}
         if not target:
             return
         operation, shape = target.get("operation"), target.get("shape")

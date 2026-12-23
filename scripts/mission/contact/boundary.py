@@ -15,7 +15,8 @@ from fractions import Fraction
 
 import numpy as np
 from orbexa.common.intervals import _ARB_LOCK, IntervalBox, _Arithmetic
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.common.serialization import fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 from orbexa.proofs.numerics.rigid_interval import (
     add,
     cross,

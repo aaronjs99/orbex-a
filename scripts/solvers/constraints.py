@@ -9,38 +9,18 @@ import numpy as np
 from orbexa.common.geometry.algebra import tait_bryan_to_rotation_matrix
 
 # Entries of extra_params that every backend reads, or may ignore without solving a
-# different problem: the dynamics, the clock data and the initial guesses.
+# different problem: the dynamics, the start anomaly and the initial guesses.
 COMMON_PARAMETERS = frozenset(
     {
         "control_initial_guess",
         "disturbance_callable",
         "disturbance_vector",
         "dynamics_callable",
-        "eccentricity",
-        "mean_motion",
         "start_anom",
         "state_initial_guess",
-        "time_periapsis",
         "u_0",
     }
 )
-
-
-def target_data(problem):
-    """Return target_params without the pairwise constraints it may also carry."""
-    target = dict(problem.extra_params.get("target_params") or {})
-    target.pop("pairwise_constraints", None)
-    return target
-
-
-def pairwise_constraints(problem):
-    """Return the pairwise constraints, given under their own name or in target_params."""
-    extra = problem.extra_params
-    return (
-        extra.get("pairwise_constraints")
-        or (extra.get("target_params") or {}).get("pairwise_constraints")
-        or []
-    )
 
 
 def declared_features(problem):
@@ -49,16 +29,13 @@ def declared_features(problem):
     An entry counts when it is outside COMMON_PARAMETERS and is not None or False. An
     empty target or an empty list of constraints declares nothing.
     """
-    declared = {
-        **problem.extra_params,
-        "affine_constraints": problem.extra_params.get("affine_constraints") or None,
-        "pairwise_constraints": pairwise_constraints(problem) or None,
-        "target_params": target_data(problem) or None,
-    }
     return {
         name
-        for name, value in declared.items()
-        if name not in COMMON_PARAMETERS and value is not None and value is not False
+        for name, value in problem.extra_params.items()
+        if name not in COMMON_PARAMETERS
+        and value is not None
+        and value is not False
+        and not (isinstance(value, (dict, list, tuple)) and len(value) == 0)
     }
 
 
@@ -122,7 +99,7 @@ def pairwise_rows(problem):
         shape or a negative or nonfinite value.
     """
     rows = []
-    for pair in pairwise_constraints(problem):
+    for pair in problem.extra_params.get("pairwise_constraints") or []:
         positions = np.asarray(pair["reference_positions"], dtype=float)
         if positions.shape == (3,):
             positions = np.tile(positions, (problem.num_steps, 1))

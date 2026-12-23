@@ -18,10 +18,8 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import copy
-import hashlib
 from dataclasses import asdict, dataclass, replace
 from fractions import Fraction
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -32,9 +30,9 @@ from orbexa.common.intervals import (
     _ProofUnresolved,
 )
 from orbexa.common.layout import PACKAGE_ROOT
+from orbexa.common.serialization import file_digest, fingerprint, text_digest
 from orbexa.mission.contact.enclosure import ContactStepEncloser
 from orbexa.mission.contact.lock.chart import positioner_motion
-from orbexa.models.dynamics.reference_frame import fingerprint
 from orbexa.proofs.numerics.rigid_interval import (
     add,
     cross,
@@ -112,9 +110,7 @@ def _source_manifest():
         "models/geometry/composite.py",
         "common/layout.py",
     )
-    return {
-        name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names
-    }
+    return {name: file_digest(root / name) for name in names}
 
 
 def _pad_inventory(contact, count):
@@ -1176,9 +1172,7 @@ class FiniteLockTransition:
                         )
                     values = candidate
                     executed.append(record)
-                    chain = hashlib.sha256(
-                        ((chain or "") + record["proof_sha256"]).encode("ascii")
-                    ).hexdigest()
+                    chain = text_digest((chain or "") + record["proof_sha256"])
                     elapsed = q1
         except (ImportError, _ProofUnresolved, ArithmeticError, ValueError) as error:
             audit["preflight_evidence"] = {
@@ -1319,7 +1313,7 @@ class FiniteLockTransition:
             "physical_end_time_s": fleet.started,
             "accepted_elapsed_s": 0.0,
             "exact_accepted_elapsed_s": "0",
-            "source_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "source_sha256": file_digest(__file__),
             "source_files": _source_manifest(),
             "retained_locked_pad_energy_j": contact.audit["final_contact_potential_j"],
             "retained_locked_pad_energy_enclosure_j": inventory_energy.as_dict(),
@@ -1441,9 +1435,9 @@ class FiniteLockTransition:
                         "checks": checks,
                     }
                     digest = fingerprint(proof)
-                    audit["proof_chain_sha256"] = hashlib.sha256(
-                        ((audit["proof_chain_sha256"] or "") + digest).encode("ascii")
-                    ).hexdigest()
+                    audit["proof_chain_sha256"] = text_digest(
+                        (audit["proof_chain_sha256"] or "") + digest
+                    )
                     audit["step_records"].append(
                         {
                             "exact_start_time_s": str(time),

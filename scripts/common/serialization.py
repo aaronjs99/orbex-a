@@ -1,4 +1,4 @@
-"""serialization.py: Plain JSON conversion and canonical SHA-256 digests of records.
+"""serialization.py: Canonical JSON text and SHA-256 digests of records and files.
 
 Copyright: Aaron John Sabu
 """
@@ -128,9 +128,27 @@ class CanonicalRecord:
         }
 
 
+def fingerprint(record):
+    """Return the SHA-256 hex digest of the canonical JSON text of a record.
+
+    A certificate with a ``record_json`` text enters as that text. Raises ValueError
+    when the record contains NaN or infinity.
+    """
+    return text_digest(canonical_json(record))
+
+
 def digest(value):
     """Return the SHA-256 hex digest of the canonical JSON form of ``plain(value)``.
 
     Raises ValueError for a non-finite float.
     """
-    return text_digest(canonical_json(plain(value)))
+    return fingerprint(plain(value))
+
+
+def file_digest(path):
+    """Return the SHA-256 hex digest of the file at path, read in 1 MiB blocks."""
+    result = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            result.update(block)
+    return result.hexdigest()

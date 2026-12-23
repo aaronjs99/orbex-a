@@ -18,7 +18,8 @@ import time
 from pathlib import Path
 
 from orbexa.common.pickling import RecordPickler, RecordUnpickler
-from orbexa.evidence.artifacts import _sha, sync_directory
+from orbexa.common.serialization import file_digest
+from orbexa.evidence.artifacts import sync_directory
 
 SNAPSHOT_SCHEMA = "orbexa.mission-snapshot.v1"
 
@@ -69,7 +70,7 @@ class MissionSnapshotStore:
             "schema": SNAPSHOT_SCHEMA,
             **record,
             "state_file": path.name,
-            "state_sha256": _sha(path),
+            "state_sha256": file_digest(path),
             "state_bytes": path.stat().st_size,
             "save_wall_s": time.perf_counter() - started,
         }
@@ -109,7 +110,7 @@ class MissionSnapshotStore:
             if (
                 record["schema"] == SNAPSHOT_SCHEMA
                 and state.is_file()
-                and _sha(state) == record["state_sha256"]
+                and file_digest(state) == record["state_sha256"]
             ):
                 return record
         return None

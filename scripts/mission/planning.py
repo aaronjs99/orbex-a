@@ -269,7 +269,7 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
                     f"{chaser.chaser_id}: nonlinear planning setup refused: {error}"
                 )
                 result = PlanningStep(
-                    matrices=(),
+                    dynamics=None,
                     parameters={},
                     success=False,
                     messages=[message],
@@ -291,9 +291,10 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
         ) as pool:
             results = list(pool.map(solve, chasers))
         first = next(
-            (value[0] for value in results if value[0].matrices), results[0][0]
+            (value[0] for value in results if value[0].dynamics is not None),
+            results[0][0],
         )
-        outcome = PlanningStep(matrices=first.matrices, parameters=first.parameters)
+        outcome = PlanningStep(dynamics=first.dynamics, parameters=first.parameters)
         for result, regions, residuals in results:
             outcome.plans.update(result.plans)
             outcome.attempts.update(result.attempts)

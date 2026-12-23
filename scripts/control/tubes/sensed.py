@@ -7,21 +7,20 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
-from pathlib import Path
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
+from orbexa.common.serialization import file_digest, fingerprint
 from orbexa.control.tubes.sample_hold import (
     SENSED_TUBE_MODEL_VERSION,
     sample_hold_bounds,
 )
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 
-_TUBE_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+_TUBE_SOURCE_SHA256 = file_digest(__file__)
 
 
 def _upper(value):

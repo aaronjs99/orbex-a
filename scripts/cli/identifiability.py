@@ -81,13 +81,13 @@ class IdentifiabilityCommand:
         files, the arc, and per range the whole-prior horizon (s) and one
         certificate per duration.
         """
+        from orbexa.common.serialization import file_digest
         from orbexa.estimation.membership.distinguishability import (
             DragArc,
             DragDistinguishability,
             MeasurementAmbiguity,
         )
         from orbexa.estimation.navigation.records import StudySensorProfile
-        from orbexa.evidence.artifacts import _sha
         from orbexa.mission.profile import (
             NonlinearStudyOptions,
             controller_prior,
@@ -139,8 +139,8 @@ class IdentifiabilityCommand:
         return {
             "schema": "orbexa.drag_distinguishability.v1",
             "study_id": study["study_id"],
-            "config_sha256": _sha(config_path),
-            "study_sha256": _sha(study_path),
+            "config_sha256": file_digest(config_path),
+            "study_sha256": file_digest(study_path),
             "plant_fingerprint": digest(model.as_dict()),
             "radius_interval_m": radius,
             "semi_major_axis_upper_m": axis + margin,

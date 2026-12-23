@@ -16,7 +16,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
-from orbexa.common.serialization import canonical_json, text_digest
+from orbexa.common.serialization import canonical_json, file_digest, text_digest
 
 SCHEMA = "orbexa.nonlinear-proof-archive.v1"
 HOLD_INDEX_SCHEMA = "orbexa.nonlinear-held-index.v1"
@@ -231,15 +231,6 @@ def semantic_sha256(value, *, fast=False):
     )
     for chunk in encoder.iterencode(value):
         result.update(chunk.encode("utf-8"))
-    return result.hexdigest()
-
-
-def file_sha256(path):
-    """Return the SHA-256 hex digest of the file at path, read in 1 MiB blocks."""
-    result = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            result.update(block)
     return result.hexdigest()
 
 
@@ -535,7 +526,7 @@ class NonlinearProofArchive:
         self.closed = True
         record = {
             "schema": SCHEMA,
-            "raw_sha256": file_sha256(self.path),
+            "raw_sha256": file_digest(self.path),
             "entries": self.entries,
             "completed_holds": self.holds,
             "event_kinds": self.kinds,
@@ -596,7 +587,7 @@ class NonlinearHoldArchive:
             len(self.raw_sha256) != 64
             or self.count < 0
             or self.maximum_entry_bytes < 1
-            or file_sha256(self.path) != self.raw_sha256
+            or file_digest(self.path) != self.raw_sha256
         ):
             raise ValueError(
                 "Closed nonlinear archive source identity or count is invalid"
@@ -650,7 +641,7 @@ class NonlinearHoldArchive:
         expected. Records are yielded as they pass, so errors can occur after
         some have been yielded.
         """
-        if file_sha256(self.path) != self.raw_sha256:
+        if file_digest(self.path) != self.raw_sha256:
             raise ValueError("Nonlinear archive changed before accounting")
         entries = holds = 0
         pending = None
@@ -684,7 +675,7 @@ class NonlinearHoldArchive:
                     ),
                 )
                 if kind == "ADMITTED_BEFORE_MOTION":
-                    from orbexa.models.dynamics.reference_frame import (
+                    from orbexa.common.serialization import (
                         fingerprint as staged_fingerprint,
                     )
 
@@ -747,7 +738,7 @@ class NonlinearHoldArchive:
                 self.payload_ids_sha256 is not None
                 and rolling.hexdigest() != self.payload_ids_sha256
             )
-            or file_sha256(self.path) != self.raw_sha256
+            or file_digest(self.path) != self.raw_sha256
         ):
             raise ValueError(
                 "Nonlinear archive complete count, ordering or raw source identity changed"

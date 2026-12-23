@@ -132,7 +132,7 @@ f_a=\begin{bmatrix}\gamma r_o\\-\gamma r_o k\\0\end{bmatrix}+u+\eta.
 ```
 
 The top block is p'=v. These are the coefficients of
-`models/dynamics/orbital.py:orbital_ellp_drag` with an authoritative semi-major axis.
+`models/dynamics/orbital.py:OrbitalDragDynamics` with an authoritative semi-major axis.
 No parameter-corner extremum assumption is used. Dependency overestimation
 can widen the enclosure or prevent a proof; it cannot justify discarding an
 interior parameter value.
