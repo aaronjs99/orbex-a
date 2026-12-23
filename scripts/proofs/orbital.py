@@ -16,10 +16,10 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
-from orbexa.common import intervals as _intervals
 from orbexa.common.intervals import (
     _ARB_LOCK,
     IntervalBox,
@@ -28,7 +28,11 @@ from orbexa.common.intervals import (
     _pair,
     _ProofUnresolved,
 )
-from orbexa.proofs import reachability as _reachability
+from orbexa.common.intervals import (
+    SOURCE_SHA256 as INTERVALS_SOURCE_SHA256,
+)
+from orbexa.common.layout import PACKAGE_ROOT
+from orbexa.common.serialization import EncodedRecord, canonical_json, text_digest
 from orbexa.proofs.reachability import (
     FRAME,
     EnclosureStatus,
@@ -42,25 +46,52 @@ from orbexa.proofs.reachability import (
 from orbexa.proofs.reachability import (
     METHOD as PICARD_METHOD,
 )
+from orbexa.proofs.reachability import (
+    SOURCE_SHA256 as REACHABILITY_SOURCE_SHA256,
+)
 
 ENDPOINT_METHOD = "arb-voc-affine-orbital-endpoint-v1"
 HOLD_SCHEMA = "orbexa.orbital_hold.v1"
 ENDPOINT_SCHEMA = "orbexa.orbital_endpoint.v1"
 MODEL = "physical-lvlh-v1"
-try:
-    _LOADED_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-except OSError:
-    _LOADED_SOURCE_SHA256 = None
+_IMPLEMENTATION = {
+    "model": MODEL,
+    "frame": FRAME,
+    "picard_method": PICARD_METHOD,
+    "endpoint_method": ENDPOINT_METHOD,
+    "source_files_sha256": {
+        "common/intervals.py": INTERVALS_SOURCE_SHA256,
+        "proofs/reachability.py": REACHABILITY_SOURCE_SHA256,
+        "proofs/orbital.py": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+    },
+}
 
 
-def _json(value):
-    """Return canonical JSON text: sorted keys, compact separators, no NaN."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+def _require_loaded_sources():
+    """Require the supported source files on disk to hold the bytes that were loaded.
+
+    Outputs: raises ValueError if a file is unreadable or differs from its hash in
+    ``_IMPLEMENTATION``.
+    """
+    loaded = _IMPLEMENTATION["source_files_sha256"]
+    try:
+        found = {
+            name: hashlib.sha256((PACKAGE_ROOT / name).read_bytes()).hexdigest()
+            for name in loaded
+        }
+    except OSError as error:
+        raise ValueError(
+            "Readable supported source files are required for orbital proof identity"
+        ) from error
+    if found != loaded:
+        raise ValueError(
+            "Supported source bytes differ from the loaded orbital proof modules"
+        )
 
 
 def _digest(value):
     """Return the SHA-256 hex digest of the canonical JSON of a value."""
-    return hashlib.sha256(_json(value).encode("utf-8")).hexdigest()
+    return text_digest(canonical_json(value))
 
 
 def _sum_boxes(left, right):
@@ -82,44 +113,6 @@ def _require_box(value, dimension, name):
         )
 
 
-def _source_identity():
-    """Return the model, frame, method names and SHA-256 of the three supported sources.
-
-    Outputs: raises ValueError if a source file is unreadable or its bytes differ
-    from the hashes recorded when the modules were loaded.
-    """
-    files = {
-        "common/intervals.py": Path(_intervals.__file__),
-        "proofs/reachability.py": Path(_reachability.__file__),
-        "proofs/orbital.py": Path(__file__),
-    }
-    try:
-        hashes = {
-            name: hashlib.sha256(path.read_bytes()).hexdigest()
-            for name, path in files.items()
-        }
-    except OSError as error:
-        raise ValueError(
-            "Readable supported source files are required for orbital proof identity"
-        ) from error
-    loaded = {
-        "common/intervals.py": _intervals._LOADED_SOURCE_SHA256,
-        "proofs/reachability.py": _reachability._LOADED_SOURCE_SHA256,
-        "proofs/orbital.py": _LOADED_SOURCE_SHA256,
-    }
-    if hashes != loaded:
-        raise ValueError(
-            "Supported source bytes differ from the loaded orbital proof modules"
-        )
-    return {
-        "model": MODEL,
-        "frame": FRAME,
-        "picard_method": PICARD_METHOD,
-        "endpoint_method": ENDPOINT_METHOD,
-        "source_files_sha256": hashes,
-    }
-
-
 def _box_record(value, name):
     """Rebuild an IntervalBox from its complete exported record.
 
@@ -134,7 +127,7 @@ def _box_record(value, name):
     }:
         raise ValueError(f"{name} requires the complete exact box record")
     result = IntervalBox(value["exact_lower"], value["exact_upper"])
-    if _json(result.as_dict()) != _json(value):
+    if canonical_json(result.as_dict()) != canonical_json(value):
         raise ValueError(f"{name} exact and exported bounds disagree")
     return result
 
@@ -186,7 +179,7 @@ class OrbitalHoldContext:
                 "An explicit supported proof policy with at least 128 bits is required"
             )
         object.__setattr__(self, "anomaly_domain", domain)
-        _json(self.as_dict())
+        canonical_json(self)
 
     def as_dict(self):
         """Return a serializable record of model, domain, limits, hash and policy."""
@@ -204,6 +197,11 @@ class OrbitalHoldContext:
             "model_source_sha256": self.model_source_sha256,
             "proof_policy": policy,
         }
+
+    @cached_property
+    def record_json(self):
+        """Return the cached canonical JSON text of the context."""
+        return canonical_json(self.as_dict())
 
 
 @dataclass(frozen=True)
@@ -239,7 +237,7 @@ class OrbitalHoldRequest:
             )
         object.__setattr__(self, "start_anomaly", start)
         object.__setattr__(self, "hold_width", width)
-        _json(self.as_dict())
+        canonical_json(self.as_dict())
 
     def as_dict(self):
         """Return a serializable record of the request with exact scalars as strings."""
@@ -277,32 +275,29 @@ class OrbitalHoldRequest:
             )
         except (KeyError, TypeError, ArithmeticError) as error:
             raise ValueError("Malformed orbital hold request") from error
-        if _json(result.as_dict()) != _json(value):
+        if canonical_json(result.as_dict()) != canonical_json(value):
             raise ValueError("The hold request is not in its exact canonical form")
         return result
 
 
 @dataclass(frozen=True)
 class OrbitalEndpointCertificate:
-    """Immutable evidence only; restore through OrbitalHoldProofService."""
+    """Immutable evidence only; restore through OrbitalHoldProofService.
 
-    _record_json: str = field(repr=False)
+    ``endpoint`` is the refined intersection box that ``record_json`` also states.
+    """
+
+    endpoint: IntervalBox
+    record_json: str = field(repr=False)
 
     def as_dict(self):
         """Return the stored endpoint record decoded from JSON."""
-        return json.loads(self._record_json)
+        return json.loads(self.record_json)
 
-    @property
+    @cached_property
     def fingerprint(self):
-        """Return the SHA-256 hex digest of the stored record text."""
-        return hashlib.sha256(self._record_json.encode("utf-8")).hexdigest()
-
-    @property
-    def endpoint(self):
-        """Return the refined intersection endpoint box from the record."""
-        return _box_record(
-            self.as_dict()["refined_intersection_endpoint"], "Refined endpoint"
-        )
+        """Return the cached SHA-256 hex digest of the stored record text."""
+        return text_digest(self.record_json)
 
 
 @dataclass(frozen=True)
@@ -311,41 +306,28 @@ class OrbitalHeldFlow:
 
     proven reports this result's status, not authenticity of arbitrary
     user-constructed/deserialized instances. Use the service's fresh prove
-    or authoritative rebuild boundary before relying on saved evidence.
+    or authoritative rebuild boundary before relying on saved evidence. The
+    canonical record text is fixed at construction and carries the identity.
     """
 
     picard_flow: FlowCertificate
     endpoint_certificate: OrbitalEndpointCertificate | None
-    _record_json: str = field(repr=False)
+    status: EnclosureStatus
+    record_json: str = field(repr=False)
 
     def as_dict(self):
-        """Return the hold record after checking it matches the held certificates.
+        """Return the stored hold record decoded from JSON."""
+        return json.loads(self.record_json)
 
-        Outputs: raises ValueError if the Picard flow or endpoint certificate no
-        longer matches the stored record.
-        """
-        record = json.loads(self._record_json)
-        if (
-            _json(self.picard_flow.as_dict()) != _json(record["picard_flow"])
-            or (
-                None
-                if self.endpoint_certificate is None
-                else self.endpoint_certificate.as_dict()
-            )
-            != record["endpoint_certificate"]
-        ):
-            raise ValueError("Orbital hold evidence changed after construction")
-        return record
-
-    @property
+    @cached_property
     def fingerprint(self):
-        """Return the digest of the checked hold record."""
-        return _digest(self.as_dict())
+        """Return the cached SHA-256 hex digest of the stored record text."""
+        return text_digest(self.record_json)
 
     @property
     def proven(self):
-        """Return True when the recorded status is EnclosureStatus.PROVEN."""
-        return self.as_dict()["status"] == EnclosureStatus.PROVEN.value
+        """Return True when the status is EnclosureStatus.PROVEN."""
+        return self.status == EnclosureStatus.PROVEN
 
     @property
     def endpoint(self):
@@ -357,32 +339,109 @@ class OrbitalHeldFlow:
         )
 
 
+class _HoldTransition:
+    """Part of the variation-of-constants endpoint that all agents of a hold share.
+
+    The coefficients are frozen at the start anomaly. ``transition`` encloses the
+    exponential of the frozen system augmented with its forcing, and ``positive`` the
+    exponential of the absolute frozen matrix. ``records`` holds the exported values.
+    """
+
+    def __init__(self, start, width, model, ar):
+        """Enclose the coefficients over the hold and both matrix exponentials.
+
+        Inputs: start and width are exact anomalies (rad); ar is Arb arithmetic at the
+        proof precision, under the Arb lock.
+        """
+        self.h = h = ar.scalar(width)
+        matrix_start, affine_start, _ = _orbital_coefficients(
+            ar.scalar(start), model, ar
+        )
+        self.f0 = f0 = tuple(
+            tuple(ar.exact_point(value.mid()) for value in row) for row in matrix_start
+        )
+        self.b0 = tuple(ar.exact_point(value.mid()) for value in affine_start)
+        self.matrix, self.affine, _ = _orbital_coefficients(
+            ar.interval((start, start + width)), model, ar
+        )
+        self.transition = ar.arb_mat(
+            [
+                [
+                    ar.scalar(f0[i][j]) * h
+                    if i < 6 and j < 6
+                    else h
+                    if i < 6 and j == i + 6
+                    else ar.arb(0)
+                    for j in range(12)
+                ]
+                for i in range(12)
+            ]
+        ).exp()
+        self.positive = ar.arb_mat(
+            [[ar.scalar(abs(value)) * h for value in row] for row in f0]
+        ).exp()
+
+        def matrix_box(rows):
+            """Return the exported boxes of the rows of an Arb matrix."""
+            return EncodedRecord(
+                canonical_json([ar.box(tuple(row)).as_dict() for row in rows])
+            )
+
+        self.records = {
+            "frozen_exact_F0": [[str(value) for value in row] for row in f0],
+            "frozen_exact_b0": [str(value) for value in self.b0],
+            "coefficient_matrix_enclosure": matrix_box(self.matrix),
+            "affine_enclosure": ar.box(self.affine).as_dict(),
+            "matrix_E_enclosure": matrix_box(
+                [[self.transition[i, j] for j in range(6)] for i in range(6)]
+            ),
+            "matrix_G_enclosure": matrix_box(
+                [[self.transition[i, j + 6] for j in range(6)] for i in range(6)]
+            ),
+            "matrix_exp_abs_F0_h_enclosure": matrix_box(
+                [[self.positive[i, j] for j in range(6)] for i in range(6)]
+            ),
+        }
+
+
 @dataclass(frozen=True)
 class OrbitalHoldProofService:
     """Own and authenticate the supported Picard-plus-VoC proof construction.
 
-    No arbitrary flow/coefficients/actuator callback is accepted. Instances
-    bind exact source bytes and refuse a source change before subsequent use.
+    No arbitrary flow/coefficients/actuator callback is accepted. An instance
+    keeps the source hashes it was built with and refuses to prove under others, so an
+    instance saved before a source change is refused after it. It also refuses once a
+    source file on disk differs from the loaded code. The transition of the latest
+    hold is kept, because every agent of a hold needs the same one.
     This service neither narrows a prior nor establishes real-plant validity.
     """
 
     context: OrbitalHoldContext
-    _implementation_json: str = field(init=False, repr=False)
+    _implementation: dict = field(init=False, repr=False)
+    _latest: dict = field(init=False, repr=False, compare=False, default_factory=dict)
 
     def __post_init__(self):
-        """Bind the exact source identity to the service.
+        """Bind the source identity of the loaded proof modules to the service.
 
-        Outputs: raises ValueError if context is not exactly OrbitalHoldContext or the
-        source identity cannot be established.
+        Outputs: raises ValueError if context is not exactly OrbitalHoldContext or a
+        source file differs from the loaded code.
         """
         if type(self.context) is not OrbitalHoldContext:
             raise ValueError("An explicit OrbitalHoldContext is required")
-        object.__setattr__(self, "_implementation_json", _json(_source_identity()))
+        _require_loaded_sources()
+        object.__setattr__(self, "_implementation", _IMPLEMENTATION)
 
-    @property
-    def _implementation(self):
-        """Return the bound source identity decoded from JSON."""
-        return json.loads(self._implementation_json)
+    def __getstate__(self):
+        """Return the fields without the latest transition; Arb cannot be saved."""
+        return {**self.__dict__, "_latest": {}}
+
+    def _transition(self, start, width, ar):
+        """Return the shared transition of the hold. The caller holds the Arb lock."""
+        if (start, width) not in self._latest:
+            transition = _HoldTransition(start, width, self.context.model, ar)
+            self._latest.clear()
+            self._latest[start, width] = transition
+        return self._latest[start, width]
 
     def _validate(self, request, swept_entry):
         """Check a request against the bound sources, domain, input authority and entry.
@@ -398,7 +457,8 @@ class OrbitalHoldProofService:
             raise ValueError(
                 "Use an exact OrbitalHoldRequest, not a supplied flow certificate"
             )
-        if _source_identity() != self._implementation:
+        _require_loaded_sources()
+        if self._implementation != _IMPLEMENTATION:
             raise ValueError("The bound orbital proof implementation changed")
         lower, upper = self.context.anomaly_domain
         if (
@@ -474,20 +534,20 @@ class OrbitalHoldProofService:
             "schema": HOLD_SCHEMA,
             "status": status.value,
             "reason": reason,
-            "context": context.as_dict(),
+            "context": context,
             "implementation": self._implementation,
             "request": request.as_dict(),
             "picard_request": source_request.as_dict(),
-            "picard_flow": flow.as_dict(),
+            "picard_flow": flow,
             "picard_flow_fingerprint": flow.fingerprint,
-            "endpoint_certificate": None if endpoint is None else endpoint.as_dict(),
+            "endpoint_certificate": endpoint,
             "endpoint_certificate_fingerprint": None
             if endpoint is None
             else endpoint.fingerprint,
             "input_semantics": "One unknown constant vector per exact hold plus separately bounded measurable varying actuator delivery",
             "scope": "Analytical orbital held-flow and endpoint proof only; no fleet, terminal, runtime fallback or hardware claim",
         }
-        return OrbitalHeldFlow(flow, endpoint, _json(record))
+        return OrbitalHeldFlow(flow, endpoint, status, canonical_json(record))
 
     def _refine(self, flow, request):
         """Compute the variation-of-constants endpoint and intersect it with Picard.
@@ -500,21 +560,9 @@ class OrbitalHoldProofService:
         import flint
 
         config, model = self.context.reachability_config, self.context.model
-        q, width = request.start_anomaly, request.hold_width
         with _ARB_LOCK, flint.ctx.workprec(config.precision_bits):
             ar = _ArbArithmetic(flint)
-            h = ar.scalar(width)
-            matrix_start, affine_start, _ = _orbital_coefficients(
-                ar.scalar(q), model, ar
-            )
-            f0 = tuple(
-                tuple(ar.exact_point(value.mid()) for value in row)
-                for row in matrix_start
-            )
-            b0 = tuple(ar.exact_point(value.mid()) for value in affine_start)
-            matrix, affine, _ = _orbital_coefficients(
-                ar.interval((q, q + width)), model, ar
-            )
+            hold = self._transition(request.start_anomaly, request.hold_width, ar)
             swept = ar.vector(flow.swept_state)
             total = _sum_boxes(
                 self.context.acceleration_disturbance, request.varying_actuator_error
@@ -522,8 +570,11 @@ class OrbitalHoldProofService:
             process = (ar.arb(0),) * 3 + ar.vector(total)
             residual = tuple(
                 sum(
-                    ((matrix[i][j] - ar.scalar(f0[i][j])) * swept[j] for j in range(6)),
-                    affine[i] - ar.scalar(b0[i]) + process[i],
+                    (
+                        (hold.matrix[i][j] - ar.scalar(hold.f0[i][j])) * swept[j]
+                        for j in range(6)
+                    ),
+                    hold.affine[i] - ar.scalar(hold.b0[i]) + process[i],
                 )
                 for i in range(6)
             )
@@ -532,28 +583,14 @@ class OrbitalHoldProofService:
                 max(abs(lo), abs(hi))
                 for lo, hi in zip(residual_box.lower, residual_box.upper)
             )
-            augmented = flint.arb_mat(
-                [
-                    [
-                        ar.scalar(f0[i][j]) * h
-                        if i < 6 and j < 6
-                        else h
-                        if i < 6 and j == i + 6
-                        else ar.arb(0)
-                        for j in range(12)
-                    ]
-                    for i in range(12)
-                ]
-            )
-            transition = augmented.exp()
-            positive = flint.arb_mat(
-                [[ar.scalar(abs(value)) * h for value in row] for row in f0]
-            ).exp()
             error = ar.box(
                 tuple(
-                    h
+                    hold.h
                     * sum(
-                        (positive[i, j] * ar.scalar(residual_abs[j]) for j in range(6)),
+                        (
+                            hold.positive[i, j] * ar.scalar(residual_abs[j])
+                            for j in range(6)
+                        ),
                         ar.arb(0),
                     )
                     for i in range(6)
@@ -561,12 +598,12 @@ class OrbitalHoldProofService:
             ).upper
             initial = ar.vector(request.initial_state)
             held = (ar.arb(0),) * 3 + ar.vector(request.constant_input)
-            forcing = tuple(ar.scalar(value) + u for value, u in zip(b0, held))
+            forcing = tuple(ar.scalar(value) + u for value, u in zip(hold.b0, held))
             base = tuple(
                 sum(
                     (
-                        transition[i, j] * initial[j]
-                        + transition[i, j + 6] * forcing[j]
+                        hold.transition[i, j] * initial[j]
+                        + hold.transition[i, j + 6] * forcing[j]
                         for j in range(6)
                     ),
                     ar.arb(0),
@@ -586,12 +623,8 @@ class OrbitalHoldProofService:
                     "Independent Picard and VoC endpoints have empty intersection"
                 )
             endpoint = IntervalBox(lo, hi)
-
-            def matrix_box(rows):
-                """Return the exported box records of each row of an Arb matrix."""
-                return [ar.box(tuple(row)).as_dict() for row in rows]
-
             record = {
+                **hold.records,
                 "schema": ENDPOINT_SCHEMA,
                 "method": ENDPOINT_METHOD,
                 "precision_bits": config.precision_bits,
@@ -599,7 +632,7 @@ class OrbitalHoldProofService:
                 "frame": FRAME,
                 "model": MODEL,
                 "model_bounds": model.as_dict(),
-                "context_fingerprint": _digest(self.context.as_dict()),
+                "context_fingerprint": _digest(self.context),
                 "implementation_fingerprint": _digest(self._implementation),
                 "request": request.as_dict(),
                 "source_picard_request": flow.request,
@@ -608,21 +641,8 @@ class OrbitalHoldProofService:
                 ),
                 "picard_flow_fingerprint": flow.fingerprint,
                 "validated_picard_swept_state": flow.swept_state.as_dict(),
-                "frozen_exact_F0": [[str(value) for value in row] for row in f0],
-                "frozen_exact_b0": [str(value) for value in b0],
-                "coefficient_matrix_enclosure": matrix_box(matrix),
-                "affine_enclosure": ar.box(affine).as_dict(),
                 "residual_enclosure": residual_box.as_dict(),
                 "residual_abs_upper": tuple(map(str, residual_abs)),
-                "matrix_E_enclosure": matrix_box(
-                    [[transition[i, j] for j in range(6)] for i in range(6)]
-                ),
-                "matrix_G_enclosure": matrix_box(
-                    [[transition[i, j + 6] for j in range(6)] for i in range(6)]
-                ),
-                "matrix_exp_abs_F0_h_enclosure": matrix_box(
-                    [[positive[i, j] for j in range(6)] for i in range(6)]
-                ),
                 "error_radius_upper": tuple(map(str, error)),
                 "raw_voc_endpoint": raw.as_dict(),
                 "original_picard_endpoint": flow.endpoint.as_dict(),
@@ -633,7 +653,7 @@ class OrbitalHoldProofService:
                 "status": "CONDITIONAL_PROVEN_ENDPOINT_ONLY",
                 "theorem": "Constant held input uses G; varying delivery and process are included once in the residual; original genuine Picard swept family remains unchanged",
             }
-            return OrbitalEndpointCertificate(_json(record))
+            return OrbitalEndpointCertificate(endpoint, canonical_json(record))
 
     def rebuild(self, evidence: Mapping[str, Any] | OrbitalHeldFlow):
         """Reprove complete saved evidence; status flags/digests alone cannot pass."""
@@ -662,9 +682,8 @@ class OrbitalHoldProofService:
                 set(saved) != expected_keys
                 or saved["schema"] != HOLD_SCHEMA
                 or saved["status"] != EnclosureStatus.PROVEN.value
-                or _json(saved["context"]) != _json(self.context.as_dict())
-                or _json(saved["implementation"]) != _json(self._implementation)
-                or _source_identity() != self._implementation
+                or canonical_json(saved["context"]) != self.context.record_json
+                or saved["implementation"] != self._implementation
             ):
                 raise ValueError(
                     "Saved hold method, retained context or implementation identity changed"
@@ -684,7 +703,7 @@ class OrbitalHoldProofService:
                 saved["picard_request"]["initial_state"], "Original Picard entry"
             )
             rebuilt = self.prove(request, swept_entry=entry)
-            if not rebuilt.proven or _json(rebuilt.as_dict()) != _json(saved):
+            if not rebuilt.proven or rebuilt.record_json != canonical_json(saved):
                 raise ValueError(
                     "Reconstructed orbital proof differs from saved evidence"
                 )

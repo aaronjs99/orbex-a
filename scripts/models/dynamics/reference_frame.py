@@ -9,12 +9,13 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
 from pathlib import Path
+
+from orbexa.common.serialization import canonical_json, text_digest
 
 _SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
@@ -57,13 +58,10 @@ def bounds(value):
 def fingerprint(record):
     """Return the SHA-256 hex digest of the canonical JSON encoding of ``record``.
 
-    The encoding uses sorted keys and compact separators. Raises ValueError when
-    ``record`` contains NaN or infinity."""
-    return hashlib.sha256(
-        json.dumps(
-            record, sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode()
-    ).hexdigest()
+    The encoding uses sorted keys and compact separators, and writes a certificate
+    with a ``record_json`` text as that text. Raises ValueError when ``record``
+    contains NaN or infinity."""
+    return text_digest(canonical_json(record))
 
 
 class FloatArithmetic:

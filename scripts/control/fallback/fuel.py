@@ -6,6 +6,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 from types import MappingProxyType
 
 from orbexa.models.dynamics.reference_frame import exact, fingerprint
@@ -117,7 +118,7 @@ class FleetFuelBudget:
             "fuel_domain_id": self.fuel_domain_id,
         }
 
-    @property
+    @cached_property
     def fingerprint(self):
-        """Return the SHA-256 fingerprint of ``as_dict()``."""
+        """Return the cached SHA-256 fingerprint of ``as_dict()``."""
         return fingerprint(self.as_dict())

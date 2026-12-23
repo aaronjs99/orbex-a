@@ -9,13 +9,34 @@ import itertools
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
-from math import comb
+from math import comb, perm
 from typing import Any
 
 from orbexa.common.intervals import IntervalBox, _exact
 from orbexa.control.fallback.refuge import _identity, _scope, fingerprint
 
 POLYNOMIAL_PEER_METHOD = "exact-same-time-polynomial-reference-peer-v1"
+
+
+def _derivative(coefficients, order):
+    """Return the coefficients of the order-th derivative of a polynomial.
+
+    Coefficients are ascending powers. Order zero returns the input, and a polynomial
+    differentiated past its degree yields (Fraction(0),).
+    """
+    if order == 0:
+        return coefficients
+    return tuple(
+        value * perm(i, order) for i, value in enumerate(coefficients) if i >= order
+    ) or (Fraction(0),)
+
+
+def _polynomial(coefficients, value):
+    """Evaluate ascending-power coefficients at value by Horner's rule."""
+    total = coefficients[-1]
+    for coefficient in reversed(coefficients[:-1]):
+        total = total * value + coefficient
+    return total
 
 
 def _polynomial_shift(coefficients, offset):
@@ -51,45 +72,63 @@ def _polynomial_range(coefficients, lower, upper):
 
 
 @dataclass(frozen=True)
-class PolynomialReferenceSpan:
-    """Hold three exact polynomials, one per axis, on one clock interval."""
+class PolynomialReferencePiece:
+    """Three axis polynomials of the position on one finite reference-clock interval.
+
+    Coefficients are ascending powers of (q - start), at most six per axis; start, end
+    and q are unwrapped-anomaly reference-clock values.
+    """
 
     start: Any
     end: Any
     coefficients: Any
 
     def __post_init__(self):
-        """Validate the scope and convert coefficients to exact numbers.
+        """Convert the scope and coefficients to exact values and validate them.
 
         Raises ValueError unless there are three nonempty rows of at most six
-        coefficients each.
+        coefficients.
         """
         start, end = _scope(self.start, self.end)
         rows = tuple(tuple(map(_exact, row)) for row in self.coefficients)
         if len(rows) != 3 or any(not row or len(row) > 6 for row in rows):
-            raise ValueError(
-                "Three exact polynomials of degree at most five are required"
-            )
+            raise ValueError("Three polynomials of degree at most five are required")
         object.__setattr__(self, "start", start)
         object.__setattr__(self, "end", end)
         object.__setattr__(self, "coefficients", rows)
 
-    def jet(self, q, order):
-        """Return the derivative of the given order at clock q, one value per axis.
+    def jets(self, q):
+        """Return the exact value, first and second derivative of each axis at clock q.
 
-        Coefficients are ascending powers of (q - start); the result is exact.
+        Raises ValueError if q lies outside [start, end].
         """
-        value = _exact(q) - self.start
-        result = []
-        for row in self.coefficients:
-            derivative = row
-            for _ in range(order):
-                derivative = tuple(i * c for i, c in enumerate(derivative) if i) or (
-                    Fraction(0),
-                )
-            shifted = _polynomial_shift(derivative, value)
-            result.append(shifted[0])
-        return tuple(result)
+        q = _exact(q)
+        if not self.start <= q <= self.end:
+            raise ValueError("Polynomial query exceeds its finite piece")
+        offset = q - self.start
+        return tuple(
+            tuple(
+                _polynomial(_derivative(row, order), offset)
+                for row in self.coefficients
+            )
+            for order in range(3)
+        )
+
+    def enclose(self, start, end, order):
+        """Return an IntervalBox enclosing the order-th derivative of each axis.
+
+        The range over [start, end] is bounded exactly by the Bernstein convex hull.
+        Raises ValueError unless self.start <= start <= end <= self.end.
+        """
+        if not self.start <= start <= end <= self.end:
+            raise ValueError("Polynomial range exceeds its finite piece")
+        pairs = tuple(
+            _polynomial_range(
+                _derivative(row, order), start - self.start, end - self.start
+            )
+            for row in self.coefficients
+        )
+        return IntervalBox(tuple(lo for lo, _ in pairs), tuple(hi for _, hi in pairs))
 
 
 @dataclass(frozen=True)
@@ -108,21 +147,19 @@ class PolynomialReferenceSource:
     def __post_init__(self):
         """Validate that the pieces form one gap-free C2 reference and identities.
 
-        Raises TypeError for empty or non-PolynomialReferenceSpan pieces, ValueError
+        Raises TypeError for empty or non-PolynomialReferencePiece pieces, ValueError
         if adjacent pieces do not meet or their value, first and second derivatives
         differ at the joint, or if an identity is blank.
         """
         pieces = tuple(self.pieces)
         if not pieces or any(
-            type(piece) is not PolynomialReferenceSpan for piece in pieces
+            type(piece) is not PolynomialReferencePiece for piece in pieces
         ):
             raise TypeError(
                 "Complete typed exact polynomial reference pieces are required"
             )
         for old, new in itertools.pairwise(pieces):
-            if old.end != new.start or any(
-                old.jet(old.end, k) != new.jet(new.start, k) for k in range(3)
-            ):
+            if old.end != new.start or old.jets(old.end) != new.jets(new.start):
                 raise ValueError(
                     "Polynomial peer sources must cover one gap-free C2 reference"
                 )
@@ -302,13 +339,3 @@ class PolynomialPeerBounds:
             )
         object.__setattr__(self, "first_omega", first)
         object.__setattr__(self, "second_omega", second)
-
-
-def _reference_methods(provider):
-    """Return the underlying functions of the provider's sample, bounds and
-    polynomial_source methods.
-    """
-    return tuple(
-        getattr(value, "__func__", value)
-        for value in (provider.sample, provider.bounds, provider.polynomial_source)
-    )

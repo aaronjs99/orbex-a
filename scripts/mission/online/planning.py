@@ -17,6 +17,7 @@ from fractions import Fraction
 
 from orbexa.common.intervals import IntervalBox, _exact
 from orbexa.control.fallback.plan import FleetFallbackPlan
+from orbexa.control.fallback.polynomial import PolynomialReferencePiece
 from orbexa.control.fallback.refuge import fingerprint
 from orbexa.control.fallback.replacement import prepare_fleet_replacement
 from orbexa.control.fallback.runtime import FleetAdmissionRuntime
@@ -25,10 +26,7 @@ from orbexa.mission.safety.candidates import construct_refuge_plan
 from orbexa.mission.safety.drift import NonlinearZeroDriftBounds
 from orbexa.mission.safety.geometry import AnyProperTargetPose
 from orbexa.mission.safety.providers import FixedProofProvider
-from orbexa.mission.safety.reference import (
-    C2RefugeReference,
-    PolynomialReferencePiece,
-)
+from orbexa.mission.safety.reference import C2RefugeReference
 
 
 class _PreparationRuntime(FleetAdmissionRuntime):
@@ -37,11 +35,10 @@ class _PreparationRuntime(FleetAdmissionRuntime):
     def __init__(self, snapshot):
         """Build the view from a snapshot after checking it is complete and affordable.
 
-        Raises ValueError unless the plan passes integrity, is admissible, covers the
-        snapshot q, the fuel covers exactly the plan's agents with nonnegative values,
-        and the fuel meets the plan's remaining requirement from q.
+        Raises ValueError unless the plan is admissible and covers the snapshot q, the
+        fuel covers exactly the plan's agents with nonnegative values, and the fuel
+        meets the plan's remaining requirement from q.
         """
-        snapshot.plan.verify_integrity()
         if (
             not snapshot.plan.certificate.admissible
             or not snapshot.plan.certificate.start

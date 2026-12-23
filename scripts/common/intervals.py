@@ -10,16 +10,14 @@ import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property
 from numbers import Integral
 from pathlib import Path
 from threading import RLock
 from typing import Any
 
 _ARB_LOCK = RLock()
-try:
-    _LOADED_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-except OSError:
-    _LOADED_SOURCE_SHA256 = None
+SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
 def _exact(value: Any) -> Fraction:
@@ -64,11 +62,9 @@ def _float_outward(value: Fraction, upward: bool) -> float:
         if (rounded > 0) == upward:
             return rounded
         return math.nextafter(rounded, -math.inf if upward is False else math.inf)
-    if (
-        Fraction.from_float(rounded) < value
-        if upward
-        else Fraction.from_float(rounded) > value
-    ):
+    numerator, denominator = rounded.as_integer_ratio()
+    excess = numerator * value.denominator - value.numerator * denominator
+    if excess < 0 if upward else excess > 0:
         rounded = math.nextafter(rounded, math.inf if upward else -math.inf)
     return rounded
 
@@ -152,36 +148,24 @@ class IntervalBox:
             tuple(_float_outward(v, True) for v in self.upper),
         )
 
-    def as_dict(self) -> dict:
-        """Export the box as a new dict.
-
-        Outputs: keys ``lower`` and ``upper`` (outward float bounds) and
-        ``exact_lower`` and ``exact_upper`` (rational strings). The derived
-        values are cached on the box and recomputed whenever the exact endpoints
-        no longer match the cache key.
-        """
-        # Repeated certificate fingerprints export the same immutable boxes.
-        # Cache only derived immutable tuples, with copied exact primitive
-        # endpoints as the guard. Even a caller bypassing the frozen dataclass
-        # or mutating a Fraction cannot hide changed bounds behind this cache.
-        key = (
-            tuple((v.numerator, v.denominator) for v in self.lower),
-            tuple((v.numerator, v.denominator) for v in self.upper),
-        )
-        cached = getattr(self, "_export_cache", None)
-        if cached is None or cached[0] != key:
-            lo, hi = self.float_bounds()
-            values = (lo, hi, tuple(map(str, self.lower)), tuple(map(str, self.upper)))
-            cached = (key, values)
-            object.__setattr__(self, "_export_cache", cached)
-        lo, hi, exact_lo, exact_hi = cached[1]
-        # Callers own their dictionary; changing it never changes a later export.
+    @cached_property
+    def _export(self) -> dict:
+        """Return the cached values of ``as_dict``."""
+        lower, upper = self.float_bounds()
         return {
-            "lower": lo,
-            "upper": hi,
-            "exact_lower": exact_lo,
-            "exact_upper": exact_hi,
+            "lower": lower,
+            "upper": upper,
+            "exact_lower": tuple(map(str, self.lower)),
+            "exact_upper": tuple(map(str, self.upper)),
         }
+
+    def as_dict(self) -> dict:
+        """Return a new dict of the box.
+
+        Keys ``lower`` and ``upper`` hold outward float bounds, ``exact_lower`` and
+        ``exact_upper`` rational strings.
+        """
+        return dict(self._export)
 
 
 class _ProofUnresolved(Exception):
@@ -192,8 +176,8 @@ class _ArbArithmetic:
     """Conversions between exact rationals, Arb balls and interval boxes."""
 
     def __init__(self, flint):
-        """Keep the ``arb`` ball type of the supplied python-flint module."""
-        self.arb = flint.arb
+        """Keep the ball and matrix types of the supplied python-flint module."""
+        self.arb, self.arb_mat = flint.arb, flint.arb_mat
 
     def scalar(self, value):
         """Return the Arb ball for an exact value as numerator over denominator."""
@@ -210,11 +194,20 @@ class _ArbArithmetic:
         return tuple(self.interval(bounds) for bounds in zip(box.lower, box.upper))
 
     @staticmethod
-    def exact_point(ball):
-        """Return the exact rational ``mantissa * 2**exponent`` of an Arb ball."""
-        mantissa, exponent = ball.man_exp()
-        exponent = int(exponent)
-        return Fraction(int(mantissa)) * (Fraction(2) ** exponent)
+    def exact_ratio(ball):
+        """Return numerator and denominator of the exact value of an Arb ball.
+
+        The value is ``mantissa * 2**exponent``. Its mantissa is odd or zero, so the
+        ratio is in lowest terms.
+        """
+        mantissa, exponent = map(int, ball.man_exp())
+        return (
+            (mantissa << exponent, 1) if exponent >= 0 else (mantissa, 1 << -exponent)
+        )
+
+    def exact_point(self, ball):
+        """Return the exact rational value of an Arb ball."""
+        return Fraction(*self.exact_ratio(ball))
 
     def box(self, balls):
         """Return the exact IntervalBox whose endpoints are the ball bounds.
@@ -256,7 +249,16 @@ class _Arithmetic(_ArbArithmetic):
     def square(self, value):
         """Return the interval square of a ball, with low end 0 if it contains 0."""
         # flint 0.8's generic power uses log for negative balls, even **2.
-        box = self.box((value,))
-        lo, hi = box.lower[0], box.upper[0]
-        lower = 0 if lo <= 0 <= hi else min(lo * lo, hi * hi)
-        return self.interval((lower, max(lo * lo, hi * hi)))
+        if not value.is_finite():
+            raise _ProofUnresolved("Arb returned a nonfinite enclosure")
+        lower, upper = value.lower(), value.upper()
+        if lower == upper:
+            return self._square_point(lower)
+        near, far = (lower, upper) if abs(lower) < abs(upper) else (upper, lower)
+        low = self.arb(0) if lower <= 0 <= upper else self._square_point(near)
+        return low.union(self._square_point(far))
+
+    def _square_point(self, ball):
+        """Return the ball of the squared value of an exact ball."""
+        numerator, denominator = self.exact_ratio(ball)
+        return self.arb(numerator**2) / self.arb(denominator**2)

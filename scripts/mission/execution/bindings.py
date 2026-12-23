@@ -19,8 +19,7 @@ class PerformanceStageBindings:
     """Bind each optimized tube stage to independently recomputed source records.
 
     It holds the configuration, clock, admission runtime and observation event, and
-    exposes `snapshot`, `bind` and `check`. It does not commit motion or navigation
-    state.
+    exposes `bind` and `check`. It does not commit motion or navigation state.
     """
 
     def __init__(self, *, config, clock, runtime, observed_q, precision_bits):
@@ -33,25 +32,21 @@ class PerformanceStageBindings:
         self.config, self.clock, self.runtime = config, clock, runtime
         self.observed_q, self.precision_bits = observed_q, precision_bits
 
-    def snapshot(self, planning, planner, key, *, _target_identity=None):
-        """Return the identity-bearing record of one agent's stage sources.
+    def _sources(self, planning, planner, key):
+        """Return the current values of one agent's stage sources.
 
-        The record holds the exact spec fields, nominal parameters, the first column of
-        the nominal control trajectory, planner context identifiers, numerical reserve,
-        the actuator error of the active fallback controller at `observed_q`, the
-        acceleration disturbance, the region and a deep copy of the residual proof.
+        They are the spec fields, nominal parameters, the first column of the nominal
+        control trajectory, planner context identifiers, numerical reserve, the
+        actuator error of the active fallback controller at `observed_q`, the
+        acceleration disturbance, the region and the residual proof.
 
         Inputs:
         - key: agent key in `planning.plans`.
-        - _target_identity: optional (target_flow, fingerprint) pair captured by the
-          caller. When None the fingerprint is read from the planner context.
 
         Outputs:
-        - A dict. Raises ValueError if `_target_identity` is given and the context
-          target flow is a different object.
+        - A dict of numbers, strings and nested containers. The residual proof is the
+          planner's own record, not a copy.
         """
-        from orbexa.control.fallback.refuge import exact_record
-
         spec = planning.plans[key].spec
         context = planner.context
         fields = {
@@ -84,16 +79,8 @@ class PerformanceStageBindings:
         controller = dict(
             self.runtime.active_fallback.segment_at(self.observed_q).controllers
         )[key]
-        if _target_identity is None:
-            target_identity = context.target_flow.fingerprint
-        else:
-            target, target_identity = _target_identity
-            if context.target_flow is not target:
-                raise ValueError(
-                    "Planning target proof object changed during the source-check batch"
-                )
         return {
-            "spec": exact_record(fields),
+            "spec": fields,
             "nominal_parameters": {k: str(v) for k, v in planning.parameters.items()},
             "nominal_control": np.asarray(
                 planning.plans[key].result.control_trajectory
@@ -102,7 +89,7 @@ class PerformanceStageBindings:
                 "exact_q": str(context.exact_q),
                 "model": context.model.fingerprint,
                 "clock": context.clock.fingerprint,
-                "target": target_identity,
+                "target": context.target_flow.fingerprint,
                 "observation_error_abs": context.observation_error_abs.tolist(),
                 "acceleration_error_abs": context.acceleration_error_abs.tolist(),
             },
@@ -112,7 +99,7 @@ class PerformanceStageBindings:
             ),
             "acceleration_disturbance": self.runtime.acceleration_disturbance.as_dict(),
             "region": planner.regions[key].as_dict(),
-            "residual": copy.deepcopy(planner.residuals[key][0]),
+            "residual": planner.residuals[key][0],
         }
 
     def bind(self, planning, planner, q0, stage):
@@ -132,10 +119,12 @@ class PerformanceStageBindings:
         `proof_record["identity"]`.
 
         Outputs:
-        - (bindings, matrix): bindings maps agent key to (snapshot fingerprint,
-          planning.matrices[0]); matrix is the nominal drag dynamics matrix generator.
-          Raises ValueError when the Arb source is unavailable or any check fails.
+        - (bindings, matrix): bindings maps agent key to (copied sources,
+          planning.matrices[0]) for `check`; matrix is the nominal drag dynamics matrix
+          generator. Raises ValueError when the Arb source is unavailable or any check
+          fails.
         """
+        from orbexa.control.fallback.refuge import exact_record
         from orbexa.models.dynamics.orbital import orbital_ellp_drag
         from orbexa.proofs.nonlinear import (
             _SOURCE_SHA256 as residual_source,
@@ -165,7 +154,8 @@ class PerformanceStageBindings:
         bindings = {}
         for key, data in stage.items():
             spec = planning.plans[key].spec
-            snapshot = self.snapshot(planning, planner, key)
+            sources = copy.deepcopy(self._sources(planning, planner, key))
+            snapshot = dict(sources, spec=exact_record(sources["spec"]))
             residual = snapshot["residual"]
             ctx = residual.get("context", {})
             region = ctx.get("regional_state_box", {})
@@ -274,41 +264,20 @@ class PerformanceStageBindings:
                     if name != "identity"
                 }
             )
-            bindings[key] = (fingerprint(snapshot), planning.matrices[0])
+            bindings[key] = (sources, planning.matrices[0])
         return bindings, matrix
 
     def check(self, planning, planner, bindings):
         """Raise ValueError if any bound stage source changed since `bind`.
 
         It compares the agent keys, the identity of the `planning.matrices[0]` callback
-        and the recomputed snapshot fingerprint of each agent, all against one target
-        proof fingerprint captured before the batch, then requires that target object
-        and
-        its fingerprint are unchanged after the batch. It mutates nothing.
+        and the current sources of each agent. It mutates nothing.
         """
-        # Every member shares the same complete prospective target proof.
-        # Hash its full current payload before and after this synchronous
-        # batch, while retaining every per-agent mutable-source snapshot.
-        # No target identity persists between physical holds.
-        target = planner.context.target_flow
-        target_identity = target.fingerprint
         if set(bindings) != set(planning.plans) or any(
             planning.matrices[0] is not callback
-            or fingerprint(
-                self.snapshot(
-                    planning, planner, key, _target_identity=(target, target_identity)
-                )
-            )
-            != identity
-            for key, (identity, callback) in bindings.items()
+            or self._sources(planning, planner, key) != sources
+            for key, (sources, callback) in bindings.items()
         ):
             raise ValueError(
                 "Planning stage/nominal/residual source changed after preflight binding"
-            )
-        if (
-            planner.context.target_flow is not target
-            or target.fingerprint != target_identity
-        ):
-            raise ValueError(
-                "Planning target proof payload changed during the source-check batch"
             )

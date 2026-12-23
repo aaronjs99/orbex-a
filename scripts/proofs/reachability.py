@@ -14,7 +14,6 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import hashlib
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
@@ -31,15 +30,11 @@ from orbexa.common.intervals import (
     _pair,
     _ProofUnresolved,
 )
+from orbexa.common.serialization import CanonicalRecord
 
 FRAME = "physical-lvlh-v1"
 METHOD = "arb-picard-continuous-v1"
-# Optional source authentication must not make legacy imports require a source
-# file. The separate orbital-hold service refuses an unavailable identity.
-try:
-    _LOADED_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-except OSError:
-    _LOADED_SOURCE_SHA256 = None
+SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -220,12 +215,14 @@ class SweptSegment:
 
 
 @dataclass(frozen=True)
-class FlowCertificate:
+class FlowCertificate(CanonicalRecord):
     """Result of enclosing a held-input flow, with its request and backend metadata.
 
     Only a PROVEN status carries an endpoint and swept state. Boxes are
     six-state [p, dp/dq] (m, m/rad); ``swept_physical_velocity`` is in m/s and
-    ``elapsed_seconds`` is an upper bound on physical duration in s.
+    ``elapsed_seconds`` is an upper bound on physical duration in s. The
+    ``model_bounds`` and ``request`` records must not change after construction,
+    because the fingerprint is computed once.
     """
 
     status: EnclosureStatus
@@ -250,15 +247,6 @@ class FlowCertificate:
     def proven(self) -> bool:
         """Return True when the status is PROVEN."""
         return self.status == EnclosureStatus.PROVEN
-
-    @property
-    def fingerprint(self) -> str:
-        """Bind cached geometry to this complete proved flow and request."""
-        return hashlib.sha256(
-            json.dumps(
-                self.as_dict(), sort_keys=True, separators=(",", ":"), allow_nan=False
-            ).encode("utf-8")
-        ).hexdigest()
 
     @property
     def swept_position(self) -> IntervalBox | None:

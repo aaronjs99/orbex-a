@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
+from functools import cached_property
 from types import MappingProxyType
 
 import numpy as np
@@ -121,10 +122,6 @@ class ProspectiveFleetEndpoint:
     clock_fingerprint: str
     frame_id: str = "reference-orbit-frame-v1"
     fuel_budget: FleetFuelBudget | None = None
-    _flow_ids: tuple = field(init=False, repr=False)
-    _target_id: str = field(init=False, repr=False)
-    _identity: str = field(init=False, repr=False)
-    _fuel_budget_id: str | None = field(init=False, repr=False)
 
     @classmethod
     def from_flows(
@@ -161,15 +158,14 @@ class ProspectiveFleetEndpoint:
         return value
 
     def __post_init__(self):
-        """Validate flows, target hold, contexts and observations; record identities.
+        """Validate the flows, target hold, contexts and observations.
 
         Normalizes flows, observations and contexts to name pairs for one fleet. The
         target hold must be a proved same-model, same-clock ephemeris of positive width
         with a complete physical-time chain. Each flow must be proved, match its
         context, contain its observation and use the declared held-input request with a
         half-width of at least 300 on every axis. Raises ValueError (TypeError for wrong
-        types) on any mismatch. Sets _flow_ids, _target_id, _fuel_budget_id and
-        _identity.
+        types) on any mismatch.
         """
         for name in ("flows", "observations", "contexts"):
             object.__setattr__(self, name, _named(getattr(self, name), name))
@@ -244,11 +240,6 @@ class ProspectiveFleetEndpoint:
                 raise TypeError("Prospective resources need an exact FleetFuelBudget")
             for context in contexts.values():
                 self.fuel_budget.check_context(ids, self.end_q, context.fuel_domain_id)
-        object.__setattr__(
-            self,
-            "_fuel_budget_id",
-            None if self.fuel_budget is None else self.fuel_budget.fingerprint,
-        )
         for key, flow in self.flows:
             context, observation = contexts[key], observations[key]
             if not isinstance(context, ControlContext) or not isinstance(
@@ -313,17 +304,6 @@ class ProspectiveFleetEndpoint:
                 raise ValueError(
                     "Prospective flow request or additional disturbance changed"
                 )
-        object.__setattr__(
-            self,
-            "_flow_ids",
-            tuple((key, flow.fingerprint) for key, flow in self.flows),
-        )
-        object.__setattr__(self, "_target_id", target_id)
-        object.__setattr__(
-            self,
-            "_identity",
-            fingerprint(self.as_dict(include_flows=False, include_identity=False)),
-        )
 
     @property
     def start_q(self):
@@ -350,26 +330,10 @@ class ProspectiveFleetEndpoint:
         """Return a read-only mapping from agent name to its flow endpoint box."""
         return MappingProxyType({key: flow.endpoint for key, flow in self.flows})
 
-    @property
+    @cached_property
     def fingerprint(self):
-        """Return the identity computed at construction."""
-        return self._identity
-
-    def verify_integrity(self):
-        """Raise ValueError if the target flow, flows or fuel budget changed.
-
-        The comparison uses the fingerprints recorded when the projection was prepared.
-        """
-        if (
-            self.target_flow.fingerprint != self._target_id
-            or tuple((key, flow.fingerprint) for key, flow in self.flows)
-            != self._flow_ids
-            or (None if self.fuel_budget is None else self.fuel_budget.fingerprint)
-            != self._fuel_budget_id
-        ):
-            raise ValueError(
-                "Prospective flow/request context changed after its projection was prepared"
-            )
+        """Return the cached digest of the record without the full flows."""
+        return fingerprint(self.as_dict(include_flows=False, include_identity=False))
 
     def as_dict(self, *, include_flows=True, include_identity=True):
         """Return a record of the projection.
@@ -386,8 +350,8 @@ class ProspectiveFleetEndpoint:
             "target_model_fingerprint": self.target_model_fingerprint,
             "clock_fingerprint": self.clock_fingerprint,
             "frame_id": self.frame_id,
-            "flow_ids": self._flow_ids,
-            "target_flow_id": self._target_id,
+            "flow_ids": tuple((key, flow.fingerprint) for key, flow in self.flows),
+            "target_flow_id": self.target_flow.fingerprint,
             "observation_ids": tuple(
                 (key, value.fingerprint) for key, value in self.observations
             ),
@@ -406,7 +370,7 @@ class ProspectiveFleetEndpoint:
         if self.fuel_budget is not None:
             result.update(
                 fuel_budget=self.fuel_budget.as_dict(),
-                fuel_budget_id=self._fuel_budget_id,
+                fuel_budget_id=self.fuel_budget.fingerprint,
             )
         if include_identity:
             result["identity"] = self.fingerprint
@@ -659,7 +623,6 @@ class NonlinearSafetyPlanner:
         if runtime.flow_provider != flow_provider:
             raise ValueError("Reusable runtime flow-provider source changed")
         plan = runtime.active_fallback
-        plan.verify_integrity()
         if (
             not plan.certificate.admissible
             or set(plan.ids) != set(estimate.relative_state_box_by_agent)
@@ -756,7 +719,7 @@ class NonlinearSafetyPlanner:
                     )
                 source = fingerprint(
                     {
-                        "target": adapter._identities.identity(target),
+                        "target": target.fingerprint,
                         "model": adapter.model.fingerprint,
                         "clock": adapter.clock.fingerprint,
                         "region": exact_record(cert.state_box),
@@ -859,7 +822,6 @@ class NonlinearSafetyPlanner:
                 "A full successor witness sink must acknowledge preparation before motion"
             )
         self._check_sensing_prior(sensing_prior)
-        projection.verify_integrity()
         if (
             projection.plant_fingerprint != self.model.fingerprint
             or projection.target_model_fingerprint != self.model.target_fingerprint
@@ -924,9 +886,6 @@ class NonlinearSafetyPlanner:
                 fuel_budget=projection.fuel_budget,
                 allow_acceleration_prefix=False,
             )
-        # Recheck mutable producer payloads after the potentially long bound
-        # construction, before acknowledging any candidate witness.
-        projection.verify_integrity()
         if not plan.contains(projection.endpoint_boxes, projection.end_q):
             raise ValueError(
                 "Complete projected endpoints do not enter the prepared successor"

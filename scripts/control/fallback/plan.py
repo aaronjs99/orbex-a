@@ -1,4 +1,4 @@
-"""plan.py: Complete finite feedback plans, integrity and remaining resources.
+"""plan.py: Complete finite feedback plans and their remaining resources.
 
 Copyright: Aaron John Sabu
 """
@@ -11,15 +11,12 @@ from fractions import Fraction
 from functools import cached_property
 from typing import Any
 
+from orbexa.common.immutability import WriteOnce
 from orbexa.common.intervals import _exact
 from orbexa.control.fallback.common import _pairs, _same_plant
 from orbexa.control.fallback.geometry import (
     FleetGeometryCertificate,
     FleetGeometryOracle,
-)
-from orbexa.control.fallback.polynomial import (
-    PolynomialReferenceSource,
-    _reference_methods,
 )
 from orbexa.control.fallback.refuge import RefugeController, exact_record, fingerprint
 
@@ -92,7 +89,7 @@ class FleetFallbackCertificate:
     source_plan_id: str | None = None
     method: str = FLEET_FALLBACK_METHOD
 
-    @property
+    @cached_property
     def admissible(self):
         """Return True if the method matches, no reasons exist and geometry passes."""
         return (
@@ -131,12 +128,14 @@ class FleetFallbackCertificate:
         )
 
 
-class FleetFallbackPlan:
+class FleetFallbackPlan(WriteOnce):
     """Complete finite feedback route followed by a proved holding interval.
 
     Segment references describe one continuous C2 route per member. Boundary
     changes in tube/gains need exact inclusion of the previous (e,s) set. A
     different route needs a replacement plan and whole-endpoint admission.
+    The plan, its oracle, controllers and reference routes are written once, so the
+    certificate proved at construction describes them until they are discarded.
     """
 
     def __init__(
@@ -163,11 +162,11 @@ class FleetFallbackPlan:
         if any(not isinstance(s, FleetFeedbackSegment) for s in self.segments):
             raise TypeError("Every route segment must be typed")
         self.geometry_oracle = geometry
+        self._start = self.segments[0].start
         ids, reasons, proofs = self.segments[0].ids, [], []
         if geometry.ids != ids:
             raise ValueError("Feedback and geometry fleet order must agree")
         previous = None
-        source_guards = []
         for segment in self.segments:
             if segment.ids != ids:
                 raise ValueError("Feedback fleet identity/order changed")
@@ -212,17 +211,6 @@ class FleetFallbackPlan:
             proof = geometry.feedback_regions(
                 dict(segment.controllers), segment.start, segment.end
             )
-            for key, source in proof.reference_sources:
-                controller = dict(segment.controllers)[key]
-                provider = controller.builder.reference_provider
-                source_guards.append(
-                    (
-                        controller,
-                        provider,
-                        source.fingerprint,
-                        _reference_methods(provider),
-                    )
-                )
             proofs.append(proof)
             reasons.extend(proof.reasons)
             previous = segment
@@ -236,7 +224,7 @@ class FleetFallbackPlan:
                 reasons.append(
                     f"{key}: terminal holding scope does not cover one complete declared hold"
                 )
-        required = self.remaining_fuel(self.segments[0].start)
+        required = self.remaining_fuel(self._start)
         for key, value in required.items():
             reserves = [
                 dict(s.controllers)[key].certificate.spec.available_fuel
@@ -247,7 +235,7 @@ class FleetFallbackPlan:
                     f"{key}: route and terminal holding exceed the fuel reserve"
                 )
         self.certificate = FleetFallbackCertificate(
-            self.segments[0].start,
+            self._start,
             last.end,
             tuple(s.certificate_ids for s in self.segments),
             tuple(proofs),
@@ -259,9 +247,6 @@ class FleetFallbackPlan:
             ),
             tuple(reasons),
         )
-        self._identity = self.certificate.fingerprint
-        self._geometry_identity = geometry.fingerprint
-        self._polynomial_source_guards = tuple(source_guards)
 
     @property
     def ids(self):
@@ -270,45 +255,8 @@ class FleetFallbackPlan:
 
     @property
     def fingerprint(self):
-        """Return the admitted plan identity after verifying integrity."""
-        self.verify_integrity()
-        return self._identity
-
-    def verify_integrity(self):
-        """Check the plan is unchanged since admission.
-
-        Raises ValueError if the certificate digest, the segment controller ids or
-        the geometry oracle digest differ from admission, or if a polynomial reference
-        provider, its methods or its coefficient digest changed.
-        """
-        if (
-            self.certificate.fingerprint != self._identity
-            or tuple(s.certificate_ids for s in self.segments)
-            != self.certificate.controller_ids
-            or self.geometry_oracle.fingerprint != self._geometry_identity
-        ):
-            raise ValueError("Installed feedback bounds were altered after admission")
-        checked = {}
-        for controller, provider, identity, methods in self._polynomial_source_guards:
-            if (
-                controller.builder.reference_provider is not provider
-                or _reference_methods(provider) != methods
-            ):
-                raise ValueError(
-                    "Installed polynomial reference provider changed after admission"
-                )
-            key = id(provider)
-            if key not in checked:
-                source = provider.polynomial_source()
-                checked[key] = (
-                    source.fingerprint
-                    if type(source) is PolynomialReferenceSource
-                    else None
-                )
-            if checked[key] != identity:
-                raise ValueError(
-                    "Installed polynomial reference coefficients/identities changed after admission"
-                )
+        """Return the certificate digest, the identity of the admitted plan."""
+        return self.certificate.fingerprint
 
     def segment_at(self, q, hold_width=0):
         """Return the segment containing clock q whose scope holds the whole hold.
@@ -340,12 +288,11 @@ class FleetFallbackPlan:
         """Return True if every member's state box lies in its controller's region.
 
         Returns False if the certificate is not admissible or the keys differ from
-        the fleet ids. Otherwise verifies integrity and checks the segment selected
-        by segment_at(q, hold_width), which may raise ValueError.
+        the fleet ids. Otherwise checks the segment selected by
+        segment_at(q, hold_width), which may raise ValueError.
         """
         if not self.certificate.admissible or set(state_boxes) != set(self.ids):
             return False
-        self.verify_integrity()
         segment = self.segment_at(q, hold_width)
         return all(
             c.contains(state_boxes[key], q, hold_width)
@@ -360,11 +307,7 @@ class FleetFallbackPlan:
         suffix view start).
         """
         q = _exact(q)
-        if (
-            not getattr(self, "_view_start", self.segments[0].start)
-            <= q
-            <= self.segments[-1].end
-        ):
+        if not self._start <= q <= self.segments[-1].end:
             raise ValueError("Fuel query is outside the finite fallback route")
         return {
             key: sum(
@@ -382,7 +325,6 @@ class FleetFallbackPlan:
         superset of the new scope. No reference, tube or plant changes. Fresh
         whole-endpoint admission is still mandatory before switching to it.
         """
-        self.verify_integrity()
         start = _exact(start)
         if (
             not self.certificate.admissible
@@ -399,7 +341,7 @@ class FleetFallbackPlan:
         value = object.__new__(FleetFallbackPlan)
         value.segments = tuple(s for s, _ in selected)
         value.geometry_oracle = self.geometry_oracle
-        value._view_start = start
+        value._start = start
         value.certificate = FleetFallbackCertificate(
             start=start,
             end=self.certificate.end,
@@ -411,7 +353,4 @@ class FleetFallbackPlan:
             reasons=(),
             source_plan_id=self.fingerprint,
         )
-        value._identity = value.certificate.fingerprint
-        value._geometry_identity = self._geometry_identity
-        value._polynomial_source_guards = self._polynomial_source_guards
         return value

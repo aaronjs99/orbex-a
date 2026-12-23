@@ -21,7 +21,8 @@ from orbexa.common.intervals import (
     _Arithmetic,
     _ProofUnresolved,
 )
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.common.serialization import CanonicalRecord
+from orbexa.models.dynamics.reference_frame import exact
 from orbexa.models.dynamics.relative import cross, matvec, radial, transpose
 from orbexa.proofs.nonlinear import FRAME, TargetEphemerisCertificate, _target_box
 from orbexa.proofs.reachability import EnclosureStatus, ReachabilityConfig
@@ -130,7 +131,7 @@ class AttitudeSegment:
 
 
 @dataclass(frozen=True)
-class AttitudeFlowCertificate:
+class AttitudeFlowCertificate(CanonicalRecord):
     """Outcome of an attitude inclusion over one exact-width target hold.
 
     ``status`` and ``reason`` state whether the enclosure was proven. When proven,
@@ -138,7 +139,8 @@ class AttitudeFlowCertificate:
     state (scalar-last quaternion, body rate) and the reference rotation fields
     bound the start orientation, its operator error and the relative angular rate
     per anomaly. ``context`` records the model, fingerprints, inertia and
-    assumptions the claim is conditional on.
+    assumptions the claim is conditional on. It must not change after construction,
+    because the fingerprint is computed once.
     """
 
     status: EnclosureStatus
@@ -156,11 +158,6 @@ class AttitudeFlowCertificate:
     def proven(self):
         """Return True when ``status`` is ``EnclosureStatus.PROVEN``."""
         return self.status == EnclosureStatus.PROVEN
-
-    @property
-    def fingerprint(self):
-        """Return the fingerprint of ``as_dict()``."""
-        return fingerprint(self.as_dict())
 
     def state_at(self, query):
         """Point inclusion from the certified segment integral, not its sweep.

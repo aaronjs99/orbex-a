@@ -346,85 +346,6 @@ def acceleration(state, model, par, arithmetic, sigma):
     )
 
 
-def differential_acceleration(target, delta_r, delta_v, model, par, arithmetic):
-    """Exact canceled force difference, including unequal spacecraft drag.
-
-    S-R=(2*r.d+d.d)/(S+R) and inverse-power identities avoid subtracting
-    unrelated absolute gravity intervals. The J2 polynomial is canceled too.
-    """
-    r, velocity = target[:3], target[3:]
-    chaser_r = tuple(a + b for a, b in zip(r, delta_r))
-    radius, other = radial(r, model, arithmetic), radial(chaser_r, model, arithmetic)
-    radius_delta = (2 * dot(r, delta_r) + dot(delta_r, delta_r)) / (other + radius)
-
-    def inverse_difference(power):
-        """Return ``1/other**power - 1/radius**power`` without subtracting them."""
-        polynomial = sum(other ** (power - 1 - k) * radius**k for k in range(power))
-        return -radius_delta * polynomial / (other**power * radius**power)
-
-    central = tuple(
-        -par["mu"] * (d / other**3 + x * inverse_difference(3))
-        for x, d in zip(r, delta_r)
-    )
-    axis = par["axis"]
-    projected, dp = dot(r, axis), dot(delta_r, axis)
-    next_projected = projected + dp
-    factor = 3 * par["j2"] * par["mu"] * par["re"] ** 2 / 2
-    j2 = tuple(
-        factor
-        * (
-            5
-            * (
-                (
-                    (2 * projected * dp + dp * dp) * x
-                    + arithmetic.square(next_projected) * d
-                )
-                / other**7
-                + arithmetic.square(projected) * x * inverse_difference(7)
-            )
-            - (d / other**5 + x * inverse_difference(5))
-            - 2 * k * (dp / other**5 + projected * inverse_difference(5))
-        )
-        for x, d, k in zip(r, delta_r, axis)
-    )
-    air = cross(par["omega"], r)
-    wt = tuple(v - a - b for v, a, b in zip(velocity, air, par["wind"]))
-    delta_air = cross(par["omega"], delta_r)
-    dw = tuple(v - a for v, a in zip(delta_v, delta_air))
-    wc = tuple(a + b for a, b in zip(wt, dw))
-    st, sc = (
-        arithmetic.sqrt(sum(arithmetic.square(value) for value in wt)),
-        arithmetic.sqrt(sum(arithmetic.square(value) for value in wc)),
-    )
-    density = par["rho0"] * arithmetic.exp(-(radius - par["r0"]) / par["h"])
-    if st + sc > 0:
-        ds = (2 * dot(wt, dw) + dot(dw, dw)) / (st + sc)
-        density_difference = density * arithmetic.expm1(-radius_delta / par["h"])
-        next_density = density + density_difference
-        difference = tuple(
-            density_difference * st * v + next_density * (ds * v + sc * d)
-            for v, d in zip(wt, dw)
-        )
-        drag_delta = tuple(
-            -(
-                (par["sigma_chaser"] - par["sigma_target"]) * density * st * v
-                + par["sigma_chaser"] * d
-            )
-            / 2
-            for v, d in zip(wt, difference)
-        )
-    else:
-        chaser = chaser_r + tuple(v + d for v, d in zip(velocity, delta_v))
-        drag_delta = tuple(
-            a - b
-            for a, b in zip(
-                drag(chaser, other, par, arithmetic, par["sigma_chaser"]),
-                drag(target, radius, par, arithmetic, par["sigma_target"]),
-            )
-        )
-    return tuple(a + b + c for a, b, c in zip(central, j2, drag_delta))
-
-
 def target_field(q, state, model, clock, arithmetic, par=None):
     """Return the derivative of the target state with respect to q.
 
@@ -439,30 +360,141 @@ def target_field(q, state, model, clock, arithmetic, par=None):
     return tuple(v / rate for v in state[3:]) + tuple(a / rate for a in force)
 
 
-def relative_field(q, state, target, command, model, clock, arithmetic, par=None):
-    """Return the derivative of the relative state with respect to q.
+class RelativeFieldWindow:
+    """Relative motion of every chaser around one target state at one anomaly.
 
-    The relative state is position ``p`` (m) and ``w``, the derivative of ``p``
-    with respect to q (m/rad), in the commanded orbit frame. The result is
-    ``(w, w')`` with ``w'`` combining the rotated differential acceleration divided
-    by rate squared, the rotating-frame terms, the ``kappa`` damping term and the
-    command ``u``, which is added unchanged.
-    Inputs: ``q`` in rad; ``state`` the six relative components; ``target`` the
-    target position (m) and velocity (m/s); ``command`` three components."""
-    par = parameters(model, arithmetic) if par is None else par
-    rotation, rate, kappa = clock.evaluate(q, arithmetic)
-    p, w = state[:3], state[3:]
-    zp, zw, zzp = z(p), z(w), z(z(p))
-    delta_r = matvec(rotation, p)
-    delta_v = matvec(rotation, tuple(rate * (a + b) for a, b in zip(w, zp)))
-    delta_a = differential_acceleration(
-        target, delta_r, delta_v, model, par, arithmetic
-    )
-    normalized = matvec(transpose(rotation), delta_a)
-    return tuple(w) + tuple(
-        a / rate**2 - 2 * b - c - kappa * (d + e) + u
-        for a, b, c, d, e, u in zip(normalized, zw, zzp, w, zp, command)
-    )
+    The reference frame and every factor of the force differences that depends only on
+    the target are evaluated once. Each chaser then adds its own relative state and
+    command.
+    """
+
+    def __init__(self, q, target, model, clock, arithmetic, par=None):
+        """Evaluate the frame and the target terms.
+
+        Inputs: ``q`` in rad; ``target`` is target position (m) and velocity (m/s);
+        ``par`` optionally supplies precomputed ``parameters``.
+        Outputs: raises ValueError when the target radius is outside the model
+        domain or the clock denominator or rate is not positive."""
+        self.model, self.arithmetic = model, arithmetic
+        self.par = par = parameters(model, arithmetic) if par is None else par
+        self.rotation, self.rate, self.kappa = clock.evaluate(q, arithmetic)
+        self._to_frame = transpose(self.rotation)
+        self._rate_squared = self.rate**2
+        self.target = target
+        r = target[:3]
+        self._radius = radial(r, model, arithmetic)
+        self._radius_powers = tuple(self._radius**k for k in range(8))
+        self._projected = dot(r, par["axis"])
+        self._projected_squared = arithmetic.square(self._projected)
+        self._j2_factor = 3 * par["j2"] * par["mu"] * par["re"] ** 2 / 2
+        air = cross(par["omega"], r)
+        self._wind = tuple(v - a - b for v, a, b in zip(target[3:], air, par["wind"]))
+        self._speed = arithmetic.sqrt(sum(arithmetic.square(v) for v in self._wind))
+        self._density = par["rho0"] * arithmetic.exp(
+            -(self._radius - par["r0"]) / par["h"]
+        )
+        self._drag_factor = (
+            (par["sigma_chaser"] - par["sigma_target"]) * self._density * self._speed
+        )
+
+    def __call__(self, state, command):
+        """Return the derivative of a chaser's relative state with respect to q.
+
+        The relative state is position ``p`` (m) and ``w``, the derivative of ``p``
+        with respect to q (m/rad), in the commanded orbit frame. The result is
+        ``(w, w')`` with ``w'`` combining the rotated differential acceleration divided
+        by rate squared, the rotating-frame terms, the ``kappa`` damping term and the
+        command ``u``, which is added unchanged.
+        Inputs: ``state`` the six relative components; ``command`` three components."""
+        p, w = state[:3], state[3:]
+        zp, zw, zzp = z(p), z(w), z(z(p))
+        return tuple(w) + tuple(
+            a / self._rate_squared - 2 * b - c - self.kappa * (d + e) + u
+            for a, b, c, d, e, u in zip(
+                self.normalized_difference(p, w), zw, zzp, w, zp, command
+            )
+        )
+
+    def normalized_difference(self, p, w):
+        """Return the differential acceleration (m/s^2) in the commanded orbit frame.
+
+        Inputs: ``p`` (m) and ``w`` (m/rad) in the commanded orbit frame."""
+        delta_r = matvec(self.rotation, p)
+        delta_v = matvec(
+            self.rotation, tuple(self.rate * (a + b) for a, b in zip(w, z(p)))
+        )
+        return matvec(self._to_frame, self.differential_acceleration(delta_r, delta_v))
+
+    def differential_acceleration(self, delta_r, delta_v):
+        """Exact canceled force difference, including unequal spacecraft drag.
+
+        S-R=(2*r.d+d.d)/(S+R) and inverse-power identities avoid subtracting
+        unrelated absolute gravity intervals. The J2 polynomial is canceled too.
+        """
+        arithmetic, par = self.arithmetic, self.par
+        r, velocity = self.target[:3], self.target[3:]
+        chaser_r = tuple(a + b for a, b in zip(r, delta_r))
+        radius, other = self._radius, radial(chaser_r, self.model, arithmetic)
+        radius_delta = (2 * dot(r, delta_r) + dot(delta_r, delta_r)) / (other + radius)
+        radius_powers = self._radius_powers
+        powers = tuple(other**k for k in range(8))
+
+        def inverse_difference(power):
+            """Return ``1/other**power - 1/radius**power`` without subtracting them."""
+            polynomial = sum(
+                powers[power - 1 - k] * radius_powers[k] for k in range(power)
+            )
+            return -radius_delta * polynomial / (powers[power] * radius_powers[power])
+
+        inverse_3, inverse_5, inverse_7 = map(inverse_difference, (3, 5, 7))
+        central = tuple(
+            -par["mu"] * (d / powers[3] + x * inverse_3) for x, d in zip(r, delta_r)
+        )
+        projected, dp = self._projected, dot(delta_r, par["axis"])
+        projected_change = 2 * projected * dp + dp * dp
+        next_squared = arithmetic.square(projected + dp)
+        axial = dp / powers[5] + projected * inverse_5
+        j2 = tuple(
+            self._j2_factor
+            * (
+                5
+                * (
+                    (projected_change * x + next_squared * d) / powers[7]
+                    + self._projected_squared * x * inverse_7
+                )
+                - (d / powers[5] + x * inverse_5)
+                - 2 * k * axial
+            )
+            for x, d, k in zip(r, delta_r, par["axis"])
+        )
+        wt, st, density = self._wind, self._speed, self._density
+        delta_air = cross(par["omega"], delta_r)
+        dw = tuple(v - a for v, a in zip(delta_v, delta_air))
+        wc = tuple(a + b for a, b in zip(wt, dw))
+        sc = arithmetic.sqrt(sum(arithmetic.square(value) for value in wc))
+        if st + sc > 0:
+            ds = (2 * dot(wt, dw) + dot(dw, dw)) / (st + sc)
+            density_difference = density * arithmetic.expm1(-radius_delta / par["h"])
+            next_density = density + density_difference
+            density_change = density_difference * st
+            difference = tuple(
+                density_change * v + next_density * (ds * v + sc * d)
+                for v, d in zip(wt, dw)
+            )
+            drag_delta = tuple(
+                -(self._drag_factor * v + par["sigma_chaser"] * d) / 2
+                for v, d in zip(wt, difference)
+            )
+        else:
+            chaser = chaser_r + tuple(v + d for v, d in zip(velocity, delta_v))
+            drag_delta = tuple(
+                a - b
+                for a, b in zip(
+                    drag(chaser, other, par, arithmetic, par["sigma_chaser"]),
+                    drag(self.target, radius, par, arithmetic, par["sigma_target"]),
+                )
+            )
+        return tuple(a + b + c for a, b, c in zip(central, j2, drag_delta))
 
 
 class NonlinearRelativeDynamics:
@@ -506,17 +538,32 @@ class NonlinearRelativeDynamics:
             )
         )
 
-    def relative_rhs(self, q, relative, target, u):
+    def window(self, q, target):
+        """Return the ``RelativeFieldWindow`` of one target state.
+
+        Inputs: ``q`` in rad; ``target`` is position (m) and velocity (m/s).
+        Outputs: raises ValueError when ``q`` is outside the clock domain, the target
+        is not a finite 6-vector or its radius is outside the model domain."""
+        self.clock.check_domain((q, q))
+        return RelativeFieldWindow(
+            float(q),
+            self._state(target, 6),
+            self.model,
+            self.clock,
+            self.arithmetic,
+            self.parameters,
+        )
+
+    def relative_rhs(self, window, relative, u):
         """Return the derivative of the relative state with respect to q.
 
-        Inputs: ``q`` in rad; ``relative`` is position (m) and its q derivative (m/rad)
-        in the commanded orbit frame; ``target`` is position (m) and velocity (m/s);
-        ``u`` is the three-component command.
-        Outputs: array of six components. Raises ValueError when ``q`` is outside the
-        clock domain, an input has the wrong shape or is not finite, or a relative
-        component exceeds ``relative_position_limit_m`` or
-        ``relative_velocity_limit_m_per_rad`` in magnitude."""
-        self.clock.check_domain((q, q))
+        Inputs: ``window`` holds the target motion at the queried anomaly;
+        ``relative`` is position (m) and its q derivative (m/rad) in the commanded
+        orbit frame; ``u`` is the three-component command.
+        Outputs: array of six components. Raises ValueError when an input has the
+        wrong shape or is not finite, or a relative component exceeds
+        ``relative_position_limit_m`` or ``relative_velocity_limit_m_per_rad`` in
+        magnitude."""
         state = self._state(relative, 6)
         if np.max(np.abs(state[:3])) > float(
             self.model.relative_position_limit_m
@@ -526,15 +573,4 @@ class NonlinearRelativeDynamics:
             raise ValueError(
                 "Relative state escapes its declared componentwise regional domain"
             )
-        return np.asarray(
-            relative_field(
-                float(q),
-                state,
-                self._state(target, 6),
-                self._state(u, 3),
-                self.model,
-                self.clock,
-                self.arithmetic,
-                self.parameters,
-            )
-        )
+        return np.asarray(window(state, self._state(u, 3)))

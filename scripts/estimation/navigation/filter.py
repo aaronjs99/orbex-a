@@ -664,7 +664,6 @@ class BoundedNavigationFilter:
 
         if not isinstance(plan, FleetFallbackPlan) or not plan.certificate.admissible:
             raise ValueError("A complete admitted fallback certificate is required")
-        plan.verify_integrity()
         if set(observations) != set(self.boxes):
             raise ValueError("Fallback conditioning fleet changed")
         updated = {}

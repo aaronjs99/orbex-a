@@ -8,9 +8,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property
 from typing import Any
 
 from orbexa.common.intervals import IntervalBox, _exact
+from orbexa.common.serialization import canonical_json, text_digest
 from orbexa.control.fallback.common import _pairs
 from orbexa.control.fallback.geometry import FleetGeometryCertificate
 from orbexa.control.fallback.plan import FleetFallbackPlan
@@ -112,9 +114,9 @@ class PerformanceProposal:
                 "Proposals require a prepared successor and retained attempt"
             )
 
-    @property
+    @cached_property
     def fingerprint(self):
-        """Return the digest of the proposal fields and the successor fingerprint."""
+        """Return the cached digest of the fields and the successor fingerprint."""
         return fingerprint(
             {
                 "start": self.start,
@@ -148,10 +150,15 @@ class HeldFleetDecision:
     flow_fingerprints: tuple[str, ...] = ()
     geometry: FleetGeometryCertificate | None = None
 
-    @property
+    @cached_property
+    def _record(self):
+        """Return the exact record of the fields, which every export shares."""
+        return exact_record(self)
+
+    @cached_property
     def fingerprint(self):
-        """Return the digest of this decision."""
-        return fingerprint(self)
+        """Return the cached digest of this decision."""
+        return text_digest(canonical_json(self._record))
 
     def float_commands(self):
         """Return the commands as a dict of float tuples keyed by member."""
@@ -162,7 +169,7 @@ class HeldFleetDecision:
 
     def as_dict(self):
         """Return the exact record of this decision with its identity."""
-        return dict(identity=self.fingerprint, **exact_record(self))
+        return dict(self._record, identity=self.fingerprint)
 
 
 @dataclass(frozen=True)

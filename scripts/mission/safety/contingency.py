@@ -13,12 +13,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from orbexa.common.intervals import _exact
+from orbexa.control.fallback.polynomial import PolynomialReferencePiece
 from orbexa.control.fallback.refuge import _vec
 from orbexa.mission.safety.braking import coordinated_braking_references
-from orbexa.mission.safety.reference import (
-    C2RefugeReference,
-    PolynomialReferencePiece,
-)
+from orbexa.mission.safety.reference import C2RefugeReference
 
 
 @dataclass(frozen=True)

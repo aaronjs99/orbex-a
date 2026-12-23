@@ -11,25 +11,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from fractions import Fraction
-from math import comb
 
 from orbexa.common.intervals import _exact
-from orbexa.control.fallback.refuge import _identity, _vec
-from orbexa.mission.safety.reference import (
-    C2RefugeReference,
+from orbexa.control.fallback.polynomial import (
     PolynomialReferencePiece,
+    _polynomial_shift,
 )
-
-
-def _shift(coefficients, offset):
-    """Change the exact power basis from t to t-offset."""
-    return tuple(
-        sum(
-            coefficients[j] * comb(j, i) * offset ** (j - i)
-            for j in range(i, len(coefficients))
-        )
-        for i in range(len(coefficients))
-    )
+from orbexa.control.fallback.refuge import _identity, _vec
+from orbexa.mission.safety.reference import C2RefugeReference
 
 
 def coordinated_braking_references(
@@ -122,7 +111,7 @@ def coordinated_braking_references(
             )
             early.append((first[0] + position, *first[1:]))
             stopped = (shared[0] + position + difference * relative / 4, *shared[1:])
-            late.append(_shift(stopped, relative))
+            late.append(_polynomial_shift(stopped, relative))
             terminal.append(
                 position + center * common / 4 + difference * relative / 4 + outward
             )

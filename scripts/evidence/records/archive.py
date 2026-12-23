@@ -16,6 +16,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
+from orbexa.common.serialization import canonical_json, text_digest
 
 SCHEMA = "orbexa.nonlinear-proof-archive.v1"
 HOLD_INDEX_SCHEMA = "orbexa.nonlinear-held-index.v1"
@@ -25,7 +26,8 @@ _ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 _ENTRY_HEADER = re.compile(
     rb'\{"schema":"'
     + re.escape(SCHEMA.encode("ascii"))
-    + rb'","sequence":(?P<sequence>\d+),"payload_sha256":"(?P<identity>[0-9a-f]{64})",'
+    + rb'","sequence":(?P<sequence>\d+)'
+    + rb',"payload_sha256":"(?P<identity>[0-9a-f]{64})","payload":'
 )
 
 
@@ -187,40 +189,47 @@ def _open_archive_binary(path):
     raise ValueError("Closed nonlinear archive is neither a Zstd frame nor legacy gzip")
 
 
-class _Encoder(json.JSONEncoder):
-    """JSON encoder for arrays, NumPy scalars, paths, fractions and dataclasses."""
+def _builtin(value):
+    """Convert an array, NumPy scalar, path, fraction or dataclass for JSON.
 
-    def default(self, value):
-        """Convert a non-JSON value to a serializable one, else defer to the base."""
-        if isinstance(value, np.ndarray):
-            return value.tolist()
-        if isinstance(value, np.generic):
-            return value.item()
-        if isinstance(value, Path):
-            return str(value)
-        if isinstance(value, Fraction):
-            return str(value)
-        if is_dataclass(value):
-            return asdict(value)
-        return super().default(value)
+    Raises TypeError for any other object.
+    """
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, (Path, Fraction)):
+        return str(value)
+    if is_dataclass(value):
+        return asdict(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
+def semantic_text(value):
+    """Return the canonical JSON text of one archive entry.
+
+    Its SHA-256 is ``semantic_sha256(value, fast=True)``. Raises ValueError when the
+    text exceeds the archive entry budget.
+    """
+    text = canonical_json(value, default=_builtin)
+    if len(text) > MAXIMUM_ENTRY_BYTES:
+        raise ValueError("Nonlinear finite hash input exceeds the archive entry budget")
+    return text
 
 
 def semantic_sha256(value, *, fast=False):
     """Canonical digest, streaming by default; optional finite-entry C encoder.
 
-    ``fast`` materializes one bounded JSON entry, never a mission journal.
-    ASCII escaping makes the character and UTF-8 byte counts identical.
+    ``fast`` materializes one bounded JSON entry, never a mission journal, and writes
+    a certificate as its record text. Both modes agree on values without certificates.
     """
+    if fast:
+        return text_digest(semantic_text(value))
     result = hashlib.sha256()
-    encoder = _Encoder(sort_keys=True, separators=(",", ":"), allow_nan=False)
-    chunks = (
-        tuple(encoder.iterencode(value, _one_shot=True))
-        if fast
-        else encoder.iterencode(value)
+    encoder = json.JSONEncoder(
+        sort_keys=True, separators=(",", ":"), allow_nan=False, default=_builtin
     )
-    if fast and sum(map(len, chunks)) > MAXIMUM_ENTRY_BYTES:
-        raise ValueError("Nonlinear finite hash input exceeds the archive entry budget")
-    for chunk in chunks:
+    for chunk in encoder.iterencode(value):
         result.update(chunk.encode("utf-8"))
     return result.hexdigest()
 
@@ -436,10 +445,13 @@ class NonlinearProofArchive:
     def append(self, payload):
         """Write one payload as a numbered, hashed JSONL entry and flush it to disk.
 
+        The payload is written in its canonical form, so its identity is the SHA-256 of
+        the written text.
+
         Inputs:
             payload: producer dictionary; its kind comes from ``archive_event_kind``,
                 else ``kind``, else "APPLIED_HOLD_COMPLETE" if it has a ``record``,
-                else "WITNESS".
+                else "WITNESS". It may contain objects with a ``record_json`` text.
         Outputs:
             Returns the payload's semantic SHA-256 and updates the entry, kind, hold and
             rolling-identity counters. Raises ValueError if the archive is closed, the
@@ -451,7 +463,8 @@ class NonlinearProofArchive:
             raise ValueError(
                 "Proof archive needs an open writer and a complete producer dictionary"
             )
-        identity = semantic_sha256(payload, fast=True)
+        text = semantic_text(payload)
+        identity = text_digest(text)
         kind = payload.get(
             "archive_event_kind",
             payload.get(
@@ -464,26 +477,18 @@ class NonlinearProofArchive:
             raise ValueError(
                 "Completed hold archive event lacks its full admitted record"
             )
-        entry = {
-            "schema": SCHEMA,
-            "sequence": self.entries,
-            "payload_sha256": identity,
-            "payload": payload,
-        }
-        encoder = _Encoder(separators=(",", ":"), allow_nan=False)
-        chunks = tuple(encoder.iterencode(entry, _one_shot=True))
-        # ensure_ascii=True (JSONEncoder's default) makes chunks ASCII bytes.
-        # TextIOWrapper's default newline translates the final '\n' by os.linesep.
-        if (
-            sum(map(len, chunks)) + len(os.linesep.encode("utf-8"))
-            > self.maximum_entry_bytes
-        ):
+        header = (
+            f'{{"schema":"{SCHEMA}","sequence":{self.entries},'
+            f'"payload_sha256":"{identity}","payload":'
+        )
+        # The canonical text is ASCII, so characters count bytes. TextIOWrapper's
+        # default newline translates the final '\n' by os.linesep.
+        if len(header) + len(text) + len("}" + os.linesep) > self.maximum_entry_bytes:
             raise ValueError(
                 "Nonlinear archive entry exceeds the finite reader byte budget before acknowledgement"
             )
-        for chunk in chunks:
-            self.stream.write(chunk)
-        self.stream.write("\n")
+        for part in (header, text, "}\n"):
+            self.stream.write(part)
         self.flush()
         self.entries += 1
         self.kinds[kind] = self.kinds.get(kind, 0) + 1
@@ -621,6 +626,20 @@ class NonlinearHoldArchive:
             "method": "source-bound-reiterable-streaming-full-hold-view-v1",
         }
 
+    @staticmethod
+    def _identifies(identity, line, payload):
+        """Return whether an identity is the digest of the payload of an entry line.
+
+        The written payload text is hashed first. Archives from before the payload was
+        written in canonical form need the parsed payload encoded again.
+        """
+        header = _ENTRY_HEADER.match(line)
+        if header is not None:
+            written = memoryview(line.rstrip(b"\r\n"))[header.end() : -1]
+            if hashlib.sha256(written).hexdigest() == identity:
+                return True
+        return semantic_sha256(payload, fast=True) == identity
+
     def __iter__(self):
         """Re-read and verify the archive, yielding each completed hold record in order.
 
@@ -650,7 +669,7 @@ class NonlinearHoldArchive:
                 if (
                     entry.get("schema") != SCHEMA
                     or entry.get("sequence") != entries
-                    or semantic_sha256(payload, fast=True) != entry["payload_sha256"]
+                    or not self._identifies(entry["payload_sha256"], line, payload)
                 ):
                     raise ValueError(
                         "Nonlinear archive entry identity or exact ordering changed"

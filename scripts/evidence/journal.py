@@ -20,7 +20,8 @@ class ExecutionJournal:
         """Store the optional event sink and start with no events or completed records.
 
         Inputs:
-            sink: callable taking one event dictionary, or None to keep full events in
+            sink: callable taking one event dictionary, which can hold certificate
+                objects that ``canonical_json`` writes, or None to keep full events in
                 memory on the outcome.
         """
         self.sink = sink

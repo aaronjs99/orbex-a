@@ -32,7 +32,8 @@ class NonlinearFleetPlant:
 
         The target interval proposal is taken for (q, q + h). Each agent is integrated
         over anomaly q to q + h with DOP853 at rtol 1e-11, atol 1e-10 and max step
-        min(h, 1e-4), using the realized actuator output as the applied input.
+        min(h, 1e-4), using the realized actuator output as the applied input. The
+        target motion is evaluated once per queried anomaly for all agents.
 
         Inputs:
         - relative_states: agent key to six-element relative state at q (not mutated).
@@ -50,6 +51,16 @@ class NonlinearFleetPlant:
         commands, applied = decision.float_commands(), dict(decision.applied_inputs)
         results = {}
         solutions = {}
+        windows = {}
+
+        def window(value):
+            """Return the target motion at anomaly `value` for every agent."""
+            if value not in windows:
+                windows[value] = self.relative_dynamics.window(
+                    value, proposal.state_at(value)[:6]
+                )
+            return windows[value]
+
         for key, initial in relative_states.items():
             command = np.asarray(commands[key])
 
@@ -57,30 +68,27 @@ class NonlinearFleetPlant:
                 """Return the relative-state derivative at anomaly `value`.
 
                 The realized actuator output must be a finite 3-vector inside the
-                admitted
-                applied-input support and the navigation actuation subset, otherwise
-                ValueError
-                is raised.
+                admitted applied-input support and the navigation actuation subset,
+                otherwise ValueError is raised.
                 """
                 actual = np.asarray(
                     self.actuator.apply(key, command, value), dtype=float
                 )
-                if (
-                    actual.shape != (3,)
-                    or not np.all(np.isfinite(actual))
-                    or not applied[key].contains(IntervalBox.point(actual))
-                ):
+                delivered = (
+                    IntervalBox.point(actual)
+                    if actual.shape == (3,) and np.all(np.isfinite(actual))
+                    else None
+                )
+                if delivered is None or not applied[key].contains(delivered):
                     raise ValueError(
                         "Numerical actuator violates its declared applied-input support"
                     )
-                if not navigation_supports[key].applied_input.contains(
-                    IntervalBox.point(actual)
-                ):
+                if not navigation_supports[key].applied_input.contains(delivered):
                     raise ValueError(
                         "Numerical actuator violates the declared navigation actuation subset"
                     )
                 return self.relative_dynamics.relative_rhs(
-                    value, relative, proposal.state_at(value)[:6], actual
+                    window(value), relative, actual
                 )
 
             solution = solve_ivp(
