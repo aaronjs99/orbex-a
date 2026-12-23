@@ -360,10 +360,12 @@ position radii be $r_i=\|\Omega_i\|_2,r_j=\|\Omega_j\|_2$, and their required
 separation be $d_{ij}$. The implemented sufficient node condition is
 $\|z_{pi}-z_{pj}\|_2\ge d_{ij}+r_i+r_j$. Fleet plans are sequential and
 prioritized, then jointly checked against both new tubes; they are not one
-globally optimized fleet NLP. Node and dense endpoint checks alone do not exclude
-collisions between samples. The optional validated-flow execution guard instead
-checks an enclosure of every complete held interval, including finite bus
-volumes and target rotation; see [continuous-motion safety](continuous-safety.md).
+globally optimized fleet NLP. The previous plan of a peer ends one node before
+the new horizon; it is continued at constant velocity to that node. Node and
+dense endpoint checks alone do not exclude collisions between samples. The
+optional validated-flow execution guard instead checks an enclosure of every
+complete held interval, including finite bus volumes and target rotation; see
+[continuous-motion safety](continuous-safety.md).
 
 For terminal accuracy, let $a_p=z_p-p_g$ and $a_v=z_v-v_g$ be nominal goal
 errors. The requested position and anomaly-velocity tolerances are
