@@ -61,6 +61,40 @@ def runtime_environment():
     }
 
 
+class RunDirectoryClaim:
+    """Exclusive claim of one run directory by the process that writes it.
+
+    Resuming a run truncates its files, so it must not start while another process
+    still writes them. The operating system drops the claim when the process ends,
+    and a killed run can be resumed at once.
+    """
+
+    filename = "run.lock"
+
+    def __init__(self, directory):
+        """Claim the directory.
+
+        Creates ``run.lock`` in it. Raises RuntimeError if another process holds the
+        claim.
+        """
+        path = Path(directory) / self.filename
+        self._stream = path.open("ab")
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(self._stream.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(self._stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            self._stream.close()
+            raise RuntimeError(
+                f"Another process is still writing {path.parent}"
+            ) from error
+
+
 class StudySourceFreezer:
     """Reserve one new output directory and bind its executable source bytes."""
 
@@ -144,4 +178,56 @@ class StudySourceFreezer:
             bandwidth=request.bandwidth,
             output_dir=str(directory),
             steps=request.steps,
+        )
+
+    @staticmethod
+    def reopen(directory):
+        """Verify the frozen source and inputs of an interrupted run directory.
+
+        Inputs:
+            directory: run directory created by ``freeze``.
+        Outputs:
+            Returns the same pair as ``freeze``. Raises ValueError when the directory
+            holds no study source or already holds a final result, and RuntimeError
+            when a frozen file, the Python version, a package version or the native
+            solver binary differs from ``source-manifest.json``. A different operating
+            system release is accepted.
+        """
+        directory = Path(directory)
+        path = directory / "source-manifest.json"
+        if not path.is_file():
+            raise ValueError(f"No frozen study source in {directory}")
+        if (directory / "run-result.json").is_file():
+            raise ValueError(f"The run in {directory} already published its result")
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        destination = directory / "runtime" / "orbexa"
+        found = {
+            item.relative_to(destination).as_posix(): hash_file(item)
+            for item in destination.rglob("*.py")
+            if "__pycache__" not in item.parts
+        }
+        if found != manifest["package_python_sha256"]:
+            raise RuntimeError("Frozen Python source differs from its manifest")
+        frozen = {}
+        for name, record in manifest["inputs"].items():
+            target = directory / record["frozen"]
+            if hash_file(target) != record["sha256"]:
+                raise RuntimeError(
+                    "Frozen " + name + " input differs from its manifest"
+                )
+            frozen[name] = str(target)
+        recorded, current = manifest["runtime_environment"], runtime_environment()
+        for name in ("python", "packages", "native_gekko_executable"):
+            if current[name] != recorded[name]:
+                raise RuntimeError(
+                    f"Installed {name} differs from the interrupted run: "
+                    f"{recorded[name]} then, {current[name]} now"
+                )
+        return destination, dict(
+            **frozen,
+            case=manifest["selected_case"],
+            adaptation=manifest["adaptation"],
+            bandwidth=manifest["bandwidth"],
+            output_dir=str(directory),
+            steps=manifest["steps"],
         )

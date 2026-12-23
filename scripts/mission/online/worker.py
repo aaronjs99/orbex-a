@@ -21,8 +21,8 @@ import multiprocessing
 import pickle
 from dataclasses import dataclass, replace
 from pathlib import Path
-from types import MappingProxyType
 
+from orbexa.common.pickling import RecordPickler
 from orbexa.mission.online.clock import MONOTONIC_CLOCK, wall_time_ns
 
 
@@ -40,27 +40,14 @@ def _positive_int(value, name):
     return value
 
 
-def _mapping_proxy(value):
-    """Return a read-only mapping proxy of value."""
-    return MappingProxyType(value)
-
-
 def serialize_product(value):
     """Trusted local pickle preserving immutable metadata without global hooks.
 
     Nonserializable arbitrary closures still refuse explicitly. Fixed proof
     sources have an ordinary importable callable class instead of a closure.
     """
-    import copyreg
-
     stream = io.BytesIO()
-    pickler = pickle.Pickler(stream, protocol=5)
-    pickler.dispatch_table = copyreg.dispatch_table.copy()
-    pickler.dispatch_table[MappingProxyType] = lambda item: (
-        _mapping_proxy,
-        (dict(item),),
-    )
-    pickler.dump(value)
+    RecordPickler(stream).dump(value)
     return stream.getvalue()
 
 

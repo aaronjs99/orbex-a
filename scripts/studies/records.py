@@ -6,11 +6,14 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from dataclasses import asdict, is_dataclass
 from fractions import Fraction
 from pathlib import Path
+
+from orbexa.evidence.artifacts import durable_size
 
 
 def write_record(path, value):
@@ -77,6 +80,29 @@ class StudyTelemetry:
             (self.directory / "progress.jsonl").open("a", encoding="utf-8") as stream,
         ):
             stream.write(json.dumps(value, allow_nan=False) + "\n")
+
+    def position(self):
+        """Return the elapsed wall time (s) and durable ``progress.jsonl`` length (bytes)."""
+        return {
+            "elapsed_wall_s": time.perf_counter() - self.started,
+            "progress_bytes": durable_size(self.directory / "progress.jsonl"),
+        }
+
+    def rewind(self, position):
+        """Return to a recorded position and drop the later progress events.
+
+        Inputs:
+            position: value of ``position()`` stored by an earlier process of this run.
+        Outputs:
+            Moves the start time back so elapsed time counts every process, and
+            truncates ``progress.jsonl``. Raises ValueError if it is shorter than
+            recorded.
+        """
+        path, length = self.directory / "progress.jsonl", position["progress_bytes"]
+        if not path.is_file() or path.stat().st_size < length:
+            raise ValueError("Progress record is shorter than its snapshot recorded")
+        os.truncate(path, length)
+        self.started = time.perf_counter() - position["elapsed_wall_s"]
 
     def checkpoint(self, archive, update, runner, outcome):
         """Flush the archive, clear retained runner state, and publish progress.

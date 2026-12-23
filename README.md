@@ -84,6 +84,19 @@ output goes to `results/`. Both folders are gitignored. `ORBEXA_DATA` and
 `--steps` caps the number of executed updates. A capped or refused run returns a
 nonzero status and keeps its recorded prefix; a cap never means completion.
 
+A run saves its mission state in `snapshots/` every five updates. If its process
+or machine stops, another process can continue it:
+
+```bash
+python run.py --resume data/nonlinear/central/adaptive-dynamic/<run id>
+```
+
+The resumed run uses its own frozen source and inputs. It drops what was recorded
+after the last snapshot, computes it again and adds a line to
+`resumptions.jsonl`. It refuses a finished run, a run that another process is
+still writing, and different Python, package or solver versions. Snapshots are
+pickled, so resume only directories your own machine wrote.
+
 Before motion, each process freezes its Python source, explicit inputs and
 resolved study declaration. It streams complete admission witnesses before each
 applied hold, then records completion or assumption violation. A run directory

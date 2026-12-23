@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""run.py: Run one declared sensed nonlinear mission from a movable source checkout.
+"""run.py: Run or resume one sensed nonlinear mission arm from a source checkout.
 
 Copyright: Aaron John Sabu
 """
@@ -24,11 +24,12 @@ package_spec.loader.exec_module(package)
 from orbexa.cli.run_nonlinear import main
 
 if __name__ == "__main__":
-    defaults = []
-    for option, path in (
-        ("--config", ROOT / "config/envisat.yaml"),
-        ("--spacecraft", ROOT / "config/spacecraft/envisat.json"),
-        ("--study", ROOT / "config/nonlinear-study.json"),
-    ):
-        defaults.extend((option, str(path)))
-    raise SystemExit(main([*defaults, *sys.argv[1:]]))
+    raise SystemExit(
+        main(
+            defaults={
+                "config": ROOT / "config/envisat.yaml",
+                "spacecraft": ROOT / "config/spacecraft/envisat.json",
+                "study": ROOT / "config/nonlinear-study.json",
+            }
+        )
+    )

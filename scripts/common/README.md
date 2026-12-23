@@ -13,5 +13,6 @@ Shared paths, exact intervals, serialization, IO and geometry helpers.
 | `equity.py` | Measures of how evenly a burden is shared among agents. | `numpy` | `mission/rendezvous`, `studies` |
 | `intervals.py` | exact rational interval boxes and Arb ball arithmetic shared by every layer. | none | `control`, `control/fallback`, `control/terminal`, `control/tubes`, `estimation/adaptation`, `estimation/membership`, +20 more |
 | `layout.py` | dependency-free paths for the checkout, package and generated outputs. | none | `cli`, `common/io`, `figures/publishing`, `mission/attached`, `mission/contact`, `mission/contact/lock`, +7 more |
+| `pickling.py` | Pickling of trusted project records with named process-bound objects. | none | `evidence`, `mission/online` |
 | `serialization.py` | Plain JSON conversion and canonical SHA-256 digests of records. | `numpy` | `evidence`, `mission/approach/terminal`, `mission/lifecycle`, `mission/lifecycle/nonlinear` |
 | `solver_options.py` | Backend option contracts that do not import an optimization runtime. | none | `models/configuration`, `solvers/gekko` |

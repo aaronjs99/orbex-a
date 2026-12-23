@@ -10,7 +10,7 @@ from dataclasses import asdict
 
 from orbexa.common.layout import PACKAGE_ROOT
 from orbexa.evidence.artifacts import _sha, _write_json
-from orbexa.evidence.native import native_controller as _native_controller
+from orbexa.evidence.native import NativeSolverLedger
 
 
 def _execute_nonlinear_job(settings, parameters, directory, messages, run_event):
@@ -93,7 +93,7 @@ def _execute_nonlinear_job(settings, parameters, directory, messages, run_event)
             "scope": "Shared declared nonlinear physics/sensor/safety profile; requested study knobs and nonzero observed spin prior; no flight qualification",
         },
     )
-    controller_factory = _native_controller(directory, messages)
+    controller_factory = NativeSolverLedger(directory, messages)
     with NonlinearProofArchive(
         directory / "nonlinear-certificates.jsonl.zst"
     ) as archive:

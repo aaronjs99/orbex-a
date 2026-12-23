@@ -12,6 +12,8 @@ The public Python package is `orbexa`; its checkout source is `scripts/`.
 freezes the selected source/configuration/case and runs the requested
 adaptive/frozen and dynamic/fixed arm in a new output directory. The update cap
 does not turn an unfinished approach into a completed mission.
+`resume_study_arm` continues a stopped arm from its last snapshot with the source
+frozen in its run directory.
 
 `LiveSimulationService` uses this same nonlinear runner, planner, executor and
 completion composition. Its worker boundary owns job control, frozen inputs and
@@ -127,8 +129,9 @@ Paths in this table are relative to `scripts/`.
 | `evidence/journal.py` | `ExecutionJournal` publishes durable events and retains acknowledged completed holds; later recorder failures preserve that prefix |
 | `mission/runner.py`, `mission/records/recorder.py` | Outer orchestration, arrival/deadline/dwell gates and `NonlinearMissionRecorder` with explicit truth/navigation/control-source histories |
 | `evidence/records/archive.py` | `NonlinearProofArchive`, `NonlinearHoldArchive`: durable staged/applied/failure witnesses, hash-bound lightweight indexes and lazy complete-hold iteration |
-| `studies/api.py`, `studies/request.py`, `evidence/source.py`, `cli/run_nonlinear.py` | Guarded study entry, prospective request/declaration and coherent source/input freezing |
-| `studies/execution.py`, `studies/records.py`, `studies/metrics.py` | `StudyArmExecution`, `StudyTelemetry`, atomic records and outcome metrics; setup, approach, completion and failure retention remain separate stages |
+| `studies/api.py`, `studies/request.py`, `evidence/source.py`, `cli/run_nonlinear.py` | Guarded study entry for new and resumed arms, prospective request/declaration, coherent source/input freezing and the claim of one run directory by one process |
+| `studies/execution.py`, `studies/records.py`, `studies/metrics.py` | `StudyArmExecution`, `StudyTelemetry`, atomic records and outcome metrics; setup, approach, completion, resumption and failure retention remain separate stages |
+| `evidence/snapshots.py`, `common/pickling.py` | `MissionSnapshotStore`: saved mission state from which another process continues a stopped run; process-bound objects are stored by name |
 | `mission/lifecycle/nonlinear/coordinator.py`, `mission/lifecycle/nonlinear/contracts.py` | Physical lifecycle composition, compatible imports and shared completion contracts/source identity |
 | `mission/lifecycle/nonlinear/boundary.py`, `mission/lifecycle/nonlinear/journal.py`, `mission/lifecycle/accounting.py` | Arrival/contact-boundary authentication, complete-hold authentication and translation fuel accounting |
 | `mission/lifecycle/environment/point.py`, `mission/lifecycle/nonlinear/observers.py` | Physical environment and causal attitude/contact observations |

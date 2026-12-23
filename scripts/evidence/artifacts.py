@@ -7,7 +7,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
+
+
+def durable_size(path):
+    """Flush an append-only file to disk and return its length in bytes.
+
+    A file that does not exist yet has length 0.
+    """
+    path = Path(path)
+    if not path.is_file():
+        return 0
+    with path.open("ab") as stream:
+        os.fsync(stream.fileno())
+        return stream.tell()
 
 
 def _write_json(path, value):

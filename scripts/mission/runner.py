@@ -10,7 +10,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import time
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
 import numpy as np
@@ -63,6 +63,32 @@ from orbexa.proofs.nonlinear import NonlinearFlowEncloser
 from orbexa.proofs.reachability import ReachabilityConfig
 
 
+@dataclass
+class UpdateLoopState:
+    """Values one committed update hands to the next.
+
+    The runner replaces it after every committed update, so a pickled runner can
+    continue in another process.
+
+    Attributes:
+        phase: mission phase selected in the last update.
+        previous: accepted plans, used only as the next NLP's initial guess.
+        messages: failure messages collected so far.
+        completed: whether the arrival requirement was met.
+        valid: whether every update so far succeeded.
+        next_update: index of the first update not yet attempted.
+        wall_s: wall time (s) spent in the loop so far, over all processes.
+    """
+
+    phase: object
+    previous: dict = field(default_factory=dict)
+    messages: list = field(default_factory=list)
+    completed: bool = False
+    valid: bool = True
+    next_update: int = 0
+    wall_s: float = 0.0
+
+
 class NonlinearMissionRunner:
     """Run one prospective case/arm; retain failed solves and actual backup motion."""
 
@@ -78,6 +104,7 @@ class NonlinearMissionRunner:
         progress_sink=None,
         certificate_sink=None,
         checkpoint_sink=None,
+        snapshot_sink=None,
         solver_failure_updates=(),
         reachability_config=None,
         controller_factory=None,
@@ -93,9 +120,11 @@ class NonlinearMissionRunner:
         records the initial navigation estimate.
         Inputs: adaptation_mode is 'adaptive' or 'frozen' and bandwidth_mode is
         'dynamic' or 'fixed'; solver_failure_updates lists updates with an injected
-        solver failure. Raises ValueError for an unknown arm, a streamed hold index
-        without a certificate sink or an initial spin prior that does not cover the
-        case, and TypeError for a non-case or non-callable controller_factory.
+        solver failure; snapshot_sink receives this runner after every committed
+        update, when ``loop`` holds all that the next update needs. Raises ValueError
+        for an unknown arm, a streamed hold index without a certificate sink or an
+        initial spin prior that does not cover the case, and TypeError for a non-case
+        or non-callable controller_factory.
         """
         if adaptation_mode not in ("adaptive", "frozen") or bandwidth_mode not in (
             "dynamic",
@@ -114,6 +143,7 @@ class NonlinearMissionRunner:
         self.design, self.case = design, case
         self.adaptation_mode, self.bandwidth_mode = adaptation_mode, bandwidth_mode
         self.checkpoint_sink, self.certificate_sink = checkpoint_sink, certificate_sink
+        self.snapshot_sink = snapshot_sink
         if streamed_hold_index and certificate_sink is None:
             raise ValueError(
                 "Lightweight hold indexes require a durable full certificate sink"
@@ -379,6 +409,7 @@ class NonlinearMissionRunner:
         self.failure_events = []
         self.update_wall_timing = []
         self._attempt_timing = None
+        self.loop = None
 
     def _finish_attempt_timing(self, status, used_fallback=None):
         """Include refused tails, execution proofs and durable checkpoints."""
@@ -915,7 +946,8 @@ class NonlinearMissionRunner:
         Each update navigates, selects the phase, prepares or reuses a fallback runtime,
         plans, executes and records. The loop stops on completion, an invalid update,
         a refusal or the update budget; the result metadata gains timing, planning
-        schedule and arrival state.
+        schedule and arrival state. A runner restored from a snapshot continues at
+        ``loop.next_update``.
         Inputs: mission must be 'multi'; steps overrides the update budget.
         Raises ValueError for another mission or a budget below 1.
         """
@@ -926,14 +958,16 @@ class NonlinearMissionRunner:
         maximum = self.options.maximum_updates if steps is None else int(steps)
         if maximum < 1:
             raise ValueError("A positive finite update budget is required")
-        previous = {}
-        phase = self.scenario.reference.initial_phase()
-        messages = []
-        completed = False
-        valid = True
-        wall_start = time.perf_counter()
-        self.recorder.emit_progress("start")
-        for update in range(maximum):
+        if self.loop is None:
+            self.loop = UpdateLoopState(self.scenario.reference.initial_phase())
+            self.recorder.emit_progress("start")
+        loop = self.loop
+        phase, previous, messages = loop.phase, loop.previous, loop.messages
+        completed, valid = loop.completed, loop.valid
+        wall_start = time.perf_counter() - loop.wall_s
+        for update in range(loop.next_update, maximum):
+            if completed or not valid:
+                break
             started = time.perf_counter()
             self._attempt_timing = {
                 "update": update,
@@ -1144,8 +1178,17 @@ class NonlinearMissionRunner:
             if self.checkpoint_sink is not None:
                 self.checkpoint_sink(update, self, outcome)
             self._finish_attempt_timing("COMMITTED", outcome.used_fallback)
-            if completed or not valid:
-                break
+            self.loop = UpdateLoopState(
+                phase,
+                previous,
+                messages,
+                completed,
+                valid,
+                update + 1,
+                time.perf_counter() - wall_start,
+            )
+            if self.snapshot_sink is not None:
+                self.snapshot_sink(self)
         if not completed:
             messages.append(
                 "nonlinear_approach_not_complete_within_declared_update_budget"

@@ -6,6 +6,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 from collections.abc import Callable
+from operator import attrgetter
 
 from orbexa.common.intervals import IntervalBox, _exact
 from orbexa.control.fallback.common import _same_plant
@@ -158,7 +159,7 @@ class FleetAdmissionRuntime:
         self.flow_provider = flow_provider
         self.performance_resource_bound = performance_resource_bound
         self.flow_identity = (
-            (lambda flow: flow.model_bounds) if flow_identity is None else flow_identity
+            attrgetter("model_bounds") if flow_identity is None else flow_identity
         )
         self.acceleration_disturbance = acceleration_disturbance or IntervalBox.point(
             (0, 0, 0)
