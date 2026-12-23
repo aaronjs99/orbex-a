@@ -42,8 +42,8 @@ class RefugePlanBuilder:
         self.setting, self.forecast = setting, forecast
         self.widest, self.narrowest = (holds * setting.dense_hold for holds in windows)
 
-    def __call__(self, law, route):
-        """Return the FleetFallbackPlan of one law along one route.
+    def __call__(self, laws, route):
+        """Return the FleetFallbackPlan of the FleetLaws along one route.
 
         The final hold is proved first, because most refused routes end too close to
         the turning target. Raises RefugeWindowRefusal at the first window without a
@@ -54,22 +54,22 @@ class RefugePlanBuilder:
             raise ValueError("Fleet routes need common piece boundaries")
         contexts = self.setting.contexts(route.references)
         *moving, final = pairwise(boundaries)
-        holding = self._piece(law, route, contexts, *final)
+        holding = self._piece(laws, route, contexts, *final)
         windows = [
             window
             for piece in moving
-            for window in self._piece(law, route, contexts, *piece)
+            for window in self._piece(laws, route, contexts, *piece)
         ]
         segments, proofs = zip(*windows, *holding)
         return FleetFallbackPlan(segments, self.forecast.oracle, proofs)
 
-    def _piece(self, law, route, contexts, start, end):
+    def _piece(self, laws, route, contexts, start, end):
         """Return the proved segments and geometry certificates of one piece."""
         windows, width = [], self.widest
         while start < end:
             stop = min(start + width, end)
             try:
-                windows.append(self._window(law, route, contexts, start, stop))
+                windows.append(self._window(laws, route, contexts, start, stop))
             except RefugeWindowRefusal:
                 if width <= self.narrowest:
                     raise
@@ -78,12 +78,13 @@ class RefugePlanBuilder:
                 start = stop
         return windows
 
-    def _window(self, law, route, contexts, start, end):
+    def _window(self, laws, route, contexts, start, end):
         """Return the fleet segment of one window and its separation certificate."""
         propulsion, drift = self.setting.propulsion, self.forecast.drift
         try:
             controllers = {}
             for key, reference in route.references.items():
+                law = laws.members[key]
                 command = law.command_range(reference.bounds(start, end).acceleration)
                 resource = propulsion.input_resource(
                     key, command, start, end - start, self.setting.clock

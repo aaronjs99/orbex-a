@@ -13,18 +13,18 @@ from orbexa.control.fallback.refuge import exact_record, fingerprint
 from orbexa.mission.safety.construction import RefugePlanBuilder, RefugeWindowRefusal
 from orbexa.mission.safety.forecast import FallbackForecast, ForecastRefusal
 from orbexa.mission.safety.routes import FleetRoute
-from orbexa.mission.safety.tracking import TrackingLaw
+from orbexa.mission.safety.tracking import FleetLaws
 
 
 @dataclass(frozen=True)
 class RefugeSearchResult:
-    """A proved plan with the law, route and forecast behind it.
+    """A proved plan with the laws, route and forecast behind it.
 
     ``attempts`` lists what the search refused before, in order.
     """
 
     plan: FleetFallbackPlan
-    law: TrackingLaw
+    laws: FleetLaws
     route: FleetRoute
     forecast: FallbackForecast
     attempts: tuple[dict, ...]
@@ -78,10 +78,10 @@ class RefugeSearch:
                 initial.exact_event_q,
                 self.setting.propulsion.fingerprint,
             )
-        laws, attempts = self._usable_laws(routes)
+        usable, attempts = self._usable_laws(routes)
         forecast = build = None
         blocked = set()
-        for batch in routes.batches(laws):
+        for batch in routes.batches(usable):
             candidates = self._screen(batch, attempts)
             if not candidates:
                 continue
@@ -107,22 +107,22 @@ class RefugeSearch:
                     )
                     continue
                 build = RefugePlanBuilder(self.setting, forecast, routes.windows)
-            for law, route in candidates:
-                if (route.departure.node, law.label) in blocked:
+            for laws, route in candidates:
+                if (route.departure.node, laws.label) in blocked:
                     continue
                 try:
-                    plan = build(law, route)
+                    plan = build(laws, route)
                     self._require_admission(plan, initial, budget)
                 except ValueError as error:
-                    attempts.append(self._refusal(law, route, error))
+                    attempts.append(self._refusal(laws, route, error))
                     if (
                         isinstance(error, RefugeWindowRefusal)
                         and error.end <= route.departure.start
                     ):
-                        # Every other route of this law shares the refused path.
-                        blocked.add((route.departure.node, law.label))
+                        # Every other route of these laws shares the refused path.
+                        blocked.add((route.departure.node, laws.label))
                     continue
-                return RefugeSearchResult(plan, law, route, forecast, tuple(attempts))
+                return RefugeSearchResult(plan, laws, route, forecast, tuple(attempts))
         raise RefugeSearchRefusal(initial, attempts)
 
     @staticmethod
@@ -142,26 +142,29 @@ class RefugeSearch:
         ]
 
     def _screen(self, batch, attempts):
-        """Return the pairs that the law can track with the chasers far enough apart.
+        """Return the pairs that the laws can track with the chasers far enough apart.
 
-        Both properties are sampled. The number of excluded routes per law and reason is
+        Both properties are sampled. The number of excluded routes per laws and reason is
         added to ``attempts``.
         """
         candidates, excluded = [], Counter()
-        for law, route in batch:
-            if any(
-                peak > limit
-                for peak, limit in zip(
-                    route.peak_acceleration, law.reference_acceleration_limit
-                )
+        for laws, route in batch:
+            if not all(
+                law.tracks(route.peak_acceleration[key])
+                for key, law in laws.members.items()
             ):
                 reason = "Reference acceleration exceeds the limit of the law"
-            elif route.peer_distance(law.omega) <= self.setting.peer_distance_m:
+            elif (
+                route.peer_distance(
+                    {key: law.omega for key, law in laws.members.items()}
+                )
+                <= self.setting.peer_distance_m
+            ):
                 reason = "Two chasers come too close on the reference routes"
             else:
-                candidates.append((law, route))
+                candidates.append((laws, route))
                 continue
-            excluded[route.departure.node, law.label, reason] += 1
+            excluded[route.departure.node, laws.label, reason] += 1
         attempts.extend(
             {
                 "status": "SCREENED",
@@ -187,13 +190,13 @@ class RefugeSearch:
             budget.require(plan.remaining_fuel(initial.exact_event_q))
 
     @staticmethod
-    def _refusal(law, route, error):
+    def _refusal(laws, route, error):
         """Return the record of one refused attempt."""
         record = {
             "status": "REFUSED",
             "route": route.label,
             "departure_node": route.departure.node,
-            "law": law.label,
+            "law": laws.label,
             "reason": str(error),
         }
         if isinstance(error, RefugeWindowRefusal):
