@@ -104,9 +104,7 @@ class NonlinearSafetyPlanner:
         if all(
             np.linalg.norm(state[:3]) < radius for state in initial.centers.values()
         ):
-            return NearRoutes(
-                self.setting, initial, estimate.target_orientation_matrix, path
-            )
+            return NearRoutes(self.setting, initial, estimate, path)
         return FarRoutes(self.setting, initial, path)
 
     def _require_projection(self, projection, estimate):

@@ -24,6 +24,7 @@ from orbexa.mission.safety.tracking import (
     TrackingLaw,
     sensing_budget,
 )
+from orbexa.mission.safety.turning import TargetTurning, turning_pieces
 
 
 @dataclass(frozen=True)
@@ -140,14 +141,18 @@ class RouteFamily:
 class NearRoutes(RouteFamily):
     """Retreats along the docking normals for a fleet close to the target.
 
-    Every chaser moves two meters outward and all share one offset along the
-    attachment patch, so the retreat keeps the fleet's spacing.
+    Every chaser moves two meters outward in the target's body frame and all share one
+    offset along the attachment patch, so the retreat keeps the fleet's spacing. The
+    chasers turn with the target meanwhile, because parts of a tumbling target sweep
+    past a point near it that is fixed in space. They stop turning when they are clear.
     """
 
     shapes = NEAR_SHAPES
     holding = 96
     windows = 48, 6
     durations = 480, 642, 800, 1024
+    piece = 48
+    stopping = 336
     outward_m = 2.0
     offsets = (
         (0.5, 0.0),
@@ -165,27 +170,19 @@ class NearRoutes(RouteFamily):
         (-0.5, -0.5),
     )
 
-    def __init__(self, setting, initial, orientation, path=None):
-        """Store the initial set and turn the patch axes by the target orientation.
-
-        ``orientation`` is the estimated body-to-reference rotation matrix.
-        """
+    def __init__(self, setting, initial, estimate, path=None):
+        """Store the initial set and predict the turning from the current estimate."""
         super().__init__(setting, initial, path)
-        rotation = np.asarray(orientation, dtype=float)
+        self.turning = TargetTurning(setting, estimate)
         members = setting.assignments
         self.normals = {}
         for key, member in members.items():
-            normal = rotation @ np.asarray(member.docking_normal_body, dtype=float)
+            normal = np.asarray(member.docking_normal_body, dtype=float)
             self.normals[key] = normal / np.linalg.norm(normal)
         patch = setting.design.geometry.attachment_patch(
             next(iter(members.values())).attachment_patch_id
         )
-        self.tangents = np.array(
-            [
-                rotation @ np.asarray(axis, dtype=float)
-                for axis in (patch.tangent_u_body, patch.tangent_v_body)
-            ]
-        )
+        self.tangents = np.array([patch.tangent_u_body, patch.tangent_v_body], float)
 
     @property
     def maximum_hold(self):
@@ -200,9 +197,9 @@ class NearRoutes(RouteFamily):
                 self.setting.options.near_refuge_extra_holds,
             ):
                 routes = [
-                    self._retreat(departure, holds, offset)
+                    route
                     for holds in durations
-                    for offset in self.offsets
+                    for route in self._retreats(departure, holds)
                 ]
                 yield tuple(
                     (law, route)
@@ -211,27 +208,42 @@ class NearRoutes(RouteFamily):
                     if route is not None
                 )
 
-    def _retreat(self, departure, holds, offset):
-        """Return the route that retreats for ``holds`` base holds, then rests."""
+    def _retreats(self, departure, holds):
+        """Yield the routes, one per offset, that retreat for ``holds`` base holds."""
         dense = self.setting.dense_hold
-        end = departure.start + holds * dense
-        shift = np.asarray(offset) @ self.tangents
-        return self.route(
-            f"patch retreat of {holds} holds, tangent offset {offset}",
-            departure,
-            {
-                key: retreat_pieces(
-                    departure.start,
-                    end,
-                    end + self.holding * dense,
-                    (state[:3], state[3:], departure.acceleration(key)),
-                    np.asarray(state[:3], dtype=float)
-                    + self.outward_m * self.normals[key]
-                    + shift,
-                )
-                for key, state in departure.states.items()
-            },
+        turned = departure.start + holds * dense
+        rest = turned + self.stopping * dense
+        anomalies = tuple(
+            departure.start + count * dense
+            for count in (*range(0, holds, self.piece), holds)
         )
+        if rest + self.holding * dense > self.setting.clock.q_domain[1]:
+            return
+        points = self.turning.points(anomalies)
+        for offset in self.offsets:
+            shift, pieces = np.asarray(offset) @ self.tangents, {}
+            for key, state in departure.states.items():
+                turning, jet = turning_pieces(
+                    anomalies,
+                    points,
+                    (state[:3], state[3:], departure.acceleration(key)),
+                    self.outward_m * self.normals[key] + shift,
+                )
+                pieces[key] = (
+                    *turning,
+                    *retreat_pieces(
+                        turned,
+                        rest,
+                        rest + self.holding * dense,
+                        jet,
+                        jet[0] + float(rest - turned) / 2 * jet[1],
+                    ),
+                )
+            yield self.route(
+                f"turning retreat of {holds} holds, tangent offset {offset}",
+                departure,
+                pieces,
+            )
 
 
 class FarRoutes(RouteFamily):
