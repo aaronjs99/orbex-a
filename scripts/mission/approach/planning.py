@@ -129,14 +129,15 @@ class CoupledMissionPlanner:
         """Solve one coupled update, planning chasers in order with shared peer paths.
 
         Each chaser is planned against the already planned or previous plan of every
-        peer, or a constant-velocity extrapolation when none exists, and is warm
-        started from its own previous plan. Planning stops at the first failed
-        chaser, which is recorded in the attempts and messages and clears success.
-        A ValueError, FloatingPointError or OverflowError raised by the controller's
-        solve_step becomes a failed attempt. The same errors raised while building a
-        chaser's tube specification, bounds, references or costs propagate, and the
-        attempts already made in this call are lost. After all plans succeed, the
-        planned tube separation check may add messages and clear success.
+        peer, continued at constant velocity past its last node, or a constant-velocity
+        extrapolation of the peer's state when none exists. It is warm started from its
+        own previous plan. Planning stops at the first failed chaser, which is recorded
+        in the attempts and messages and clears success. A ValueError,
+        FloatingPointError or OverflowError raised by the controller's solve_step
+        becomes a failed attempt. The same errors raised while building a chaser's tube
+        specification, bounds, references or costs propagate, and the attempts already
+        made in this call are lost. After all plans succeed, the planned tube separation
+        check may add messages and clear success.
         Inputs: state, belief, phase, chasers; previous_plans by chaser ID.
         """
         scenario, cfg = self.scenario, self.config
@@ -205,9 +206,11 @@ class CoupledMissionPlanner:
                 if prior is not None:
                     path = np.asarray(prior.result.state_trajectory).T
                     rad = np.asarray(prior.profile.position_radius)
-                    shift = 0 if other in outcome.plans else 1
-                    indices = np.minimum(np.arange(count) + shift, len(path) - 1)
-                    path, rad = path[indices, :3], rad[indices]
+                    node = np.arange(count) + (0 if other in outcome.plans else 1)
+                    last = np.minimum(node, len(path) - 1)
+                    beyond = cfg.anom_step * (node - last)[:, None]
+                    path = path[last, :3] + beyond * path[last, 3:]
+                    rad = rad[last]
                 else:
                     path = np.array(
                         [
