@@ -9,11 +9,9 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 import math
 from dataclasses import dataclass
 from fractions import Fraction
-from pathlib import Path
 
 from orbexa.common.intervals import (
     _ARB_LOCK,
@@ -21,13 +19,13 @@ from orbexa.common.intervals import (
     _Arithmetic,
     _ProofUnresolved,
 )
-from orbexa.common.serialization import CanonicalRecord
+from orbexa.common.serialization import CanonicalRecord, file_digest
 from orbexa.models.dynamics.reference_frame import exact
 from orbexa.models.dynamics.relative import cross, matvec, radial, transpose
 from orbexa.proofs.nonlinear import FRAME, TargetEphemerisCertificate, _target_box
 from orbexa.proofs.reachability import EnclosureStatus, ReachabilityConfig
 
-_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+_SOURCE_SHA256 = file_digest(__file__)
 
 
 def _matrix(quaternion, arithmetic):

@@ -11,15 +11,14 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import copy
-import hashlib
 from dataclasses import dataclass, replace
 from fractions import Fraction
 
 import numpy as np
 from orbexa.common.intervals import _ARB_LOCK, IntervalBox, _ArbArithmetic
+from orbexa.common.serialization import fingerprint, text_digest
 from orbexa.mission.attached.assembly.flow import _AssemblyField
 from orbexa.mission.contact.boundary import _intersection, _quaternion_box
-from orbexa.models.dynamics.reference_frame import fingerprint
 from orbexa.proofs.numerics.rigid_interval import (
     cross,
     matvec,
@@ -359,11 +358,9 @@ class BoundedAssemblyObserver:
             "controller_uses": "posterior center; physical plant state is retained separately",
         }
         record["identity"] = fingerprint(record)
-        chain = hashlib.sha256(
-            ((state.enclosure.proof_chain_sha256 or "") + record["identity"]).encode(
-                "ascii"
-            )
-        ).hexdigest()
+        chain = text_digest(
+            (state.enclosure.proof_chain_sha256 or "") + record["identity"]
+        )
         physical_state = replace(
             physical_state, enclosure=replace(declaration, proof_chain_sha256=chain)
         )

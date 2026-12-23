@@ -5,18 +5,17 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
-from pathlib import Path
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.common.serialization import file_digest, fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 from orbexa.proofs.attitude import _sqrt_upper
 
-_ACTUATION_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+_ACTUATION_SOURCE_SHA256 = file_digest(__file__)
 
 
 @dataclass(frozen=True)

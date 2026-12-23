@@ -9,19 +9,18 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 import math
 from dataclasses import dataclass
 from fractions import Fraction
-from pathlib import Path
 
 from orbexa.common.intervals import IntervalBox
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.common.serialization import file_digest, fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 
 METHOD = "sensed-split-capture-speed-v1"
 FRAME = "reference-orbit-frame-v1"
 BODY_RATE_FRAME = "target-body-frame-v1"
-_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+_SOURCE_SHA256 = file_digest(__file__)
 _SQRT_SCALE = 1 << 128
 
 

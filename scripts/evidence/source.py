@@ -5,7 +5,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 import importlib.metadata
 import json
 import os
@@ -14,14 +13,7 @@ import shutil
 import sys
 from pathlib import Path
 
-
-def hash_file(path):
-    """Return the SHA-256 hex digest of the file at path, read in 1 MiB blocks."""
-    result = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            result.update(block)
-    return result.hexdigest()
+from orbexa.common.serialization import file_digest
 
 
 def runtime_environment():
@@ -48,7 +40,7 @@ def runtime_environment():
             native = {
                 "distribution": "gekko",
                 "path": relative,
-                "sha256": hash_file(path),
+                "sha256": file_digest(path),
             }
     except importlib.metadata.PackageNotFoundError:
         pass
@@ -127,7 +119,7 @@ class StudySourceFreezer:
         source = self.package_source
         destination = directory / "runtime" / "orbexa"
         before = {
-            path.relative_to(source).as_posix(): hash_file(path)
+            path.relative_to(source).as_posix(): file_digest(path)
             for path in source.rglob("*.py")
             if "__pycache__" not in path.parts
         }
@@ -135,10 +127,10 @@ class StudySourceFreezer:
             target = destination / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source / name, target)
-            if hash_file(target) != expected:
+            if file_digest(target) != expected:
                 raise RuntimeError("Python source changed while freezing " + name)
         after = {
-            path.relative_to(source).as_posix(): hash_file(path)
+            path.relative_to(source).as_posix(): file_digest(path)
             for path in source.rglob("*.py")
             if "__pycache__" not in path.parts
         }
@@ -149,9 +141,9 @@ class StudySourceFreezer:
         for name in ("config", "spacecraft", "study"):
             original = getattr(request, name)
             target = directory / "inputs" / (name + original.suffix)
-            expected = hash_file(original)
+            expected = file_digest(original)
             shutil.copyfile(original, target)
-            if hash_file(original) != expected or hash_file(target) != expected:
+            if file_digest(original) != expected or file_digest(target) != expected:
                 raise RuntimeError(
                     "Explicit " + name + " input changed during snapshot"
                 )
@@ -212,7 +204,7 @@ class StudySourceFreezer:
         manifest = json.loads(path.read_text(encoding="utf-8"))
         destination = directory / "runtime" / "orbexa"
         found = {
-            item.relative_to(destination).as_posix(): hash_file(item)
+            item.relative_to(destination).as_posix(): file_digest(item)
             for item in destination.rglob("*.py")
             if "__pycache__" not in item.parts
         }
@@ -221,7 +213,7 @@ class StudySourceFreezer:
         frozen = {}
         for name, record in manifest["inputs"].items():
             target = directory / record["frozen"]
-            if hash_file(target) != record["sha256"]:
+            if file_digest(target) != record["sha256"]:
                 raise RuntimeError(
                     "Frozen " + name + " input differs from its manifest"
                 )

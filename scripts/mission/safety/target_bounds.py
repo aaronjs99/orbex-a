@@ -5,13 +5,12 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 import itertools
 from fractions import Fraction
-from pathlib import Path
 
 from orbexa.common.intervals import _ARB_LOCK, IntervalBox, _Arithmetic
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.common.serialization import file_digest, fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 from orbexa.models.dynamics.relative import cross, matvec, transpose, z
 from orbexa.proofs.attitude import (
     _SOURCE_SHA256 as _ATTITUDE_SOURCE_SHA256,
@@ -22,7 +21,7 @@ from orbexa.proofs.attitude import (
 )
 from orbexa.proofs.nonlinear import TargetEphemerisCertificate
 
-_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+_SOURCE_SHA256 = file_digest(__file__)
 
 
 def exact_norm_upper(values):

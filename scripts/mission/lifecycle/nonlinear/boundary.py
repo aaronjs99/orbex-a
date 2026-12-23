@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from types import SimpleNamespace
 
 import numpy as np
-from orbexa.common.serialization import digest
+from orbexa.common.serialization import digest, fingerprint
 from orbexa.control.fallback.refuge import exact_record
 from orbexa.control.terminal.contact import (
     ContactAdmissionInputs,
@@ -37,7 +37,6 @@ from orbexa.models.dynamics.reference_frame import (
     FloatArithmetic,
     ReferenceClockFrame,
     exact,
-    fingerprint,
 )
 from orbexa.models.dynamics.relative import NonlinearModelBounds, parameters
 

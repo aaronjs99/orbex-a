@@ -8,20 +8,14 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass, replace
 from functools import cached_property
-from pathlib import Path
 
 import numpy as np
-from orbexa.models.dynamics.reference_frame import (
-    FloatArithmetic,
-    bounds,
-    exact,
-    fingerprint,
-)
+from orbexa.common.serialization import file_digest, fingerprint
+from orbexa.models.dynamics.reference_frame import FloatArithmetic, bounds, exact
 
-_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+_SOURCE_SHA256 = file_digest(__file__)
 
 
 def dot(a, b):

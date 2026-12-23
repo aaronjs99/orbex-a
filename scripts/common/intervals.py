@@ -5,19 +5,19 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
 from numbers import Integral
-from pathlib import Path
 from threading import RLock
 from typing import Any
 
+from orbexa.common.serialization import file_digest
+
 _ARB_LOCK = RLock()
-SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+SOURCE_SHA256 = file_digest(__file__)
 
 
 def _exact(value: Any) -> Fraction:

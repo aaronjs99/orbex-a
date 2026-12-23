@@ -46,7 +46,6 @@ class AffinePrediction:
         if not np.isfinite(h) or h <= 0:
             raise ValueError("Prediction step must be positive and finite")
         start = float(problem.extra_params.get("start_anom", 0.0))
-        tp = problem.extra_params.get("time_periapsis", 0.0)
         dynamics = problem.extra_params.get("dynamics_callable")
         if not callable(dynamics):
             dynamics = problem.dynamics_matrix
@@ -57,15 +56,11 @@ class AffinePrediction:
 
             Raises ValueError if their shapes are wrong or entries are not finite.
             """
-            a = np.asarray(
-                dynamics(q, tp) if callable(dynamics) else dynamics, dtype=float
-            )
+            a = np.asarray(dynamics(q) if callable(dynamics) else dynamics, dtype=float)
             raw = problem.extra_params.get("disturbance_vector", np.zeros(n))
             if raw is None:
                 raw = np.zeros(n)
-            d = np.asarray(
-                d_function(q, tp) if callable(d_function) else raw, dtype=float
-            )
+            d = np.asarray(d_function(q) if callable(d_function) else raw, dtype=float)
             if (
                 a.shape != (n, n)
                 or d.shape != (n,)

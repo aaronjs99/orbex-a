@@ -7,7 +7,7 @@ Finite feedback fallback: refuges, fleet plans, admission and fuel accounting.
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
 | `common.py` | Exact fleet identity, ordered member and plant-context checks. | `refuge` | `geometry`, `plan`, `records`, `replacement`, `runtime` |
-| `fuel.py` | Exact available resources for selecting a complete finite continuation. | `models/dynamics` | `mission/execution`, `mission/safety` |
+| `fuel.py` | Exact available resources for selecting a complete finite continuation. | `common`, `models/dynamics` | `mission/execution`, `mission/safety` |
 | `geometry.py` | Whole-fleet occupied-component and peer separation certificates. | `common`, `polynomial`, `proofs`, `refuge` | `mission/safety`, `plan`, `records` |
 | `plan.py` | Complete finite feedback plans and their remaining resources. | `common`, `geometry`, `refuge` | `estimation/navigation`, `mission/execution`, `mission/online`, `mission/safety`, `records`, `replacement`, +1 more |
 | `polynomial.py` | Exact shared-clock polynomial references and independent peer bounds. | `common`, `refuge` | `geometry`, `mission/online`, `mission/safety` |

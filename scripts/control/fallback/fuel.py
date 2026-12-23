@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from functools import cached_property
 from types import MappingProxyType
 
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.common.serialization import fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 
 
 @dataclass(frozen=True)

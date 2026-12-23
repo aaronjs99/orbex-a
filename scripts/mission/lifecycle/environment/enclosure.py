@@ -11,18 +11,18 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import copy
-import hashlib
 from dataclasses import dataclass
 from fractions import Fraction
 
 from orbexa.common.intervals import _ProofUnresolved
 from orbexa.common.layout import PACKAGE_ROOT
-from orbexa.models.dynamics.reference_frame import FloatArithmetic, fingerprint
+from orbexa.common.serialization import file_digest, fingerprint
+from orbexa.models.dynamics.reference_frame import FloatArithmetic
 from orbexa.models.dynamics.relative import drag, parameters, radial
 from orbexa.proofs.numerics.rigid_interval import norm_upper, square
 
 _SOURCE = {
-    name: hashlib.sha256((PACKAGE_ROOT / name).read_bytes()).hexdigest()
+    name: file_digest(PACKAGE_ROOT / name)
     for name in (
         "mission/lifecycle/environment/enclosure.py",
         "mission/lifecycle/environment/point.py",

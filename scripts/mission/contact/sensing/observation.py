@@ -14,9 +14,9 @@ from fractions import Fraction
 
 import numpy as np
 from orbexa.common.intervals import _ARB_LOCK, IntervalBox, _ArbArithmetic
+from orbexa.common.serialization import fingerprint
 from orbexa.mission.contact.boundary import _intersection, _quaternion_box
 from orbexa.mission.contact.dynamics.rotation import initial_rotation_boxes
-from orbexa.models.dynamics.reference_frame import fingerprint
 from orbexa.proofs.numerics.rigid_interval import (
     add,
     cross,

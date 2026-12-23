@@ -8,7 +8,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 import itertools
 import json
 from collections.abc import Mapping
@@ -17,6 +16,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from orbexa.common.serialization import file_digest
 from orbexa.figures.plots.canvas import artifact_subplots
 from orbexa.figures.style import _STYLE, chaser_color
 
@@ -185,12 +185,12 @@ class NonlinearMissionPlots:
         result = cls(MissionResultStore.load(path), output_dir, **kwargs)
         result.source = {
             "path": str(path.resolve()),
-            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "sha256": file_digest(path),
         }
         if loaded_lifecycle:
             result.lifecycle_source = {
                 "path": str(lifecycle_path.resolve()),
-                "sha256": hashlib.sha256(lifecycle_path.read_bytes()).hexdigest(),
+                "sha256": file_digest(lifecycle_path),
             }
         return result
 

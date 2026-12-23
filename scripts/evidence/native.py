@@ -12,7 +12,8 @@ import tempfile
 import threading
 from pathlib import Path
 
-from orbexa.evidence.artifacts import _sha, durable_size
+from orbexa.common.serialization import file_digest
+from orbexa.evidence.artifacts import durable_size
 
 
 class TrackedController:
@@ -161,7 +162,7 @@ class NativeSolverLedger:
                 "message": None if result is None else result.message,
                 "solver_info": None if result is None else plain(result.solver_info),
                 "files": {
-                    str(p.relative_to(folder)): _sha(p)
+                    str(p.relative_to(folder)): file_digest(p)
                     for p in folder.rglob("*")
                     if p.is_file()
                 },

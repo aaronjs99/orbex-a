@@ -16,13 +16,13 @@ from __future__ import annotations
 import hashlib
 import importlib
 import io
-import json
 import multiprocessing
 import pickle
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from orbexa.common.pickling import RecordPickler
+from orbexa.common.serialization import fingerprint
 from orbexa.mission.online.clock import MONOTONIC_CLOCK, wall_time_ns
 
 
@@ -116,21 +116,17 @@ class PlanningRequest:
     @property
     def fingerprint(self):
         """Return the SHA-256 of the request's canonical JSON, payload by digest."""
-        return _digest(
-            json.dumps(
-                {
-                    "request_id": self.request_id,
-                    "context_id": self.context_id,
-                    "activation_q": self.activation_q,
-                    "hold_width": self.hold_width,
-                    "submitted_ns": self.submitted_ns,
-                    "deadline_ns": self.deadline_ns,
-                    "wall_clock_id": self.wall_clock_id,
-                    "payload_sha256": _digest(self.payload),
-                },
-                sort_keys=True,
-                separators=(",", ":"),
-            ).encode()
+        return fingerprint(
+            {
+                "request_id": self.request_id,
+                "context_id": self.context_id,
+                "activation_q": self.activation_q,
+                "hold_width": self.hold_width,
+                "submitted_ns": self.submitted_ns,
+                "deadline_ns": self.deadline_ns,
+                "wall_clock_id": self.wall_clock_id,
+                "payload_sha256": _digest(self.payload),
+            },
         )
 
 

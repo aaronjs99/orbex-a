@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass, field, replace
 from fractions import Fraction
 
 import numpy as np
+from orbexa.common.serialization import fingerprint
 from orbexa.estimation.adaptation.belief import ParameterBelief
 from orbexa.estimation.navigation.records import StudySensorProfile
 from orbexa.estimation.navigation.visibility import VisibilityOptions
@@ -27,7 +28,7 @@ from orbexa.mission.lifecycle.configuration.profile import MissionCompletionProf
 from orbexa.mission.safety.contingency import (
     AccelerationContingencyOptions,
 )
-from orbexa.models.dynamics.reference_frame import ReferenceClockFrame, fingerprint
+from orbexa.models.dynamics.reference_frame import ReferenceClockFrame
 from orbexa.models.dynamics.relative import ExponentialAtmosphere, NonlinearModelBounds
 
 

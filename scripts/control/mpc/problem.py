@@ -10,20 +10,29 @@
 # *                                                         *
 # ***********************************************************/
 
-"""problem.py: MPC Problem Builder
-
-Constructs solver-agnostic MPCProblem objects from ORBEX-A mission parameters.
-This bridges the gap between high-level mission specs and the generic solver interface.
+"""problem.py: Build the solver-agnostic MPC problem of one planning update.
 
 Copyright: Aaron John Sabu
 """
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from typing import Any
+from __future__ import annotations
+
+from typing import Any, Protocol
 
 import numpy as np
 from orbexa.common.contracts import MPCProblem
+
+
+class AffineDynamics(Protocol):
+    """Prediction model ``x' = A(q) x + B u + d(q)`` over the independent variable q."""
+
+    input_matrix: np.ndarray
+
+    def state_matrix(self, q: float) -> np.ndarray:
+        """Return A at q."""
+
+    def disturbance(self, q: float) -> np.ndarray:
+        """Return d at q."""
 
 
 def _square_weight_matrix(matrix: np.ndarray, size: int) -> np.ndarray:
@@ -40,171 +49,19 @@ def _square_weight_matrix(matrix: np.ndarray, size: int) -> np.ndarray:
     return arr
 
 
-@dataclass
-class ORBEXAProblemConfig:
-    """
-    Configuration for building ORBEX-A MPC problems.
-
-    This holds all the mission-specific parameters that get translated
-    into a generic MPCProblem for the solver.
-    """
-
-    # Time parameters
-    start_anom: float = 0.0
-    anom_step: float = 0.001
-    num_steps: int = 80
-
-    # States and goals
-    initial_state: np.ndarray = field(default_factory=lambda: np.zeros(6))
-    final_state: np.ndarray = field(default_factory=lambda: np.zeros(6))
-    control_0: np.ndarray | None = None
-
-    # Dynamics (can be matrices OR callables)
-    dynamics_matrix: np.ndarray | Callable | Any = None
-    input_matrix: np.ndarray | None = None
-    state_cost_matrix: np.ndarray = field(default_factory=lambda: np.eye(6))
-    input_cost_matrix: np.ndarray = field(default_factory=lambda: np.eye(3) * 1e-4)
-    disturbance: np.ndarray | Callable = None  # Disturbance
-
-    # Constraints
-    state_bounds: list[dict] | None = None
-    input_bounds: list[dict] | None = None
-
-    # Orbital mechanics params (for time-varying dynamics)
-    eccentricity: float = 0.0
-    time_periapsis: float = 0.0
-    mean_motion: float = 0.001
-
-    # Target tracking
-    target_params: dict[str, Any] | None = None
-    affine_constraints: list[Any] = field(default_factory=list)
-    terminal_cost_matrix: np.ndarray | None = None
-    state_reference: np.ndarray | None = None
-    input_reference: np.ndarray | None = None
-    dynamic_tube: dict[str, Any] | None = None
-
-
-def build_mpc_problem(config: ORBEXAProblemConfig) -> MPCProblem:
-    """
-    Build a generic MPCProblem from ORBEX-A configuration.
-
-    Args:
-        config: ORBEX-A problem configuration
-
-    Returns:
-        MPCProblem ready for any solver backend
-    """
-    # Handle time-varying A matrix
-    if callable(config.dynamics_matrix):
-        # Evaluate at start time for initial problem setup
-        # Solvers that support time-varying dynamics will use the callable
-        A_eval = config.dynamics_matrix(config.start_anom, config.time_periapsis)
-        if hasattr(A_eval, "__iter__") and not isinstance(A_eval, np.ndarray):
-            A_eval = np.array(A_eval)
-    else:
-        A_eval = (
-            config.dynamics_matrix
-            if config.dynamics_matrix is not None
-            else np.zeros((6, 6))
-        )
-
-    # Handle B matrix
-    B_raw = config.input_matrix
-    if callable(B_raw):
-        # Evaluate B. Arguments ignored if constant, or use start_anom if needed.
-        # B_func typically takes *args, **kwargs and returns constant B.
-        B = B_raw(config.start_anom, config.time_periapsis)
-        if not isinstance(B, np.ndarray):
-            B = np.array(B)
-    elif B_raw is not None:
-        B = B_raw
-    else:
-        B = np.array([[0, 0, 0], [0, 0, 0], [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
-
-    control_0 = (
-        np.zeros(B.shape[1])
-        if config.control_0 is None
-        else np.asarray(config.control_0, dtype=float)
-    )
-    if control_0.shape != (B.shape[1],):
-        raise ValueError("Initial control guess must have one value per input")
-    if not np.all(np.isfinite(control_0)):
-        raise ValueError("Initial control guess must be finite")
-
-    # Build extra params for solver-specific features
-    extra_params = {
-        "dynamics_callable": (
-            config.dynamics_matrix if callable(config.dynamics_matrix) else None
-        ),
-        "disturbance_callable": (
-            config.disturbance if callable(config.disturbance) else None
-        ),
-        "disturbance_vector": (
-            None
-            if callable(config.disturbance) or config.disturbance is None
-            else np.asarray(config.disturbance, dtype=float)
-        ),
-        "start_anom": config.start_anom,
-        "time_periapsis": config.time_periapsis,
-        "eccentricity": config.eccentricity,
-        "mean_motion": config.mean_motion,
-        "u_0": control_0,
-    }
-
-    if config.dynamic_tube is not None:
-        extra_params["dynamic_tube"] = config.dynamic_tube
-
-    # Add target params if present
-    if config.target_params:
-        extra_params["target_params"] = config.target_params
-
-    if config.affine_constraints:
-        extra_params["affine_constraints"] = config.affine_constraints
-
-    if config.target_params and config.target_params.get("pairwise_constraints"):
-        extra_params["pairwise_constraints"] = config.target_params[
-            "pairwise_constraints"
-        ]
-
-    return MPCProblem(
-        dynamics_matrix=A_eval,
-        input_matrix=B,
-        state_cost_matrix=_square_weight_matrix(
-            config.state_cost_matrix, len(config.initial_state)
-        ),
-        input_cost_matrix=_square_weight_matrix(config.input_cost_matrix, B.shape[1]),
-        initial_state=config.initial_state,
-        final_state=config.final_state,
-        num_steps=config.num_steps,
-        anom_step=config.anom_step,
-        state_bounds=config.state_bounds,
-        input_bounds=config.input_bounds,
-        dynamics_type="continuous",
-        extra_params=extra_params,
-        terminal_cost_matrix=config.terminal_cost_matrix,
-        state_reference=config.state_reference,
-        input_reference=config.input_reference,
-    )
-
-
-def build_from_dynamics(
-    A_func: Callable | None = None,
-    input_matrix: np.ndarray | None = None,
-    state_cost_matrix: np.ndarray | None = None,
-    input_cost_matrix: np.ndarray | None = None,
-    d_func: Callable | None = None,
-    initial_state: np.ndarray | None = None,
-    final_state: np.ndarray | None = None,
-    start_anom: float = 0.0,
-    num_steps: int = 2,
-    anom_step: float | None = None,
-    time_periapsis: float = 0.0,
-    eccentricity: float = 0.0,
+def build_mpc_problem(
+    dynamics: AffineDynamics,
+    *,
+    initial_state: np.ndarray,
+    final_state: np.ndarray,
+    control_0: np.ndarray,
+    start_anom: float,
+    anom_step: float,
+    num_steps: int,
+    state_cost_matrix: np.ndarray,
+    input_cost_matrix: np.ndarray,
     state_bounds: list[dict] | None = None,
     input_bounds: list[dict] | None = None,
-    *,
-    control_0: np.ndarray | None = None,
-    mean_motion: float = 0.001,
     target_params: dict[str, Any] | None = None,
     affine_constraints: list[Any] | None = None,
     pairwise_constraints: list[dict] | None = None,
@@ -215,63 +72,47 @@ def build_from_dynamics(
     state_initial_guess: np.ndarray | None = None,
     control_initial_guess: np.ndarray | None = None,
 ) -> MPCProblem:
+    """Return the MPCProblem with the time-varying dynamics as callables.
+
+    ``dynamics_matrix`` holds A at ``start_anom``. The constraints and initial guesses
+    that are given, and the callables, go into ``extra_params``. Raises ValueError if
+    the initial control guess is not one finite value per input.
     """
-    Convenience function to build MPCProblem directly from dynamics functions.
-
-    MPCController.solve_step in solvers/controller.py calls it. The pairwise
-    constraints go into a copy of target_params and the initial guesses into the
-    problem's extra_params. Raises ValueError if A_func, input_matrix, d_func,
-    initial_state, final_state or anom_step is missing.
-    """
-    if A_func is None or input_matrix is None or d_func is None:
-        raise ValueError("A_func, input_matrix, and d_func are required")
-    if initial_state is None or final_state is None or anom_step is None:
-        raise ValueError("initial_state, final_state, and anom_step are required")
-
-    state_cost_matrix = (
-        np.eye(len(initial_state)) if state_cost_matrix is None else state_cost_matrix
-    )
-    input_cost_matrix = (
-        np.eye(input_matrix.shape[1])
-        if input_cost_matrix is None
-        else input_cost_matrix
-    )
-
-    if pairwise_constraints is not None:
-        target_params = dict(
-            target_params or {}, pairwise_constraints=pairwise_constraints
-        )
-
-    config = ORBEXAProblemConfig(
-        start_anom=start_anom,
-        anom_step=anom_step,
-        num_steps=num_steps,
+    input_matrix = np.asarray(dynamics.input_matrix)
+    control_0 = np.asarray(control_0, dtype=float)
+    if control_0.shape != (input_matrix.shape[1],):
+        raise ValueError("Initial control guess must have one value per input")
+    if not np.all(np.isfinite(control_0)):
+        raise ValueError("Initial control guess must be finite")
+    optional = {
+        "dynamic_tube": dynamic_tube,
+        "target_params": target_params or None,
+        "affine_constraints": affine_constraints or None,
+        "pairwise_constraints": pairwise_constraints or None,
+        "state_initial_guess": state_initial_guess,
+        "control_initial_guess": control_initial_guess,
+    }
+    return MPCProblem(
+        dynamics_matrix=dynamics.state_matrix(start_anom),
+        input_matrix=input_matrix,
+        state_cost_matrix=_square_weight_matrix(state_cost_matrix, len(initial_state)),
+        input_cost_matrix=_square_weight_matrix(
+            input_cost_matrix, input_matrix.shape[1]
+        ),
         initial_state=initial_state,
         final_state=final_state,
-        control_0=control_0,
-        dynamics_matrix=A_func,
-        input_matrix=input_matrix,
-        state_cost_matrix=state_cost_matrix,
-        input_cost_matrix=input_cost_matrix,
-        disturbance=d_func,
+        num_steps=num_steps,
+        anom_step=anom_step,
         state_bounds=state_bounds,
         input_bounds=input_bounds,
-        eccentricity=eccentricity,
-        time_periapsis=time_periapsis,
-        mean_motion=mean_motion,
-        target_params=target_params,
-        affine_constraints=affine_constraints or [],
+        extra_params={
+            "dynamics_callable": dynamics.state_matrix,
+            "disturbance_callable": dynamics.disturbance,
+            "start_anom": start_anom,
+            "u_0": control_0,
+        }
+        | {name: value for name, value in optional.items() if value is not None},
         terminal_cost_matrix=terminal_cost_matrix,
         state_reference=state_reference,
         input_reference=input_reference,
-        dynamic_tube=dynamic_tube,
     )
-
-    problem = build_mpc_problem(config)
-    for name, guess in (
-        ("state_initial_guess", state_initial_guess),
-        ("control_initial_guess", control_initial_guess),
-    ):
-        if guess is not None:
-            problem.extra_params[name] = guess
-    return problem

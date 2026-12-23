@@ -27,6 +27,7 @@ from orbexa.mission.approach.models import ChaserConfig, MissionPhase
 if TYPE_CHECKING:
     from orbexa.mission.approach.state import CoupledMissionState
     from orbexa.models.configuration.model import SimulationConfig
+    from orbexa.models.dynamics.orbital import OrbitalDragDynamics
     from orbexa.models.targets.prescribed import TargetGeometry
 
 
@@ -110,8 +111,7 @@ class MissionReferencePolicy:
         current_reference: np.ndarray,
         anom: float,
         horizon_steps: int,
-        matrices: tuple,
-        time_periapsis: float,
+        dynamics: OrbitalDragDynamics,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Preview target motion and the nominal inputs needed to track it."""
         if phase.operation == "docking":
@@ -142,9 +142,9 @@ class MissionReferencePolicy:
             anomalies,
             state_at,
             derivative_at,
-            lambda value: matrices[0](value, time_periapsis),
-            matrices[1](),
-            lambda value: matrices[4](value, time_periapsis),
+            dynamics.state_matrix,
+            dynamics.input_matrix,
+            dynamics.disturbance,
         )
 
     def rendezvous_goal_satisfied(

@@ -61,7 +61,7 @@ and raw probes remain separate immutable work records.
 
 | Location | Claimed step | Status | Issue or required condition | Correction |
 |---|---|---|---|---|
-| `models/dynamics/orbital.py: orbital_ellp_drag` | Physical-coordinate relative dynamics | Approximation | Carter–Humi neglects relative angular-rate and radial-speed effects; it is not a full atmosphere model. | Preserve named model and quantify omitted physics separately. The original coefficient signs match the primary equations. |
+| `models/dynamics/orbital.py: OrbitalDragDynamics` | Physical-coordinate relative dynamics | Approximation | Carter–Humi neglects relative angular-rate and radial-speed effects; it is not a full atmosphere model. | Preserve named model and quantify omitted physics separately. The original coefficient signs match the primary equations. |
 | `control/tubes/model.py: boundary_layer_feedback` | Continuous cancellation and boundary damping | Valid under condition | Exact continuously evaluated law and valid uncertainty bound. Zero-layer components require contained sliding error zero. | Preserve law; bound the executed hold separately. |
 | `control/tubes/sample_hold.py: sample_hold_expressions` | Complete held-input correction | Valid under condition | Stage peaks bound the error until first exit; hold width does not exceed its declared maximum. | Added bounded-term correction, including both uncertain-error terms and all linear cancellation changes. |
 | `solvers/gekko/tube.py: stage tube equations` | Joint forcing, peak and reserve optimization | Valid under condition | Numerically feasible coupled equalities and inequalities. | Use the same solved stage vectors in every expression, retain initialization diagnostics and reject inconsistent outputs. |

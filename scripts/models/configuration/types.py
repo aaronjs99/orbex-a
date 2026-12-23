@@ -45,15 +45,17 @@ def _float(value: Any, name: str) -> float:
 
 
 def _float_array(value: Any, name: str) -> np.ndarray:
-    """Return value as a float array.
+    """Return value as a float array whose entries follow the rule of ``_float``.
 
     Inputs: name labels the value in the error message.
     Outputs: raises ValueError if an entry is not a number or the rows are uneven.
     """
+    entries = np.asarray(value, dtype=object)
     try:
-        return np.asarray(value, dtype=float)
-    except (TypeError, ValueError) as error:
+        numbers = [_float(entry, name) for entry in entries.flat]
+    except ValueError as error:
         raise ValueError(f"{name} must be a numeric array") from error
+    return np.array(numbers, dtype=float).reshape(entries.shape)
 
 
 def _finite_vector(value: Any, name: str, size: int) -> np.ndarray:

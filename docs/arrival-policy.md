@@ -49,10 +49,6 @@ solver's `residual_tolerance` ($10^{-8}$ by default) on the squared ratio. The
 reserve leaves room for finite-precision export and changes no returned state.
 This is numerical planning admission, not an enclosure of the motion.
 
-`DynamicTubeSpec` also accepts a `terminal_region` and a
-`terminal_planning_fraction`, which tighten the suffix further. No mission sets
-them.
-
 ## Entry and dwell
 
 After each committed update, the runner evaluates $D_p$ and $D_v$ at the endpoint

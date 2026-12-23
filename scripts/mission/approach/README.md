@@ -8,7 +8,7 @@ Approach-stage models, deployment, references, attitude and terminal handoff.
 |---|---|---|---|
 | `deployment/` | Fleet deployment from the payload cluster. | `control/mpc`, `mission/approach`, `mission/approach/references`, `mission/rendezvous`, `numpy` | `mission` |
 | `physical/` | Chaser attitude tracking during approach. | `mission/attached/assembly`, `mission/contact`, `models/dynamics`, `models/geometry`, `numpy`, `scipy` | `mission/lifecycle`, `mission/lifecycle/configuration`, `studies` |
-| `references/` | Phase reference and horizon policies. | `control/mpc`, `mission/approach`, `models/configuration`, `models/targets`, `numpy` | `mission/approach`, `mission/approach/deployment` |
+| `references/` | Phase reference and horizon policies. | `control/mpc`, `mission/approach`, `models/configuration`, `models/dynamics`, `models/targets`, `numpy` | `mission/approach`, `mission/approach/deployment` |
 | `terminal/` | Terminal execution and the physical terminal handoff. | `common`, `control/terminal`, `evidence/records`, `mission/contact`, `models/geometry`, `models/targets`, +3 more | `mission/contact`, `mission/lifecycle` |
 | `execution.py` | Dense sampled ancillary feedback on one shared fleet clock. | `numpy` | `mission/execution` |
 | `fleet.py` | Fleet initialization, separate from mission policy and numerical execution. | `models`, `models/configuration`, `models/targets`, `numpy` | `mission/approach/deployment`, `scenario` |

@@ -10,14 +10,12 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cached_property
-from pathlib import Path
 from typing import Any
 
 from orbexa.common.intervals import (
@@ -32,7 +30,13 @@ from orbexa.common.intervals import (
     SOURCE_SHA256 as INTERVALS_SOURCE_SHA256,
 )
 from orbexa.common.layout import PACKAGE_ROOT
-from orbexa.common.serialization import EncodedRecord, canonical_json, text_digest
+from orbexa.common.serialization import (
+    EncodedRecord,
+    canonical_json,
+    file_digest,
+    fingerprint,
+    text_digest,
+)
 from orbexa.proofs.reachability import (
     FRAME,
     EnclosureStatus,
@@ -62,7 +66,7 @@ _IMPLEMENTATION = {
     "source_files_sha256": {
         "common/intervals.py": INTERVALS_SOURCE_SHA256,
         "proofs/reachability.py": REACHABILITY_SOURCE_SHA256,
-        "proofs/orbital.py": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "proofs/orbital.py": file_digest(__file__),
     },
 }
 
@@ -75,10 +79,7 @@ def _require_loaded_sources():
     """
     loaded = _IMPLEMENTATION["source_files_sha256"]
     try:
-        found = {
-            name: hashlib.sha256((PACKAGE_ROOT / name).read_bytes()).hexdigest()
-            for name in loaded
-        }
+        found = {name: file_digest(PACKAGE_ROOT / name) for name in loaded}
     except OSError as error:
         raise ValueError(
             "Readable supported source files are required for orbital proof identity"
@@ -87,11 +88,6 @@ def _require_loaded_sources():
         raise ValueError(
             "Supported source bytes differ from the loaded orbital proof modules"
         )
-
-
-def _digest(value):
-    """Return the SHA-256 hex digest of the canonical JSON of a value."""
-    return text_digest(canonical_json(value))
 
 
 def _sum_boxes(left, right):
@@ -632,8 +628,8 @@ class OrbitalHoldProofService:
                 "frame": FRAME,
                 "model": MODEL,
                 "model_bounds": model.as_dict(),
-                "context_fingerprint": _digest(self.context),
-                "implementation_fingerprint": _digest(self._implementation),
+                "context_fingerprint": fingerprint(self.context),
+                "implementation_fingerprint": fingerprint(self._implementation),
                 "request": request.as_dict(),
                 "source_picard_request": flow.request,
                 "initial_state_subset_of_picard_entry": flow.initial_state.contains(
@@ -693,7 +689,7 @@ class OrbitalHoldProofService:
                 not isinstance(endpoint, dict)
                 or endpoint.get("schema") != ENDPOINT_SCHEMA
                 or endpoint.get("method") != ENDPOINT_METHOD
-                or saved["endpoint_certificate_fingerprint"] != _digest(endpoint)
+                or saved["endpoint_certificate_fingerprint"] != fingerprint(endpoint)
             ):
                 raise ValueError(
                     "A complete supported distinct endpoint witness is required"

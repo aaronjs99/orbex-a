@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from orbexa.common.layout import PACKAGE_ROOT
+from orbexa.common.serialization import file_digest, fingerprint
 from orbexa.evidence.projections.studio import StudioDataset
 from orbexa.evidence.records.results import ADTMPCMissionResult
 
@@ -139,11 +140,7 @@ class MissionStudio:
                 physical = json.loads(
                     self._target(lifecycle).read_text(encoding="utf-8")
                 )
-                expected = hashlib.sha256(
-                    json.dumps(
-                        recorded, sort_keys=True, separators=(",", ":"), allow_nan=False
-                    ).encode("utf-8")
-                ).hexdigest()
+                expected = fingerprint(recorded)
                 if (
                     physical.get("schema") != "orbexa.lifecycle.studio.v1"
                     or physical.get("approach_canonical_sha256") != expected
@@ -221,9 +218,7 @@ class MissionStudio:
                     "lifecycle_href": lifecycle,
                     "physical_outcome": lifecycle_outcomes.get(entry.key),
                     "figures": figures[entry.key],
-                    "raw_sha256": hashlib.sha256(
-                        (studio / raw).read_bytes()
-                    ).hexdigest(),
+                    "raw_sha256": file_digest(studio / raw),
                 }
             )
         for index, (title, source) in enumerate(documents):

@@ -8,12 +8,10 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 from collections import OrderedDict
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
-from pathlib import Path
 
 from orbexa.common.intervals import (
     _ARB_LOCK,
@@ -21,7 +19,8 @@ from orbexa.common.intervals import (
     _Arithmetic,
     _ProofUnresolved,
 )
-from orbexa.models.dynamics.reference_frame import bounds, fingerprint
+from orbexa.common.serialization import file_digest, fingerprint
+from orbexa.models.dynamics.reference_frame import bounds
 from orbexa.models.dynamics.relative import (
     RelativeFieldWindow,
     target_field,
@@ -39,7 +38,7 @@ from orbexa.proofs.reachability import (
 
 FRAME = "reference-orbit-frame-v1"
 MODEL = "nonlinear-reference-relative-v1"
-_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+_SOURCE_SHA256 = file_digest(__file__)
 
 
 @dataclass(frozen=True)

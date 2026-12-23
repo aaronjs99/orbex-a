@@ -13,13 +13,11 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from fractions import Fraction
 from numbers import Integral
-from pathlib import Path
 from typing import Any
 
 from orbexa.common.intervals import (
@@ -30,11 +28,11 @@ from orbexa.common.intervals import (
     _pair,
     _ProofUnresolved,
 )
-from orbexa.common.serialization import CanonicalRecord
+from orbexa.common.serialization import CanonicalRecord, file_digest
 
 FRAME = "physical-lvlh-v1"
 METHOD = "arb-picard-continuous-v1"
-SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+SOURCE_SHA256 = file_digest(__file__)
 
 
 @dataclass(frozen=True)

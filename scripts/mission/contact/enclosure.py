@@ -10,7 +10,6 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import copy
-import hashlib
 from dataclasses import asdict, dataclass, replace
 from fractions import Fraction
 
@@ -22,6 +21,7 @@ from orbexa.common.intervals import (
     _ProofUnresolved,
 )
 from orbexa.common.layout import PACKAGE_ROOT
+from orbexa.common.serialization import file_digest, fingerprint
 from orbexa.mission.contact.dynamics.rotation import (
     auxiliary_initial,
     rotation_derivative,
@@ -34,7 +34,6 @@ from orbexa.mission.contact.dynamics.wrench import (
     initial_wrench_boxes,
     wrench_derivatives,
 )
-from orbexa.models.dynamics.reference_frame import fingerprint
 from orbexa.proofs.numerics.rigid_interval import (
     add,
     cross,
@@ -55,7 +54,7 @@ from orbexa.proofs.numerics.rigid_interval import (
 from scipy.spatial.transform import Rotation
 
 _SOURCE = {
-    name: hashlib.sha256((PACKAGE_ROOT / name).read_bytes()).hexdigest()
+    name: file_digest(PACKAGE_ROOT / name)
     for name in (
         "mission/contact/enclosure.py",
         "proofs/numerics/rigid_interval.py",

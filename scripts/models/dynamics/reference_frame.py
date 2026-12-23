@@ -8,17 +8,18 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 import math
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
 from numbers import Integral
-from pathlib import Path
 
-from orbexa.common.serialization import canonical_json, text_digest
+from orbexa.common.serialization import (
+    file_digest,
+    fingerprint,
+)
 
-_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+_SOURCE_SHA256 = file_digest(__file__)
 
 
 def exact(value):
@@ -57,15 +58,6 @@ def bounds(value):
     if lo > hi:
         raise ValueError("Interval endpoints are reversed")
     return lo, hi
-
-
-def fingerprint(record):
-    """Return the SHA-256 hex digest of the canonical JSON encoding of ``record``.
-
-    The encoding uses sorted keys and compact separators, and writes a certificate
-    with a ``record_json`` text as that text. Raises ValueError when ``record``
-    contains NaN or infinity."""
-    return text_digest(canonical_json(record))
 
 
 class FloatArithmetic:

@@ -13,6 +13,7 @@ from types import MappingProxyType
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
+from orbexa.common.serialization import fingerprint
 from orbexa.control.actuation import (
     AffineActuatorRealization,
     CommandDependentActuationPrior,
@@ -50,7 +51,7 @@ from orbexa.mission.execution.sensing import (
     MissionSensorDelivery,
     SensorAcquisitionAudit,
 )
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 from orbexa.models.dynamics.relative import NonlinearRelativeDynamics
 from orbexa.proofs.nonlinear import FRAME, NonlinearFlowEncloser
 from orbexa.proofs.reachability import HeldInputRequest, ValidatedFlowEncloser
@@ -1774,12 +1775,7 @@ class NonlinearDenseExecutor:
                         tube_memberships[key] = self._tube_membership(
                             key, q, observations[key], state, lam
                         )
-                        a = np.asarray(
-                            nominal_matrix(
-                                float(q), planning.parameters["time_periapsis"]
-                            ),
-                            dtype=float,
-                        )[3:]
+                        a = nominal_matrix(float(q))[3:]
                         fb = boundary_layer_feedback(
                             a,
                             spec.delta_A[0],

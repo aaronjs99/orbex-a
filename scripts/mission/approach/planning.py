@@ -28,7 +28,7 @@ from orbexa.control.mpc.cost import local_terminal_cost
 from orbexa.control.tubes.model import TubeProfile
 from orbexa.control.tubes.sample_hold import TUBE_MODEL_VERSION
 from orbexa.control.tubes.specification import DynamicTubeSpec
-from orbexa.models.dynamics.orbital import orbital_ellp_drag
+from orbexa.models.dynamics.orbital import OrbitalDragDynamics
 
 if TYPE_CHECKING:
     from orbexa.estimation.adaptation.belief import ParameterBelief
@@ -51,11 +51,12 @@ class ChaserPlan:
 class PlanningStep:
     """Outcome of one planning update for the fleet.
 
-    Holds the dynamics matrices and parameters used, the plans and solver
-    attempts by chaser ID, an overall success flag and failure messages.
+    Holds the prediction dynamics and parameters used, the plans and solver
+    attempts by chaser ID, an overall success flag and failure messages. The dynamics
+    are None when planning stopped before they were built.
     """
 
-    matrices: tuple
+    dynamics: OrbitalDragDynamics | None
     parameters: dict[str, float]
     plans: dict[str, ChaserPlan] = field(default_factory=dict)
     attempts: dict[str, SolverResult] = field(default_factory=dict)
@@ -142,8 +143,8 @@ class CoupledMissionPlanner:
         q = state.anomaly
         count = scenario.reference.horizon_steps_for_phase(phase)
         params = belief.dynamics_params(scenario.truth)
-        matrices = orbital_ellp_drag(anom_step=cfg.anom_step, **params)[0]
-        outcome = PlanningStep(matrices=matrices, parameters=params)
+        dynamics = OrbitalDragDynamics.from_parameters(params)
+        outcome = PlanningStep(dynamics=dynamics, parameters=params)
         ids = self.planning_peer_ids(chasers, state)
         lam = np.asarray(cfg.tube.sliding_gains)
         for chaser in chasers:
@@ -164,7 +165,7 @@ class CoupledMissionPlanner:
                 phase, chaser, state.centers[key], q
             )
             references, feedforward = scenario.reference.phase_reference_preview(
-                phase, chaser, goal, q, count, matrices, params["time_periapsis"]
+                phase, chaser, goal, q, count, dynamics
             )
             target = scenario.target.collision_params(phase.operation, q)
             rotation_at = getattr(scenario.target, "rotation_matrix_at", None)
@@ -192,7 +193,7 @@ class CoupledMissionPlanner:
                     robust_attachment_corridor=phase.operation == "docking",
                 )
             if phase.operation == "rendezvous" and target.get("shape") != "composite":
-                target["rendezvous_radius"] += scenario.safety.chaser_body_radius
+                target["rendezvous_radius"] += target["safety_reserve"]
             # Arm an explicit terminal set only near the final approach.
             # Completion always checks that set, including the current tube.
             self.configure_terminal(spec, phase, state, goal, key)
@@ -230,7 +231,6 @@ class CoupledMissionPlanner:
                 else cfg.mpc.R * self.effort_equity.weight(key)
             )
             kwargs = {
-                "mean_motion": params["mean_motion"],
                 "state_cost_matrix": scenario.reference.phase_state_weights(phase),
                 "input_cost_matrix": input_cost,
                 "dynamic_tube": spec.to_extra_params(),
@@ -251,8 +251,8 @@ class CoupledMissionPlanner:
                 kwargs.update(state_reference=references, input_reference=feedforward)
             if cfg.mpc.terminal_cost_enabled:
                 kwargs["terminal_cost_matrix"] = local_terminal_cost(
-                    matrices[0](q, params["time_periapsis"]),
-                    matrices[1](),
+                    dynamics.state_matrix(q),
+                    dynamics.input_matrix,
                     kwargs["state_cost_matrix"],
                     kwargs["input_cost_matrix"],
                     cfg.anom_step,
@@ -266,10 +266,8 @@ class CoupledMissionPlanner:
                     start_anom=q,
                     anom_step=cfg.anom_step,
                     num_steps=count,
-                    dynamics=matrices,
+                    dynamics=dynamics,
                     bounds=problem_bounds,
-                    time_periapsis=params["time_periapsis"],
-                    eccentricity=params["eccentricity"],
                     **kwargs,
                 )
             except (ValueError, FloatingPointError, OverflowError) as error:

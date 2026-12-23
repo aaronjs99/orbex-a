@@ -5,13 +5,13 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
 import json
 from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
 from orbexa.common.io.data import convert_numpy_to_list
+from orbexa.common.serialization import fingerprint
 
 
 def _rotation(quaternion):
@@ -267,11 +267,7 @@ def _contact_projection(attachment, approach, approach_digest, assembly, first_s
             )
         ).tolist()
         pads[key] = entry
-    history_digest = hashlib.sha256(
-        json.dumps(
-            history, sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode()
-    ).hexdigest()
+    history_digest = fingerprint(history)
     return {
         "schema": "orbexa.finite-contact.studio.v1",
         "time_s": times.tolist(),
@@ -328,16 +324,8 @@ class LifecycleDataset:
         from orbexa.evidence.records.results import ADTMPCMissionResult
 
         source_approach = ADTMPCMissionResult.from_dict(r["approach"]).to_dict()
-        approach_digest = hashlib.sha256(
-            json.dumps(
-                source_approach, sort_keys=True, separators=(",", ":"), allow_nan=False
-            ).encode("utf-8")
-        ).hexdigest()
-        lifecycle_digest = hashlib.sha256(
-            json.dumps(
-                r, sort_keys=True, separators=(",", ":"), allow_nan=False
-            ).encode("utf-8")
-        ).hexdigest()
+        approach_digest = fingerprint(source_approach)
+        lifecycle_digest = fingerprint(r)
         history = r.get("assembly_history", [])
         if not history:
             raise ValueError("No recorded assembly states are available")

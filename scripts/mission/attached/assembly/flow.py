@@ -10,10 +10,8 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import copy
-import hashlib
 from dataclasses import dataclass
 from fractions import Fraction
-from pathlib import Path
 
 import numpy as np
 from orbexa.common.intervals import (
@@ -22,7 +20,7 @@ from orbexa.common.intervals import (
     _ArbArithmetic,
     _ProofUnresolved,
 )
-from orbexa.models.dynamics.reference_frame import fingerprint
+from orbexa.common.serialization import file_digest, fingerprint, text_digest
 from orbexa.proofs.numerics.rigid_interval import (
     add,
     cross,
@@ -102,9 +100,7 @@ class AssemblyStateEnclosure:
         representative = IntervalBox.point(packed_state(numerical_state))
         box = certificate.endpoint.hull(representative)
         proof_hash = fingerprint(certificate.as_dict())
-        chain = hashlib.sha256(
-            ((self.proof_chain_sha256 or "") + proof_hash).encode("ascii")
-        ).hexdigest()
+        chain = text_digest((self.proof_chain_sha256 or "") + proof_hash)
         return AssemblyStateEnclosure(
             box,
             self.exact_time_s + certificate.duration_s,
@@ -152,7 +148,7 @@ class AssemblyFlowCertificate:
             "duration_s": str(self.duration_s),
             "endpoint": None if self.endpoint is None else self.endpoint.as_dict(),
             "swept": None if self.swept is None else self.swept.as_dict(),
-            "source_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "source_sha256": file_digest(__file__),
             "scope": "Exact declared rigid assembly with held physical nozzle commands and split co-rotating fuel; supplied initial and parameter sets, no flexible-body or flight claim",
         }
 

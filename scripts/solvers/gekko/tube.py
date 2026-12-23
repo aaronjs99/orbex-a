@@ -15,9 +15,9 @@ from pathlib import Path
 
 import numpy as np
 from gekko import GEKKO
+from orbexa.common.serialization import fingerprint
 from orbexa.common.solver_options import composite_geometry_mode, gekko_memory_exponent
 from orbexa.control.terminal.contact import _norm_upper, _outward
-from orbexa.control.terminal.region import TerminalRegion
 from orbexa.control.tubes.model import advance_tube, held_tube_stage_seed
 from orbexa.control.tubes.sample_hold import (
     SENSED_TUBE_MODEL_VERSION,
@@ -25,12 +25,11 @@ from orbexa.control.tubes.sample_hold import (
     sample_hold_expressions,
 )
 from orbexa.control.tubes.specification import ProspectiveContactConstraint
-from orbexa.models.dynamics.reference_frame import exact, fingerprint
+from orbexa.models.dynamics.reference_frame import exact
 from orbexa.solvers.base import SolverResult
 from orbexa.solvers.constraints import (
     affine_rows,
     pairwise_rows,
-    target_data,
     target_poses,
 )
 from orbexa.solvers.gekko.iterations import (
@@ -89,8 +88,6 @@ class GekkoDynamicTube:
             self.spec.get(key) is not None
             for key in (
                 "terminal_start_index",
-                "terminal_region",
-                "terminal_planning_fraction",
                 "contact_terminal",
             )
         )
@@ -106,19 +103,6 @@ class GekkoDynamicTube:
         if not np.isfinite(reserve) or not 0 <= reserve < 1:
             raise ValueError("terminal_solve_reserve must be a finite real in [0,1)")
         self.terminal_solve_reserve = reserve if self.explicit_terminal_policy else 0.0
-        fraction = self.spec.get("terminal_planning_fraction", 1.0)
-        if fraction is None:
-            fraction = 1.0
-        if (
-            isinstance(fraction, bool)
-            or not isinstance(fraction, Real)
-            or not np.isfinite(float(fraction))
-            or not 0 < fraction <= 1
-        ):
-            raise ValueError(
-                "Terminal planning fraction must be a finite real in (0,1]"
-            )
-        self.terminal_planning_fraction = float(fraction)
         self.terminal_start_index = self.spec.get("terminal_start_index")
         if self.terminal_start_index is None:
             self.terminal_start_index = problem.num_steps - 1
@@ -130,31 +114,12 @@ class GekkoDynamicTube:
             raise ValueError(
                 "Terminal suffix start must be an integer index inside the prediction horizon"
             )
-        self.terminal_region = self.spec.get("terminal_region")
-        if self.terminal_region is not None:
-            if isinstance(self.terminal_region, dict):
-                self.terminal_region = TerminalRegion.from_dict(self.terminal_region)
-            if (
-                not isinstance(self.terminal_region, TerminalRegion)
-                or self.terminal_region.frame != "physical-lvlh-v1"
-            ):
-                raise ValueError(
-                    "Terminal region must use the declared physical-lvlh-v1 state frame"
-                )
-            start = problem.extra_params.get("start_anom", 0.0)
-            if any(
-                not self.terminal_region.contains_anomaly(start + k * problem.anom_step)
-                for k in range(self.terminal_start_index, problem.num_steps)
-            ):
-                raise ValueError(
-                    "Terminal suffix lies outside its reference error declaration domain"
-                )
         if (
             self.explicit_terminal_policy
             and self.spec.get("enforce_terminal") is not True
         ):
             raise ValueError(
-                "Explicit terminal suffix/region requires enabled terminal constraints"
+                "An explicit terminal suffix requires enabled terminal constraints"
             )
         self.model = GEKKO(remote=config.get("remote", False))
         self.residuals = []
@@ -249,19 +214,14 @@ class GekkoDynamicTube:
             finite or has the wrong shape.
         """
         p, extra = self.problem, self.problem.extra_params
-        tp = extra.get("time_periapsis", 0.0)
         a_func = extra.get("dynamics_callable")
         a = np.asarray(
-            a_func(q, tp) if callable(a_func) else p.dynamics_matrix, dtype=float
+            a_func(q) if callable(a_func) else p.dynamics_matrix, dtype=float
         )
         d_func = extra.get("disturbance_callable")
         d_raw = extra.get("disturbance_vector")
         d = np.asarray(
-            d_func(q, tp)
-            if callable(d_func)
-            else np.zeros(6)
-            if d_raw is None
-            else d_raw,
+            d_func(q) if callable(d_func) else np.zeros(6) if d_raw is None else d_raw,
             dtype=float,
         )
         if (
@@ -1011,7 +971,7 @@ class GekkoDynamicTube:
                     self._ge(
                         sum(normal[i] * body[i] for i in range(3)), support + clearance
                     )
-            elif target_data(p):
+            elif target:
                 raise ValueError(
                     "Dynamic tube does not implement the target "
                     f"(operation {target.get('operation')}, shape {target.get('shape')})"
@@ -1041,10 +1001,8 @@ class GekkoDynamicTube:
             if self.contact_terminal is not None:
                 xguess, phi_guess, omega_guess = contact_seeds
             for k in range(self.terminal_start_index, p.num_steps):
-                # Fixed data at node zero must satisfy the outer admission set;
-                # every future node reserves the explicit planning interior for
-                # numerical carrying and the independent endpoint enclosure.
-                fraction = self.terminal_planning_fraction if k > 0 else 1.0
+                # Fixed data at node zero must satisfy the outer admission set; every
+                # future node keeps the solve reserve for finite-precision export.
                 native_fraction = 1.0 - self.terminal_solve_reserve if k > 0 else 1.0
                 self.constraint_context = (
                     f"normalized_terminal_pose[{k}]"
@@ -1067,7 +1025,7 @@ class GekkoDynamicTube:
                         raise ValueError(
                             f"Hard terminal constraints require positive {key}"
                         )
-                    tolerance = float(tolerance) * fraction * native_fraction
+                    tolerance = float(tolerance) * native_fraction
                     error = [
                         self.states[k][offset + i]
                         - float(p.reference_states[offset + i, k])
@@ -1083,40 +1041,6 @@ class GekkoDynamicTube:
                             for i in range(3)
                         ),
                     )
-                if self.terminal_region is not None:
-                    self.constraint_context = f"required_terminal_region[{k}]"
-                    region = self.terminal_region.scaled(fraction)
-                    ep = [
-                        self.states[k][i] - float(p.reference_states[i, k])
-                        for i in range(3)
-                    ]
-                    ev = [
-                        self.states[k][i + 3] - float(p.reference_states[i + 3, k])
-                        for i in range(3)
-                    ]
-                    for i in range(3):
-                        position = (
-                            self._abs(ep[i])
-                            + self.omega[k][i]
-                            + float(region.reference_state_error_abs[i])
-                        )
-                        sliding = (
-                            self._abs(ev[i] + float(region.lambda_gain[i]) * ep[i])
-                            + self.phi[k][i]
-                            + abs(float(region.lambda_gain[i]) - lam[i])
-                            * self.omega[k][i]
-                            + float(
-                                region.reference_state_error_abs[i + 3]
-                                + region.lambda_gain[i]
-                                * region.reference_state_error_abs[i]
-                            )
-                        )
-                        self._ge(
-                            1.0, position / (float(region.omega[i]) * native_fraction)
-                        )
-                        self._ge(
-                            1.0, sliding / (float(region.phi[i]) * native_fraction)
-                        )
                 if self.contact_terminal is not None:
                     self.constraint_context = f"prospective_contact_split_speed[{k}]"
                     bound = contact_bounds[k]
@@ -1236,13 +1160,12 @@ class GekkoDynamicTube:
         """Recheck the printed full tube at every explicitly requested suffix node."""
         if not self.explicit_terminal_policy:
             return None
-        spec, region = self.spec, self.terminal_region
+        spec = self.spec
         lam = np.asarray(spec["lambda_gain"], dtype=float)
+        position_tolerance = float(spec["terminal_position_tolerance"])
+        velocity_tolerance = float(spec["terminal_velocity_tolerance"])
         nodes, violation = [], 0.0
         for k in range(self.terminal_start_index, self.problem.num_steps):
-            fraction = self.terminal_planning_fraction if k > 0 else 1.0
-            position_tolerance = float(spec["terminal_position_tolerance"]) * fraction
-            velocity_tolerance = float(spec["terminal_velocity_tolerance"]) * fraction
             reference = self.problem.reference_states[:, k]
             dp = float(
                 np.linalg.norm(np.abs(states[:3, k] - reference[:3]) + tube["omega"][k])
@@ -1259,44 +1182,22 @@ class GekkoDynamicTube:
                 (dp / position_tolerance) ** 2 - 1.0,
                 (dv / velocity_tolerance) ** 2 - 1.0,
             )
-            row = {
-                "index": k,
-                "whole_position_bound_m": dp,
-                "whole_velocity_bound_m_per_rad": dv,
-                "planning_fraction": fraction,
-                "position_tolerance_m": position_tolerance,
-                "velocity_tolerance_m_per_rad": velocity_tolerance,
-            }
-            if region is not None:
-                node_region = region.scaled(fraction)
-                position, sliding = node_region.tube_margins(
-                    states[:, k], reference, tube["phi"][k], tube["omega"][k], lam
-                )
-                row.update(
-                    position_region_margins=[float(value) for value in position],
-                    sliding_region_margins=[float(value) for value in sliding],
-                )
-                violation = max(
-                    violation,
-                    *(
-                        float(-value / bound)
-                        for value, bound in zip(position, node_region.omega)
-                    ),
-                    *(
-                        float(-value / bound)
-                        for value, bound in zip(sliding, node_region.phi)
-                    ),
-                )
-            row["native_solve_fraction"] = fraction * (
-                1.0 - self.terminal_solve_reserve if k > 0 else 1.0
+            nodes.append(
+                {
+                    "index": k,
+                    "whole_position_bound_m": dp,
+                    "whole_velocity_bound_m_per_rad": dv,
+                    "position_tolerance_m": position_tolerance,
+                    "velocity_tolerance_m_per_rad": velocity_tolerance,
+                    "native_solve_fraction": 1.0 - self.terminal_solve_reserve
+                    if k > 0
+                    else 1.0,
+                }
             )
-            nodes.append(row)
         return {
             "start_index": int(self.terminal_start_index),
             "checked_nodes": nodes,
             "maximum_normalized_violation": violation,
-            "planning_fraction": self.terminal_planning_fraction,
-            "fixed_node_zero_policy": "Unchanged outer admission; all future suffix nodes use the planning interior",
             "native_solve_reserve": {
                 "value": self.terminal_solve_reserve,
                 "future_only": True,
@@ -1304,7 +1205,6 @@ class GekkoDynamicTube:
                 "original_readback_unchanged": True,
                 "universal_serialization_guarantee": False,
             },
-            "required_region": None if region is None else region.as_dict(),
             "scope": "Numerical whole-tube suffix/entry screen; continuous flow and physical terminal certification are separate",
         }
 
