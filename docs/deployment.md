@@ -62,30 +62,9 @@ model. These values are not flown.
 | Square grid beside the spin axis (study v11 and older) | 0.02 | 2.67e8 | 0.958 | 13.6 | 85.7 | 0.936 |
 | Staggered ring on the spin axis | 0.83 | 5.65e7 | 0.997 | 4.3 | 32.0 | 0.760 |
 
-## Patch matching and route equity
+## Patch matching
 
-`CompositeAttachmentPlanner` matches chasers to patches with a `PatchMatching`
-policy (`mission/rendezvous/matching.py`), selected by
-`CompositeDeploymentOptions.attachment_matching`.
-
-- `total` (default) minimizes the summed route length.
-- `equitable` first minimizes the longest route any chaser flies, then the
-  summed length among those matchings.
-
-Both use the same pre-matching lengths, which ignore the other chasers. The
-sequential plan then routes each chaser around its stationary peers, so final
-lengths can exceed the matched ones.
-
-Reference-route lengths for the Envisat study release, computed on
-29 November 2026 from the planner alone. These are geometric reference
-lengths, not flown trajectories or fuel.
-
-| Policy | Total (m) | Longest (m) | Spread (m) | Jain index |
-|---|---|---|---|---|
-| `total` | 91.90 | 14.01 | 4.95 | 0.962 |
-| `equitable` | 90.21 | 12.97 | 3.53 | 0.985 |
-
-Here the equitable matching is also shorter in total after sequential routing,
-because the pre-matching lengths that `total` minimizes do not include the
-detours around peers. That is one geometry; it is not a general result. The
-default stays `total`, so existing runs keep their assignment.
+`CompositeAttachmentPlanner` matches chasers to patches by the smallest summed
+route length. The lengths ignore the other chasers. The sequential plan then
+routes each chaser around its stationary peers, so final lengths can exceed the
+matched ones.

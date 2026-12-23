@@ -30,7 +30,6 @@ from orbexa.estimation.navigation.sensors import SensorSuite
 from orbexa.estimation.navigation.visibility import VisibilityGate
 from orbexa.mission.approach.planning import PlanningStep
 from orbexa.mission.approach.state import CoupledMissionState
-from orbexa.mission.coordination.equity import EffortEquityPolicy
 from orbexa.mission.execution.coordinator import (
     AffineActuatorRealization,
     CommandDependentActuationPrior,
@@ -327,8 +326,6 @@ class NonlinearMissionRunner:
                 np.full(3, self.options.position_peak_padding_m),
             ],
         )
-        if self.options.effort_equity is not None:
-            self.planner.effort_equity = EffortEquityPolicy(self.options.effort_equity)
         self.recorder = NonlinearMissionRecorder(
             self.scenario,
             self.chasers,
@@ -1059,10 +1056,6 @@ class NonlinearMissionRunner:
                         solver_id="gekko-ipopt",
                     )
                 else:
-                    if self.planner.effort_equity is not None:
-                        self.planner.effort_equity.observe(
-                            self.recorder.held_input_effort()
-                        )
                     planning = self.planner.plan(
                         self.state,
                         self.adaptation.belief,
@@ -1211,11 +1204,6 @@ class NonlinearMissionRunner:
                 for v in self.update_wall_timing
             ),
             attempted_updates=len(self.update_wall_timing),
-            effort_equity=(
-                None
-                if self.planner.effort_equity is None
-                else self.planner.effort_equity.as_dict()
-            ),
             sensor_visibility=(
                 None
                 if self.options.sensor_visibility is None

@@ -112,6 +112,8 @@ def collect_study_metrics(approach, completion, runner, directory, error=None):
             bandwidth={},
             set_width={},
             effort={},
+            effort_equity=None,
+            tracking={},
             fuel_bound=None,
             fuel_equity=None,
             command_source_counts={},
@@ -154,7 +156,8 @@ def collect_study_metrics(approach, completion, runner, directory, error=None):
             "final": float(last[1] - last[0]),
             "history": history,
         }
-    tubes, bandwidth, effort = {}, {}, {}
+    tubes, bandwidth, effort, tracking = {}, {}, {}, {}
+    routed = np.array([name != "docking" for name in approach.sample_phase_history[1:]])
     for key, values in approach.tube_diagnostics.items():
         p, w, a = (
             np.asarray(values.get(name, []), dtype=float)
@@ -191,6 +194,15 @@ def collect_study_metrics(approach, completion, runner, directory, error=None):
             + "; not physical force or measured fuel",
             "rms_scope": "Complete outer updates only",
         }
+        if values.get("tracking_error"):
+            position, velocity = np.linalg.norm(
+                np.reshape(values["tracking_error"], (-1, 2, 3)), axis=2
+            ).T
+            tracking[key] = {
+                "max_route_position_error_m": float(position[routed].max()),
+                "max_route_velocity_error_m_per_rad": float(velocity[routed].max()),
+                "final_position_error_m": float(position[-1]),
+            }
     sources = {}
     for row in metadata.get("fleet_hold_records", []):
         source = (
@@ -291,6 +303,17 @@ def collect_study_metrics(approach, completion, runner, directory, error=None):
         set_width=widths,
         physical_adaptation=metadata.get("physical_adaptation"),
         effort=effort,
+        effort_equity=burden_equity(
+            [
+                value["applied_input_squared_integral_per_reference_anomaly"]
+                for value in effort.values()
+            ]
+        )
+        | {
+            "unit": "(m/rad^2)^2 rad",
+            "scope": "Sharing of the per-chaser applied squared-input integral",
+        },
+        tracking=tracking,
         fuel_bound=None
         if completion is None or completion.translation_budget is None
         else completion.translation_budget.to_dict(),

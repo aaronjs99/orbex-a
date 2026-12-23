@@ -183,13 +183,6 @@ class NonlinearMissionRecorder:
         self._held_input_effort = effort
         self.all_certified &= certified
 
-    def held_input_effort(self) -> dict:
-        """Return each chaser's acknowledged squared-input integral as a float.
-
-        The integral is over the reference anomaly, in (m/rad^2)^2 rad.
-        """
-        return {key: float(value) for key, value in self._held_input_effort.items()}
-
     def record_execution(
         self, state, outcome, planning, phase, *, truth_relatives, hold_records=()
     ):
@@ -257,7 +250,8 @@ class NonlinearMissionRecorder:
             )
         weights = np.asarray([float(width) for width in widths])
         duration = float(sum(widths))
-        for key in a.ids:
+        for chaser in self.chasers:
+            key = chaser.chaser_id
             actual = np.asarray(truth_relatives[key], dtype=float)
             a.actual[key].append(actual.tolist())
             applied = np.asarray(outcome.applied[key], dtype=float)
@@ -299,6 +293,10 @@ class NonlinearMissionRecorder:
             data["nominal_center_defect"].append(
                 outcome.nominal_center_defect.get(key, np.zeros(6)).tolist()
             )
+            reference = self.scenario.reference.phase_reference_state(
+                phase, chaser, actual, state.anomaly
+            )
+            data["tracking_error"].append((actual - reference).tolist())
         q = state.anomaly
         a.q_history.append(float(q))
         a.sample_phases.append(phase.name)

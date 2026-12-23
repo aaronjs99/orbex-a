@@ -82,6 +82,7 @@ class MissionRecorder:
                 "dense_containment_margin": [],
                 "dense_physical_clearance": [],
                 "nominal_center_defect": [],
+                "tracking_error": [],
             }
             for key in self.ids
         }
