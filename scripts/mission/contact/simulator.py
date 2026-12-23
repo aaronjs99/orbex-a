@@ -86,7 +86,9 @@ class FiniteContactSimulator:
         Each step checks the guards, issues commands, takes the interval enclosure
         step and advances the state; the run ends in success when the settling
         dwell is reached, or with a failure message on a guard failure, the
-        duration limit or a caught proof or value error."""
+        duration limit or a caught proof or value error. A failed run reports the
+        last state whose diagnostics were computed. An error in the evaluation of
+        the initial state is raised."""
         o = self.options
         fleet = ContactFleet.create(
             target_properties=target_properties,
@@ -164,6 +166,7 @@ class FiniteContactSimulator:
             )
 
         recorder.record(0.0, y, original)
+        evaluated = t, y, original
         try:
             if initial_enclosure is not None and callable(
                 getattr(initial_enclosure, "build", None)
@@ -175,6 +178,7 @@ class FiniteContactSimulator:
             while t < o.max_duration_s - 1e-12:
                 dt = min(o.max_step_s, o.max_duration_s - t)
                 _, diag = mechanics.evaluate(t, y)
+                evaluated = t, y, diag
                 reason = guards.check(t, y, diag, dt)
                 if reason:
                     return finish(False, reason, diag)
@@ -528,6 +532,7 @@ class FiniteContactSimulator:
                     )
                 ]
                 _, diag = mechanics.evaluate(t, y)
+                evaluated = t, y, diag
                 gap_enclosures = [
                     end.hull(IntervalBox.point((row["gap"],)))
                     for end, row in zip(certificate.gap_endpoint, diag["rows"])
@@ -622,7 +627,8 @@ class FiniteContactSimulator:
             OSError,
             _ProofUnresolved,
         ) as error:
-            _, diag = mechanics.evaluate(t, y)
+            # The plant itself can be what failed, so it is not evaluated again.
+            t, y, diag = evaluated
             return finish(
                 False, f"finite_contact_rejected: {type(error).__name__}: {error}", diag
             )

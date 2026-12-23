@@ -579,19 +579,21 @@ class NonlinearFlowEncloser:
             width = remaining / (
                 (ratio.numerator + ratio.denominator - 1) // ratio.denominator
             )
-            witness = None
+            witness, refusal = None, ""
             while width >= cfg.min_step:
                 q_bounds = (start[0] + offset, start[1] + offset + width)
                 try:
                     witness = self._picard(current, q_bounds, width, field, ar)
-                except (ValueError, ArithmeticError):
-                    witness = None
+                    refusal = ""
+                except (ValueError, ArithmeticError) as error:
+                    refusal = f": {error}"
                 if witness is not None:
                     break
                 width /= 2
             if witness is None:
                 raise _ProofUnresolved(
                     "Nonlinear Picard self-inclusion or physical domain unresolved at min_step"
+                    + refusal
                 )
             candidate, image, derivative, endpoint, iterations = witness
             boxes = tuple(

@@ -151,30 +151,6 @@ class RigidBodyCylinderTarget(RigidBodyMotion):
         """Return the bounding-sphere radius enlarged by the tolerance, in m."""
         return self._geometry.rendezvous_radius
 
-    def approach_azimuth(self, initial_state: np.ndarray) -> float:
-        """Return the azimuth, in rad, of the chaser's initial position about the axis.
-
-        Delegates to the cylinder geometry using the position in initial_state.
-        """
-        return self._geometry.approach_azimuth(initial_state)
-
-    def approach_axial_coordinate(self, initial_state: np.ndarray) -> float:
-        """Return the chaser's initial axial body coordinate, in m, clipped.
-
-        The clip limits the value to the span used for side docking points.
-        """
-        return self._geometry.approach_axial_coordinate(initial_state)
-
-    def side_docking_geometry(
-        self, azimuth: float, axial: float = 0.0
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Return the body-frame side docking point (m) and outward unit normal.
-
-        Inputs: azimuth in rad about the cylinder axis; axial coordinate in m
-        along it.
-        """
-        return self._geometry.side_docking_geometry(azimuth, axial)
-
     def assign_docking_targets(
         self, initial_states: Sequence[np.ndarray]
     ) -> list[dict[str, Any]]:

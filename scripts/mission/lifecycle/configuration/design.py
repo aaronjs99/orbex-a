@@ -185,40 +185,6 @@ class SpacecraftMissionDesign:
             )
         return int(count)
 
-    @classmethod
-    def from_dict(cls, geometry, record):
-        """Rebuild a design from its recorded dict for a given geometry.
-
-        Raises ValueError when the record's geometry fingerprint or id differs from
-        ``geometry``, or when the rebuilt target mass differs from the recorded one.
-        """
-        if (
-            record.get("geometry_fingerprint") != geometry.fingerprint
-            or record.get("geometry_id") != geometry.geometry_id
-        ):
-            raise ValueError(
-                "Saved vehicle design does not match the recorded target geometry"
-            )
-        names = (
-            "com_standoff_m",
-            "arm_reach_m",
-            "translation_force_n",
-            "attitude_nozzle_force_n",
-            "attitude_moment_arm_m",
-            "specific_impulse_s",
-            "detumbling_gain_nm_s",
-            "pointing_attitude_gain_nm",
-            "pointing_rate_gain_nm_s",
-        )
-        design = cls(
-            geometry=geometry,
-            chaser=ChaserPhysicalProperties(**record["chaser"]),
-            **{name: record[name] for name in names},
-        )
-        if design.target_mass_kg != record.get("target_mass_kg"):
-            raise ValueError("Saved design changes the source-qualified target mass")
-        return design
-
     @property
     def target_mass_kg(self):
         """Return the source-qualified nominal target mass in kg from the geometry

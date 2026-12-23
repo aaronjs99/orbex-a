@@ -21,17 +21,40 @@ from typing import Any
 
 import numpy as np
 from gekko import GEKKO
-from orbexa.common.geometry.algebra import tait_bryan_to_rotation_matrix
+from orbexa.common.contracts import MPCProblem, SolverResult
 from orbexa.common.solver_options import gekko_memory_exponent
-from orbexa.models.dynamics.anomaly import dt_dq
-from orbexa.solvers.base import MPCProblem, SolverBase, SolverResult
+from orbexa.solvers.base import SolverBase
+from orbexa.solvers.constraints import (
+    affine_rows,
+    bound_arrays,
+    pairwise_rows,
+    target_data,
+    target_poses,
+)
+from orbexa.solvers.proposals import AffinePrediction
 
 logger = logging.getLogger(__name__)
+
+
+def _linear(weights, values):
+    """Return weights @ values as an expression, skipping zero weights."""
+    return sum(float(a) * b for a, b in zip(weights, values) if a != 0)
+
+
+def _quadratic(weights, errors):
+    """Return errors @ weights @ errors as an expression, skipping zero weights."""
+    return sum(
+        errors[i] * float(weights[i, j]) * errors[j] for i, j in np.argwhere(weights)
+    )
 
 
 class GekkoSolver(SolverBase):
     """
     GEKKO-based MPC solver.
+
+    A problem with a dynamic_tube entry goes to GekkoDynamicTube. Any other problem is
+    solved by multiple shooting on its one-interval maps, with the bounds and every
+    declared constraint applied at each node.
 
     Configuration options:
         remote (bool): Use remote GEKKO server. Default: False
@@ -40,6 +63,10 @@ class GekkoSolver(SolverBase):
         solver_type (int): GEKKO solver type (3=IPOPT). Default: 3
         disp (bool): Display solver output. Default: False
     """
+
+    supported_features = frozenset(
+        {"affine_constraints", "dynamic_tube", "pairwise_constraints", "target_params"}
+    )
 
     def __init__(self, config: dict[str, Any] | None = None):
         """Read the GEKKO options from config and clear the model state.
@@ -58,35 +85,15 @@ class GekkoSolver(SolverBase):
         self._inputs = None
         self._dynamic_tube = None
 
-    @staticmethod
-    def _tait_bryan_rotation_expr(angles, solver):
-        """GEKKO-compatible version of the repository Tait-Bryan rotation."""
-        roll, pitch, yaw = angles
-        cr = solver.cos(roll)
-        sr = solver.sin(roll)
-        cp = solver.cos(pitch)
-        sp = solver.sin(pitch)
-        cy = solver.cos(yaw)
-        sy = solver.sin(yaw)
-        return [
-            [cp * cy, -cp * sy, sp],
-            [cr * sy + sr * sp * cy, cr * cy - sr * sp * sy, -sr * cp],
-            [sr * sy - cr * sp * cy, sr * cy + cr * sp * sy, cr * cp],
-        ]
-
     def setup(self, problem: MPCProblem) -> None:
         """
-        Set up GEKKO optimization model.
+        Set up the GEKKO optimization model.
 
-        Handles:
-        - Linear Time-Invariant (LTI) systems
-        - Linear Time-Varying (LTV) systems (via dynamics_callable)
-        - Tube MPC constraint tightening
+        Raises ValueError for a feature or target that the selected formulation does
+        not implement.
         """
-        self._problem = problem
-        if self._dynamic_tube is not None:
-            self._dynamic_tube.cleanup()
-            self._dynamic_tube = None
+        self.cleanup()
+        super().setup(problem)
         if problem.extra_params.get("dynamic_tube") is not None:
             from orbexa.solvers.gekko.tube import GekkoDynamicTube
 
@@ -96,312 +103,135 @@ class GekkoSolver(SolverBase):
         logger.debug(
             f"Setting up GEKKO model for {problem.num_states} states, {problem.num_inputs} inputs"
         )
+        prediction = AffinePrediction.from_problem(problem)
+        intervals = problem.num_steps - 1
+        self._model = model = GEKKO(remote=self.remote)
 
-        # Unpack extra params
-        extra = problem.extra_params
-        start_anom = extra.get("start_anom", 0.0)
-        time_periapsis = extra.get("time_periapsis", 0.0)
-        eccentricity = extra.get("eccentricity", 0.0)
-        mean_motion = extra.get("mean_motion", 0.0)
-        target_params = extra.get("target_params") or {}
-
-        # Tube MPC params
-        tube_mpc = extra.get("tube_mpc")  # Dict or None
-        if tube_mpc and tube_mpc.get("enabled", False):
-            # Tube MPC constraint tightening (if enabled)
-            logger.debug("Tube MPC enabled - bounds should be pre-tightened")
-
-        solver = GEKKO(remote=self.remote)
-        horizon_end = max(problem.num_steps - 1, 0) * problem.anom_step
-        solver.time = np.linspace(0, horizon_end, problem.num_steps)
-
-        num_states = problem.num_states
-        num_inputs = problem.num_inputs
-
-        # --- Parameters ---
-        # Optimization weight
-        w_param = solver.Param(value=np.ones(problem.num_steps))
-
-        # Final Step Indicator
-        final_array = np.zeros(problem.num_steps)
-        final_array[-1] = 1
-        final_param = solver.Param(value=final_array)
-
-        # --- Variables ---
-        # State variables
-        self._states = [
-            solver.Var(value=problem.initial_state[i], fixed_initial=True)
-            for i in range(num_states)
-        ]
-
-        # Input variables
-        # Input variables
-        self._inputs = [
-            solver.Var(value=0, fixed_initial=False) for i in range(num_inputs)
-        ]
-        # Initialize inputs with guess if provided
-        if "u_0" in extra and len(extra["u_0"]) == num_inputs:
-            for i in range(num_inputs):
-                self._inputs[i].value = extra["u_0"][i]
-
-        # --- Bounds ---
-        if problem.state_bounds:
-            for i, bound in enumerate(problem.state_bounds[:num_states]):
-                if bound.get("lower") not in ["-Inf", None, float("-inf")]:
-                    self._states[i].lower = bound["lower"]
-                if bound.get("upper") not in ["+Inf", None, float("inf")]:
-                    self._states[i].upper = bound["upper"]
-
-        if problem.input_bounds:
-            for i, bound in enumerate(problem.input_bounds[:num_inputs]):
-                if bound.get("lower") not in ["-Inf", None, float("-inf")]:
-                    self._inputs[i].lower = bound["lower"]
-                if bound.get("upper") not in ["+Inf", None, float("inf")]:
-                    self._inputs[i].upper = bound["upper"]
+        # --- Variables and bounds ---
+        seed = problem.extra_params.get("u_0")
+        if seed is None or len(seed) != problem.num_inputs:
+            seed = np.zeros(problem.num_inputs)
+        self._states = self._variables(
+            prediction.initial_state, problem.state_bounds, problem.num_steps
+        )
+        self._inputs = self._variables(seed, problem.input_bounds, intervals)
+        nodes, commands = list(zip(*self._states)), list(zip(*self._inputs))
 
         # --- Dynamics ---
-        # Independent variable is anomaly (solver.time)
-        q_start = extra.get("q_0", start_anom)
-        q_var = solver.Param(value=q_start + solver.time)
-
-        # Time variable for LTV dynamics
-        t_var = solver.Var(value=start_anom)
-
-        # dTime/dAnomaly scaling
-        use_scaling = extra.get("use_anomaly_scaling", False)
-        if use_scaling:
-            dt_dq_expr = dt_dq(
-                q_var,
-                eccentricity=eccentricity,
-                mean_motion=mean_motion,
-                solver=solver,
-            )
-            solver.Equation(t_var.dt() == dt_dq_expr)
-        else:
-            dt_dq_expr = 1.0
-            solver.Equation(t_var.dt() == 1.0)
-
-        eqs = []
-
-        # Paper-level obstacle constraints. GEKKO applies these vectorized over
-        # the horizon because each Var contains a trajectory over solver.time.
-        operation = target_params.get("operation")
-        if operation == "rendezvous":
-            radius = float(
-                target_params.get(
-                    "rendezvous_radius", target_params.get("target_radius", 0.0)
-                )
-            )
-            tube_radius = float(target_params.get("tube_radius", 0.0))
-            if radius > 0.0:
-                safe_radius = radius + tube_radius
-                eqs.append(
-                    self._states[0] ** 2 + self._states[1] ** 2 + self._states[2] ** 2
-                    >= safe_radius**2
-                )
-        elif operation == "docking" and target_params.get("shape") == "cylinder":
-            radius = float(target_params.get("target_radius", 0.0))
-            half_length = float(target_params.get("target_half_length", 0.0))
-            tube_radius = float(target_params.get("tube_radius", 0.0))
-            orientation = np.asarray(target_params.get("orientation", np.zeros(3)))
-            angular_velocity = np.asarray(
-                target_params.get("angular_velocity", np.zeros(3)), dtype=float
-            )
-            if np.linalg.norm(angular_velocity) > 0.0:
-                angles = [
-                    solver.Param(
-                        value=orientation[i] + angular_velocity[i] * solver.time
-                    )
-                    for i in range(3)
-                ]
-                rotation = self._tait_bryan_rotation_expr(
-                    angles,
-                    solver,
-                )
-                body_from_lvlh = [[rotation[j][i] for j in range(3)] for i in range(3)]
-            else:
-                rotation = tait_bryan_to_rotation_matrix(orientation)
-                body_from_lvlh = rotation.T
-
-            p_body = []
-            for i in range(3):
-                p_body.append(
-                    sum(body_from_lvlh[i, j] * self._states[j] for j in range(3))
-                    if isinstance(body_from_lvlh, np.ndarray)
-                    else sum(body_from_lvlh[i][j] * self._states[j] for j in range(3))
+        for value, initial in zip(nodes[0], prediction.initial_state):
+            model.Equation(value == float(initial))
+        for k in range(intervals):
+            for i, value in enumerate(nodes[k + 1]):
+                model.Equation(
+                    value
+                    == _linear(prediction.state_matrices[k, i], nodes[k])
+                    + _linear(prediction.input_matrices[k, i], commands[k])
+                    + float(prediction.offsets[k, i])
                 )
 
-            radial_margin = (
-                p_body[0] ** 2 + p_body[1] ** 2 - (radius + tube_radius) ** 2
-            )
-            axial_margin = solver.abs2(p_body[2]) - (half_length + tube_radius)
-            eqs.append(solver.max2(radial_margin, axial_margin) >= 0.0)
-
-        pairwise_constraints = extra.get("pairwise_constraints") or []
-        for constraint in pairwise_constraints:
-            min_separation = float(constraint.get("min_separation", 0.0))
-            reference_positions = np.asarray(
-                constraint.get("reference_positions", []), dtype=float
-            )
-            if min_separation <= 0.0 or reference_positions.size == 0:
-                continue
-            if reference_positions.ndim == 1:
-                reference_positions = np.repeat(
-                    reference_positions.reshape(1, 3),
-                    problem.num_steps,
-                    axis=0,
+        # --- Constraints ---
+        self._exclude_target(problem, nodes)
+        for positions, radii, separation in pairwise_rows(problem):
+            for node, position, radius in zip(nodes, positions, radii):
+                self._exclude_sphere(node, position, separation + radius)
+        for normal, offset in affine_rows(problem):
+            for node in nodes:
+                model.Equation(
+                    sum(float(a) * value for a, value in zip(normal, node)) + offset
+                    >= 0
                 )
-            if reference_positions.shape[0] != problem.num_steps:
-                reference_positions = np.resize(
-                    reference_positions, (problem.num_steps, 3)
-                )
-            ref_x = solver.Param(value=reference_positions[:, 0])
-            ref_y = solver.Param(value=reference_positions[:, 1])
-            ref_z = solver.Param(value=reference_positions[:, 2])
-            eqs.append(
-                (self._states[0] - ref_x) ** 2
-                + (self._states[1] - ref_y) ** 2
-                + (self._states[2] - ref_z) ** 2
-                >= min_separation**2
-            )
-
-        # Check if we have time-varying dynamics (callable A)
-        if callable(problem.extra_params.get("dynamics_callable")):
-            A_func = problem.extra_params["dynamics_callable"]
-            # B and d might also be callables, or constant
-            # For this implementation, we assume A is the main driver of complexity
-
-            # Anomaly calculation. In the paper demo the independent variable
-            # is true anomaly directly unless explicit time/anomaly scaling is
-            # requested.
-            if use_scaling:
-                # Use current anomaly variable directly
-                q_val = q_var
-            else:
-                q_val = q_var
-
-            # Evaluate dynamics matrices symbolically using either t or q.
-            # Dynamics factories support the 'solver'
-            # and 'q' keywords.
-            try:
-                A_mat_expr = A_func(t_var, time_periapsis, solver=solver, q=q_val)
-            except TypeError:
-                # Fallback for simple callables
-                A_mat_expr = A_func(t_var)
-
-            # D func
-            d_func = problem.extra_params.get("disturbance_callable")
-            d_vec_expr = np.zeros(num_states)
-            if callable(d_func):
-                d_vec_expr = d_func(t_var, time_periapsis, solver=solver, q=q_val)
-            elif hasattr(problem, "d") and isinstance(problem.d, np.ndarray):
-                d_vec_expr = problem.d
-
-            # X_dot = A(t)X + B(t)u + d(t)
-            # Assuming constant B for now
-            B_mat = problem.input_matrix
-
-            for i in range(num_states):
-                # Manual matrix multiplication A*state
-                dot_A_state = 0
-                for j in range(num_states):
-                    val = A_mat_expr[i][j]
-                    if isinstance(val, (int, float)) and val == 0:
-                        continue
-                    dot_A_state += val * self._states[j]
-
-                # Manual matrix multiplication B*control_input
-                dot_B_control_input = 0
-                for k in range(num_inputs):
-                    val = B_mat[i][k]
-                    if val == 0:
-                        continue
-                    dot_B_control_input += val * self._inputs[k]
-
-                # state_dot_q = (A*state + B*u + d) * dt_dq
-                eqs.append(
-                    self._states[i].dt()
-                    == (dot_A_state + dot_B_control_input + d_vec_expr[i]) * dt_dq_expr
-                )
-
-        else:
-            # Continuous LTI (Original Logic)
-            # d_state = A * state + B * control_input
-            for i in range(num_states):
-                d_state = sum(
-                    problem.dynamics_matrix[i, j] * self._states[j]
-                    for j in range(num_states)
-                )
-                d_state += sum(
-                    problem.input_matrix[i, j] * self._inputs[j]
-                    for j in range(num_inputs)
-                )
-                eqs.append(self._states[i].dt() == d_state)
 
         # --- Objective ---
-        # State references use state nodes. GEKKO's raw input node k+1
-        # drives interval k; node zero has no preceding control interval.
-        state_references = [solver.Param(value=row) for row in problem.reference_states]
-        interval_references = problem.reference_inputs
-        nodal_input_references = np.hstack(
-            [interval_references[:, :1], interval_references]
-        )
-        input_references = [solver.Param(value=row) for row in nodal_input_references]
         state_errors = [
-            self._states[i] - state_references[i] for i in range(num_states)
+            [value - float(reference) for value, reference in zip(node, column)]
+            for node, column in zip(nodes, problem.reference_states.T)
         ]
-        input_errors = [
-            self._inputs[i] - input_references[i] for i in range(num_inputs)
-        ]
-
-        # Quadratic tracking cost at each node and active control interval.
-        cost_terms = []
-
-        # Iterate over diagonal of Q/R for efficiency if diagonal
-        # Or full matrix mult
-
-        # State cost
-        for i in range(num_states):
-            for j in range(num_states):
-                if problem.state_cost_matrix[i, j] != 0:
-                    cost_terms.append(
-                        state_errors[i]
-                        * problem.state_cost_matrix[i, j]
-                        * state_errors[j]
-                    )
-
-        # Input cost
-        for i in range(num_inputs):
-            for j in range(num_inputs):
-                if problem.input_cost_matrix[i, j] != 0:
-                    cost_terms.append(
-                        input_errors[i]
-                        * problem.input_cost_matrix[i, j]
-                        * input_errors[j]
-                    )
-
-        total_cost = solver.Intermediate(sum(cost_terms))
-
-        solver.Equations(eqs)
-        solver.Minimize(w_param * total_cost)
+        for errors in state_errors:
+            model.Minimize(_quadratic(problem.state_cost_matrix, errors))
+        for command, column in zip(commands, problem.reference_inputs.T):
+            errors = [
+                value - float(reference) for value, reference in zip(command, column)
+            ]
+            model.Minimize(_quadratic(problem.input_cost_matrix, errors))
         if problem.terminal_cost_matrix is not None:
-            terminal_cost = sum(
-                state_errors[i] * problem.terminal_cost_matrix[i, j] * state_errors[j]
-                for i in range(num_states)
-                for j in range(num_states)
-            )
-            solver.Minimize(final_param * terminal_cost)
+            model.Minimize(_quadratic(problem.terminal_cost_matrix, state_errors[-1]))
 
         # Solver settings
-        solver.options.IMODE = 6  # MPC mode
-        solver.options.SOLVER = self.solver_type
-        solver.options.MAX_ITER = self.max_iter
-        solver.options.MAX_MEMORY = self.max_memory
-        solver.options.OTOL = 1e-6
-        solver.options.RTOL = 1e-6
+        model.options.IMODE = 3  # Every node and interval has its own variables
+        model.options.SOLVER = self.solver_type
+        model.options.MAX_ITER = self.max_iter
+        model.options.MAX_MEMORY = self.max_memory
+        model.options.OTOL = 1e-6
+        model.options.RTOL = 1e-6
 
-        self._model = solver
         self._is_setup = True
+
+    def _variables(self, values, bounds, columns):
+        """Return one row of bounded model variables per component.
+
+        Inputs:
+            values: Initial iterate of each component, used in every column.
+            bounds: Bound mappings of the components, as read by bound_arrays.
+            columns: Number of variables per component.
+        """
+        return [
+            [
+                self._model.Var(
+                    value=float(value),
+                    lb=float(lower) if lower > -np.inf else None,
+                    ub=float(upper) if upper < np.inf else None,
+                )
+                for _ in range(columns)
+            ]
+            for value, lower, upper in zip(values, *bound_arrays(bounds, len(values)))
+        ]
+
+    def _exclude_sphere(self, node, center, radius):
+        """Keep one node's position at least radius (m) away from center (m)."""
+        self._model.Equation(
+            sum((node[i] - float(center[i])) ** 2 for i in range(3))
+            >= float(radius) ** 2
+        )
+
+    def _exclude_target(self, problem, nodes):
+        """Keep every node outside the rendezvous sphere or the docking cylinder.
+
+        tube_radius enlarges both shapes. safety_reserve enlarges the cylinder, as in
+        the dynamic-tube formulation.
+        Outputs:
+            Raises ValueError for a composite target, a side corridor or another
+            operation, which have no equations here.
+        """
+        target = target_data(problem)
+        if not target:
+            return
+        operation, shape = target.get("operation"), target.get("shape")
+        corridor = target.get("robust_side_corridor", False)
+        sphere = operation == "rendezvous" and shape != "composite"
+        cylinder = operation == "docking" and shape == "cylinder"
+        if corridor or not (sphere or cylinder):
+            raise ValueError(
+                "GekkoSolver without dynamic_tube does not implement the target "
+                f"(operation {operation}, shape {shape}, side corridor {corridor})"
+            )
+        center, rotations = target_poses(problem)
+        margin = float(target.get("tube_radius", 0.0))
+        if sphere:
+            radius = float(
+                target.get("rendezvous_radius", target.get("target_radius", 0.0))
+            )
+            for node in nodes:
+                self._exclude_sphere(node, center, radius + margin)
+            return
+        margin += float(target.get("safety_reserve", 0.0))
+        radius = float(target["target_radius"]) + margin
+        half_length = float(target["target_half_length"]) + margin
+        for node, rotation in zip(nodes, rotations):
+            position = [node[i] - float(center[i]) for i in range(3)]
+            body = [_linear(row, position) for row in rotation.T]
+            radial = body[0] ** 2 + body[1] ** 2 - radius**2
+            axial = self._model.abs2(body[2]) - half_length
+            self._model.Equation(self._model.max2(radial, axial) >= 0)
 
     def solve(self) -> SolverResult:
         """Solve the GEKKO optimization problem."""
@@ -420,11 +250,10 @@ class GekkoSolver(SolverBase):
             solve_time = time.time() - start_time
 
             # Extract results
-            states = np.array([state_i.value for state_i in self._states])
-            inputs = np.array([input_i.value for input_i in self._inputs])
-            # GEKKO's initial node has no preceding integration interval.
-            # Node k+1 supplies the command for state k -> state k+1.
-            inputs = inputs[:, 1:]
+            states, inputs = (
+                np.array([[float(value.value[0]) for value in row] for row in rows])
+                for rows in (self._states, self._inputs)
+            )
             cost = self._model.options.objfcnval
 
             return SolverResult(

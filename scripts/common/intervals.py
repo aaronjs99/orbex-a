@@ -137,6 +137,24 @@ class IntervalBox:
             tuple(map(max, self.upper, other.upper)),
         )
 
+    def grown_past(self, image: IntervalBox, margin: Fraction) -> IntervalBox:
+        """Return this box with each side that ``image`` reaches moved outside it.
+
+        Such a side moves by 3/2 of the excess plus ``margin``. A side already
+        strictly outside ``image`` stays: moving it would push stiff coupled
+        components out again on every Picard attempt.
+        """
+        return IntervalBox(
+            tuple(
+                lo if lo < c else lo - Fraction(3, 2) * (lo - c) - margin
+                for lo, c in zip(self.lower, image.lower)
+            ),
+            tuple(
+                hi if d < hi else hi + Fraction(3, 2) * (d - hi) + margin
+                for hi, d in zip(self.upper, image.upper)
+            ),
+        )
+
     def slice(self, start: int, end: int) -> IntervalBox:
         """Return the sub-box of components ``start`` up to ``end``."""
         return IntervalBox(self.lower[start:end], self.upper[start:end])

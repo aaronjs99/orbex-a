@@ -132,15 +132,13 @@ class NativeSolverLedger:
     def retain(self, solve_once, problem):
         """Run one native GEKKO tube solve and log its working directory and files.
 
-        Numbers the attempt, adds IPOPT output-file options to the problem, calls
-        solve_once, and in all cases (including exceptions) appends a record with the
-        attempt number, controller call, directory, outcome, and per-file SHA-256
-        digests to ``native-attempts.jsonl``.
+        Numbers the attempt, calls solve_once, and in all cases (including exceptions)
+        appends a record with the attempt number, controller call, directory, outcome,
+        and per-file SHA-256 digests to ``native-attempts.jsonl``.
 
         Inputs:
             solve_once: the unwrapped solve method.
-            problem: GekkoDynamicTube problem whose ``model.solver_options`` is
-                extended in place.
+            problem: GekkoDynamicTube problem to solve.
         Outputs:
             Returns the original solve result; exceptions from it propagate.
         """
@@ -149,10 +147,6 @@ class NativeSolverLedger:
         with self._lock:
             self.attempts += 1
             number = self.attempts
-        problem.model.solver_options += [
-            "output_file native-ipopt.txt",
-            "file_print_level 5",
-        ]
         result = None
         try:
             result = solve_once(problem)
@@ -177,6 +171,8 @@ class NativeSolverLedger:
                 self._lock,
                 (self.directory / self.filename).open("a", encoding="utf-8") as stream,
             ):
+                # Non-finite readbacks are kept as the strings NaN and Infinity.
+                record = json.loads(json.dumps(record), parse_constant=str)
                 stream.write(json.dumps(record, allow_nan=False) + "\n")
 
     def position(self):

@@ -362,7 +362,7 @@ class NonlinearMissionRecorder:
 
         Computes safety margins and spacing against the truth target, the completed-hold
         accounting and the metadata; success requires validity, completion, target and
-        pair safety, sampled tube containment and every hold certified.
+        pair safety, sampled tube containment and all physical motion certified.
         """
         a, cfg = self.arrays, self.scenario.config
         # Offline truth geometry is a diagnostic. Execution proof identities
@@ -392,6 +392,7 @@ class NonlinearMissionRecorder:
         )
         sampled_end = self._complete_outer_end
         physical_end = exact(self.truth_target.current_q)
+        certified = bool(self.all_certified and physical_end <= held_end)
         accounting = {
             "schema": "orbexa.nonlinear-completed-prefix.v1",
             "acknowledged_completed_holds": len(self.hold_records),
@@ -443,7 +444,7 @@ class NonlinearMissionRecorder:
                 "start_anomaly": a.q_history[0],
                 "exact_end_anomaly": str(held_end),
                 "admitted_fleet_holds": len(self.hold_records),
-                "all_intervals_certified": bool(valid and self.all_certified),
+                "all_intervals_certified": certified,
                 "input_lower": [b["lower"] for b in cfg.mpc.input_bounds],
                 "input_upper": [b["upper"] for b in cfg.mpc.input_bounds],
                 "scope": "Arb nonlinear physical flows and whole-component fleet sweeps for performance; "
@@ -522,7 +523,7 @@ class NonlinearMissionRecorder:
                 and target_safe
                 and pair_safe
                 and a.contained
-                and self.all_certified
+                and certified
             ),
             message="; ".join(messages),
             anom_history=a.q_history,

@@ -15,8 +15,6 @@ _COLORS = (
     "#8754A1",
     "#564B42",
 )
-_MARKERS = ("o", "s", "^", "v", "P", "X", ">", "<")
-_LINES = ("-", "--", "-.", ":")
 _INK, _MUTED = "#22303A", "#687580"
 _STYLE = {
     "font.family": "DejaVu Sans",

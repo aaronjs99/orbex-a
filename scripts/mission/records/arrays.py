@@ -100,16 +100,6 @@ class MissionRecorder:
         self.phases, self.sample_phases = [], ["rendezvous"]
         self.radius_history = [0.0]
         self.attitudes = [scenario.target.orientation_at(q).tolist()]
-        # A proper-rotation target need not expose a nonsingular Euler-rate
-        # chart. Its authoritative matrices/spins are recorded at result time.
-        self.records_kinematics = callable(
-            getattr(scenario.target, "recorded_kinematics", None)
-        )
-        self.rates = (
-            []
-            if self.records_kinematics
-            else [scenario.target.angular_velocity_at(q).tolist()]
-        )
         self.feasible = [serial_ranges(initial_belief.feasible_sets)]
         self.estimates = [serial_estimates(initial_belief.estimates)]
         self.contained = True
@@ -119,12 +109,6 @@ class MissionRecorder:
             np.inf,
         )
         self.max_nominal_discretization_residual = 0.0
-        self.numerical_restart_history = []
-        self.source_uncommitted_planning = {}
-        self.source_kinematics = None
-        self.source_kinematic_nodes = 0
-        self.arrival_runtime = None
-        self.policy_transition_history = []
 
     def tube_metadata(self, anom: float, profile) -> dict[str, Any]:
         """Return the JSON-ready record of a tube profile.

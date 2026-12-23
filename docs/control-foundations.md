@@ -107,8 +107,8 @@ different numerical method, so predicted positions from the two conventions
 disagree.
 
 `AffinePrediction` builds the ORBEX nominal RK4 map, including its
-time-varying affine drift. Given $x_0$ and controls $u_k$, every proposal uses
-that same map.
+time-varying affine drift. Given $x_0$ and controls $u_k$, every proposal and the
+ordinary GEKKO, CasADi and SciPy backends use that same map.
 
 ## 3. Shared braking references
 

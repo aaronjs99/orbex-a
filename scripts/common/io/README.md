@@ -6,5 +6,5 @@ Explicit configuration and data file IO.
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `configuration.py` | Explicit YAML loading and relocated-checkout configuration fallback. | `common`, `pyyaml` | `models/configuration`, `solvers` |
+| `configuration.py` | Explicit YAML loading and relocated-checkout configuration fallback. | `common`, `pyyaml` | `models/configuration` |
 | `data.py` | Atomic JSON persistence and NumPy data conversion. | `numpy` | `evidence/records`, `figures/renderers`, `mission/lifecycle` |

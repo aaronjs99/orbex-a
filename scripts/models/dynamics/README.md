@@ -6,7 +6,7 @@ Translational, attitude and rigid-body dynamics with their clocks and frames.
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `anomaly.py` | Keplerian true-anomaly helpers: orbital radius terms and the anomaly rate dq/dt with its reciprocal. | `numpy` | `mission/contact`, `orbital`, `rigid_motion`, `solvers/gekko` |
+| `anomaly.py` | Orbital radius and its anomaly derivative under quadratic drag. | `numpy` | `mission/contact`, `orbital`, `rigid_motion`, `solvers/gekko` |
 | `attitude.py` | Standalone rigid-body attitude dynamics, separate from prescribed mission motion. | `numpy`, `scipy` | `mission/approach/physical`, `mission/attached`, `mission/attached/assembly`, `mission/attached/disposal`, `mission/contact`, `mission/contact/control`, +6 more |
 | `orbital.py` | Continuous elliptical relative dynamics with quadratic drag. | `anomaly`, `numpy` | `mission/approach`, `mission/execution` |
 | `parameters.py` | Fixed plant parameters, independent of mission orchestration and estimators. | `models/configuration`, `numpy` | `estimation/adaptation`, `mission/approach` |

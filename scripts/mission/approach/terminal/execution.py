@@ -110,32 +110,15 @@ def terminal_hold_linkage(event):
 
 
 def terminal_source_lineage(approach_record):
-    """Hash the literal approach's arrival/region/transition facts for a new stage.
+    """Hash the approach's recorded arrival state for a new stage.
 
-    These hashes preserve source identity; they grant no admission or motion.
-    The handoff independently compares them with its exact raw approach file.
+    The hash preserves source identity; it grants no admission or motion. The
+    handoff independently compares it with its exact raw approach file.
     """
     from orbexa.common.serialization import plain
 
-    record = plain(approach_record)
-    metadata = record["metadata"]
-    policy = metadata.get("scenario", {}).get("arrival_policy")
-    state = metadata.get("arrival_state")
-    region = None if policy is None else policy.get("required_terminal_region")
-    return {
-        "arrival_policy_sha256": None if policy is None else _digest(policy),
-        "required_region_sha256": None if region is None else _digest(region),
-        "arrival_state_sha256": None if state is None else _digest(state),
-        "arrival_activation_sha256": None
-        if metadata.get("arrival_activation") is None
-        else _digest(metadata["arrival_activation"]),
-        "transition_history_sha256": _digest(
-            metadata.get("policy_transition_history", [])
-        ),
-        "transition_identity": None
-        if state is None
-        else state.get("transition_identity"),
-    }
+    state = plain(approach_record)["metadata"].get("arrival_state")
+    return {"arrival_state_sha256": None if state is None else _digest(state)}
 
 
 class _TerminalSourceFailure(RuntimeError):
@@ -203,11 +186,6 @@ class PhysicalTerminalExecutionResult:
     def success(self):
         """Return True only when status is COMPLETED_FINITE_WINDOW."""
         return self.status == "COMPLETED_FINITE_WINDOW"
-
-    @property
-    def final_states(self):
-        """Return the fleet states at the last recorded clock."""
-        return self.actual_state_history[-1]
 
     def as_dict(self):
         """Return the encoded record plus success and reset_performed False.

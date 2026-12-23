@@ -137,9 +137,6 @@ class _NonlinearTargetQueries:
             "bounding_sphere_radius",
             "rendezvous_radius",
             "shape",
-            "approach_azimuth",
-            "approach_axial_coordinate",
-            "side_docking_geometry",
         }
         if name not in allowed:
             raise AttributeError(name)

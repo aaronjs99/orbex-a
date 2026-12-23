@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, is_dataclass
 from pathlib import Path
 
-from orbexa.common.io.data import load_data, save_data
+from orbexa.common.io.data import save_data
 from orbexa.mission.attached.detumbling import DetumblingResult, DetumblingSimulator
 from orbexa.mission.attached.disposal.simulator import (
     DeorbitResult,
@@ -174,7 +174,8 @@ class MissionLifecycle:
         detumbling or deorbit exception (ValueError, RuntimeError, ArithmeticError
         or ImportError), an unsuccessful stage result, a missing finite-contact
         report, or allocated nozzle loads above a declared pad capacity yields an
-        unsuccessful result that keeps the earlier stage results.
+        unsuccessful result that keeps the earlier stage results. When only the load
+        audit of a stage raises, the result of that stage is kept too.
 
         Inputs:
             approach: recorded approach result.
@@ -186,13 +187,19 @@ class MissionLifecycle:
         configuration = self.configuration()
         expected = (ValueError, RuntimeError, ArithmeticError, ImportError)
 
-        def failure(stage, error):
-            """Return the failure record of ``stage`` for ``error``."""
+        def failure(stage, error, result=None):
+            """Return the failure record of ``stage`` for ``error``.
+
+            ``result`` is the stage result whose load audit raised, or None when
+            the stage itself raised.
+            """
             return {
                 "stage": stage,
                 "exception_type": type(error).__name__,
                 "message": str(error),
-                "progress_scope": "Completed preceding stages are retained; the throwing stage supplied no result or committed prefix",
+                "progress_scope": "Completed preceding stages are retained; the throwing stage supplied no result or committed prefix"
+                if result is None
+                else "Completed preceding stages and the result of this stage are retained; the load audit of that result raised",
             }
 
         try:
@@ -261,6 +268,7 @@ class MissionLifecycle:
                 configuration=configuration,
                 failure=failure("propulsion_setup", error),
             )
+        detumbling = None
         try:
             detumbling = self.detumbling.run(
                 attachment.assembly, attachment.state, propulsion
@@ -287,14 +295,16 @@ class MissionLifecycle:
                     },
                 )
         except expected as error:
+            cause = "exception" if detumbling is None else "attachment_audit_exception"
             return MissionLifecycleResult(
                 False,
-                f"detumbling_exception: {type(error).__name__}: {error}",
+                f"detumbling_{cause}: {type(error).__name__}: {error}",
                 approach.to_dict(),
                 attachment,
+                detumbling,
                 propulsion=propulsion,
                 configuration=configuration,
-                failure=failure("detumbling", error),
+                failure=failure("detumbling", error, detumbling),
             )
         if not detumbling.success:
             return MissionLifecycleResult(
@@ -306,6 +316,7 @@ class MissionLifecycle:
                 propulsion=propulsion,
                 configuration=configuration,
             )
+        deorbit = None
         try:
             deorbit = self.deorbit.run(
                 attachment.assembly, detumbling.final_state, propulsion
@@ -333,15 +344,17 @@ class MissionLifecycle:
                     },
                 )
         except expected as error:
+            cause = "exception" if deorbit is None else "attachment_audit_exception"
             return MissionLifecycleResult(
                 False,
-                f"deorbit_exception: {type(error).__name__}: {error}",
+                f"deorbit_{cause}: {type(error).__name__}: {error}",
                 approach.to_dict(),
                 attachment,
                 detumbling,
+                deorbit,
                 propulsion=propulsion,
                 configuration=configuration,
-                failure=failure("deorbit", error),
+                failure=failure("deorbit", error, deorbit),
             )
         return MissionLifecycleResult(
             deorbit.success,
@@ -356,7 +369,7 @@ class MissionLifecycle:
 
 
 class MissionLifecycleStore:
-    """Read and write the lifecycle record file."""
+    """Write the lifecycle record file."""
 
     filename = "lifecycle_data.json"
 
@@ -374,14 +387,3 @@ class MissionLifecycleStore:
         ):
             raise OSError(f"Could not save mission lifecycle to {path}")
         return path
-
-    @staticmethod
-    def read(path: Path) -> dict:
-        """Return the saved lifecycle result from ``path``.
-
-        Raises ValueError when the file's schema is not the lifecycle schema.
-        """
-        payload = load_data(Path(path))
-        if payload.get("schema") != LIFECYCLE_SCHEMA:
-            raise ValueError("Unsupported mission lifecycle record schema")
-        return payload["result"]

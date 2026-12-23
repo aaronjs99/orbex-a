@@ -35,8 +35,9 @@ from orbexa.models.dynamics.relative import ExponentialAtmosphere, NonlinearMode
 class NonlinearStudyOptions:
     """Declared parameters of one simulated nonlinear mission study.
 
-    Distances are in m, rates in rad/s or per rad of anomaly, masses and areas as
-    m^2/kg, and times in s; the fields are validated and normalized on construction.
+    Distances are in m, rates in rad/s or per rad of anomaly (nominal_spin_deg_s in
+    deg/s), masses in kg, drag descriptors (area per mass) in m^2/kg, and times in s;
+    the fields are validated and normalized on construction.
     """
 
     release_distance_m: float = 300.0
@@ -310,7 +311,8 @@ class NonlinearStudyOptions:
 
         Optional fields that are unset, and under the independent-holds policy the
         membership fields and fields at their legacy defaults, are omitted so older
-        saved declarations keep their identity.
+        saved declarations keep their identity. Under the linked policy an unset
+        nominal_body_spin_rad_s, deployment or controller_parameter_prior is kept.
         """
         result = asdict(self) | {
             "sensor": self.sensor.as_dict(),
@@ -322,6 +324,10 @@ class NonlinearStudyOptions:
             result["completion"] = self.completion.as_dict()
         if self.far_contingency is None:
             result.pop("far_contingency")
+        if self.sensor_visibility is None:
+            result.pop("sensor_visibility")
+        if self.effort_equity is None:
+            result.pop("effort_equity")
         if self.carrier_transfer_duration_rad is None:
             result.pop("carrier_transfer_duration_rad")
         if not self.near_refuge_extra_holds:

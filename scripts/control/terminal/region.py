@@ -188,17 +188,6 @@ class TerminalRegion:
         """Return True when ``anomaly`` (rad) lies in the closed anomaly domain."""
         return self.anomaly_domain[0] <= exact_scalar(anomaly) <= self.anomaly_domain[1]
 
-    def supports_query(self, canonical_anomaly, query_anomaly):
-        """Return True when both anomalies (rad) lie in the domain and differ by at most
-        ``maximum_query_displacement``.
-        """
-        canonical, query = exact_scalar(canonical_anomaly), exact_scalar(query_anomaly)
-        return (
-            self.contains_anomaly(canonical)
-            and self.contains_anomaly(query)
-            and abs(canonical - query) <= self.maximum_query_displacement
-        )
-
     def tube_margins(self, center, reference_state, phi, omega, lambda_gain):
         """Exact support of the correlated MPC tube in this reference region."""
         z, g = (

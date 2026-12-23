@@ -4,6 +4,7 @@ Copyright: Aaron John Sabu
 """
 
 import logging
+from dataclasses import fields
 
 import numpy as np
 from orbexa.common.io.configuration import load_config
@@ -20,6 +21,34 @@ from orbexa.models.configuration.types import (
 
 logger = logging.getLogger(__name__)
 
+_SECTIONS = {
+    "orbit": OrbitConfig,
+    "mpc": MPCConfig,
+    "target": TargetConfig,
+    "tube": TubeMPCConfig,
+    "mission": MissionPolicyConfig,
+    "solver": SolverConfig,
+}
+_ALIASES = {"orbit.alpha", "orbit.beta"}
+
+
+def _refuse_unknown(data: dict, config_type) -> None:
+    """Raise ValueError naming every setting that no configuration field holds.
+
+    Without this a misspelled optional setting would silently keep its default.
+    """
+    names = {field.name for field in fields(config_type)}
+    unknown = [key for key in data if key not in names]
+    for section, section_type in _SECTIONS.items():
+        names = {field.name for field in fields(section_type)}
+        unknown += [
+            f"{section}.{key}"
+            for key in data.get(section) or {}
+            if key not in names and f"{section}.{key}" not in _ALIASES
+        ]
+    if unknown:
+        raise ValueError(f"Unknown configuration settings: {', '.join(unknown)}")
+
 
 def _number(data: dict, path: str, default: float | None = None) -> float:
     """Return the setting at a dotted path such as "orbit.mu" as a float.
@@ -34,7 +63,11 @@ def _number(data: dict, path: str, default: float | None = None) -> float:
 
 
 def load_simulation_config(path: str | None = None, *, config_type=None):
-    """Decode a scenario into the supplied simulation configuration class."""
+    """Decode a scenario into the supplied simulation configuration class.
+
+    Raises ValueError if the file has no content, a setting is unknown or a value is
+    invalid, and KeyError if a required setting is absent.
+    """
     from orbexa.models.configuration.model import SimulationConfig
 
     cls = config_type or SimulationConfig
@@ -46,7 +79,7 @@ def load_simulation_config(path: str | None = None, *, config_type=None):
         logger.error(f"Failed to load configuration from {path}")
         raise ValueError(f"Failed to load configuration from {path}")
 
-    # Parse sections
+    _refuse_unknown(data, cls)
     orbit_data = data["orbit"] or {}
     orbit_config = OrbitConfig(
         mu=_number(data, "orbit.mu"),

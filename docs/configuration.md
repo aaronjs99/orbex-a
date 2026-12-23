@@ -16,8 +16,9 @@ python run.py --config my-orbit.yaml --spacecraft my-spacecraft.json --study my-
 | Spacecraft JSON | Oriented box enclosures for every occupied component, their uncertainties, attachment patches, target mass/inertia and chaser hardware. Include solar arrays and appendages. |
 | Study JSON | Deployment, tube gains/bandwidth, horizons, parameter priors, sensing, actuator uncertainty, observation windows, contact/disposal settings, update cap and independently selected physical cases. |
 
-The study's named fields override corresponding controller defaults. Resolved
-values, source bytes and input hashes are recorded before motion. Changing the
+A setting that the loader does not know is refused by name, so a misspelled optional
+setting cannot fall back to its default unnoticed. The study's named fields override
+corresponding controller defaults. Resolved values, source bytes and input hashes are recorded before motion. Changing the
 model requires new evidence; a previous target's result does not qualify it.
 
 ## Spacecraft and fleet

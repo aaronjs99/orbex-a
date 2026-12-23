@@ -311,7 +311,8 @@ class LifecycleDataset:
         Reads the approach, assembly history, attachment, detumbling, deorbit and
         configuration records, and derives altitude and osculating perigee
         altitude in m from the recorded positions and velocities. Nothing is
-        interpolated.
+        interpolated. The flag of a stage is False when the lifecycle refused it, even
+        if its own result succeeded, and None when it was not reached.
 
         Outputs:
             Dict with schema orbexa.lifecycle.studio.v1 and approach and lifecycle
@@ -414,6 +415,7 @@ class LifecycleDataset:
         synthetic = "SYNTHETIC" in provenance.upper()
         capture = r.get("configuration", {}).get("capture", {})
         attachment = r.get("attachment", {})
+        failed_stage = r.get("failure", {}).get("stage")
         surface_contacts = attachment.get("audit", {}).get("surface_contacts", {})
         if not surface_contacts and attachment.get("success"):
             surface_contacts = {
@@ -503,10 +505,14 @@ class LifecycleDataset:
             "lifecycle_canonical_sha256": lifecycle_digest,
             "stages": {
                 "attachment": bool(attachment.get("success")),
-                "detumbling": None
+                "detumbling": False
+                if failed_stage == "detumbling"
+                else None
                 if r.get("detumbling") is None
                 else bool(r["detumbling"].get("success")),
-                "deorbit": None
+                "deorbit": False
+                if failed_stage == "deorbit"
+                else None
                 if r.get("deorbit") is None
                 else bool(r["deorbit"].get("success")),
             },

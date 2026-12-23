@@ -8,5 +8,5 @@ solvers.gekko package.
 |---|---|---|---|
 | `geometry.py` | Nonlinear support-plane exclusion of every declared spacecraft component. | `models/geometry`, `numpy` | `tube` |
 | `iterations.py` | Read authoritative per-attempt IPOPT iterations without zero defaults. | none | `tube` |
-| `solver.py` | GEKKO solver backend for MPC optimization. | `common`, `common/geometry`, `gekko`, `models/dynamics`, `numpy`, `solvers`, +1 more | `solvers` |
-| `tube.py` | Coupled nominal and dynamic-tube multiple shooting for GEKKO/IPOPT. | `common`, `common/geometry`, `control/terminal`, `control/tubes`, `gekko`, `geometry`, +5 more | `evidence`, `solver` |
+| `solver.py` | GEKKO solver backend for MPC optimization. | `common`, `gekko`, `numpy`, `solvers`, `tube` | `solvers` |
+| `tube.py` | Coupled nominal and dynamic-tube multiple shooting for GEKKO/IPOPT. | `common`, `control/terminal`, `control/tubes`, `gekko`, `geometry`, `iterations`, +4 more | `evidence`, `solver` |

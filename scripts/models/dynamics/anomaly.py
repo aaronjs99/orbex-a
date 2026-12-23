@@ -10,7 +10,7 @@
 # *                                                         *
 # ***********************************************************/
 
-"""anomaly.py: Keplerian true-anomaly helpers: orbital radius terms and the anomaly rate dq/dt with its reciprocal.
+"""anomaly.py: Orbital radius and its anomaly derivative under quadratic drag.
 
 Copyright: Aaron John Sabu
 """
@@ -87,53 +87,3 @@ def orbital_radius_terms(
     )
     radius_prime = -scale * denominator_prime / denominator**2
     return radius, radius_prime, h
-
-
-def dq_dt(
-    q: float,
-    *,
-    eccentricity: float = 0.0,
-    mean_motion: float = 0.001,
-    solver=None,
-) -> float:
-    """
-    Return the true anomaly rate dq/dt in rad/s.
-
-    Args:
-        q: True anomaly (radians).
-        eccentricity: Orbital eccentricity.
-        mean_motion: Mean motion (rad/s).
-        solver: Modeling object for symbolic math.
-    """
-    backend = np if solver is None else solver
-    if not np.isfinite(mean_motion) or mean_motion <= 0.0:
-        raise ValueError("mean_motion must be positive")
-    if backend is np and np.any(
-        ~np.isfinite(np.asarray(eccentricity))
-        | (np.asarray(eccentricity) < 0.0)
-        | (np.asarray(eccentricity) >= 1.0)
-    ):
-        raise ValueError("elliptical eccentricity must satisfy 0 <= e < 1")
-    # Equivalent to differentiating Kepler's equation, without the removable
-    # cos(q/2)/cos(E/2) singularity at apogee.
-    return (
-        mean_motion
-        * (1.0 + eccentricity * backend.cos(q)) ** 2
-        / (1.0 - eccentricity**2) ** 1.5
-    )
-
-
-def dt_dq(
-    q: float,
-    *,
-    eccentricity: float = 0.0,
-    mean_motion: float = 0.001,
-    solver=None,
-) -> float:
-    """Return dt/dq in s/rad, the reciprocal of dq_dt."""
-    return 1.0 / dq_dt(
-        q,
-        eccentricity=eccentricity,
-        mean_motion=mean_motion,
-        solver=solver,
-    )

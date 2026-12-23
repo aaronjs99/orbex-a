@@ -336,12 +336,7 @@ class FleetAdmissionRuntime:
         if proposal is None:
             self._pending = (fallback, self.active_fallback, None)
             return fallback
-        proposal_id = successor_id = None
         try:
-            if isinstance(proposal, PerformanceProposal):
-                # An altered successor has no valid identity and is refused here.
-                proposal_id = proposal.fingerprint
-                successor_id = proposal.successor.fingerprint
             decision, endpoints = self._admit(
                 proposal, observations, q, h, target_flow_fingerprint
             )
@@ -354,8 +349,12 @@ class FleetAdmissionRuntime:
                 attempt.solver_id,
                 {
                     "original_attempt": exact_record(attempt),
-                    "proposal_id": proposal_id,
-                    "successor_id": successor_id,
+                    "proposal_id": proposal.fingerprint
+                    if isinstance(proposal, PerformanceProposal)
+                    else None,
+                    "successor_id": proposal.successor.fingerprint
+                    if isinstance(proposal, PerformanceProposal)
+                    else None,
                     "exception_type": type(error).__name__,
                     "q": q,
                     "hold_width": h,

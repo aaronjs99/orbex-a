@@ -72,13 +72,13 @@ class NonlinearEnvironment:
             FloatArithmetic(),
             parameters(model, FloatArithmetic()),
         )
-        self.dry_mass = dict(
-            target=positive(target_mass_kg, "Target mass"),
-            **{key: value.dry_mass_kg for key, value in chasers.items()},
-        )
         _require(
             "target" not in chasers and chasers,
             "environment needs the actual named fleet",
+        )
+        self.dry_mass = dict(
+            target=positive(target_mass_kg, "Target mass"),
+            **{key: value.dry_mass_kg for key, value in chasers.items()},
         )
         self.drag_area = (
             None if drag_area_m2_by_name is None else dict(drag_area_m2_by_name)

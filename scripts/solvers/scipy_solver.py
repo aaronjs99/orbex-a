@@ -19,7 +19,10 @@ import time
 from typing import Any
 
 import numpy as np
-from orbexa.solvers.base import MPCProblem, SolverBase, SolverResult
+from orbexa.common.contracts import MPCProblem, SolverResult
+from orbexa.solvers.base import SolverBase
+from orbexa.solvers.constraints import affine_rows, bound_arrays
+from orbexa.solvers.proposals import AffinePrediction
 from scipy import optimize as opt
 
 
@@ -27,160 +30,78 @@ class ScipySolver(SolverBase):
     """
     SciPy-based MPC solver using nonlinear optimization.
 
+    The interval inputs are the unknowns and the states follow from the problem's
+    one-interval maps. Affine constraints and state bounds apply at every node.
+
     Configuration options:
         method (str): Optimization method. Default: "SLSQP"
-            Options: "SLSQP", "trust-constr", "COBYLA"
+            Options: "SLSQP", "trust-constr", "COBYLA", "COBYQA"
         max_iter (int): Maximum iterations. Default: 1000
-        ftol (float): Function tolerance. Default: 1e-9
+        ftol (float): Convergence tolerance of the method. Default: 1e-9
         disp (bool): Display output. Default: False
     """
 
+    supported_features = frozenset({"affine_constraints"})
+
     def __init__(self, config: dict[str, Any] | None = None):
-        """Read the SciPy method, iteration, tolerance and display options."""
+        """Read the SciPy method, iteration, tolerance and display options.
+
+        Outputs:
+            Raises ValueError for a method that is not listed in the class docstring.
+            SciPy's other methods ignore constraints.
+        """
         super().__init__(config)
         self.method = self.config.get("method", "SLSQP")
         self.max_iter = self.config.get("max_iter", 1000)
         self.ftol = self.config.get("ftol", 1e-9)
         self.disp = self.config.get("disp", False)
-        self._A_d = None
-        self._B_d = None
-        self._d_d = None
+        # SciPy reads the name in any letter case.
+        if str(self.method).lower() not in (
+            "slsqp",
+            "trust-constr",
+            "cobyla",
+            "cobyqa",
+        ):
+            raise ValueError(f"ScipySolver does not implement method {self.method}")
+        self._prediction = None
+        self._rows = None
 
     def setup(self, problem: MPCProblem) -> None:
-        """Set up SciPy optimization."""
-        dynamic = problem.extra_params.get("dynamic_tube")
-        if (
-            dynamic is not None
-            and dynamic.get("applied_actuator_input_error_abs") is not None
-        ):
-            applied = np.asarray(
-                dynamic["applied_actuator_input_error_abs"], dtype=float
-            )
-            if (
-                applied.shape != (3,)
-                or not np.all(np.isfinite(applied))
-                or np.any(applied < 0)
-            ):
-                raise ValueError("Invalid dynamic-tube applied actuator input support")
-            if np.any(applied):
-                raise ValueError(
-                    "SciPy does not implement dynamic-tube applied-input tightening; use the authoritative GEKKO backend"
-                )
-        self._problem = problem
-
-        A = problem.dynamics_matrix
-        if callable(A):
-            start_anom = problem.extra_params.get("start_anom", 0.0)
-            time_periapsis = problem.extra_params.get("time_periapsis", 0.0)
-            A = np.asarray(A(start_anom, time_periapsis), dtype=float)
-
-        B = problem.input_matrix
-        if callable(B):
-            B = np.asarray(B(), dtype=float)
-
-        d_vec = np.zeros(problem.num_states)
-        d_callable = problem.extra_params.get("disturbance_callable")
-        if callable(d_callable):
-            start_anom = problem.extra_params.get("start_anom", 0.0)
-            time_periapsis = problem.extra_params.get("time_periapsis", 0.0)
-            d_vec = np.asarray(d_callable(start_anom, time_periapsis), dtype=float)
-        elif problem.extra_params.get("disturbance_vector") is not None:
-            d_vec = np.asarray(problem.extra_params["disturbance_vector"], dtype=float)
-
-        # Discretize if needed
-        if problem.dynamics_type == "continuous":
-            self._A_d, self._B_d = self._discretize(
-                np.asarray(A, dtype=float),
-                np.asarray(B, dtype=float),
-                problem.anom_step,
-            )
-            self._d_d = d_vec * problem.anom_step
-        else:
-            self._A_d, self._B_d = (
-                np.asarray(A, dtype=float),
-                np.asarray(B, dtype=float),
-            )
-            self._d_d = d_vec
-
+        """Build the interval maps and the affine and state-bound rows."""
+        super().setup(problem)
+        self._prediction = AffinePrediction.from_problem(problem)
+        lower, upper = bound_arrays(problem.state_bounds, problem.num_states)
+        identity = np.eye(problem.num_states)
+        self._rows = (
+            affine_rows(problem)
+            + [(identity[i], -lower[i]) for i in np.flatnonzero(lower > -np.inf)]
+            + [(-identity[i], upper[i]) for i in np.flatnonzero(upper < np.inf)]
+        )
         self._is_setup = True
 
-    def _rollout_from_inputs(self, inputs: np.ndarray) -> np.ndarray:
-        """Propagate the linearized discrete dynamics for an input sequence."""
-        p = self._problem
-        num_states, num_steps = p.num_states, p.num_steps
-        states = np.zeros((num_states, num_steps), dtype=float)
-        states[:, 0] = p.initial_state
-        for t in range(num_steps - 1):
-            states[:, t + 1] = (
-                self._A_d @ states[:, t] + self._B_d @ inputs[:, t] + self._d_d
-            )
-        return states
+    def _inputs(self, z: np.ndarray) -> np.ndarray:
+        """Return the decision vector as interval inputs, shape (m, T-1)."""
+        return z.reshape(self._problem.num_inputs, self._problem.num_steps - 1)
 
-    def _objective_inputs(self, z: np.ndarray) -> float:
+    def _objective(self, z: np.ndarray) -> float:
         """Quadratic cost over a dynamics-consistent rollout."""
         p = self._problem
-        num_inputs, num_steps = p.num_inputs, p.num_steps
-        inputs = z.reshape(num_inputs, num_steps)
-        states = self._rollout_from_inputs(inputs)
-        state_references = p.reference_states
-        interval_references = p.reference_inputs
-        # The final allocated input is unused by dynamics and is omitted
-        # from SolverResult; pad its reference without shifting real intervals.
-        input_references = np.hstack([interval_references, interval_references[:, -1:]])
-
-        cost = 0.0
-        for t in range(num_steps):
-            state_err = states[:, t] - state_references[:, t]
-            input_err = inputs[:, t] - input_references[:, t]
-            cost += state_err @ p.state_cost_matrix @ state_err
-            cost += input_err @ p.input_cost_matrix @ input_err
+        inputs = self._inputs(z)
+        state_errors = self._prediction.rollout(inputs) - p.reference_states
+        input_errors = inputs - p.reference_inputs
+        cost = np.sum(state_errors * (p.state_cost_matrix @ state_errors))
+        cost += np.sum(input_errors * (p.input_cost_matrix @ input_errors))
         if p.terminal_cost_matrix is not None:
-            terminal_error = states[:, -1] - state_references[:, -1]
+            terminal_error = state_errors[:, -1]
             cost += terminal_error @ p.terminal_cost_matrix @ terminal_error
-        return cost
+        return float(cost)
 
-    def _affine_constraints_inputs(self, z: np.ndarray) -> np.ndarray:
-        """Linearized safety constraints for secondary SciPy artifacts."""
-        p = self._problem
-        constraints = p.extra_params.get("affine_constraints", [])
-        if not constraints:
-            return np.ones(1)
-
-        inputs = z.reshape(p.num_inputs, p.num_steps)
-        states = self._rollout_from_inputs(inputs)
-        margins = []
-        num_steps = p.num_steps
-
-        for constraint in constraints:
-            if hasattr(constraint, "normal"):
-                normal = np.asarray(constraint.normal, dtype=float)
-                offset = float(constraint.offset)
-            else:
-                normal = np.asarray(constraint["normal"], dtype=float)
-                offset = float(constraint["offset"])
-            for t in range(num_steps):
-                state = states[:, t]
-                vector = state[: len(normal)]
-                margins.append(float(normal @ vector + offset))
-
-        return np.asarray(margins, dtype=float)
-
-    def _state_bound_constraints_inputs(self, z: np.ndarray) -> np.ndarray:
-        """Return positive margins for finite state bounds."""
-        p = self._problem
-        if not p.state_bounds:
-            return np.ones(1)
-        inputs = z.reshape(p.num_inputs, p.num_steps)
-        states = self._rollout_from_inputs(inputs)
-        margins = []
-        for state_idx, bound in enumerate(p.state_bounds[: p.num_states]):
-            lower = bound.get("lower")
-            upper = bound.get("upper")
-            if lower not in ["-Inf", None, float("-inf")]:
-                margins.extend(states[state_idx, :] - float(lower))
-            if upper not in ["+Inf", None, float("inf")]:
-                margins.extend(float(upper) - states[state_idx, :])
-        return np.asarray(margins or [1.0], dtype=float)
+    def _margins(self, z: np.ndarray) -> np.ndarray:
+        """Return normal @ x + offset for every constraint row at every node."""
+        states = self._prediction.rollout(self._inputs(z))
+        return np.concatenate(
+            [normal @ states[: len(normal)] + offset for normal, offset in self._rows]
+        )
 
     def solve(self) -> SolverResult:
         """Solve using SciPy optimization."""
@@ -190,66 +111,42 @@ class ScipySolver(SolverBase):
             )
 
         p = self._problem
-        num_inputs, num_steps = p.num_inputs, p.num_steps
-
-        z0 = np.zeros(num_inputs * num_steps)
+        intervals = p.num_steps - 1
         seed = p.extra_params.get("u_0")
-        if seed is not None and len(seed) == num_inputs:
-            z0[:] = np.repeat(
-                np.asarray(seed, dtype=float)[:, None], num_steps, axis=1
-            ).ravel()
-
-        # Build input bounds. State evolution is eliminated by propagation.
-        bounds = []
-        for i in range(num_inputs):
-            for _ in range(num_steps):
-                lb, ub = -np.inf, np.inf
-                if p.input_bounds and i < len(p.input_bounds):
-                    if p.input_bounds[i].get("lower") not in ["-Inf", None]:
-                        lb = p.input_bounds[i]["lower"]
-                    if p.input_bounds[i].get("upper") not in ["+Inf", None]:
-                        ub = p.input_bounds[i]["upper"]
-                bounds.append((lb, ub))
-
-        constraints = []
-        if p.extra_params.get("affine_constraints"):
-            constraints.append({"type": "ineq", "fun": self._affine_constraints_inputs})
-        if p.state_bounds:
-            constraints.append(
-                {"type": "ineq", "fun": self._state_bound_constraints_inputs}
-            )
-
+        if seed is None or len(seed) != p.num_inputs:
+            seed = np.zeros(p.num_inputs)
+        lower, upper = bound_arrays(p.input_bounds, p.num_inputs)
         start_time = time.time()
 
         try:
             result = opt.minimize(
-                self._objective_inputs,
-                z0,
+                self._objective,
+                np.repeat(np.asarray(seed, dtype=float), intervals),
                 method=self.method,
-                bounds=bounds,
-                constraints=constraints,
-                options={
-                    "maxiter": self.max_iter,
-                    "ftol": self.ftol,
-                    "disp": self.disp,
-                },
+                bounds=opt.Bounds(
+                    np.repeat(lower, intervals), np.repeat(upper, intervals)
+                ),
+                constraints=[{"type": "ineq", "fun": self._margins}]
+                if self._rows
+                else [],
+                tol=self.ftol,
+                options={"maxiter": self.max_iter, "disp": self.disp},
             )
 
             solve_time = time.time() - start_time
 
             if result.success:
-                inputs = result.x.reshape(num_inputs, num_steps)
-                states = self._rollout_from_inputs(inputs)
+                inputs = self._inputs(result.x)
 
                 return SolverResult(
                     success=True,
-                    state_trajectory=states,
-                    control_trajectory=inputs[:, :-1],
+                    state_trajectory=self._prediction.rollout(inputs),
+                    control_trajectory=inputs,
                     cost=result.fun,
                     solve_time=solve_time,
                     message="Optimization successful",
                     solver_info={
-                        "nit": result.nit,
+                        "nit": result.get("nit"),
                         "nfev": result.nfev,
                     },
                 )
@@ -271,7 +168,6 @@ class ScipySolver(SolverBase):
 
     def cleanup(self) -> None:
         """Clean up solver state."""
-        self._A_d = None
-        self._B_d = None
-        self._d_d = None
+        self._prediction = None
+        self._rows = None
         super().cleanup()

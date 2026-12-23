@@ -19,37 +19,34 @@ from orbexa.common.layout import PACKAGE_ROOT
 from orbexa.common.serialization import digest
 from orbexa.control.fallback.refuge import fingerprint as exact_fingerprint
 
-_COMPLETION_SOURCE_FILES = (
-    "mission/lifecycle/nonlinear/coordinator.py",
-    "mission/lifecycle/nonlinear/boundary.py",
-    "mission/contact/boundary.py",
-    "mission/contact/dynamics/rotation.py",
-    "mission/contact/dynamics/strain.py",
-    "mission/contact/sensing/strain_observation.py",
-    "mission/contact/dynamics/wrench.py",
-    "mission/contact/sensing/observation.py",
-    "mission/contact/lock/transition.py",
-    "mission/contact/lock/chart.py",
-    "mission/attached/assembly/flow.py",
-    "mission/attached/assembly/observation.py",
-    "mission/attached/disposal/entry.py",
-    "mission/attached/disposal/schedule.py",
-    "mission/lifecycle/nonlinear/contracts.py",
-    "mission/lifecycle/environment/point.py",
-    "mission/lifecycle/environment/enclosure.py",
-    "mission/lifecycle/nonlinear/journal.py",
-    "mission/lifecycle/nonlinear/observers.py",
-    "mission/lifecycle/accounting.py",
+_COMPLETION_SOURCES = (
     "common/layout.py",
+    "mission/approach/physical",
+    "mission/attached",
+    "mission/contact",
+    "mission/lifecycle",
 )
 
 
 def nonlinear_completion_source_identity():
-    """Bind every completion component, including the compatibility facade."""
-    directory = PACKAGE_ROOT
+    """Return the SHA-256 identity of the source that carries out the completion.
+
+    It covers every Python file of the modules and packages in
+    ``_COMPLETION_SOURCES``. Modules shared with the approach, such as the models,
+    proofs and controllers, are not part of it.
+
+    Outputs:
+        Dict with the schema, the SHA-256 of the whole manifest and ``files``, the
+        SHA-256 of each file by its path in the package. Raises FileNotFoundError
+        when a listed source is missing.
+    """
+    sources = [PACKAGE_ROOT / name for name in _COMPLETION_SOURCES]
     files = {
-        name: hashlib.sha256((directory / name).read_bytes()).hexdigest()
-        for name in _COMPLETION_SOURCE_FILES
+        path.relative_to(PACKAGE_ROOT).as_posix(): hashlib.sha256(
+            path.read_bytes()
+        ).hexdigest()
+        for source in sources
+        for path in (source.rglob("*.py") if source.is_dir() else (source,))
     }
     manifest = {
         "schema": "orbexa.nonlinear_completion_source_bundle.v1",
