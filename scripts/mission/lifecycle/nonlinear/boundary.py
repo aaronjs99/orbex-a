@@ -20,9 +20,9 @@ from orbexa.control.terminal.contact import (
 )
 from orbexa.evidence.records.archive import semantic_sha256
 from orbexa.mission.contact.capture import CaptureTruth
-from orbexa.mission.lifecycle.coordinator import _outward_float
 from orbexa.mission.lifecycle.nonlinear.contracts import (
     _box,
+    _outward_float,
     _require,
     nonlinear_completion_source_identity,
 )

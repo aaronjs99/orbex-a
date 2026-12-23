@@ -10,7 +10,7 @@ chaser keeps one command.
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
 | `projections/` | Views of a recorded mission: aligned samples and the data of the Studio. | `common/geometry`, `evidence/records`, `numpy` | `figures/publishing`, `mission/records`, `service` |
-| `records/` | Mission result record and the compressed archive of hold proofs. | `common`, `common/io`, `control/fallback`, `numpy`, `zstandard` | `evidence/projections`, `figures/plots`, `figures/publishing`, `figures/renderers`, `mission/approach/terminal`, `mission/lifecycle`, +4 more |
+| `records/` | Mission result record and the compressed archive of hold proofs. | `common`, `common/io`, `control/fallback`, `numpy`, `zstandard` | `evidence/projections`, `figures/plots`, `figures/publishing`, `figures/renderers`, `mission/lifecycle`, `mission/lifecycle/nonlinear`, +3 more |
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
 | `artifacts.py` | Writes JSON records atomically and flushes files and folders to disk. | none | `native`, `service`, `service/jobs`, `snapshots`, `studies` |
 | `journal.py` | Sends each hold event to the archive before the run counts the hold as completed, and keeps the records of completed holds. | none | `mission/execution` |

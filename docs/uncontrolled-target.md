@@ -1,31 +1,21 @@
 # Uncontrolled rigid-body target
 
-`RigidBodyCylinderTarget` (`orbexa.models.targets.cylinder`) models a target that
+`RigidBodySpacecraftTarget` (`orbexa.models.targets.spacecraft`) models a target that
 rotates freely. It has no attitude control. Its physical body spin follows Euler's
-rigid-body equation. By default no torque acts on it. `gravity_gradient=True` adds the
-gravity-gradient torque of a central gravity field, computed from the instantaneous
-orbital radius and attitude. A target without control is therefore not always free of
-torque.
+rigid-body equation. By default the gravity-gradient torque of a central gravity field
+acts on it, computed from the instantaneous orbital radius and attitude.
+`gravity_gradient=False` removes that torque.
 
 `TumblingCylinderTarget` is a different model. Its Euler angles are a prescribed linear
-function of the orbital anomaly.
+function of the orbital anomaly. The generic `MissionScenario` builds it when no target is given.
 
-The collision shape is a finite cylinder. The inertia is a separate body-frame
-parameter. The cylinder does not imply a particular mass distribution, spacecraft
-structure or flight asset. The capture stage refuses a mass and inertia that such a
-cylinder cannot contain. A spacecraft drawn inside the cylinder is
-a representative concept unless a specific asset and its dimensions are supplied.
+The collision shape is the union of explicit component solids. Mass and inertia are
+separate declared inputs. The inertia is refused when a body of this mass within the
+bounding sphere of the components cannot have it.
 
-`RigidBodySpacecraftTarget` (`orbexa.models.targets.spacecraft`) uses the same equations
-of motion for a target made of explicit component solids. Its gravity-gradient torque is
-on by default. The sensed nonlinear mission takes the geometry, inertia and initial
-attitude of its target from that class. It then propagates the target's orbit and
-attitude itself, in `NonlinearTargetTruth`.
-
-`MissionScenario(target=...)` and the physical terminal stage accept the cylinder target.
-The capture stage accepts an approach record that contains one. No command in this
-package selects a cylinder target, and no runner in this package executes an approach
-to one.
+The sensed nonlinear mission takes the geometry, inertia and initial attitude of its
+target from this class. It then propagates the target's orbit and attitude itself, in
+`NonlinearTargetTruth`.
 
 ## Frames and units
 
@@ -198,8 +188,7 @@ $$
 
 `docking_state(g_B, q)` returns `[p_g, v_g]`, and `docking_acceleration(g_B, q)` returns
 `a_g`. These methods use no finite differences of Euler angles and no formula that assumes
-constant Euler rates. The reference policy `MissionReferencePolicy` and the terminal
-runner call them directly.
+constant Euler rates. The reference policy `MissionReferencePolicy` calls them directly.
 
 `orientation_at(q)` returns Euler angles with
 `R = Rx(roll) Ry(pitch) Rz(yaw)`. `angular_velocity_at(q)` returns derivatives
@@ -214,27 +203,20 @@ rotation-matrix, docking and collision queries remain valid at such an attitude.
 ## API
 
 ```python
-from dataclasses import replace
-
 import numpy as np
 
 from orbexa.estimation.adaptation.belief import ParameterBelief
 from orbexa.mission.approach.scenario import MissionScenario
 from orbexa.models.configuration.model import SimulationConfig
-from orbexa.models.targets.cylinder import RigidBodyCylinderTarget
+from orbexa.models.geometry.composite import SpacecraftGeometry
+from orbexa.models.targets.spacecraft import RigidBodySpacecraftTarget
 
 config = SimulationConfig.load()
-# The shipped target is a composite spacecraft. Declare a cylinder instead, in m.
-config.target = replace(
-    config.target,
-    shape="cylinder",
-    assignment_strategy="cylinder_side_approach_hungarian",
-    limits={"target_radius": 2.5, "target_half_length": 4.0},
-)
-target = RigidBodyCylinderTarget.from_config(
+target = RigidBodySpacecraftTarget.from_config(
     config,
+    geometry=SpacecraftGeometry.from_json("config/spacecraft/envisat.json"),
+    mass_kg=7827.867,
     initial_body_angular_velocity=np.array([0.0002, 0.0003, 0.00015]),
-    gravity_gradient=True,  # Optional; the default is torque-free.
 )
 # Illustrative prior. It is declared here, not read from the plant's truth object.
 belief = ParameterBelief(
@@ -249,9 +231,7 @@ scenario = MissionScenario(config=config, target=target, initial_belief=belief)
 print(target.attitude_model, target.anomaly_domain)
 ```
 
-The example prints `gravity_gradient_rigid_body (0.0, 1.212)`. The cylinder dimensions
-are illustrative. `from_config` refuses the unchanged shipped configuration, because its
-target is a composite spacecraft. The prior contains the orbit values of the shipped
+The example prints `gravity_gradient_rigid_body (0.0, 1.212)`. The prior contains the orbit values of the shipped
 configuration. `MissionScenario` does not check this.
 
 The scenario object only combines the parts of an approach: plant truth, target, fleet,
@@ -264,8 +244,8 @@ Without a `fleet` or `reference` argument, `MissionScenario` builds the generic
 `FleetInitializer` and `MissionReferencePolicy`. That policy first aims every chaser at
 a sphere around the target, called the shell. The shell radius is the target's
 `rendezvous_radius` plus `mission.rendezvous_standoff` (m), or plus 0.2 m if that option
-is smaller. For the cylinder, `rendezvous_radius` is the radius of its enclosing sphere,
-enlarged by `tolerance`.
+is smaller. `rendezvous_radius` is the largest distance from the center of mass to an occupied
+vertex.
 
 Docking starts once every chaser meets three limits. Its distance from the target center
 is at least `rendezvous_radius`. The distance is also at most an outer radius plus
@@ -293,17 +273,17 @@ The direct constructor takes these arguments.
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
-| `radius`, `half_length` | Cylinder radius and half length, m | required |
+| `geometry` | `SpacecraftGeometry` in the center-of-mass frame of the target | required |
+| `mass_kg` | Mass, kg | required |
 | `initial_quaternion` | Scalar-last body-to-LVLH attitude at `q_a` | required |
 | `initial_body_angular_velocity` | Inertial body spin in body components, rad/s | required |
 | `inertia` | Body-frame inertia matrix, kg m² | required |
 | `eccentricity`, `alpha`, `mu`, `semi_major_axis` | Orbital clock; `mu` in m³/s², `semi_major_axis` in m | required |
 | `anomaly_domain` | First and last anomaly, rad | `(0, 2*pi)` |
-| `tolerance` | Relative enlargement of the collision cylinder | `0` |
-| `docking_standoff` | Distance from the cylinder side to a docking point, m | `0.12` |
+| `docking_standoff` | Distance from the hull to a docking point along its normal, m | `0.30` |
 | `integration_rtol`, `integration_atol` | DOP853 tolerances | `1e-11`, `1e-13` |
 | `integration_max_step` | Largest anomaly step, rad | `0.05` |
-| `gravity_gradient` | Whether gravity-gradient torque acts | `False` |
+| `gravity_gradient` | Whether gravity-gradient torque acts | `True` |
 
 `from_config` also accepts `anomaly_domain`, `gravity_gradient` and the three integration
 options.
@@ -347,7 +327,8 @@ In particular, angular momentum in the rotating LVLH basis is not constant.
 `gravity_gradient_rigid_body`. It declares the torque option, physically
 realizable inertia and principal moments, initial physical spin,
 quaternion ordering, frames, clock, domain, integration settings and assumptions.
-It also contains the dimensions of the cylinder and its docking assignment strategy.
+It also contains the component geometry with its fingerprint and the docking assignment
+strategy.
 `collision_params` supplies the `rotation_matrix` and the matching
 Euler orientation. It leaves out the Euler rates. The planner builds its preview of the
 target attitude from `rotation_matrix_at`, which has no singular attitude.
@@ -355,8 +336,8 @@ target attitude from `rotation_matrix_at`, which has no singular attitude.
 ## Scope
 
 The attitude model assumes a rigid body with constant physical inertia, known
-initial attitude/spin and a planar orbit. The default omits all external torque.
-Gravity-gradient mode includes only the spherical central-field tidal torque.
+initial attitude/spin and a planar orbit. The default
+includes only the spherical central-field tidal torque. `gravity_gradient=False` omits it.
 Both omit aerodynamic, magnetic and solar-radiation torques, flexible motion,
 fuel slosh and contact. The orbit drives the attitude through the known radius
 and radial direction. The model neglects the effect of the attitude on the orbit. It is a

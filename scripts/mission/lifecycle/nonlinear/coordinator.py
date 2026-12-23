@@ -16,7 +16,6 @@ from orbexa.common.serialization import digest, plain
 from orbexa.evidence.records.archive import (
     semantic_sha256,
 )
-from orbexa.mission.contact.capture import CaptureTruth
 from orbexa.mission.lifecycle.accounting import (
     NonlinearTranslationAccountant,
 )
@@ -39,21 +38,25 @@ from orbexa.mission.lifecycle.nonlinear.observers import (
 
 def complete_nonlinear_mission(
     approach,
-    nonlinear_runner=None,
+    nonlinear_runner,
     *,
-    capture_truth=None,
-    model=None,
-    clock=None,
-    design=None,
-    hold_records=None,
-    completion_runner=None,
+    hold_records,
     stage_sink=None,
-    drag_area_m2_by_name=None,
 ):
     """Run actual saved approach -> observed attitude -> finite contact -> disposal.
 
-    Supply the live nonlinear runner, or explicit typed model/clock/design and
-    its full admitted hold journal. Incomplete approaches remain incomplete.
+    Incomplete approaches remain incomplete.
+
+    Inputs:
+        approach: recorded approach result of ``nonlinear_runner``.
+        nonlinear_runner: runner that supplies the truth model, clock and vehicle
+            design of the approach.
+        hold_records: full admitted hold journal of the approach.
+        stage_sink: optional callback receiving each stage result.
+
+    Outputs:
+        CompleteMissionResult with the completion audit. Raises ValueError when the
+        endpoint, the vehicle or the journal differs from the saved approach.
     """
     if not approach.success or not approach.metadata.get("mission_complete", False):
         return CompleteMissionResult(
@@ -63,24 +66,10 @@ def complete_nonlinear_mission(
         approach.metadata.get("model_version") == "nonlinear-reference-relative-v1",
         "a saved sensed nonlinear approach is required",
     )
-    if nonlinear_runner is not None:
-        _require(
-            all(value is None for value in (model, clock, design)),
-            "use a live runner or explicit boundary declarations",
-        )
-        model, clock, design = (
-            nonlinear_runner.truth_model,
-            nonlinear_runner.clock,
-            nonlinear_runner.design,
-        )
-        if hold_records is None:
-            hold_records = nonlinear_runner.executor.journal
-    _require(
-        model is not None
-        and clock is not None
-        and design is not None
-        and hold_records is not None,
-        "supply model, clock, design and the complete full nonlinear hold journal",
+    model, clock, design = (
+        nonlinear_runner.truth_model,
+        nonlinear_runner.clock,
+        nonlinear_runner.design,
     )
     arrival_verification = verify_nonlinear_arrival(approach, clock=clock)
     _require(
@@ -88,75 +77,32 @@ def complete_nonlinear_mission(
         == digest(design.as_dict()),
         "declared vehicle differs from the saved approach",
     )
-    saved_truth = capture_truth_from_nonlinear(approach, model=model, clock=clock)
-    if capture_truth is None:
-        capture_truth = saved_truth
-    else:
-        _require(
-            isinstance(capture_truth, CaptureTruth)
-            and digest(plain(capture_truth)) == digest(plain(saved_truth)),
-            "explicit physical boundary differs from retained actual nonlinear truth",
-        )
+    capture_truth = capture_truth_from_nonlinear(approach, model=model, clock=clock)
     accountant = NonlinearTranslationAccountant(
         approach,
         model=model,
         clock=clock,
         hold_records=hold_records,
-        expected_actuator_id=None
-        if nonlinear_runner is None
-        else nonlinear_runner.executor.actuator.fingerprint,
-        expected_sensor_id=None
-        if nonlinear_runner is None
-        else nonlinear_runner.options.sensor.fingerprint,
+        expected_actuator_id=nonlinear_runner.executor.actuator.fingerprint,
+        expected_sensor_id=nonlinear_runner.options.sensor.fingerprint,
     )
     certificate = approach.metadata["continuous_execution_certificate"]
     bound = max(
         abs(float(value))
         for value in (*certificate["input_lower"], *certificate["input_upper"])
     )
-    profile = (
-        getattr(nonlinear_runner.options, "completion", None)
-        if nonlinear_runner is not None
-        else approach.metadata.get("study_options", {}).get("completion")
-    )
-    complete = completion_runner or design.completion_runner(
+    complete = design.completion_runner(
         input_component_bound=float(np.nextafter(bound, np.inf)),
         stage_sink=stage_sink,
         translation_accountant=accountant,
-        completion_profile=profile,
+        completion_profile=nonlinear_runner.options.completion,
     )
-    _require(
-        complete.options.target_mass_kg == design.target_mass_kg
-        and complete.options.translation_force_n == design.translation_force_n
-        and complete.options.specific_impulse_s == design.specific_impulse_s
-        and complete.attitude_tracker.actuators.nozzle_force_limit_n
-        == design.attitude_nozzle_force_n
-        and complete.attitude_tracker.actuators.moment_arm_m
-        == design.attitude_moment_arm_m
-        and complete.attitude_tracker.actuators.specific_impulse_s
-        == design.specific_impulse_s,
-        "completion hardware differs from the recorded prospective vehicle",
-    )
-    _require(
-        all(
-            complete.attitude_tracker.chasers.get(
-                key, complete.attitude_tracker.default_chaser
-            )
-            == design.chaser
-            for key in approach.actual_trajectories
-        ),
-        "completion bus mass/envelope differs from the saved vehicle",
-    )
-    complete.translation_accountant = accountant
-    if stage_sink is not None:
-        complete.stage_sink = stage_sink
     complete.capture_options = replace(
         complete.capture_options,
         arm_reach_m=design.arm_reach_m,
         max_relative_speed_m_s=0.01,
         max_orientation_error_rad=0.01,
         max_spin_error_rad_s=0.001,
-        idealized_instantaneous=False,
     )
     complete.attitude_tracker.options = replace(
         complete.attitude_tracker.options,
@@ -177,7 +123,6 @@ def complete_nonlinear_mission(
         model,
         target_mass_kg=design.target_mass_kg,
         chasers=chasers,
-        drag_area_m2_by_name=drag_area_m2_by_name,
     )
     attitude_observer = PastNavigationAttitudeObserver(
         approach, model=model, clock=clock
@@ -188,6 +133,7 @@ def complete_nonlinear_mission(
     contact_boundary = TerminalContactBoundary.from_approach(
         approach,
         clock,
+        installed_fuel_kg={key: bus.fuel_kg for key, bus in chasers.items()},
         orientation_gate_rad=complete.capture_options.max_orientation_error_rad,
         spin_gate_rad_s=complete.capture_options.max_spin_error_rad_s,
     )

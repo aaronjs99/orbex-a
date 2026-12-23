@@ -75,10 +75,9 @@ The tracker returns success only when the entire supplied timeline was propagate
 
 ```python
 from orbexa.mission.approach.physical.attitude import ChaserAttitudeTracker
-from orbexa.mission.contact.capture import CaptureModel, CaptureOptions
 
 
-def align_and_capture(approach, allowance):
+def align(approach, allowance):
     # allowance: translation fuel of each chaser in kg, from the propulsion study.
     attitudes = ChaserAttitudeTracker().track(
         approach,
@@ -88,13 +87,10 @@ def align_and_capture(approach, allowance):
     )
     if not attitudes.success:
         raise RuntimeError(attitudes.message)
-    return CaptureModel(
-        chasers=attitudes.capture_chasers,
-        options=CaptureOptions(max_spin_error_rad_s=1e-5),
-    ).capture(approach, chaser_attitudes=attitudes.final_attitudes)
+    return attitudes.capture_chasers, attitudes.final_attitudes
 ```
 
-This example uses the default vehicle: a 12 kg wet chaser of radius 0.15 m and a 1000 kg target. For another vehicle, pass `default_chaser` or `chasers` to the tracker and `target` to the capture model. `target` is a `TargetPhysicalProperties` object. It holds only the mass and inertia; the shape comes from the approach record. For a shape made of components, such as Envisat, the mass and inertia must equal the recorded values `approach.target["mass_kg"]` and `approach.target["inertia_kg_m2"]`. The capture therefore refuses the default 1000 kg target for Envisat. The default finite contact model needs a shape made of components and refuses a plain cylinder. Only `CaptureOptions(idealized_instantaneous=True)` accepts a cylinder.
+This example uses the default vehicle: a 12 kg wet chaser of radius 0.15 m. For another vehicle, pass `default_chaser` or `chasers` to the tracker. `complete_nonlinear_mission` passes both results to the capture model. That model also takes `target`, a `TargetPhysicalProperties` object with the mass and inertia. They must equal the recorded values `approach.target["mass_kg"]` and `approach.target["inertia_kg_m2"]`. The shape comes from the approach record and must be made of components.
 
 `final_attitudes` supplies `(body-to-ECI quaternion, actual body angular velocity)` for each bus. `capture_chasers` supplies corresponding physical properties with both fuel debits removed. A failed result also retains its last states for diagnosis; callers must require `success` before handing them to a lifecycle stage. `to_dict()` serializes the time axis, full node and hold histories, controller/actuator settings, numerical balance audits, assumptions and final handoff data.
 

@@ -36,20 +36,6 @@ class ContactGuards:
             "patch_edge_margin_m": np.inf,
         }
 
-    def cylinder_distance(self, point):
-        """Return the signed distance (m) from a body-frame point to the cylinder.
-
-        Inputs: `point` is a body-frame position (m); the geometry mapping supplies
-        `radius` and `half_length` (m), with the axis along body z. The result is
-        negative inside the cylinder."""
-        geometry = self.geometry
-        radial = np.linalg.norm(point[:2]) - float(geometry["radius"])
-        axial = abs(point[2]) - float(geometry["half_length"])
-        return float(
-            np.linalg.norm(np.maximum([radial, axial], 0.0))
-            + min(max(radial, axial), 0.0)
-        )
-
     def check(self, t, values, diag, dt):
         """Check the held-step guards and return the first failure reason, or None.
 
@@ -64,7 +50,7 @@ class ContactGuards:
         fleet, o = self.fleet, self.options
         members, count = fleet.members, fleet.chaser_count
         normals, unpack = fleet.normals, fleet.unpack
-        geometry, cylinder_distance = self.geometry, self.cylinder_distance
+        geometry = self.geometry
         maxima, minima = self.maxima, self.minima
         b, tips = unpack(values)
         rt, wt = diag["rotations"][0], diag["spins"][0]
@@ -122,13 +108,7 @@ class ContactGuards:
                 + 2 * np.linalg.norm(wt) * relative_speed
             )
             clearance = (
-                (
-                    geometry.signed_distance(com)
-                    if hasattr(geometry, "components")
-                    else cylinder_distance(com)
-                )
-                - member.properties.body_radius_m
-                - travel
+                geometry.signed_distance(com) - member.properties.body_radius_m - travel
             )
             minima["bus_component_clearance_m"] = min(
                 minima["bus_component_clearance_m"], clearance
@@ -137,26 +117,25 @@ class ContactGuards:
                 return f"{member.id}: bus_component_clearance_failed"
             tip_body = rt.T @ (row["tip"] - b[0, :3])
             contact_point = tip_body - row["gap"] * normals[k]
-            if hasattr(geometry, "components"):
-                patch = geometry.attachment_patch(member.patch_id)
-                delta = contact_point - np.asarray(patch.point_body_m)
-                margin = (
-                    min(
-                        patch.half_extents_m[0]
-                        - patch.margin_m
-                        - abs(delta @ patch.tangent_u_body),
-                        patch.half_extents_m[1]
-                        - patch.margin_m
-                        - abs(delta @ patch.tangent_v_body),
-                    )
-                    - o.pad_radius_m
-                    - travel
+            patch = geometry.attachment_patch(member.patch_id)
+            delta = contact_point - np.asarray(patch.point_body_m)
+            margin = (
+                min(
+                    patch.half_extents_m[0]
+                    - patch.margin_m
+                    - abs(delta @ patch.tangent_u_body),
+                    patch.half_extents_m[1]
+                    - patch.margin_m
+                    - abs(delta @ patch.tangent_v_body),
                 )
-                minima["patch_edge_margin_m"] = min(
-                    minima["patch_edge_margin_m"], float(margin)
-                )
-                if margin < 0:
-                    return f"{member.id}: pad_footprint_left_patch"
+                - o.pad_radius_m
+                - travel
+            )
+            minima["patch_edge_margin_m"] = min(
+                minima["patch_edge_margin_m"], float(margin)
+            )
+            if margin < 0:
+                return f"{member.id}: pad_footprint_left_patch"
             arm_vector = row["tip"] - b[j, :3]
             start = (
                 b[j, :3]
@@ -169,26 +148,24 @@ class ContactGuards:
             segments.append((start, end))
             mid_body = rt.T @ ((start + end) / 2 - b[0, :3])
             half = np.linalg.norm(end - start) / 2
-            if hasattr(geometry, "components"):
-                patch = geometry.attachment_patch(member.patch_id)
-                for component in geometry.components:
-                    if component.id == patch.component_id:
-                        continue
-                    margin = (
-                        component.signed_distance(mid_body)
-                        - half
-                        - o.positioner_radius_m
-                        - travel
-                    )
-                    pad_margin = (
-                        component.signed_distance(tip_body) - o.pad_radius_m - travel
-                    )
-                    margin = min(margin, pad_margin)
-                    minima["positioner_component_clearance_m"] = min(
-                        minima["positioner_component_clearance_m"], margin
-                    )
-                    if margin <= 0:
-                        return f"{member.id}: positioner_obstructed_by_{component.id}"
+            for component in geometry.components:
+                if component.id == patch.component_id:
+                    continue
+                margin = (
+                    component.signed_distance(mid_body)
+                    - half
+                    - o.positioner_radius_m
+                    - travel
+                )
+                pad_margin = (
+                    component.signed_distance(tip_body) - o.pad_radius_m - travel
+                )
+                margin = min(margin, pad_margin)
+                minima["positioner_component_clearance_m"] = min(
+                    minima["positioner_component_clearance_m"], margin
+                )
+                if margin <= 0:
+                    return f"{member.id}: positioner_obstructed_by_{component.id}"
         for k, member in enumerate(members):
             j = k + 1
             for other in range(k + 1, count):

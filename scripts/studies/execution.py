@@ -413,12 +413,14 @@ class StudyArmExecution:
         from dataclasses import replace
 
         from orbexa.mission.approach.physical.attitude import ChaserAttitudeTracker
+        from orbexa.mission.lifecycle.accounting import (
+            NonlinearTranslationAccountant,
+        )
         from orbexa.mission.lifecycle.coordinator import (
             CompleteMissionOptions,
             CompleteMissionStore,
         )
         from orbexa.mission.lifecycle.nonlinear.coordinator import (
-            NonlinearTranslationAccountant,
             complete_nonlinear_mission,
         )
 

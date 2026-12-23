@@ -435,10 +435,7 @@ navigation estimate and a contact speed of at most 0.01 m/s;
 counts consecutive admissible endpoints while docking, and a refused endpoint resets
 the count. A mission result is successful only if every executed hold is also
 certified and the sampled containment, clearance and spacing checks pass. This is an
-acceptance rule, not a proof that the fleet can stay there. Persistent tracking uses
-a separate reference-centered terminal controller and explicit admissible-set
-membership; see [terminal tracking](terminal-tracking.md) and the
-[eccentric rigid-target bound construction](physical-terminal.md).
+acceptance rule, not a proof that the fleet can stay there.
 
 A symmetric nonzero free-flight tube centered on a solid surface necessarily
 penetrates the solid. Therefore standoff must cover the relevant tube support,
@@ -467,9 +464,7 @@ penalty supplies no terminal invariance theorem for the moving nonlinear task.
 | Numerical mission completion | Evidence for each saved run and its exact source/configuration; not a universal theorem. |
 | Continuous held-input orbital flow and finite-body collision exclusion | Implemented Arb Picard enclosures and swept separating geometry. Conditional on the declared initial/model/input/clock/target-pose bounds; unresolved holds refuse execution. An RK4 trajectory is not substituted for this certificate. |
 | Admissible continuation on performance-solver failure | Implemented stored backup-chain supervisor. Admission requires swept safety and a successor enclosure inside the next certified entry set. Request/flow/geometry identities are bound together; stale or incomplete certificates refuse admission. |
-| Robust reference-centered terminal tracking | Exact rational sufficient conditions establish invariance over their declared scope. Eccentric-orbit and rigid-target coefficient bounds are derived continuously on a finite anomaly domain. Entry membership is mandatory; ordinary endpoint dwell does not imply it. |
 | Recursive feasibility of every nonlinear performance optimization | Not claimed. The continuation supervisor preserves an already certified backup; it does not prove that every GEKKO problem has a feasible solution, or that a new backup can always be prepared before the stored one ends. |
-| Preserved eight-agent joint tail and physical-terminal successor | A source-bound saved candidate passed a separate full-prior 352-hold swept-set proof and all eight complete endpoint boxes strictly enter the declared midpoint terminal region. This finite prospective post-hoc proof is separate from the [operational fallback](fleet-fallback.md) that the mission stores. |
 | Attachment, detumbling and orbital delivery | Implemented distinct physical stages with finite-bus/reach/attitude gates, finite compliant contact, a finite load-bounded lock, external nozzle forces, propellant depletion and descending entry-event localization. Successful runs establish numerical evidence under the recorded representative assumptions. |
 | Real-time eight-agent execution, sensing accuracy, physical release/contact and atmospheric demise | Require separate engineering or experimental evidence. Offline simulation and interval arithmetic do not establish these properties. |
 
@@ -488,38 +483,7 @@ rejected, malformed or failed performance solve therefore selects the fallback
 that is already admitted. This conditional recursive safety argument applies only
 after a valid fallback has been admitted; the mission refuses to move without one.
 It covers the finite window of that fallback. A swept collision guard alone does
-not supply a fallback. `PhysicalTerminalRunner` checks each terminal hold with
-such a guard, `CompositeSweptCollisionGuard` for a composite target. It stores no
-fallback: a refused hold ends that stage, keeps the last committed endpoint and
-reports the refusal. This runner serves the
-[optional analytical path](mission-lifecycle.md#optional-analytical-terminal-handoff);
-the nonlinear mission does not use it.
-
-The terminal layer measures error relative to the physical reference, rather than
-the last MPC shooting center. Its finite-domain construction bounds orbital
-coefficients and their derivatives with Arb and uses rotation-invariant port
-distances. Cylinder terminal bounds retain the scalar first-exit spin comparison.
-Composite terminal bounds select the tighter of an energy comparison and an
-independently validated scalar first-exit bound. The swept collision check of a
-terminal hold takes its target rotation rate from the same certificate. That rate is
-$1+\bar\omega/\nu_{\min}$ rad per radian of anomaly, where $\bar\omega$ is the spin
-bound in rad/s and $\nu_{\min}$ the smallest orbital anomaly rate. The terminal
-layer checks held-feedback forcing, input authority, whole-box pose tolerance and
-finite-body geometry together. Membership of the real endpoint enclosure is checked
-against the declared reference-evaluation box; the implementation never projects a
-refused endpoint into the set.
-
-The componentwise composite construction additionally uses full-inertia
-rigid-body port jets and a typed midpoint feedforward law. Its finite-window
-certificate bounds actual hold widths, query-clock/evaluation error and
-held forcing without replacing the true reference derivative by a smaller one.
-See [physical terminal bounds](physical-terminal.md),
-[fixed-deadline arrival](arrival-policy.md), and
-[authenticated orbital endpoints](orbital-held-flow.md). The saved joint-tail
-proof transports the original spin enclosure to its successor without a future
-spin measurement. It does not retroactively establish that a backup was available
-when the original mission executed, or prove general recursive feasibility. No run
-name is recorded for that proof, and the repository does not contain its files.
+not supply a fallback.
 
 The matched empirical study has four arms: adaptive or frozen belief, each with
 dynamic or fixed bandwidth. All arms of one case use the same declared prior,

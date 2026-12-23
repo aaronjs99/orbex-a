@@ -111,6 +111,44 @@ class AssemblyStateEnclosure:
             certificate.swept,
         )
 
+    def attachment_sequence(self, assembly, engagements):
+        """Return the mass and inertia of the growing assembly, one row per engagement.
+
+        The contact flow couples every bus to the target through its pad from the
+        moment it touches, so these rows record the sequence and change no motion.
+
+        Inputs: assembly, locked AttachedAssembly with an element named "target";
+        engagements, pairs of member id and exact engagement time (s after the start
+        of contact).
+        Outputs: list of rows, bare target first, then in engagement order: member id,
+        engagement time, number of attached chasers and boxes for the mass (kg), the
+        center of mass (m) and the inertia about it (kg m^2, row major) in assembly
+        body axes, all with the fuel set of this enclosure.
+        """
+        import flint
+
+        names = [element.name for element in assembly.elements]
+        order = sorted((Fraction(time), name) for name, time in engagements)
+        rows, joined = [], []
+        with _ARB_LOCK, flint.ctx.workprec(128):
+            ar = _ArbArithmetic(flint)
+            field = _AssemblyField(assembly, (), (), ar)
+            fuel = ar.vector(self.box.slice(13, self.box.dimension))
+            for time, name in [(None, "target"), *order]:
+                joined = sorted([*joined, names.index(name)])
+                _, total, center, _, inertia = field.mass_properties(fuel, joined)
+                rows.append(
+                    {
+                        "member_id": name,
+                        "exact_engagement_time_s": None if time is None else str(time),
+                        "attached_chasers": len(joined) - 1,
+                        "mass_kg": ar.box((total,)).as_dict(),
+                        "center_of_mass_body_m": ar.box(center).as_dict(),
+                        "inertia_kg_m2": ar.box(sum(inertia, ())).as_dict(),
+                    }
+                )
+        return rows
+
 
 @dataclass(frozen=True)
 class AssemblyFlowCertificate:
@@ -184,11 +222,11 @@ class _AssemblyField:
     parameters), per-element nozzle force and moment, and propellant flow.
     """
 
-    def __init__(self, assembly, propulsion, commands, ar):
+    def __init__(self, assembly, nozzles, commands, ar):
         """Build interval geometry and the held nozzle wrench of each element.
 
-        Inputs: assembly, propulsion (thruster list), commands_n (N, one per
-        thruster), ar (interval arithmetic context).
+        Inputs: assembly; nozzles, tuple of thrusters, empty for geometry alone;
+        commands, force per nozzle (N); ar, interval arithmetic context.
         State changes: sets positions, specific inertias, per-element forces, moments
         about the body origin and propellant flow (kg/s, exact).
         """
@@ -230,7 +268,7 @@ class _AssemblyField:
         self.flow = [Fraction(0) for _ in assembly.elements]
         from orbexa.mission.attached.assembly.model import STANDARD_GRAVITY
 
-        for command, nozzle in zip(commands, propulsion.thrusters):
+        for command, nozzle in zip(commands, nozzles):
             k = nozzle.owner_index
             direction = tuple(map(ar.scalar, nozzle.direction_body))
             origin = tuple(map(ar.scalar, nozzle.position_body_m))
@@ -260,27 +298,28 @@ class _AssemblyField:
                 Fraction(nozzle.specific_impulse_s) * Fraction(STANDARD_GRAVITY)
             )
 
-    def mass_properties(self, fuel):
+    def mass_properties(self, fuel, members=None):
         """Return interval mass properties for the given fuel set.
 
-        Inputs: fuel, interval fuel_kg per element.
+        Inputs: fuel, interval fuel_kg per element; members, indices of the elements
+        that count, None for the whole assembly.
         Outputs: (masses, total, center, offsets, inertia) with inertia about the
         center of mass in body axes.
         Raises _ProofUnresolved if the total mass is not provably positive.
         """
         ar = self.ar
-        masses = tuple(
-            ar.scalar(element.dry_mass_kg) + value
-            for element, value in zip(self.assembly.elements, fuel)
-        )
+        elements = self.assembly.elements
+        members = range(len(elements)) if members is None else members
+        masses = tuple(ar.scalar(elements[k].dry_mass_kg) + fuel[k] for k in members)
+        positions = [self.positions[k] for k in members]
+        specifics = [self.specific[k] for k in members]
         total = sum(masses)
         if not total > 0:
             raise _ProofUnresolved("assembly mass set is not positive")
         center = tuple(
-            sum(m * p[j] for m, p in zip(masses, self.positions)) / total
-            for j in range(3)
+            sum(m * p[j] for m, p in zip(masses, positions)) / total for j in range(3)
         )
-        offsets = tuple(subtract(p, center) for p in self.positions)
+        offsets = tuple(subtract(p, center) for p in positions)
         inertia = tuple(
             tuple(
                 sum(
@@ -293,7 +332,7 @@ class _AssemblyField:
                             else -offset[i] * offset[j]
                         )
                     )
-                    for m, specific, offset in zip(masses, self.specific, offsets)
+                    for m, specific, offset in zip(masses, specifics, offsets)
                 )
                 for j in range(3)
             )
@@ -367,7 +406,6 @@ class _AssemblyField:
                 assembly.elements[0].name,
                 p,
                 v,
-                fuel[0],
                 ar,
                 self.environment_parameters,
             )
@@ -380,7 +418,6 @@ class _AssemblyField:
                     element.name,
                     position,
                     velocity,
-                    fuel[k],
                     ar,
                     self.environment_parameters,
                 )
@@ -483,7 +520,7 @@ class AssemblyFlowEncloser:
 
             with _ARB_LOCK, flint.ctx.workprec(self.precision_bits):
                 ar = _ArbArithmetic(flint)
-                model = _AssemblyField(assembly, propulsion, commands, ar)
+                model = _AssemblyField(assembly, propulsion.thrusters, commands, ar)
                 # Match the actual Strang depletion boundaries. Further
                 # Picard subdivisions do not introduce extra fuel jumps.
                 count = max(1, int(np.ceil(float(h) / assembly.max_integration_step_s)))

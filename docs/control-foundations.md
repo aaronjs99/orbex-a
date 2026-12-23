@@ -365,7 +365,7 @@ mechanism to close the admitted remaining gap. The mechanism must actually
 reach the patch for every admitted realization. If erosion is empty, one
 must change approach geometry, reduce justified uncertainty, increase valid
 mechanism reach, or alter timing. Calling the same unreachable standoff
-"docked" is not a solution. See [terminal handoff](terminal-handoff.md) and
+"docked" is not a solution. See
 [finite contact](finite-contact.md) for the implemented declarations.
 
 ## 8. Contact, detumbling and deorbit are different dynamics

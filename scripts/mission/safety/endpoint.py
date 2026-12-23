@@ -22,11 +22,7 @@ from orbexa.control.fallback.refuge import (
 from orbexa.estimation.navigation.boxes import half_widths, midpoint
 from orbexa.models.dynamics.reference_frame import exact
 from orbexa.proofs.nonlinear import TargetEphemerisCertificate
-from orbexa.proofs.reachability import (
-    FlowCertificate,
-    HeldInputRequest,
-    SweptCollisionGuard,
-)
+from orbexa.proofs.reachability import FlowCertificate, HeldInputRequest
 
 
 def _named(value, name):
@@ -143,7 +139,7 @@ class ProspectiveFleetEndpoint:
             raise ValueError(
                 "Prospective endpoint requires a complete exact same-model target hold"
             )
-        SweptCollisionGuard._check_flow_structure(target)
+        target.check_structure()
         for name in (
             "physical_time_initial",
             "physical_time_endpoint",
@@ -221,7 +217,7 @@ class ProspectiveFleetEndpoint:
                 raise ValueError(
                     "Prospective full relative flow is unresolved, stale or from another model/frame/clock"
                 )
-            SweptCollisionGuard._check_flow_structure(flow)
+            flow.check_structure()
             if not flow.initial_state.contains(observation.state_enclosure):
                 raise ValueError(
                     "Prospective flow omits part of its retained source observation"

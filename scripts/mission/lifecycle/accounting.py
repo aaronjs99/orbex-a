@@ -5,18 +5,15 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from fractions import Fraction
 
 from orbexa.common.serialization import plain
 from orbexa.evidence.records.archive import NonlinearHoldArchive
 from orbexa.mission.attached.assembly.model import STANDARD_GRAVITY
-from orbexa.mission.lifecycle.coordinator import (
-    ApproachPropellantBudget,
-    _outward_float,
-)
 from orbexa.mission.lifecycle.nonlinear.contracts import (
     _dyadic_upper,
+    _outward_float,
     _require,
     _sqrt_upper,
 )
@@ -30,26 +27,39 @@ from orbexa.models.dynamics.reference_frame import exact
 
 
 @dataclass(frozen=True)
-class NonlinearPropellantBudget(ApproachPropellantBudget):
-    """Approach propellant budget that also carries the per-hold accounting record.
+class NonlinearPropellantBudget:
+    """Upper force and fuel allowances of the approach, not a fuel history.
 
     Inputs:
+        clock: record of the physical duration of the approach.
+        force_l1_upper_n: largest body-force bound of any hold per chaser (N).
+        translation_fuel_debit_kg: fuel upper bound per chaser (kg).
+        input_component_bound: held command bound per component (m/rad**2).
+        specific_impulse_s, translation_force_limit_n: installed engine values.
         held_accounting: binding record produced by the translation accountant.
     """
 
-    held_accounting: dict = field(default_factory=dict)
+    clock: dict
+    force_l1_upper_n: dict[str, float]
+    translation_fuel_debit_kg: dict[str, float]
+    input_component_bound: float
+    specific_impulse_s: float
+    translation_force_limit_n: float
+    held_accounting: dict
 
     def to_dict(self):
-        """Return the base budget record with the nonlinear-hold method, scope and
-        held-input accounting added.
-        """
-        record = super().to_dict()
-        record.update(
-            method="source-bound-nonlinear-admitted-hold-propellant-v1",
-            scope="Conservative upper debit from every authenticated nonlinear applied-input support and exact reference-clock hold; not measured fuel",
-            held_input_accounting=plain(self.held_accounting),
-        )
-        return record
+        """Return the budget record with its method, scope and held-input accounting."""
+        return {
+            "clock": self.clock,
+            "force_l1_upper_n": self.force_l1_upper_n,
+            "translation_fuel_debit_kg": self.translation_fuel_debit_kg,
+            "input_component_bound_m_per_rad2": self.input_component_bound,
+            "specific_impulse_s": self.specific_impulse_s,
+            "translation_nozzle_limit_n": self.translation_force_limit_n,
+            "method": "source-bound-nonlinear-admitted-hold-propellant-v1",
+            "scope": "Conservative upper debit from every authenticated nonlinear applied-input support and exact reference-clock hold; not measured fuel",
+            "held_input_accounting": plain(self.held_accounting),
+        }
 
 
 class NonlinearTranslationAccountant:
@@ -62,8 +72,8 @@ class NonlinearTranslationAccountant:
         model,
         clock,
         hold_records,
-        expected_actuator_id=None,
-        expected_sensor_id=None,
+        expected_actuator_id,
+        expected_sensor_id,
     ):
         """Bind the approach to a full nonlinear journal and keep the bound fields.
 
@@ -72,8 +82,8 @@ class NonlinearTranslationAccountant:
             model: physical truth model of the journal.
             clock: committed reference clock.
             hold_records: saved nonlinear hold records.
-            expected_actuator_id, expected_sensor_id: optional identities the
-                journal must carry.
+            expected_actuator_id, expected_sensor_id: identities the journal
+                must carry.
 
         Outputs:
             Sets model, clock, records, source_hash, journal_hash, actuator_id and
@@ -95,9 +105,7 @@ class NonlinearTranslationAccountant:
         self.actuator_id = binding.actuator_id
         self.sensor_id = binding.sensor_id
 
-    def translation_budget(
-        self, approach, *, options, attitude_tracker, terminal_handoff=None
-    ):
+    def translation_budget(self, approach, *, options, attitude_tracker):
         """Return the conservative translation force and fuel debit of the journal.
 
         For every verified hold, the body-force bound is
@@ -110,18 +118,13 @@ class NonlinearTranslationAccountant:
             options: provides input_component_bound, translation_force_n and
                 specific_impulse_s.
             attitude_tracker: supplies the per-chaser mass and body radius.
-            terminal_handoff: must be None.
 
         Outputs:
             NonlinearPropellantBudget with the peak force (N) and fuel debit (kg) per
-            chaser. Raises ValueError when a terminal handoff is supplied, a saved
-            input support exceeds the component bound, or a per-hold force exceeds
-            translation_force_n; timeline and hold verification failures propagate.
+            chaser. Raises ValueError when a saved input support exceeds the
+            component bound or a per-hold force exceeds translation_force_n;
+            timeline and hold verification failures propagate.
         """
-        _require(
-            terminal_handoff is None,
-            "a CH terminal continuation cannot be mixed with this nonlinear journal",
-        )
         binding = NonlinearJournalBinding(
             self.model,
             self.clock,

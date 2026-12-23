@@ -102,7 +102,7 @@ function paint(){
   $('life-fuel').textContent=fuel.toFixed(3)+' kg';
   $('life-altitude').textContent=((Math.hypot(...position)-data.earth_radius_m)/1000).toFixed(2)+' km';
   $('life-perigee').textContent=contact?'Not recorded during contact':(data.perigee_altitude_m[node]/1000).toFixed(2)+' km';
-  $('life-contact-count').textContent=contact?`${Object.keys(data.finite_contact.chasers).length} buses + target · finite contact`:data.attachment_success?`${Object.keys(data.surface_contacts??{}).length} attachments · ${data.finite_contact?'finite latch':'idealized contact'}`:'Attachment incomplete';
+  $('life-contact-count').textContent=contact?`${Object.keys(data.finite_contact.chasers).length} buses + target · finite contact`:data.attachment_success?`${Object.keys(data.surface_contacts??{}).length} attachments · finite latch`:'Attachment incomplete';
 }
 function stop(){playing=false;$('life-play').textContent='Play';}
 function seek(i){if(exporting)return;stop();index=Math.max(0,Math.min(samples.length-1,Number(i)));paint();}
@@ -124,10 +124,6 @@ try{
   if(data.schema!=='orbexa.lifecycle.studio.v1'||!data.time_s?.length)throw new Error('Unsupported lifecycle replay dataset.');
   samples=lifecycleTimeline(data);
   $('life-provenance').textContent=data.synthetic?'Synthetic physics fixture · no ADTMPC approach inferred':data.provenance;
-  const contactCount=Object.keys(data.surface_contacts ?? {}).length;
-  $('life-contact-count').textContent=data.attachment_success?`${contactCount} attachments · idealized contact`:'Attachment incomplete';
-  const terminal=data.terminal_handoff?.terminal_execution;
-  if(terminal&&Number.isFinite(terminal.physical_duration_seconds))$('life-provenance').textContent+=` · Terminal handoff: ${terminal.physical_duration_seconds.toFixed(2)} s / ${terminal.holds} admitted holds.`;
   $('life-scope').textContent=data.scope;
   $('life-raw').href=path || URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));$('life-raw').download='ORBEX-A-lifecycle.json';$('life-seek').max=samples.length-1;
   setup();paint();

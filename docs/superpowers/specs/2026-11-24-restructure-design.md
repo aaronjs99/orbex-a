@@ -26,7 +26,7 @@ Imports only go downward. Each layer is one top-level package of `orbexa`.
 | 10 | `service` | Loopback live jobs and HTTP |
 | 11 | `cli` | Thin command lines |
 
-Imports only go downward. The one exception is a typing-only import: `proofs.rotation_bounds` names `control.terminal.physical.OrbitalClockBounds` under `TYPE_CHECKING`.
+Imports only go downward.
 
 Package `__init__` files hold no eager re-exports. Callers import a class from the module that defines it, and there are no compatibility facades.
 

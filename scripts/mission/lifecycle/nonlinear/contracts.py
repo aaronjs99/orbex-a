@@ -12,6 +12,7 @@ import re
 from fractions import Fraction
 from math import isqrt
 
+import numpy as np
 from orbexa.common.intervals import IntervalBox
 from orbexa.common.layout import PACKAGE_ROOT
 from orbexa.common.serialization import digest, file_digest, fingerprint
@@ -116,6 +117,24 @@ def _sqrt_upper(value, bits=128):
     if numerator * numerator * value.denominator < value.numerator * scale * scale:
         numerator += 1
     return Fraction(numerator, scale)
+
+
+def _outward_float(value: Fraction) -> float:
+    """Return the float at or above the exact Fraction ``value``.
+
+    Raises ValueError when the value is outside the range of finite floats.
+    """
+    try:
+        number = float(value)
+    except OverflowError:
+        number = np.inf
+    if np.isfinite(number) and Fraction(number) < value:
+        number = float(np.nextafter(number, np.inf))
+    if not np.isfinite(number):
+        raise ValueError(
+            "Physical accounting bound cannot be represented by a finite float"
+        )
+    return number
 
 
 def _dyadic_upper(value, bits=128):

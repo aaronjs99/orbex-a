@@ -221,9 +221,7 @@ class ContactRecorder:
             "integrated_body_count": n,
             "chaser_count": count,
             "peer_pair_count": count * (count - 1) // 2,
-            "occupied_component_count": len(geometry.components)
-            if hasattr(geometry, "components")
-            else 1,
+            "occupied_component_count": len(geometry.components),
             "geometry_scope": "Whole-held-step Arb flow and exact occupied-component support gates precede motion; numerical endpoint/travel checks remain additional diagnostics",
             "continuous_enclosure": getattr(self, "continuous_enclosure", None),
             "observed_settling_dwell_s": dwell,

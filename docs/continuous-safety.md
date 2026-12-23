@@ -1,4 +1,4 @@
-# Continuous held-input reachability and swept safety
+# Continuous held-input reachability
 
 ## Verdict
 
@@ -6,31 +6,21 @@
 held candidate.** A hold is an interval in which the commanded acceleration stays
 constant. `proofs/reachability.py` encloses the complete motion during one hold,
 between the samples as well, and includes numerical rounding. A successful flow
-certificate is independent of the executor's numerical plant integration. A
-successful collision certificate separates that whole flow from declared
-occupied geometry. The guard establishes admissibility of a particular hold;
-existence of an admissible backup and recursive feasibility require additional
-conditions described below. File names in this guide are relative to `scripts/`,
-the folder of the `orbexa` package.
+certificate is independent of the executor's numerical plant integration. It proves
+where the chaser can be, not that the hold is safe: separation from the target and from
+the other chasers is proved by the [fleet fallback](fleet-fallback.md) layer. File
+names in this guide are relative to `scripts/`, the folder of the `orbexa` package.
 
-The terminal runner in `mission/approach/terminal/execution.py` encloses every hold
-with `ValidatedFlowEncloser.enclose_orbital` and checks the result with a collision
-guard before it moves the chasers. `SweptCollisionGuard`, described here, separates the
-chasers from a cylinder. For a target made of several solids, such as Envisat, the
-runner uses `CompositeSweptCollisionGuard` from `proofs/geometry.py`. The guide
-`composite-continuous-safety.md` describes that guard. The nonlinear mission uses the
-same flow enclosure for the nominal centers of its tubes, through `proofs/orbital.py`.
-The chasers of that mission have a separate nonlinear enclosure in
-`proofs/nonlinear.py`.
+The nonlinear mission uses this flow enclosure for the nominal centers of its tubes,
+through `proofs/orbital.py`. The chasers of that mission have a separate nonlinear
+enclosure in `proofs/nonlinear.py`.
 
-A flow certificate has the status `PROVEN`, `UNRESOLVED` or `UNAVAILABLE`. A
-collision certificate has the status `PROVEN_SAFE`, `UNRESOLVED` or `UNAVAILABLE`.
-Only `PROVEN` and `PROVEN_SAFE` permit the checked hold. The Arb interval arithmetic
+A flow certificate has the status `PROVEN`, `UNRESOLVED` or `UNAVAILABLE`. Only
+`PROVEN` permits the checked hold. The Arb interval arithmetic
 comes from the optional package `python-flint`, which the `certification` extra
 installs. The code imports it only when a proof starts. (The bounded examples below
 used version 0.8.0 on CPython 3.11, Windows x64.) A missing package gives
-`UNAVAILABLE`; exhausted resources, unresolved domains and failed separation give
-`UNRESOLVED`. Unexpected program exceptions propagate. No failure is converted to a
+`UNAVAILABLE`; exhausted resources and unresolved domains give `UNRESOLVED`. Unexpected program exceptions propagate. No failure is converted to a
 positive certificate.
 
 ## Conventions and assumptions
@@ -52,11 +42,7 @@ The certificate is conditional on all of the following premises:
 3. The true eccentricity, both drag constants and phase lie in the complete
    parameter box. The semi-major axis and gravitational parameter have the
    declared fixed values. The retained orbital denominator is positive.
-4. All occupied chaser shapes fit inside their declared physical balls. The
-   cylinder bounds enclose the target, its initial pose, and its complete
-   relative rotation and translation over the hold. Those are geometric
-   assumptions, not consequences of observing a floating target pose.
-5. Arb, Python rational arithmetic and the execution platform behave according
+4. Arb, Python rational arithmetic and the execution platform behave according
    to their specifications. This is a numerical certificate with an explicit
    implementation trust boundary, not a machine-checked proof of that software.
 
@@ -83,12 +69,6 @@ continuous-model parameter premise without a separately valid model-mismatch bou
 | a, mu, h | Semi-major axis, gravitational parameter, angular-momentum constant | m, m³/s², m²/s |
 | T, Y, F | One clock interval, candidate swept state box, derivative enclosure | Interval, state box, state-derivative box |
 | delta | Width of one integration substep | Scalar, rad |
-| K | Body cylinder occupied set | Set in body coordinates, m |
-| r, ell, Rc | Radius, half-length, circumsphere radius of the target | Scalars, m |
-| R0, M, eM | True initial rotation, supplied approximate matrix, its norm error | 3×3, 3×3, dimensionless |
-| n | Fixed nonzero separating normal in the common frame | 3; arbitrary scale |
-| W, V | Bounds on relative angular speed and center speed per anomaly | 1/rad, m/rad |
-| b, c | Chaser physical radius and additional required clearance | Scalars, m |
 
 ## Line-by-line audit
 
@@ -99,8 +79,6 @@ continuous-model parameter premise without a separately valid model-mismatch bou
 | `_orbital_coefficients`, called by `enclose_orbital` | Enclose every orbital coefficient | Valid under condition | Positive denominator and h² over the complete domain | Evaluate sin, cos, exp and nonlinear parameter products as balls |
 | `_picard` | Prove continuous swept containment | Valid under condition | Strict componentwise self-inclusion | Check `contains_interior`, not agreement between sample values |
 | `_integrate` | Compose continuous endpoint boxes | Valid under condition | Complete finite partition, no unproved gap | Exact rational durations and finite adaptive subdivision |
-| `_target_segment` | Separate the rotating finite target | Valid under condition | Declared pose/rate/geometry bounds | Include matrix error, complete rotation reserve and translation reserve |
-| `_box_distance_squared` | Separate every chaser pair | Valid under condition | Common frame and clock, finite body bounds | Exact rational minimum box distance over overlapping swept segments |
 | Candidate/backup integration | Recursive feasibility | Not established by this guard alone | Need a backup at every certified successor | Supply an invariant admissible backup set or a valid terminal argument |
 
 ## First consequential error addressed
@@ -214,83 +192,10 @@ an inertial relative velocity without the frame-rotation term. When `enclose_orb
 reports `elapsed_seconds`, the lower end is always 0, so only the upper end bounds the
 hold in seconds.
 
-### Swept target separation
-
-The cylinder is the body set K with radius r and half-length ell; Rc is its
-circumsphere radius. Let a0 be its unit axial direction at the initial pose.
-For a fixed common-frame normal n, its support at that pose is
-
-```math
-R_c=\sqrt{r^2+\ell^2},\qquad
-h_{R_0K}(n)=r\sqrt{\|n\|^2-(n^Ta_0)^2}+\ell|n^Ta_0|.
-```
-
-Euler-angle boxes are converted with Arb trigonometric functions, so the
-true axis is included without assuming a rounded matrix is exactly orthogonal.
-Alternatively, let v_M be M transpose times n for a supplied matrix M. The
-support of its linearly transformed cylinder is exact for arbitrary M:
-
-```math
-v_M=M^Tn,\qquad h_{MK}(n)=r\sqrt{v_{M,x}^2+v_{M,y}^2}+\ell|v_{M,z}|.
-```
-
-The caller declares a bound eM on the operator norm of M minus the true proper
-initial rotation. Thus the initial support error is at most eM Rc ||n||.
-The implementation rejects matrices that violate necessary Gram-matrix or
-determinant compatibility conditions; passing those checks does not measure
-or independently establish the declared pose error. This interface is usable
-near an Euler singularity.
-
-Let s_max be the upper elapsed anomaly of a swept segment. Since the norm of
-a relative rotation derivative is bounded by relative angular speed, the
-rotation and center-translation reserves are
-
-```math
-\|R(q)-R_0\|_2\le \min(2,W s_{max}),\qquad
-\Delta_c\le V s_{max}.
-```
-
-Let P be that segment's swept position box and C0 its target-center box at
-hold start. Let h0 be either initial support bound above and let b be the
-chaser's physical ball radius. A separating plane proves clearance c whenever
-the Arb lower bound of the following expression is strictly positive:
-
-```math
-\inf_{p\in P,c_0\in C_0}n^T(p-c_0)-h_0(n)
--\|n\|\{b+c+R_c[e_M+\min(2,W s_{max})]+V s_{max}\}>0.
-```
-
-For Euler pose boxes eM is zero. The matrix error is included only for the
-matrix interface. Supplied normals and heuristically proposed directions may
-be arbitrary nonzero rational vectors: their quality affects conservatism,
-while the independently evaluated support inequality supplies the proof.
-Future floating poses are not treated as certified poses. A rotating target's
-circumsphere alone would also be valid, but is unnecessarily conservative for
-side docking close to a long cylinder.
-
-### Swept pair separation
-
-For every pair of overlapping time segments, let P_i and P_j be the swept
-position boxes. Let g_k be their nonnegative interval gap along component k
-and let D_req be the larger of the required center separation and the sum of
-the two physical radii plus clearance. Exact rational arithmetic checks
-
-```math
-g_k=\max(0,P_{i,k}^- -P_{j,k}^+,P_{j,k}^- -P_{i,k}^+),\qquad
-\sum_k g_k^2>D_{req}^2.
-```
-
-Both flows must use the same clock bounds and coordinate frame. Different
-adaptive partitions are compared over all overlapping segments. Time
-correlation is discarded conservatively. Coincident boxes and touching bodies
-cannot pass. The actual start and stop events must be those of one joint hold;
-equal numerical clock intervals alone do not establish synchronization of
-independently started maneuvers.
-
 ### Candidate and backup composition
 
 An evaluated candidate can be certified as follows: enclose its complete hold,
-check the swept geometry, check all applicable state and actuator bounds, and
+check the geometry over the swept box, check all applicable state and actuator bounds, and
 feed its certified endpoint into the successor certificate. A finite backup
 sequence can be composed by the same endpoint-containment argument. This
 establishes a finite safe sequence, conditional on its model and geometry
@@ -302,20 +207,9 @@ delay. For an infinite-horizon claim, a terminal set must itself be invariant
 under an admissible backup policy, with all input, state and geometry bounds
 proved. An optimizer returning a previous plan, zero command, sampled hover,
 or a finite list of certified holds does not supply that invariant terminal
-argument. A guard that rejects all candidates must report a control-authority
-or unresolved condition; it cannot relabel an unchecked fallback as safe.
+argument.
 
 ## Domain-specific checks
-
-`angular_rate_per_anomaly` is a bound on the norm of relative angular velocity
-between target and LVLH, valid over the entire hold. For prescribed XYZ Euler
-rates, the sum of their absolute upper bounds is a valid norm bound. For a
-physical inertial spin bound omega_max and a strictly positive anomaly-rate
-lower bound nu_min, a valid conservative bound is
-`omega_max/nu_min + 1`, provided the orbital frame rotates at anomaly rate.
-A spin value at a numerical node alone is not a whole-hold bound when torque
-or unconstrained rigid-body motion can increase it. Clock error, pose error,
-actuator bounds and disturbance bounds must be supplied in the declared units.
 
 This free-flight certificate applies before contact. Contact, attachment,
 detumbling and deorbit need their own mode dynamics and transition contracts.
@@ -334,31 +228,13 @@ are evidence about these examples, not an exhaustive proof of the software.
 | One-dimensional identity field | Endpoint contains independently evaluated Arb exp(.01) |
 | No-drag circular six-state model, .00049 rad | Endpoint contains the analytic mapped HCW solution evaluated independently at 192 bits |
 | Interior eccentricity/drag values | Three independent high-accuracy numerical trajectories stayed inside the full-box flow; those numerical comparisons alone are not proof |
-| 5 mm finite-body standoff, relative rotation bound 1/rad | Strict separation proved with a complete rotation reserve |
-| Opposite safe endpoints with an intervening cylinder crossing | Guard returns UNRESOLVED and refuses the candidate |
-| Coincident chasers / separated chasers | Coincident pair refused; separated pair proved |
 | Domain failure and explicit budget exhaustion | Both return UNRESOLVED without a usable endpoint |
-| Matrix pose near a pitch singularity / exact reflection | Matrix pose certified in a far-field example; incompatible reflection rejected |
-
-One further bounded size probe used a radius .8 m, half-length .3 m cylinder,
-a .150 m chaser ball, .165 m COM standoff beyond the target surface, .00049 rad
-hold, a relative spin bound 1/rad and matrix error 1e-8. The initial position
-noise was ±1e-6 m, anomaly-velocity noise ±1e-4 m/rad; eccentricity was
-[.17,.19], target drag [1e-7,3e-7], chaser drag [3e-7,5e-7], and added
-acceleration ±1e-5 m/rad². The swept position widths were approximately
-[3.6672,2.6553,2.6553] micrometres and the certified separation lower bound was
-.0145795 m. In 100 repeats on the development machine, flow plus target guard
-took about .396 ms at the median and .562 ms at the observed maximum. These
-are bounded timing observations; long uncertain sequences, wider boxes,
-unfavorable geometry and subdivision can cost much more. No real-time deadline
-or fallback existence follows from this timing sample.
 
 ## Unresolved ambiguities
 
-Bounds on omitted physical acceleration and target pose evolution need an
-independent source. Parameter boxes fitted to numerical trajectories need a
+Bounds on omitted physical acceleration need an independent source. Parameter boxes fitted to numerical trajectories need a
 continuous-model consistency argument before serving as physical guarantees.
-The reachability and geometry guard cannot prove those input premises.
+The reachability proof cannot prove those input premises.
 
 Arb's contract is documented in the primary
 [FLINT real-ball reference](https://flintlib.org/doc/arb.html): operations enclose

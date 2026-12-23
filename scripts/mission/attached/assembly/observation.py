@@ -280,8 +280,7 @@ class BoundedAssemblyObserver:
             # Receiver positions/velocities refer to actual chasers. The
             # uncertain mounting, COM and attitude are retained when inferring
             # the virtual assembly COM product.
-            dummy = type("NoNozzles", (), {"thrusters": ()})()
-            shape = _AssemblyField(assembly, dummy, (), ar)
+            shape = _AssemblyField(assembly, (), (), ar)
             fuel = ar.vector(IntervalBox(lower[13:], upper[13:]))
             _, _, _, offsets, _ = shape.mass_properties(fuel)
             rotation = quaternion_rotation(

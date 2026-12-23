@@ -1,9 +1,8 @@
 """capture.py: Qualified approach admission followed by finite compliant physical capture.
 
-Approach translation alone does not validate chaser attitude or finite bus
-geometry. Both missing pieces require explicit caller assumptions. The
-reference-point offset relocates a *declared reference*, never an existing
-center of mass; using it with a COM trajectory would be invalid.
+The recorded approach position is the chaser center of mass. The gates use the
+physical chaser attitudes at the end of the approach. The fleet then enters
+finite contact, and a load-bounded lock forms the rigid assembly.
 
 Copyright: Aaron John Sabu
 """
@@ -13,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 from orbexa.mission.attached.assembly.model import (
@@ -30,13 +29,10 @@ from orbexa.mission.contact.simulator import (
     FiniteContactOptions,
     FiniteContactSimulator,
 )
-from orbexa.models.dynamics.anomaly import orbital_radius_terms
 from orbexa.models.dynamics.attitude import finite_vector
+from orbexa.models.geometry.composite import SpacecraftGeometry
 from orbexa.models.geometry.mounting import mounting_frame
 from scipy.spatial.transform import Rotation
-
-if TYPE_CHECKING:
-    from orbexa.mission.approach.terminal.handoff import PhysicalTerminalHandoff
 
 
 @dataclass(frozen=True)
@@ -116,34 +112,28 @@ class ChaserPhysicalProperties:
 
 @dataclass(frozen=True)
 class CaptureOptions:
-    """Frozen gates and assumption flags for the capture stage.
+    """Frozen gates and integration settings for the capture stage.
 
     Inputs: arm_reach_m and minimum_bus_clearance_m in m, max_relative_speed_m_s
     in m/s, max_orientation_error_rad in rad, max_spin_error_rad_s in rad/s,
-    earth_radius_m in m, max_integration_step_s in s. assume_attitude_matched and
-    assume_approach_point_is_capture_reference are explicit caller assumptions;
-    gravity_gradient None defers to the approach target record;
-    idealized_instantaneous selects the instantaneous latch instead of finite
-    contact.
+    earth_radius_m in m, max_integration_step_s in s. gravity_gradient None
+    defers to the approach target record.
     """
 
     arm_reach_m: float = 0.010
     max_relative_speed_m_s: float = 0.001
     max_orientation_error_rad: float = 0.01
     max_spin_error_rad_s: float = 0.0001
-    assume_attitude_matched: bool = False
-    assume_approach_point_is_capture_reference: bool = False
     minimum_bus_clearance_m: float = 0.001
     earth_radius_m: float = 6378137.0
     gravity_gradient: bool | None = None
     max_integration_step_s: float = 1.0
-    idealized_instantaneous: bool = False
 
     def __post_init__(self):
         """Validate the options and coerce the numeric fields to floats.
 
         Outputs: raises ValueError if a gate or step is not finite and positive
-        (minimum_bus_clearance_m may be zero) or idealized_instantaneous is not a bool.
+        (minimum_bus_clearance_m may be zero).
         """
         for name in (
             "arm_reach_m",
@@ -161,8 +151,6 @@ class CaptureOptions:
                 self.minimum_bus_clearance_m, "Minimum bus clearance", allow_zero=True
             ),
         )
-        if not isinstance(self.idealized_instantaneous, bool):
-            raise ValueError("idealized_instantaneous must be an explicit boolean")
 
 
 @dataclass(frozen=True)
@@ -267,8 +255,8 @@ class CaptureResult:
 class CaptureModel:
     """Admit a qualified approach and latch the recorded fleet to the target.
 
-    Holds the declared target and chaser properties and the capture, contact and
-    environment options used by capture().
+    Holds the declared target and chaser properties and the capture and contact
+    options used by capture().
     """
 
     def __init__(
@@ -279,14 +267,13 @@ class CaptureModel:
         default_chaser: ChaserPhysicalProperties | None = None,
         options: CaptureOptions | None = None,
         contact_options: FiniteContactOptions | None = None,
-        contact_environment=None,
     ):
         """Store the declared properties and options, using defaults when omitted.
 
         Inputs: chasers maps chaser ids to properties; default_chaser applies to ids not
-        in chasers. State changes: sets target, chasers, default_chaser, options,
-        contact_options and contact_environment. contact_options takes the larger of
-        the two declared minimum bus clearances, for finite contact and for the lock.
+        in chasers. State changes: sets target, chasers, default_chaser, options and
+        contact_options. contact_options takes the larger of the two declared
+        minimum bus clearances, for finite contact and for the lock.
         """
         self.target = target or TargetPhysicalProperties()
         self.chasers = dict(chasers or {})
@@ -300,131 +287,29 @@ class CaptureModel:
                 contact_options.minimum_bus_clearance_m,
             ),
         )
-        self.contact_environment = contact_environment
-
-    def recorded_truth(self, approach) -> CaptureTruth:
-        """Return the CaptureTruth for the last sample of a recorded approach.
-
-        Reads the recorded rigid-body target kinematics and orbit clock parameters,
-        and builds the fixed ECI basis from the initial LVLH basis.
-        Outputs: raises ValueError if the target attitude model is not a recorded
-        rigid-body model, the target inertia, anomaly samples, clock parameters,
-        orbit truth, anomaly rate or rotation frames conflict with the record.
-        """
-        metadata, target = approach.metadata, approach.target
-        if target.get("attitude_model") not in (
-            "torque_free_rigid_body",
-            "gravity_gradient_rigid_body",
-        ):
-            raise ValueError(
-                "Physical capture requires recorded rigid-body target kinematics or explicit CaptureTruth"
-            )
-        if not np.allclose(
-            np.asarray(target.get("inertia_kg_m2")),
-            self.target.inertia_kg_m2,
-            rtol=1e-10,
-            atol=1e-10,
-        ):
-            raise ValueError(
-                "Capture target inertia conflicts with the physical approach target"
-            )
-        kinematics = metadata.get("target_kinematics", {})
-        anomalies = np.asarray(kinematics.get("anomaly", []), dtype=float)
-        if anomalies.shape != (len(approach.anom_history),) or not np.allclose(
-            anomalies, approach.anom_history, rtol=0, atol=1e-12
-        ):
-            raise ValueError(
-                "Physical target kinematics must match every recorded approach sample"
-            )
-        q = float(anomalies[-1])
-        params = target.get("clock_parameters", {})
-        required = ("eccentricity", "alpha", "mu", "semi_major_axis")
-        if not all(name in params for name in required):
-            raise ValueError(
-                "Physical capture requires explicit analytical-orbit truth parameters"
-            )
-        if any(
-            not np.isclose(
-                float(params[name]), float(approach.truth[name]), rtol=1e-10, atol=1e-12
-            )
-            for name in required
-        ):
-            raise ValueError(
-                "Recorded attitude clock conflicts with approach orbital truth"
-            )
-        radius, prime, h = orbital_radius_terms(
-            q, **{key: params[key] for key in required}
-        )
-        rate = h * np.exp(-params["alpha"] * q) / radius**2
-        if not np.isclose(rate, kinematics["anomaly_rate"][-1], rtol=1e-9, atol=1e-14):
-            raise ValueError(
-                "Recorded physical anomaly rate conflicts with orbit truth"
-            )
-        initial_q = float(target["anomaly_domain"][0])
-        lvlh_to_eci = Rotation.from_rotvec([0, 0, q - initial_q]).as_matrix()
-        quaternion = np.asarray(kinematics["inertial_quaternions"][-1], dtype=float)
-        rotation = Rotation.from_quat(quaternion).as_matrix()
-        if not np.allclose(
-            rotation,
-            lvlh_to_eci @ np.asarray(kinematics["rotations"][-1]),
-            atol=1e-9,
-            rtol=0,
-        ):
-            raise ValueError(
-                "Recorded physical target rotation frames are inconsistent"
-            )
-        # Mission LVLH axes are x = minus transverse, y = outward radial.
-        # Differentiating C(q) @ (0, r(q), 0) gives C(q) @ (-r, r', 0).
-        # Keep this fixed initial-LVLH inertial basis identical to the target's
-        # orbital position and gravity-gradient torque throughout the latch.
-        return CaptureTruth(
-            q,
-            kinematics["physical_time"][-1],
-            rate,
-            lvlh_to_eci @ np.array([0, radius, 0]),
-            lvlh_to_eci @ np.array([-radius * rate, prime * rate, 0]),
-            quaternion,
-            kinematics["body_angular_velocity"][-1],
-            lvlh_to_eci,
-            params["mu"],
-        )
 
     def capture(
         self,
         approach,
         *,
-        truth: CaptureTruth | None = None,
-        chaser_attitudes: Mapping[str, tuple[Any, Any]] | None = None,
-        terminal_handoff: PhysicalTerminalHandoff | None = None,
-        contact_feedback=None,
-        contact_environment=None,
-        contact_initial_enclosure=None,
+        truth: CaptureTruth,
+        chaser_attitudes: Mapping[str, tuple[Any, Any]],
+        contact_feedback,
+        contact_environment,
+        contact_initial_enclosure,
     ) -> CaptureResult:
         """Latch the complete recorded fleet; incomplete gates return a result.
 
-        Explicit chaser attitudes are (body-to-ECI quaternion, inertial body
-        angular velocity in chaser components). Otherwise the caller must
-        opt into perfect bus attitude/rate matching as an idealization.
+        Chaser attitudes are (body-to-ECI quaternion, inertial body angular
+        velocity in chaser components, rad/s).
         """
         assumptions = [
             "declared target mass/inertia and recorded physical initial states",
             "rigid spherical chaser mass properties; no arm mass, flexure or fuel slosh",
+            "finite coupled target and fleet dynamics with representative compliant adhesive pads",
+            "finite-bandwidth massless carried positioners with explicit reaction work; target needs no docking fixture",
+            "adhesive properties and hull compatibility are declared study assumptions, not hardware qualification",
         ]
-        if self.options.idealized_instantaneous:
-            assumptions.extend(
-                [
-                    "REPRODUCIBILITY ONLY: perfectly inelastic instantaneous latch; unresolved contact impulse and latch strength",
-                    "REPRODUCIBILITY ONLY: a carried tip instantaneously closes the remaining gap; no finite deployment dynamics",
-                ]
-            )
-        else:
-            assumptions.extend(
-                [
-                    "finite coupled target and fleet dynamics with representative compliant adhesive pads",
-                    "finite-bandwidth massless carried positioners with explicit reaction work; target needs no docking fixture",
-                    "adhesive properties and hull compatibility are declared study assumptions, not hardware qualification",
-                ]
-            )
         gates, audit = {}, {}
 
         def refused(message):
@@ -447,94 +332,36 @@ class CaptureModel:
         gates["qualified_approach"] = qualification
         if not qualification:
             return refused("approach_not_qualified_for_capture")
-        if chaser_attitudes is None and not self.options.assume_attitude_matched:
-            return refused(
-                "chaser_attitude_unrecorded: explicit matched-attitude assumption or physical attitude data required"
-            )
-        if self.options.assume_approach_point_is_capture_reference:
-            assumptions.append(
-                "EXPLICIT ALTERNATE REFERENCE: recorded translation is a capture-arm reference; bus COM is offset outward by configured gripper distance"
-            )
-        else:
-            assumptions.append(
-                "recorded approach position is the literal chaser COM; gripper offset is inward along the assigned surface normal"
-            )
-        if chaser_attitudes is None:
-            assumptions.append(
-                "IDEALIZATION: chaser bus attitude and inertial spin exactly match each assigned mounting frame; no attitude alignment controller was validated"
-            )
+        assumptions.append(
+            "recorded approach position is the literal chaser COM; gripper offset is inward along the assigned surface normal"
+        )
         try:
-            if terminal_handoff is not None:
-                from orbexa.mission.approach.terminal.handoff import (
-                    PhysicalTerminalHandoff,
-                )
-
-                if not isinstance(terminal_handoff, PhysicalTerminalHandoff):
-                    return refused(
-                        "capture_requires_verified_physical_terminal_handoff"
-                    )
-                if self.options.assume_approach_point_is_capture_reference:
-                    return refused(
-                        "terminal_handoff_is_a_literal_center_of_mass_record"
-                    )
-                terminal_handoff.verify_approach(approach)
-                if truth is not None:
-                    return refused(
-                        "capture_truth_override_conflicts_with_verified_terminal_handoff"
-                    )
-                truth = terminal_handoff.capture_truth
-                expected_anomaly = float(terminal_handoff.exact_end_anomaly)
-                audit["terminal_handoff"] = terminal_handoff.as_dict()
-                assumptions.append(
-                    "Capture uses the literal final certified terminal state and its reference-centered enclosure; the original MPC record is preserved"
-                )
-            else:
-                truth = truth or self.recorded_truth(approach)
-                expected_anomaly = approach.anom_history[-1]
-            if not np.isclose(truth.anomaly, expected_anomaly, atol=1e-12, rtol=0):
+            if not np.isclose(
+                truth.anomaly, approach.anom_history[-1], atol=1e-12, rtol=0
+            ):
                 return refused("capture_truth_anomaly_does_not_match_approach")
             target_rotation = Rotation.from_quat(
                 truth.quaternion_body_to_eci
             ).as_matrix()
-            composite = None
-            if approach.target.get("shape") == "composite_spacecraft":
-                from orbexa.models.geometry.composite import SpacecraftGeometry
-
-                composite = SpacecraftGeometry.from_dict(approach.target["geometry"])
-                if composite.fingerprint != approach.target.get("geometry_fingerprint"):
-                    return refused("target_geometry_fingerprint_mismatch")
-                if not np.isclose(
-                    self.target.mass_kg, approach.target["mass_kg"], rtol=0, atol=1e-9
-                ):
-                    return refused("capture_mass_conflicts_with_physical_target")
-                if not np.allclose(
-                    self.target.inertia_kg_m2,
-                    approach.target["inertia_kg_m2"],
-                    rtol=1e-10,
-                    atol=1e-10,
-                ):
-                    return refused("capture_inertia_conflicts_with_physical_target")
-                assumptions.append(
-                    "Composite contact uses the nominal declared structural patch. Geometry uncertainty reserves free-flight clearance; it does not locate the actual hull, certify patch strength or guarantee contact on an unknown surface."
-                )
-            elif approach.target.get("shape") == "cylinder":
-                radius, half_length = (
-                    float(approach.target["radius"]),
-                    float(approach.target["half_length"]),
-                )
-                diagonal = np.diag(self.target.inertia_kg_m2)
-                if (
-                    diagonal[2] > self.target.mass_kg * radius**2 + 1e-10
-                    or max(diagonal[:2])
-                    > self.target.mass_kg * (radius**2 + half_length**2) + 1e-10
-                    or np.trace(self.target.inertia_kg_m2)
-                    > 2 * self.target.mass_kg * (radius**2 + half_length**2) + 1e-10
-                ):
-                    return refused(
-                        "target_mass_inertia_inconsistent_with_declared_cylinder_envelope"
-                    )
-            else:
+            if approach.target.get("shape") != "composite_spacecraft":
                 return refused("unsupported_target_geometry_at_capture")
+            composite = SpacecraftGeometry.from_dict(approach.target["geometry"])
+            if composite.fingerprint != approach.target.get("geometry_fingerprint"):
+                return refused("target_geometry_fingerprint_mismatch")
+            if not np.isclose(
+                self.target.mass_kg, approach.target["mass_kg"], rtol=0, atol=1e-9
+            ):
+                return refused("capture_mass_conflicts_with_physical_target")
+            if not np.allclose(
+                self.target.inertia_kg_m2,
+                approach.target["inertia_kg_m2"],
+                rtol=1e-10,
+                atol=1e-10,
+            ):
+                return refused("capture_inertia_conflicts_with_physical_target")
+            assumptions.append(
+                "Composite contact uses the nominal declared structural patch. Geometry uncertainty reserves free-flight clearance; it does not locate the actual hull, certify patch strength or guarantee contact on an unknown surface."
+            )
             lvlh_rotation = truth.rotation_lvlh_to_eci
             body_to_lvlh = lvlh_rotation.T @ target_rotation
             target_spin_eci = target_rotation @ truth.angular_velocity_body_rad_s
@@ -545,51 +372,10 @@ class CaptureModel:
             ids = list(approach.actual_trajectories)
             if set(assignments) != set(ids):
                 return refused("capture_assignments_do_not_match_recorded_fleet")
-            elements = [
-                MassElement(
-                    "target",
-                    self.target.mass_kg,
-                    0,
-                    self.target.inertia_kg_m2 / self.target.mass_kg,
-                    np.zeros(3),
-                )
-            ]
-            relative_velocities, intrinsic_momenta = (
-                [np.zeros(3)],
-                [
-                    target_rotation
-                    @ self.target.inertia_kg_m2
-                    @ truth.angular_velocity_body_rad_s
-                ],
-            )
-            intrinsic_energies = [
-                float(
-                    truth.angular_velocity_body_rad_s
-                    @ self.target.inertia_kg_m2
-                    @ truth.angular_velocity_body_rad_s
-                    / 2
-                )
-            ]
-            bus_envelopes, surface_contacts, contact_members = {}, {}, []
-            current_gain = finite_vector(
-                meta["lambda_gain"]
-                if terminal_handoff is None
-                else terminal_handoff.lambda_gain,
-                "Recorded tube gain",
-                3,
-            )
+            bus_envelopes, contact_members = {}, []
+            current_gain = finite_vector(meta["lambda_gain"], "Recorded tube gain", 3)
             for key in ids:
                 properties = self.chasers.get(key, self.default_chaser)
-                if terminal_handoff is not None:
-                    certified_radius = Fraction(
-                        audit["terminal_handoff"]["controller_bounds"][key][
-                            "body_radius"
-                        ]
-                    )
-                    if Fraction(properties.body_radius_m) > certified_radius:
-                        return refused(
-                            f"{key}: physical_bus_exceeds_certified_terminal_envelope"
-                        )
                 assignment = assignments[key]
                 point = finite_vector(
                     assignment["docking_point_body"], "Assigned docking point", 3
@@ -604,69 +390,25 @@ class CaptureModel:
                     assignment["docking_standoff"], "Recorded standoff", allow_zero=True
                 )
                 surface = point - standoff * normal
-                patch = None
-                if composite is not None:
-                    patch = composite.attachment_patch(
-                        assignment["attachment_patch_id"]
-                    )
-                    if (
-                        assignment.get("docking_surface") != "attachment_patch"
-                        or assignment.get("attachment_component_id")
-                        != patch.component_id
-                        or not patch.contains(surface)
-                        or not np.allclose(
-                            normal, patch.normal_body, atol=1e-10, rtol=0
-                        )
-                    ):
-                        return refused(
-                            f"{key}: anchor_is_not_on_declared_structural_patch"
-                        )
-                elif (
-                    assignment.get("docking_surface") != "cylinder_side"
-                    or abs(
-                        np.linalg.norm(surface[:2]) - float(approach.target["radius"])
-                    )
-                    > 1e-8
-                    or abs(surface[2]) > float(approach.target["half_length"]) + 1e-10
-                    or not np.allclose(
-                        normal,
-                        np.r_[surface[:2] / np.linalg.norm(surface[:2]), 0.0],
-                        atol=1e-9,
-                        rtol=0,
-                    )
+                patch = composite.attachment_patch(assignment["attachment_patch_id"])
+                if (
+                    assignment.get("docking_surface") != "attachment_patch"
+                    or assignment.get("attachment_component_id") != patch.component_id
+                    or not patch.contains(surface)
+                    or not np.allclose(normal, patch.normal_body, atol=1e-10, rtol=0)
                 ):
-                    return refused(f"{key}: anchor_is_not_on_declared_cylinder_surface")
-                if terminal_handoff is None:
-                    state = finite_vector(
-                        approach.actual_trajectories[key][-1], "Approach state", 6
-                    )
-                    diagnostic = approach.tube_diagnostics[key]
-                    nominal = finite_vector(
-                        diagnostic["nominal_center"][-1], "Current nominal center", 6
-                    )
-                    phi = finite_vector(
-                        diagnostic["phi"][-1], "Current sliding tube", 3
-                    )
-                    omega = finite_vector(
-                        diagnostic["omega"][-1], "Current position tube", 3
-                    )
-                else:
-                    state = finite_vector(
-                        terminal_handoff.states[key], "Final terminal actual state", 6
-                    )
-                    nominal = finite_vector(
-                        terminal_handoff.nominal_centers[key],
-                        "Terminal reference state",
-                        6,
-                    )
-                    phi = finite_vector(
-                        terminal_handoff.phi[key], "Final terminal sliding enclosure", 3
-                    )
-                    omega = finite_vector(
-                        terminal_handoff.omega[key],
-                        "Final terminal position enclosure",
-                        3,
-                    )
+                    return refused(f"{key}: anchor_is_not_on_declared_structural_patch")
+                state = finite_vector(
+                    approach.actual_trajectories[key][-1], "Approach state", 6
+                )
+                diagnostic = approach.tube_diagnostics[key]
+                nominal = finite_vector(
+                    diagnostic["nominal_center"][-1], "Current nominal center", 6
+                )
+                phi = finite_vector(diagnostic["phi"][-1], "Current sliding tube", 3)
+                omega = finite_vector(
+                    diagnostic["omega"][-1], "Current position tube", 3
+                )
                 if np.any(phi < 0) or np.any(omega < 0):
                     return refused(f"{key}: invalid_current_tube")
                 position_radius = float(np.linalg.norm(omega))
@@ -689,31 +431,23 @@ class CaptureModel:
                     )
                     * position_radius
                 )
-                mount = mounting_frame(normal)
-                expected = target_rotation @ mount
-                if chaser_attitudes is None:
-                    chaser_rotation, spin_eci = expected, target_spin_eci
-                else:
-                    attitude, spin = chaser_attitudes[key]
-                    chaser_rotation = Rotation.from_quat(
-                        finite_vector(attitude, "Chaser attitude", 4)
-                    ).as_matrix()
-                    spin_eci = chaser_rotation @ finite_vector(
-                        spin, "Chaser body angular velocity", 3
-                    )
+                expected = target_rotation @ mounting_frame(normal)
+                attitude, spin = chaser_attitudes[key]
+                chaser_rotation = Rotation.from_quat(
+                    finite_vector(attitude, "Chaser attitude", 4)
+                ).as_matrix()
+                spin_eci = chaser_rotation @ finite_vector(
+                    spin, "Chaser body angular velocity", 3
+                )
                 orientation_error = float(
                     Rotation.from_matrix(expected.T @ chaser_rotation).magnitude()
                 )
                 spin_error = float(np.linalg.norm(spin_eci - target_spin_eci))
-                gripper_to_com = (
+                tip_offset = -(
                     target_rotation.T
                     @ chaser_rotation
                     @ np.array([properties.gripper_offset_m, 0.0, 0.0])
                 )
-                if self.options.assume_approach_point_is_capture_reference:
-                    tip_offset, com_offset = np.zeros(3), gripper_to_com
-                else:
-                    tip_offset, com_offset = -gripper_to_com, np.zeros(3)
                 actual_latch_length = float(
                     np.linalg.norm(actual_body + tip_offset - surface)
                 )
@@ -729,65 +463,58 @@ class CaptureModel:
                 speed_bound += self.options.max_spin_error_rad_s * np.linalg.norm(
                     tip_offset
                 )
-                actual_com_body, nominal_com_body = (
-                    actual_body + com_offset,
-                    nominal_body + com_offset,
-                )
                 actual_bus_clearance = float(
-                    np.dot(actual_com_body - surface, normal) - properties.body_radius_m
+                    np.dot(actual_body - surface, normal) - properties.body_radius_m
                 )
                 # The position box is centered at the nominal state, even when
                 # the contained actual endpoint lies on an outward-facing edge.
                 bus_clearance = float(
-                    np.dot(nominal_com_body - surface, normal)
+                    np.dot(nominal_body - surface, normal)
                     - properties.body_radius_m
                     - position_radius
                 )
-                patch_margin = None
-                if composite is not None:
-                    actual_bus_clearance = min(
-                        actual_bus_clearance,
-                        composite.signed_distance(actual_com_body)
-                        - properties.body_radius_m,
-                    )
-                    bus_clearance = min(
-                        bus_clearance,
-                        composite.signed_distance(nominal_com_body)
-                        - properties.body_radius_m
-                        - position_radius,
-                    )
-                    # A successful COM gate also reserves patch edge margin
-                    # for every possible articulating-tip endpoint.
-                    delta = nominal_body + tip_offset - np.asarray(patch.point_body_m)
-                    patch_margin = min(
-                        patch.half_extents_m[0]
-                        - patch.margin_m
-                        - abs(delta @ patch.tangent_u_body)
-                        - position_radius,
-                        patch.half_extents_m[1]
-                        - patch.margin_m
-                        - abs(delta @ patch.tangent_v_body)
-                        - position_radius,
-                    )
-                    # The straight segment must remain separated from every
-                    # other occupied appendage. Distance to a convex solid
-                    # along this short segment is bounded by its midpoint
-                    # distance minus half length (1-Lipschitz).
-                    tip_start = nominal_body + tip_offset
-                    nominal_segment_length = float(np.linalg.norm(tip_start - surface))
-                    for component in composite.components:
-                        if component.id == patch.component_id:
-                            continue
-                        midpoint = (tip_start + surface) / 2
-                        if (
-                            component.signed_distance(midpoint)
-                            - nominal_segment_length / 2
-                            - position_radius
-                            <= 0
-                        ):
-                            return refused(
-                                f"{key}: contact_segment_not_clear_of_{component.id}"
-                            )
+                actual_bus_clearance = min(
+                    actual_bus_clearance,
+                    composite.signed_distance(actual_body) - properties.body_radius_m,
+                )
+                bus_clearance = min(
+                    bus_clearance,
+                    composite.signed_distance(nominal_body)
+                    - properties.body_radius_m
+                    - position_radius,
+                )
+                # A successful COM gate also reserves patch edge margin
+                # for every possible articulating-tip endpoint.
+                delta = nominal_body + tip_offset - np.asarray(patch.point_body_m)
+                patch_margin = min(
+                    patch.half_extents_m[0]
+                    - patch.margin_m
+                    - abs(delta @ patch.tangent_u_body)
+                    - position_radius,
+                    patch.half_extents_m[1]
+                    - patch.margin_m
+                    - abs(delta @ patch.tangent_v_body)
+                    - position_radius,
+                )
+                # The straight segment must remain separated from every
+                # other occupied appendage. Distance to a convex solid
+                # along this short segment is bounded by its midpoint
+                # distance minus half length (1-Lipschitz).
+                tip_start = nominal_body + tip_offset
+                nominal_segment_length = float(np.linalg.norm(tip_start - surface))
+                for component in composite.components:
+                    if component.id == patch.component_id:
+                        continue
+                    midpoint = (tip_start + surface) / 2
+                    if (
+                        component.signed_distance(midpoint)
+                        - nominal_segment_length / 2
+                        - position_radius
+                        <= 0
+                    ):
+                        return refused(
+                            f"{key}: contact_segment_not_clear_of_{component.id}"
+                        )
                 tube_membership = float(
                     min(
                         np.min(omega - np.abs(state[:3] - nominal[:3])),
@@ -822,19 +549,15 @@ class CaptureModel:
                     "whole_tube_bus_surface_clearance_lower_bound_m": bus_clearance,
                     "conservative_bus_surface_clearance_m": bus_clearance,
                     "capture_reference_body_m": actual_body.tolist(),
-                    "actual_center_of_mass_body_m": actual_com_body.tolist(),
-                    "nominal_center_of_mass_body_m": nominal_com_body.tolist(),
+                    "actual_center_of_mass_body_m": actual_body.tolist(),
+                    "nominal_center_of_mass_body_m": nominal_body.tolist(),
                     "gripper_tip_body_m": (actual_body + tip_offset).tolist(),
                     "chaser_rotation_in_assembly": (
                         target_rotation.T @ chaser_rotation
                     ).tolist(),
                     "chaser_body_radius_m": properties.body_radius_m,
                     "surface_anchor_body_m": surface.tolist(),
-                    "approach_position_semantics": (
-                        "capture_reference_explicit_opt_in"
-                        if self.options.assume_approach_point_is_capture_reference
-                        else "chaser_center_of_mass"
-                    ),
+                    "approach_position_semantics": "chaser_center_of_mass",
                 }
                 gate["passed"] = bool(
                     actual_latch_length <= self.options.arm_reach_m
@@ -848,115 +571,47 @@ class CaptureModel:
                     and tip_gap_lower >= 0
                     and actual_bus_clearance >= self.options.minimum_bus_clearance_m
                     and bus_clearance >= self.options.minimum_bus_clearance_m
-                    and (patch_margin is None or patch_margin >= 0)
+                    and patch_margin >= 0
                 )
-                if composite is not None:
-                    gate.update(
-                        attachment_patch_id=patch.id,
-                        geometry_fingerprint=composite.fingerprint,
-                        whole_tube_patch_edge_margin_m=float(patch_margin),
-                        whole_tube_all_component_clearance_lower_bound_m=bus_clearance,
-                    )
+                gate.update(
+                    attachment_patch_id=patch.id,
+                    geometry_fingerprint=composite.fingerprint,
+                    whole_tube_patch_edge_margin_m=float(patch_margin),
+                    whole_tube_all_component_clearance_lower_bound_m=bus_clearance,
+                )
                 gates[key] = gate
                 if not gate["passed"]:
                     return refused(f"{key}: capture_envelope_or_pose_gate_failed")
                 velocity_relative = lvlh_rotation @ (
                     truth.anomaly_rate_rad_s
                     * (state[3:] + np.cross([0, 0, 1.0], state[:3]))
-                ) + np.cross(spin_eci, target_rotation @ com_offset)
-                if not self.options.idealized_instantaneous:
-                    tangent_u, tangent_v = (
-                        (
-                            np.asarray(patch.tangent_u_body),
-                            np.asarray(patch.tangent_v_body),
-                        )
-                        if patch is not None
-                        else (mount[:, 1], mount[:, 2])
+                )
+                contact_members.append(
+                    ContactMember(
+                        key,
+                        properties,
+                        ContactBodyState(
+                            truth.time_s,
+                            truth.position_eci_m + target_rotation @ actual_body,
+                            truth.velocity_eci_m_s + velocity_relative,
+                            Rotation.from_matrix(chaser_rotation).as_quat(),
+                            chaser_rotation.T @ spin_eci,
+                            properties.fuel_kg,
+                        ),
+                        surface,
+                        normal,
+                        np.asarray(patch.tangent_u_body),
+                        np.asarray(patch.tangent_v_body),
+                        self.options.arm_reach_m,
+                        patch.id,
                     )
-                    # mounting_frame's columns are (normal, tangent, binormal),
-                    # so the tangents followed by normal remain right handed.
-                    contact_members.append(
-                        ContactMember(
-                            key,
-                            properties,
-                            ContactBodyState(
-                                truth.time_s,
-                                truth.position_eci_m
-                                + target_rotation @ actual_com_body,
-                                truth.velocity_eci_m_s + velocity_relative,
-                                Rotation.from_matrix(chaser_rotation).as_quat(),
-                                chaser_rotation.T @ spin_eci,
-                                properties.fuel_kg,
-                            ),
-                            surface,
-                            normal,
-                            tangent_u,
-                            tangent_v,
-                            self.options.arm_reach_m,
-                            None if patch is None else patch.id,
-                        )
-                    )
-                tip_before = actual_body + tip_offset
-                correction = surface - tip_before
-                surface_contacts[key] = {
-                    "event": "surface_contact_and_rigid_attachment",
-                    "time_s": truth.time_s,
-                    "anomaly": truth.anomaly,
-                    "target_docking_fixture_required": False,
-                    "surface_point_body_m": surface.tolist(),
-                    "tip_before_contact_body_m": tip_before.tolist(),
-                    "tip_at_contact_body_m": surface.tolist(),
-                    "tip_correction_body_m": correction.tolist(),
-                    "correction_length_m": actual_latch_length,
-                    "whole_tube_reach_bound_m": tube_latch_bound,
-                    "available_tip_reach_m": self.options.arm_reach_m,
-                    "initial_outward_gap_m": float(
-                        np.dot(tip_before - surface, normal)
-                    ),
-                    "whole_tube_initial_outward_gap_lower_bound_m": tip_gap_lower,
-                    "contact_residual_m": float(
-                        np.linalg.norm(tip_before + correction - surface)
-                    ),
-                    "path_model": "Straight articulating-tip segment to the selected hull point; supporting-plane gap remains nonnegative",
-                    "time_model": "Contact and inelastic attachment are coincident idealized events; no finite arm deployment dynamics",
-                }
-                offset_eci = target_rotation @ com_offset
-                com_body = actual_com_body
+                )
                 bus_envelopes[key] = (
-                    actual_com_body,
-                    nominal_com_body,
+                    actual_body,
+                    nominal_body,
                     properties.body_radius_m,
                     position_radius,
                 )
-                # The tip and COM are two points on the same pre-latch rigid bus.
-                velocity_relative = lvlh_rotation @ (
-                    truth.anomaly_rate_rad_s
-                    * (state[3:] + np.cross([0, 0, 1.0], state[:3]))
-                ) + np.cross(spin_eci, offset_eci)
-                inertia_eci = (
-                    chaser_rotation
-                    @ (properties.mass_kg * properties.inertia_per_kg_m2)
-                    @ chaser_rotation.T
-                )
-                inertia_body_per_kg = (
-                    target_rotation.T
-                    @ inertia_eci
-                    @ target_rotation
-                    / properties.mass_kg
-                )
-                elements.append(
-                    MassElement(
-                        key,
-                        properties.dry_mass_kg,
-                        properties.fuel_kg,
-                        inertia_body_per_kg,
-                        com_body,
-                        target_rotation.T @ chaser_rotation,
-                    )
-                )
-                relative_velocities.append(velocity_relative)
-                intrinsic_momenta.append(inertia_eci @ spin_eci)
-                intrinsic_energies.append(float(spin_eci @ inertia_eci @ spin_eci / 2))
             actual_pair_margins = {
                 f"{left}|{right}": float(
                     np.linalg.norm(bus_envelopes[left][0] - bus_envelopes[right][0])
@@ -989,123 +644,44 @@ class CaptureModel:
                 if self.options.gravity_gradient is None
                 else self.options.gravity_gradient
             )
-            if not self.options.idealized_instantaneous:
-                environment = (
-                    self.contact_environment
-                    if contact_environment is None
-                    else contact_environment
-                )
-                contact = FiniteContactSimulator(self.contact_options).run(
-                    target_properties=self.target,
-                    target_state=ContactBodyState(
-                        truth.time_s,
-                        truth.position_eci_m,
-                        truth.velocity_eci_m_s,
-                        truth.quaternion_body_to_eci,
-                        truth.angular_velocity_body_rad_s,
-                    ),
-                    members=contact_members,
-                    geometry=composite
-                    if composite is not None
-                    else {"radius": radius, "half_length": half_length},
-                    mu_m3_s2=truth.mu_m3_s2,
-                    gravity_gradient=gravity_gradient,
-                    feedback=contact_feedback,
-                    environment=environment,
-                    initial_enclosure=contact_initial_enclosure,
-                )
-                audit["finite_contact"] = contact.to_dict()
-                audit["surface_contacts"] = dict(contact.surface_contacts)
-                audit["finite_contact_handoff_eligible"] = bool(contact.success)
-                audit["engaged_pad_count"] = sum(
-                    value.get("engagement_start_time_s") is not None
-                    for value in contact.surface_contacts.values()
-                )
-                audit["attached_chaser_count"] = 0
-                audit["rigid_attachment_completed"] = False
-                if not contact.success:
-                    return refused(contact.message)
-                return self._finite_handoff(
-                    contact,
-                    contact_members,
-                    truth,
-                    gravity_gradient,
-                    gates,
-                    audit,
-                    assumptions,
-                    environment,
-                    composite,
-                )
-            assembly = AttachedAssembly(
-                tuple(elements),
-                truth.mu_m3_s2,
-                self.options.earth_radius_m,
+            contact = FiniteContactSimulator(self.contact_options).run(
+                target_properties=self.target,
+                target_state=ContactBodyState(
+                    truth.time_s,
+                    truth.position_eci_m,
+                    truth.velocity_eci_m_s,
+                    truth.quaternion_body_to_eci,
+                    truth.angular_velocity_body_rad_s,
+                ),
+                members=contact_members,
+                geometry=composite,
+                mu_m3_s2=truth.mu_m3_s2,
+                gravity_gradient=gravity_gradient,
+                feedback=contact_feedback,
+                environment=contact_environment,
+                initial_enclosure=contact_initial_enclosure,
+            )
+            audit["finite_contact"] = contact.to_dict()
+            audit["surface_contacts"] = dict(contact.surface_contacts)
+            audit["finite_contact_handoff_eligible"] = bool(contact.success)
+            audit["engaged_pad_count"] = sum(
+                value.get("engagement_start_time_s") is not None
+                for value in contact.surface_contacts.values()
+            )
+            audit["attached_chaser_count"] = 0
+            audit["rigid_attachment_completed"] = False
+            if not contact.success:
+                return refused(contact.message)
+            return self._finite_handoff(
+                contact,
+                contact_members,
+                truth,
                 gravity_gradient,
-                self.options.max_integration_step_s,
-            )
-            fuel = assembly.initial_fuel_kg
-            mass, center, inertia = assembly.mass_properties(fuel)
-            masses = np.array([element.initial_mass_kg for element in elements])
-            velocities = np.asarray(relative_velocities)
-            com_velocity_relative = masses @ velocities / mass
-            offsets_eci = np.array(
-                [
-                    target_rotation @ (element.position_body_m - center)
-                    for element in elements
-                ]
-            )
-            relative_com_velocities = velocities - com_velocity_relative
-            momentum = np.sum(masses[:, None] * relative_com_velocities, axis=0)
-            angular = np.sum(intrinsic_momenta, axis=0) + np.sum(
-                np.cross(offsets_eci, masses[:, None] * relative_com_velocities), axis=0
-            )
-            final_spin = np.linalg.solve(inertia, target_rotation.T @ angular)
-            before_energy = float(
-                np.sum(intrinsic_energies)
-                + np.sum(masses * np.sum(relative_com_velocities**2, axis=1)) / 2
-            )
-            after_energy = float(final_spin @ inertia @ final_spin / 2)
-            state = AssemblyState(
-                truth.time_s,
-                truth.position_eci_m + target_rotation @ center,
-                truth.velocity_eci_m_s + com_velocity_relative,
-                truth.quaternion_body_to_eci,
-                final_spin,
-                fuel,
-            )
-            audit.update(
-                linear_momentum_residual_kg_m_s=float(np.linalg.norm(momentum)),
-                angular_momentum_residual_kg_m2_s=float(
-                    np.linalg.norm(assembly.angular_momentum_eci(state) - angular)
-                ),
-                pre_latch_angular_momentum_eci_kg_m2_s=angular.tolist(),
-                pre_latch_com_frame_kinetic_energy_j=before_energy,
-                post_latch_rotational_energy_j=after_energy,
-                dissipated_kinetic_energy_j=before_energy - after_energy,
-                target_to_assembly_com_shift_body_m=center.tolist(),
-                capture_anomaly=truth.anomaly,
-                capture_time_s=truth.time_s,
-                approach_qualification_provenance=meta.get(
-                    "qualification_provenance", "recorded ADTMPC mission result"
-                ),
-                target_position_eci_m=truth.position_eci_m.tolist(),
-                target_velocity_eci_m_s=truth.velocity_eci_m_s.tolist(),
-            )
-            if before_energy - after_energy < -1e-10:
-                return refused("capture_energy_audit_failed")
-            audit.update(
-                surface_contacts=surface_contacts,
-                attached_chaser_count=len(surface_contacts),
-                target_interface="Selected bare-hull surface points; no target docking hardware",
-            )
-            return CaptureResult(
-                True,
-                "rigid_latch_completed",
                 gates,
                 audit,
-                tuple(assumptions),
-                assembly,
-                state,
+                assumptions,
+                contact_environment,
+                composite,
             )
         except (KeyError, TypeError, ValueError, IndexError) as error:
             return refused(f"capture_boundary_rejected: {error}")
@@ -1119,8 +695,8 @@ class CaptureModel:
         gates,
         audit,
         assumptions,
-        environment=None,
-        geometry=None,
+        environment,
+        geometry,
     ):
         """Brake relative motion over finite time, then change coordinates only."""
         from orbexa.common.intervals import IntervalBox
@@ -1313,12 +889,14 @@ class CaptureModel:
             post_latch_rotational_energy_j=lock.audit[
                 "final_com_frame_kinetic_energy_j"
             ],
-            lock_projection={
-                "method": "finite_internal_braking_then_coordinate_change",
-                "residual_linear_impulse_kg_m_s": 0.0,
-                "residual_angular_impulse_kg_m2_s": 0.0,
-            },
             carried_assembly_boundary=carried.as_dict(),
+            attachment_sequence=carried.attachment_sequence(
+                assembly,
+                [
+                    (event["member_id"], event["exact_event_time_s"])
+                    for event in continuous["bond_events"]
+                ],
+            ),
             target_interface="Finite compliant carried adhesive pads and finite load-bounded active positioner lock on bare-hull patches",
         )
         assumptions.append(

@@ -119,9 +119,7 @@ tolerance before numerical residual acceptance. A nonzero symmetric free-flight 
 centered on a solid target's surface cannot lie wholly outside that target. The
 approach therefore ends at a standoff: the Envisat mission places each chaser's
 center of mass 0.85 m from its attachment patch along the patch normal, with a
-chaser bounding radius of 0.55 m. The eight-port exercise in
-[physical terminal bounds](physical-terminal.md) uses a 0.165 m standoff with a
-0.15 m radius. Attachment is a separate [finite contact stage](mission-lifecycle.md).
+chaser bounding radius of 0.55 m. Attachment is a separate [finite contact stage](mission-lifecycle.md).
 
 ## Focused literature review and implementation implications
 
@@ -150,9 +148,8 @@ continuous-time obstacle avoidance. The mission therefore admits a performance
 command only after [continuous-flow proofs](continuous-safety.md) cover the
 complete hold, under their declared bounds. Otherwise the stored
 [fleet fallback](fleet-fallback.md) runs under its own certificate.
-The local terminal Riccati penalty is a performance aid. Endpoint dwell and the
-separate [invariant terminal construction](physical-terminal.md) have different
-entry conditions; neither proves feasibility of every subsequent performance NLP.
+The local terminal Riccati penalty is a performance aid. Endpoint dwell does not
+prove feasibility of every subsequent performance NLP.
 
 The optimizer takes one outer RK4 step per interval. Runtime keeps its own
 persistent center and tube. It advances the center to the midpoint of a certified

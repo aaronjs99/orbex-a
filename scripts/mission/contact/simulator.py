@@ -72,7 +72,6 @@ class FiniteContactSimulator:
         feedback: Callable | None = None,
         environment: Callable | None = None,
         initial_enclosure=None,
-        certificate_sink: Callable | None = None,
     ) -> FiniteContactResult:
         """Simulate the finite compliant contact and return a `FiniteContactResult`.
 
@@ -80,8 +79,7 @@ class FiniteContactSimulator:
         fleet; `geometry` supplies the occupied components; `mu_m3_s2` is the
         gravitational parameter (m^3/s^2); `feedback` and `environment` are the
         optional callables described in the class; `initial_enclosure` is a
-        state set or an object with `build(fleet)`; `certificate_sink`, if given,
-        receives step certificates.
+        state set or an object with `build(fleet)`.
         Each step checks the guards, issues commands, takes the interval enclosure
         step and advances the state; the run ends in success when the settling
         dwell is reached, or with a failure message on a guard failure, the
@@ -351,8 +349,6 @@ class FiniteContactSimulator:
                         "finite_contact_whole_step_not_proven: " + certificate.reason,
                         diag,
                     )
-                if certificate_sink is not None:
-                    certificate_sink(certificate.as_dict())
                 # A held controller command does not prescribe the numerical
                 # integration step. The rotational bond can be much stiffer
                 # than the 200 Hz command loop. Keep the same physical hold,
