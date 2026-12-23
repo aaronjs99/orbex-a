@@ -90,8 +90,8 @@ class NonlinearMissionRecorder:
                 "target_orientation_matrix": [
                     list(map(float, row)) for row in estimate.target_orientation_matrix
                 ],
-                "target_orientation_operator_error": float(
-                    estimate.target_orientation_operator_error
+                "target_orientation_operator_error": str(
+                    exact(estimate.target_orientation_operator_error)
                 ),
                 "target_angular_velocity_box": estimate.target_angular_velocity_box.as_dict(),
                 "packet_ids": list(estimate.packet_ids[self._last_packet_count :]),
