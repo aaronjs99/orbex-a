@@ -397,7 +397,9 @@ class AttitudeFlowEncloser:
                     _, rate, _ = clock.evaluate(ar.interval(qb), ar)
                     tau = (ar.scalar(0),) * 3
                     if gravity_gradient:
-                        target = ar.vector(_target_box(target_flow, qb))
+                        target = ar.vector(
+                            _target_box(target_flow, qb, shared_start=True)
+                        )
                         radius = radial(target[:3], model, ar)
                         radial_body = matvec(
                             transpose(_matrix(q, ar)),

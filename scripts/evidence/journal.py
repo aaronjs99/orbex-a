@@ -17,7 +17,7 @@ class ExecutionJournal:
     """
 
     def __init__(self, sink=None):
-        """Store the optional event sink and start with no events or completed records.
+        """Store the optional event sink and start with no completed records.
 
         Inputs:
             sink: callable taking one event dictionary, which can hold certificate
@@ -25,7 +25,6 @@ class ExecutionJournal:
                 memory on the outcome.
         """
         self.sink = sink
-        self.last_event = None
         self.completed = []
 
     def publish(
@@ -49,9 +48,9 @@ class ExecutionJournal:
             target, flows, nominal, navigation_flows, successor_witnesses: stored in
                 the event; the last four default to empty dictionaries.
         Outputs:
-            Sets ``last_event``. With a sink, calls it first and appends only the kind
-            and staged identity to ``outcome.archive_events``; without one, appends the
-            full event. Sink exceptions propagate before any append. Returns the event.
+            With a sink, calls it first and appends only the kind and staged identity to
+            ``outcome.archive_events``; without one, appends the full event. Sink
+            exceptions propagate before any append. Returns the event.
         """
         event = {
             "archive_event_kind": kind,
@@ -65,7 +64,6 @@ class ExecutionJournal:
             if successor_witnesses is None
             else successor_witnesses,
         }
-        self.last_event = event
         # A supplied sink must finish its durable write before returning. With
         # no sink, the bounded current outcome owns the full in-memory events.
         if self.sink is not None:

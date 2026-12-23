@@ -142,7 +142,11 @@ def bound_nominal_coefficients(q_interval, nominal_parameters, precision_bits=12
 
 @dataclass(frozen=True)
 class TargetEphemerisCertificate(FlowCertificate):
-    """FlowCertificate for the target ephemeris, with physical-time [s] boxes."""
+    """FlowCertificate for the target ephemeris, with physical-time [s] boxes.
+
+    State boxes are inertial Cartesian position and velocity (m, m/s), not the
+    reference-frame [p, dp/dq] of the base class.
+    """
 
     physical_time_initial: IntervalBox | None = None
     physical_time_endpoint: IntervalBox | None = None
@@ -191,11 +195,6 @@ class RegionalResidualCertificate:
     def proven(self):
         """Return True when the status is EnclosureStatus.PROVEN."""
         return self.status == EnclosureStatus.PROVEN
-
-    @property
-    def eta_component_box(self):
-        """Return component_bounds, which is None when no box was enclosed."""
-        return self.component_bounds
 
     @property
     def upper_bounds(self):
@@ -249,20 +248,26 @@ def _region(state_box, model):
         )
 
 
-def _target_box(flow, interval):
+def _target_box(flow, interval, *, shared_start=False):
     """Return the hull of target swept states whose segments meet an anomaly interval.
 
+    A flow whose start anomaly is only known to lie in [s0, s1] covers a fixed
+    anomaly for every possible start only on [s1, s0 + hold_width[1]].
+
     Inputs: flow is a proven TargetEphemerisCertificate; interval is the
-    (lower, upper) anomaly range queried.
+    (lower, upper) anomaly range queried; shared_start is true when the query is
+    measured from the flow's own start event, which extends the covered range to
+    [s0, s1 + hold_width[1]].
     Outputs: an IntervalBox. Raises ValueError if flow is not a proven target
-    certificate, the interval leaves [start_anomaly[0], start_anomaly[1] +
-    hold_width[1]], or no segment covers it while hold_width[1] is nonzero. With
-    no covering segment and zero hold width, flow.initial_state is returned.
+    certificate, the interval leaves the covered range, or no segment covers it
+    while hold_width[1] is nonzero. With no covering segment and zero hold width,
+    flow.initial_state is returned.
     """
     if not flow.proven or not isinstance(flow, TargetEphemerisCertificate):
         raise ValueError("A proven nonlinear target ephemeris certificate is required")
     lo, hi = interval
-    if lo < flow.start_anomaly[0] or hi > flow.start_anomaly[1] + flow.hold_width[1]:
+    first, last = flow.start_anomaly if shared_start else flow.start_anomaly[::-1]
+    if lo < first or hi > last + flow.hold_width[1]:
         raise ValueError("Relative query escapes target ephemeris clock coverage")
     selected = [
         segment.swept_state
@@ -301,14 +306,16 @@ class NonlinearFlowEncloser:
         """Restore an encloser without windows."""
         self.__init__(state["config"])
 
-    def _window(self, q_bounds, target_flow, model, clock, ar):
+    def _window(self, q_bounds, target_flow, model, clock, ar, *, shared_start=False):
         """Return the relative field around the target flow on an anomaly interval.
 
-        Raises ValueError if the interval leaves the coverage of the target flow or
-        the target radius leaves the model domain. The caller holds the Arb lock.
+        ``shared_start`` has the meaning of ``_target_box``. Raises ValueError if the
+        interval leaves the coverage of the target flow or the target radius leaves
+        the model domain. The caller holds the Arb lock.
         """
         key = (
             q_bounds,
+            shared_start,
             target_flow.fingerprint,
             model.fingerprint,
             clock.fingerprint,
@@ -317,7 +324,9 @@ class NonlinearFlowEncloser:
         if window is None:
             window = self._windows[key] = RelativeFieldWindow(
                 ar.interval(q_bounds),
-                ar.vector(_target_box(target_flow, q_bounds)),
+                ar.vector(
+                    _target_box(target_flow, q_bounds, shared_start=shared_start)
+                ),
                 model,
                 clock,
                 ar,
@@ -414,12 +423,15 @@ class NonlinearFlowEncloser:
         """Enclose the six-state relative flow for a held input and anomaly span.
 
         Inputs: request is a HeldInputRequest; target_flow supplies the target
-        ephemeris; model is the plant; clock is the reference clock.
+        ephemeris; model is the plant; clock is the reference clock. Equal start
+        intervals in request and target_flow mean one common start event; any other
+        request start is independent of an uncertain target start.
         Outputs: a FlowCertificate whose status is PROVEN, UNRESOLVED or UNAVAILABLE.
         Raises TypeError if request is not a HeldInputRequest.
         """
         if not isinstance(request, HeldInputRequest):
             raise TypeError("Use a HeldInputRequest for the six-state relative core")
+        shared_start = request.start_anomaly == target_flow.start_anomaly
         context = {
             "plant": model.as_dict(),
             "plant_fingerprint": model.fingerprint,
@@ -455,7 +467,9 @@ class NonlinearFlowEncloser:
                 != clock.fingerprint
             ):
                 raise ValueError("Target ephemeris model or clock identity changed")
-            window = self._window(q_bounds, target_flow, model, clock, ar)
+            window = self._window(
+                q_bounds, target_flow, model, clock, ar, shared_start=shared_start
+            )
             rhs = window(state, ar.vector(request.held_input))
             disturbance = ar.vector(request.acceleration_disturbance)
             return rhs[:3] + tuple(a + b for a, b in zip(rhs[3:], disturbance))
@@ -697,9 +711,9 @@ class NonlinearFlowEncloser:
         """Enclose the nonlinear-minus-CH acceleration residual over a state box.
 
         Inputs: q_interval is the anomaly interval; target_flow is a proven target
-        ephemeris; regional_state_box is the six-state region; input_box is the
-        three-component input (checked for dimension only); nominal_parameters
-        defines the CH model.
+        ephemeris that covers it for every possible target start; regional_state_box
+        is the six-state region; input_box is the three-component input (checked for
+        dimension only); nominal_parameters defines the CH model.
         Outputs: a RegionalResidualCertificate, UNAVAILABLE without flint and
         UNRESOLVED on a failed check or enclosure.
         """

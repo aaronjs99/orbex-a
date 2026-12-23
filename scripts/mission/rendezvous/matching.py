@@ -1,4 +1,4 @@
-"""matching.py: Chaser-to-patch matching policies and route-burden equity measures.
+"""matching.py: Chaser-to-patch matching policies.
 
 ``total`` minimizes the summed route length. ``equitable`` first minimizes the
 longest route any chaser flies, then the summed length among those matchings,
@@ -10,7 +10,6 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import numpy as np
-from orbexa.common.equity import burden_equity
 from scipy.optimize import linear_sum_assignment
 
 POLICIES = ("total", "equitable")
@@ -55,18 +54,3 @@ class PatchMatching:
         if best is None:
             raise ValueError("cost matrix is infeasible")
         return best
-
-    @staticmethod
-    def equity(lengths_m) -> dict:
-        """Return ``burden_equity`` of per-chaser route lengths (m).
-
-        Outputs: ``total_m``, ``longest_m``, ``spread_m`` and ``jain_index``.
-        Raises ValueError for an empty, non-finite or negative list.
-        """
-        measures = burden_equity(lengths_m)
-        return {
-            "total_m": measures["total"],
-            "longest_m": measures["largest"],
-            "spread_m": measures["spread"],
-            "jain_index": measures["jain_index"],
-        }

@@ -157,9 +157,7 @@ class MissionRecorder:
                 name: np.asarray(value).tolist()
                 for name, value in profile.forcing.items()
             },
-            "input_tightening": input_tightening_from_profile(
-                profile, self.config.tube.sliding_gains
-            ).tolist(),
+            "input_tightening": input_tightening_from_profile(profile).tolist(),
         }
 
     def record_tube_sample(self, data, state, center, phi, omega, bandwidth) -> None:

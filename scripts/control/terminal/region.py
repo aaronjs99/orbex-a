@@ -9,8 +9,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -165,13 +163,6 @@ class TerminalRegion:
         if not isinstance(value, dict):
             raise TypeError("A terminal region must be an explicit mapping")
         return cls(**value)
-
-    @property
-    def fingerprint(self):
-        """Return the SHA-256 hex digest of the canonical JSON of ``as_dict()``."""
-        return hashlib.sha256(
-            json.dumps(self.as_dict(), sort_keys=True, separators=(",", ":")).encode()
-        ).hexdigest()
 
     def scaled(self, fraction):
         """Return a region with omega and phi multiplied by ``fraction``.

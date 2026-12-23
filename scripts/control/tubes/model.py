@@ -124,7 +124,8 @@ def advance_tube(phi, omega, alpha, lambda_gain, disturbance, step, *, phi_peak=
         else _vector(phi_peak, "phi_peak", nonnegative=True)
     )
     omega_next = np.exp(-gain * step) * omega + gain_weight * peak
-    # Retain exact zero for a zero tube, and round positive endpoints outward.
+    # Retain exact zero for a zero tube. One ulp does not cover every rounding
+    # above: these endpoints seed the NLP, and sensed.py encloses executed tubes.
     phi_next = np.where(phi_next > 0.0, np.nextafter(phi_next, np.inf), 0.0)
     omega_next = np.where(omega_next > 0.0, np.nextafter(omega_next, np.inf), 0.0)
     return phi_next, omega_next
@@ -192,7 +193,7 @@ def held_tube_stage_seed(
 
         Uses terms["disturbance_bound"] (plus the nominal reset forcing when nonzero)
         and the enclosing peak_phi. When reset forcing is nonzero, omega also gains
-        the lambda_gain weight times reset_omega, rounded upward.
+        the lambda_gain weight times reset_omega and one ulp.
 
         Outputs: (next_phi, next_omega).
         """
@@ -286,7 +287,7 @@ def boundary_layer_feedback(A_accel, delta_A, actual, nominal, phi, alpha, lambd
     return -matrix @ error - gain * error[3:] - saturation_gain * saturation
 
 
-def input_tightening_from_profile(tube_profile, lambda_gain=None):
+def input_tightening_from_profile(tube_profile):
     """Return stored ancillary input reserves, never a velocity-error proxy."""
     if tube_profile.input_reserve is None:
         raise ValueError("Tube profile must contain ancillary input_reserve bounds")

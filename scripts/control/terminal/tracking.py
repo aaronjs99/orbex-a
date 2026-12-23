@@ -378,42 +378,6 @@ class TerminalCertificate:
             record["held_policy"] = self.policy.value
         return record
 
-    def contains(self, state: IntervalBox, reference: TerminalReferenceSample) -> bool:
-        """Return True when the state box lies in the terminal set about a reference.
-
-        Requires an admissible certificate, a six-dimensional state, a reference in
-        scope that complies with the bounds, position errors within ``omega`` and
-        sliding variables within ``phi`` over the whole box.
-        """
-        if (
-            not self.admissible
-            or not self.bounds.scope.contains(reference.anomaly)
-            or state.dimension != 6
-        ):
-            return False
-        if not reference.complies(self.bounds):
-            return False
-        for i in range(3):
-            lo_p, hi_p = (
-                state.lower[i] - reference.state[i],
-                state.upper[i] - reference.state[i],
-            )
-            if lo_p < -self.bounds.omega[i] or hi_p > self.bounds.omega[i]:
-                return False
-            lo_s = (
-                state.lower[i + 3]
-                - reference.state[i + 3]
-                + self.bounds.lambda_gain[i] * lo_p
-            )
-            hi_s = (
-                state.upper[i + 3]
-                - reference.state[i + 3]
-                + self.bounds.lambda_gain[i] * hi_p
-            )
-            if lo_s < -self.bounds.phi[i] or hi_s > self.bounds.phi[i]:
-                return False
-        return True
-
 
 def certify_terminal_tracking(
     bounds: TerminalTrackingBounds, *, policy=TerminalFeedforwardPolicy.START_V1
@@ -599,26 +563,6 @@ class TerminalReferenceSample:
         drift = _dot(self.nominal_matrix, self.state)
         return tuple(
             a - d - f for a, d, f in zip(self.acceleration, drift, self.nominal_affine)
-        )
-
-    def complies(self, bounds: TerminalTrackingBounds) -> bool:
-        """Return True when the sample matches the bounds.
-
-        Checks the reference identity, scope, state and nominal matrix magnitude
-        limits, and that the feedforward lies in ``feedforward_range``.
-        """
-        return (
-            self.reference_id == bounds.reference_id
-            and bounds.scope.contains(self.anomaly)
-            and all(
-                abs(v) <= lim for v, lim in zip(self.state, bounds.reference_state_abs)
-            )
-            and all(
-                abs(v) <= lim
-                for row, row_lim in zip(self.nominal_matrix, bounds.nominal_matrix_abs)
-                for v, lim in zip(row, row_lim)
-            )
-            and bounds.feedforward_range.contains(IntervalBox.point(self.feedforward))
         )
 
     def as_dict(self):

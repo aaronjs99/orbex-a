@@ -28,11 +28,15 @@ def load_config(path=None):
         path (str, optional): YAML path, or the relocated checkout's default scenario.
 
     Returns:
-        dict: Parsed configuration dictionary.
+        dict: Parsed configuration dictionary. A file that is not valid YAML raises
+            ValueError.
     """
     if path is None:
         from orbexa.common.layout import default_config_path
 
         path = default_config_path()
     with open(Path(path), "r", encoding="utf-8") as file:
-        return yaml.safe_load(file)
+        try:
+            return yaml.safe_load(file)
+        except yaml.YAMLError as error:
+            raise ValueError(f"Invalid YAML: {error}") from error

@@ -63,7 +63,8 @@ def inverse3(a):
 def square(value, ar):
     """Return an interval enclosing the square of ``value`` using its box endpoints.
 
-    The lower bound is zero when the box contains zero, so it is never negative.
+    If the box contains zero, the result encloses [0, u] and its rounded radius can
+    put the low end slightly below zero.
     ``ar`` is the arithmetic providing ``box`` and ``interval``.
     """
     box = ar.box((value,))

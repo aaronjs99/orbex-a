@@ -650,13 +650,3 @@ class CompositeTerminalGeometry:
             self.fingerprint,
             tuple(evidence),
         )
-
-    def distance_lower(self, point_body):
-        """Return the proven lower bound of the distance from the point to the union.
-
-        Raises ValueError with the certificate reason unless the separation is proven.
-        """
-        certificate = self.point_separation(point_body)
-        if not certificate.admissible:
-            raise ValueError(certificate.reason)
-        return certificate.distance_lower

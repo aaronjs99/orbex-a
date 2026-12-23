@@ -428,7 +428,6 @@ class OnlineFiniteExecutor:
             observations = self.observe(window.start)
             candidate, reason = self._candidate(window, record)
             record["proposal_status"] = reason
-            decision = None
             if candidate is not None:
                 old_plan = self.runtime.active_fallback
                 try:
@@ -445,7 +444,6 @@ class OnlineFiniteExecutor:
                         # gate cannot turn a late product into an active policy.
                         self.runtime.active_fallback = old_plan
                         self.runtime._pending = None
-                        decision = None
                         record.pop("feedback_replacement", None)
                         reason = "LATE_PROPOSAL"
                 except AdmissionContextChanged as error:
@@ -457,18 +455,17 @@ class OnlineFiniteExecutor:
                     reason = "PREPARED_ACTIVATION_REFUSED"
             record["proposal_status"] = reason
             self.runtime.active_fallback.segment_at(window.start, window.hold_width)
-            if decision is None:
-                decision = self.runtime.decide(
-                    observations,
-                    q=window.start,
-                    hold_width=window.hold_width,
-                    failed_attempt=PerformanceAttempt(
-                        reason,
-                        "Independent executor retained the installed finite feedback",
-                        solver_id="asynchronous-source-bound-worker",
-                    ),
-                    refine_fallback_resources=False,
-                )
+            decision = self.runtime.decide(
+                observations,
+                q=window.start,
+                hold_width=window.hold_width,
+                failed_attempt=PerformanceAttempt(
+                    reason,
+                    "Independent executor retained the installed finite feedback",
+                    solver_id="asynchronous-source-bound-worker",
+                ),
+                refine_fallback_resources=False,
+            )
             record["decision_id"], record["command_source"] = (
                 decision.fingerprint,
                 decision.source,

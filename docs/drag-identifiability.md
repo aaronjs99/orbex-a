@@ -86,8 +86,9 @@ it stayed beyond about 17 m, where range noise binds; its closest range was not
 checked here. A guaranteed contraction
 needs an arc longer than the horizon at the range flown. The attached-flight
 and coast arcs last thousands of seconds; the bound does not hide the prior
-there (`resolvable_gap_m_s2` is `5.2e-9` after 600 s at long range), so those
-arcs are where identification should be scheduled.
+there (`resolvable_gap_m_s2` is `5.2e-9` after 600 s at long range, for the
+declared arc that the limits below qualify), so those arcs are where
+identification should be scheduled.
 
 ## Limits
 
@@ -99,6 +100,15 @@ arcs are where identification should be scheduled.
   A command resolved in a frame that itself depends on drag is not modelled.
 - The radius interval, the semi-major-axis bound and the closest range are
   declarations of the caller. A trajectory outside them is not covered.
+- `orbexa-identifiability` takes the radius interval and the axis bound from the
+  configured orbit, the eccentricity prior and the relative position limit of
+  the study's plant. It omits J2, drag and relative velocity. In a numerical J2
+  coast of the Envisat target the osculating axis passes its bound after 160 s,
+  so the 600 s and 6000 s certificates assume an arc that this coast does not
+  stay in. A chaser moving 0.26 m/s faster along track than the target is outside
+  the axis bound from the start. The effect on the numbers is small: bounds wide
+  enough for that coast shorten the 135.6 s horizon to 135.4 s and leave
+  `resolvable_gap_m_s2` at `5.2e-9` after 600 s.
 
 ```bash
 orbexa-identifiability --config config/envisat.yaml --study config/nonlinear-study.json

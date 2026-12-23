@@ -247,7 +247,11 @@ class _Arithmetic(_ArbArithmetic):
     cos = staticmethod(lambda value: value.cos())
 
     def square(self, value):
-        """Return the interval square of a ball, with low end 0 if it contains 0."""
+        """Return a ball enclosing the square of a ball.
+
+        If the input contains 0, the result encloses [0, u] and its rounded radius
+        can put the low end slightly below 0.
+        """
         # flint 0.8's generic power uses log for negative balls, even **2.
         if not value.is_finite():
             raise _ProofUnresolved("Arb returned a nonfinite enclosure")

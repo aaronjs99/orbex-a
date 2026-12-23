@@ -1066,9 +1066,9 @@ class PhysicalTerminalController:
     """Apply the held law with declared numerical reference evaluation errors.
 
     This wrapper uses robust entry membership and the physical sensor budget.
-    The generic exact-reference controller deliberately keeps its stricter
-    contract. A numerical target preview is accepted here only under the
-    explicit evaluation-error assumptions used by the builder.
+    The certificate in tracking.py takes reference values as exact. A numerical
+    target preview is accepted here only under the explicit evaluation-error
+    assumptions used by the builder.
     """
 
     def __init__(self, builder: PhysicalTerminalBoundsBuilder):

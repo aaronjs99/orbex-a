@@ -149,8 +149,9 @@ class NonlinearZeroDriftBounds:
             bound to the target, model, clock, region, scope, extra bound and precision.
             Raises ValueError if the context differs from this model or clock, if the
             target provider does not return a proved same-model and same-clock
-            TargetEphemerisCertificate, or if the piece count would exceed
-            maximum_pieces; the region and clock-domain checks may also raise.
+            TargetEphemerisCertificate that covers the window for every possible
+            target start, or if the piece count would exceed maximum_pieces; the
+            region and clock-domain checks may also raise.
         """
         import flint
 

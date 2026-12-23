@@ -6,7 +6,6 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 from collections.abc import Callable
-from operator import attrgetter
 
 from orbexa.common.intervals import IntervalBox, _exact
 from orbexa.control.fallback.common import _same_plant
@@ -18,7 +17,7 @@ from orbexa.control.fallback.records import (
     PerformanceAttempt,
     PerformanceProposal,
 )
-from orbexa.control.fallback.refuge import _identity, exact_record
+from orbexa.control.fallback.refuge import _absbox, _identity, exact_record
 from orbexa.proofs.reachability import (
     FlowCertificate,
     HeldInputRequest,
@@ -38,6 +37,28 @@ def _intersect(left, right):
     return IntervalBox(lower, upper)
 
 
+def _require_disturbance_source(controller, disturbance, plan_name):
+    """Require a source-authenticated drift bound for a nonzero disturbance.
+
+    Inputs: ``disturbance`` holds three nonnegative acceleration bounds (m/rad^2);
+    zeros need no check. ``plan_name`` starts the error text.
+    Raises ValueError unless the controller's drift-bound provider verifies that its
+    certificate covers the disturbance.
+    """
+    if not any(disturbance):
+        return
+    verifier = getattr(
+        controller.builder.drift_bounds_provider, "verify_certificate_source", None
+    )
+    if (
+        not callable(verifier)
+        or verifier(controller.certificate, disturbance) is not True
+    ):
+        raise ValueError(
+            f"{plan_name} lacks a source-authenticated nonzero acceleration-disturbance bound"
+        )
+
+
 def _require_policy_supports(current, candidate, start, acceleration_disturbance):
     """Context names alone cannot authenticate tighter physical assumptions.
 
@@ -47,12 +68,7 @@ def _require_policy_supports(current, candidate, start, acceleration_disturbance
     Every future segment, not only its entry controller, is checked.
     """
     original = dict(current.segment_at(start).controllers)
-    disturbance = tuple(
-        max(abs(lo), abs(hi))
-        for lo, hi in zip(
-            acceleration_disturbance.lower, acceleration_disturbance.upper
-        )
-    )
+    disturbance = _absbox(acceleration_disturbance)
     for segment in candidate.segments:
         for key, controller in segment.controllers:
             a, b = original[key].certificate.spec, controller.certificate.spec
@@ -77,27 +93,15 @@ def _require_policy_supports(current, candidate, start, acceleration_disturbance
                 raise ValueError(
                     "Successor reduced the original physical sensing-error support"
                 )
-            if any(disturbance):
-                verifier = getattr(
-                    controller.builder.drift_bounds_provider,
-                    "verify_certificate_source",
-                    None,
-                )
-                if (
-                    not callable(verifier)
-                    or verifier(controller.certificate, disturbance) is not True
-                ):
-                    raise ValueError(
-                        "Successor lacks a source-authenticated nonzero acceleration-disturbance bound"
-                    )
+            _require_disturbance_source(controller, disturbance, "Successor")
 
 
 class FleetAdmissionRuntime:
     """Own the admitted fallback, exact clock, fuel and pending fleet decision.
 
     flow_provider(chaser_id, HeldInputRequest) returns a genuine FlowCertificate.
-    flow_identity(flow) supplies plant_fingerprint, target_model_fingerprint,
-    clock_fingerprint and target_flow_fingerprint. Its default reads model_bounds.
+    Its model_bounds supply plant_fingerprint, target_model_fingerprint,
+    clock_fingerprint and target_flow_fingerprint.
     A scheduler must invoke the ready decision independently of a late planner;
     these classes do not implement physical actuator deadlines.
     """
@@ -109,7 +113,6 @@ class FleetAdmissionRuntime:
         *,
         flow_provider: Callable,
         remaining_fuel=None,
-        flow_identity: Callable | None = None,
         acceleration_disturbance: IntervalBox | None = None,
         performance_resource_bound: Callable | None = None,
     ):
@@ -122,14 +125,14 @@ class FleetAdmissionRuntime:
             flow_provider: callable (member id, HeldInputRequest) returning a flow.
             remaining_fuel: optional per-member fuel (kg); defaults to the first
                 segment's available_fuel.
-            flow_identity: optional callable; defaults to reading flow.model_bounds.
-            acceleration_disturbance: optional three-component IntervalBox; defaults
-                to zero.
+            acceleration_disturbance: optional three-component IntervalBox (m/rad^2);
+                defaults to zero.
             performance_resource_bound: optional callable (key, input box, q, h).
 
         Raises ValueError or TypeError if the plan is inadmissible, flow_provider is
         not callable, the observed fleet or fuel fleet differs, the initial enclosure
-        is outside the entry region, or fuel does not cover the fallback.
+        is outside the entry region, the fallback's drift bounds do not cover a nonzero
+        disturbance, or fuel does not cover the fallback.
         """
         if (
             not isinstance(active_fallback, FleetFallbackPlan)
@@ -157,9 +160,6 @@ class FleetAdmissionRuntime:
         self.active_fallback, self.q = active_fallback, q
         self.flow_provider = flow_provider
         self.performance_resource_bound = performance_resource_bound
-        self.flow_identity = (
-            attrgetter("model_bounds") if flow_identity is None else flow_identity
-        )
         self.acceleration_disturbance = acceleration_disturbance or IntervalBox.point(
             (0, 0, 0)
         )
@@ -167,6 +167,10 @@ class FleetAdmissionRuntime:
             raise ValueError(
                 "Additional acceleration disturbance needs three components"
             )
+        disturbance = _absbox(self.acceleration_disturbance)
+        for segment in active_fallback.segments:
+            for _, controller in segment.controllers:
+                _require_disturbance_source(controller, disturbance, "Initial fallback")
         first = active_fallback.segments[0]
         fuel = (
             {key: c.certificate.spec.available_fuel for key, c in first.controllers}
@@ -332,7 +336,12 @@ class FleetAdmissionRuntime:
         if proposal is None:
             self._pending = (fallback, self.active_fallback, None)
             return fallback
+        proposal_id = successor_id = None
         try:
+            if isinstance(proposal, PerformanceProposal):
+                # An altered successor has no valid identity and is refused here.
+                proposal_id = proposal.fingerprint
+                successor_id = proposal.successor.fingerprint
             decision, endpoints = self._admit(
                 proposal, observations, q, h, target_flow_fingerprint
             )
@@ -345,12 +354,8 @@ class FleetAdmissionRuntime:
                 attempt.solver_id,
                 {
                     "original_attempt": exact_record(attempt),
-                    "proposal_id": proposal.fingerprint
-                    if isinstance(proposal, PerformanceProposal)
-                    else None,
-                    "successor_id": proposal.successor.fingerprint
-                    if isinstance(proposal, PerformanceProposal)
-                    else None,
+                    "proposal_id": proposal_id,
+                    "successor_id": successor_id,
                     "exception_type": type(error).__name__,
                     "q": q,
                     "hold_width": h,
@@ -492,7 +497,7 @@ class FleetAdmissionRuntime:
                     "Performance flow is unresolved/incomplete or bound to another request/model/frame"
                 )
             SweptCollisionGuard._check_flow_structure(flow)
-            identity = self.flow_identity(flow)
+            identity = flow.model_bounds
             if (
                 identity.get("plant_fingerprint") != b.context.parameter_set_id
                 or identity.get("target_model_fingerprint") != b.context.target_model_id

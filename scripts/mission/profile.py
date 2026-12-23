@@ -460,6 +460,28 @@ class IndependentTruthCase:
         )
 
 
+def declared_position_limit_m(config, options):
+    """Return the relative position limit (m) of the plant a study declares.
+
+    The limit is 500 m, or the release-centre distance plus 25 m plus the release
+    pattern extent when that is larger.
+    """
+    if options.deployment is None:
+        center = (0.0, 0.0, options.release_distance_m)
+        pitch = options.release_pitch_m
+    else:
+        center = options.deployment.carrier_center_lvlh_m
+        pitch = (
+            config.mpc.min_chaser_separation
+            + 2 * options.deployment.reference_tube_radius_m
+            + options.deployment.separation_buffer_m
+        )
+    return max(
+        500.0,
+        float(np.linalg.norm(center)) + 25.0 + 2 * np.sqrt(config.num_chasers) * pitch,
+    )
+
+
 def reference_environment(
     config,
     *,

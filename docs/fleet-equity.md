@@ -15,8 +15,7 @@ unit and returns:
   `1 / n` when one agent carries everything.
 
 Study metrics report `fuel_equity` from the per-chaser translation fuel debit
-whenever a fuel bound exists. `PatchMatching.equity` reports the same measures
-for route lengths.
+whenever a fuel bound exists.
 
 ## Patch matching
 

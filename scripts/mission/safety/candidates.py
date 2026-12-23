@@ -340,13 +340,10 @@ class PatchRefugeCandidateAttempt:
 class PatchRefugeSearchResult:
     """Outcome of a patch candidate search.
 
-    plan is the first admissible plan or None; references and contexts are (name, value)
-    pairs of that plan; attempts lists every candidate tried.
+    plan is the first admissible plan or None; attempts lists every candidate tried.
     """
 
     plan: FleetFallbackPlan | None
-    references: tuple[tuple[str, C2RefugeReference], ...]
-    contexts: tuple[tuple[str, ControlContext], ...]
     attempts: tuple[PatchRefugeCandidateAttempt, ...]
 
     @property
@@ -355,27 +352,17 @@ class PatchRefugeSearchResult:
         return self.plan is not None and self.plan.certificate.admissible
 
     @property
-    def reference_map(self):
-        """Return the references as a dict keyed by agent name."""
-        return dict(self.references)
-
-    @property
-    def context_map(self):
-        """Return the control contexts as a dict keyed by agent name."""
-        return dict(self.contexts)
-
-    @property
     def early_refusals(self):
         """Copied refusal-only diagnostics, outside admitted identity fields."""
         return exact_record(getattr(self, "_early_refusals", ()))
 
 
-def _patch_search_result(plan, references, contexts, attempts, early_refusals):
+def _patch_search_result(plan, attempts, early_refusals):
     """Build a PatchRefugeSearchResult from the attempts.
 
     early_refusals are attached as a private attribute only when nonempty.
     """
-    value = PatchRefugeSearchResult(plan, references, contexts, tuple(attempts))
+    value = PatchRefugeSearchResult(plan, tuple(attempts))
     if early_refusals:
         object.__setattr__(value, "_early_refusals", tuple(early_refusals))
     return value
@@ -497,7 +484,7 @@ def construct_patch_refuge_candidates(
     for duration in durations:
         for offset in offsets:
             if len(attempts) >= maximum_candidates:
-                return _patch_search_result(None, (), (), attempts, early_refusals)
+                return _patch_search_result(None, attempts, early_refusals)
             references, rebound = {}, {}
             try:
                 displacement = tuple(
@@ -555,13 +542,7 @@ def construct_patch_refuge_candidates(
                         plan.fingerprint,
                     )
                 )
-                return _patch_search_result(
-                    plan,
-                    tuple(references.items()),
-                    tuple(rebound.items()),
-                    attempts,
-                    early_refusals,
-                )
+                return _patch_search_result(plan, attempts, early_refusals)
             except Exception as error:
                 if isinstance(error, RefugeTargetGeometryRefusal):
                     early_refusals.append(error.refusal_evidence)
@@ -574,4 +555,4 @@ def construct_patch_refuge_candidates(
                         (type(error).__name__ + ": " + str(error),),
                     )
                 )
-    return _patch_search_result(None, (), (), attempts, early_refusals)
+    return _patch_search_result(None, attempts, early_refusals)

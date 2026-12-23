@@ -53,9 +53,10 @@ class StudySensorProfile:
         Raises ValueError when a bound is not finite and nonnegative, the range limits
         are not 0 < minimum < maximum, dropout_probability exceeds 1,
         range_noise_relative is at least 1, seed is not a nonnegative int,
-        declaration is blank, randomness_policy is unknown, or a noise epoch/quantum
-        is set without the physical-slot-keyed policy. The keyed policy also builds a
-        PhysicalSlotNoise, which raises for an invalid period, epoch or quantum.
+        declaration is blank or not a string, randomness_policy is unknown, or a noise
+        epoch/quantum is set without the physical-slot-keyed policy. The keyed policy
+        also builds a PhysicalSlotNoise, which raises for an invalid period, epoch or
+        quantum.
         """
         for name in (
             "range_noise_m",
@@ -84,6 +85,7 @@ class StudySensorProfile:
             or isinstance(self.seed, bool)
             or not isinstance(self.seed, int)
             or self.seed < 0
+            or not isinstance(self.declaration, str)
             or not self.declaration.strip()
         ):
             raise ValueError("Invalid bounded synthetic sensor profile")

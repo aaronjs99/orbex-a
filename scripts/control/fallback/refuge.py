@@ -353,7 +353,7 @@ class RefugeTrackingSpec:
 
         Raises ValueError unless start < end, omega, phi, lambda_gain and beta are
         positive 3-vectors, the error and acceleration bounds are nonnegative vectors
-        of lengths 3, 6, 3, 3, 3 and 9, maximum_hold is positive, input_limits is a
+        of lengths 3, 6, 3, 3 and 9, maximum_hold is positive, input_limits is a
         three-dimensional IntervalBox, the fuel bounds are nonnegative, the fuel proof
         reference is non-blank and fuel_assumptions are accepted. Raises TypeError
         unless context is a ControlContext.

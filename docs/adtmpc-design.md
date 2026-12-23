@@ -74,19 +74,21 @@ feedback and damping plus both uncertain-error terms; the optimizer and executor
 share the solved forcing, stage peaks and complete reserve. See theory equations
 (10)–(13) for the construction and its explicit continuous-model assumptions.
 
-Uncertainty is evaluated on an enclosure of the nominal trajectory over each
-held-input interval. Interval forward differentiation and a mean-value bound
-cover nonlinear eccentricity and drag dependence throughout the parameter box;
-one largest-norm corner is insufficient. Positive exponential tube updates
-replace forward-Euler clipping. The ancillary input reserve includes all nominal
-cancellation, sliding feedback, and uncertainty-feedback terms. Empty admissible
-sets cause failure.
+The mission planner sets `Delta_A = 0` and charges the complete difference between
+the nonlinear model and the nominal surrogate to `Delta_d`. One Arb enclosure per
+outer interval covers the local state domain that restricts the NLP, the proven
+target ephemeris and the retained drag intervals; one largest-norm corner is
+insufficient. Positive exponential tube updates replace forward-Euler clipping.
+The ancillary input reserve includes all nominal cancellation, sliding feedback,
+and uncertainty-feedback terms. Empty admissible sets cause failure.
 
-The point estimator may use local optimization. Only the outward-rounded
-interval RK4 membership contractor may remove parameter values. It preserves
-all unevaluated boxes when its work budget expires. Its enclosure guarantee is
-conditional on the recorded held-input RK4 model and configured measurement
-error, rather than a claim about arbitrary physical plants.
+Each point estimate is the midpoint of its retained interval. Only the membership
+contractors remove drag values: they discard a candidate when a proven enclosure
+of the continuous nonlinear flow is disjoint from an observation box, and they
+preserve all unevaluated candidates when the work budget expires. The
+eccentricity interval is narrowed separately, from the `q = 0` observations. The
+enclosure guarantee is conditional on the declared nonlinear plant and configured
+measurement error, rather than a claim about arbitrary physical plants.
 
 ## Moving goal and moving obstacle
 

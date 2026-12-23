@@ -219,11 +219,12 @@ The default call retains the original start-law method and serialized
 dictionaries. An unknown or inconsistent policy/method refuses.
 
 `TerminalHoldReferences` carries both canonical samples and their numerical
-query clocks. `command(..., hold_references=pair)` requires the pair for
-midpoint execution, verifies its exact clock relation and policy, and retains
-both samples in the new command record. The exact-reference controller allows
-no undeclared query displacement. The
-[physical adapter](physical-terminal.md) separately accounts for both numerical
+query clocks. `PhysicalTerminalController.command(..., hold_references=pair)`
+requires the pair for midpoint execution, verifies its exact clock relation and
+policy, and retains both samples in the new command record.
+`TerminalHoldReferences.validate` refuses a query displacement beyond the budget,
+which is zero unless the pair and its caller both declare the same larger value.
+The [physical adapter](physical-terminal.md) separately accounts for both numerical
 evaluation errors. A certificate for one held law cannot silently execute
 the other.
 

@@ -8,7 +8,7 @@ Imports only go downward through these layers: `common`, `models`, `proofs`, `co
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `cli/` | Command-line entrypoints for ORBEX-A. | `common`, `figures/data`, `figures/plots`, `figures/publishing`, `figures/renderers`, `service`, +1 more | none |
+| `cli/` | Command-line entrypoints for ORBEX-A. | `common`, `estimation/membership`, `estimation/navigation`, `evidence`, `figures/data`, `figures/plots`, +6 more | none |
 | `common/` | Shared paths, exact intervals, serialization, IO and geometry helpers. | `numpy`, `pyyaml` | `cli`, `control`, `control/fallback`, `control/mpc`, `control/terminal`, `control/tubes`, +36 more |
 | `control/` | Tubes, MPC formulation, finite fallback, terminal control and proof services. | `common`, `models/dynamics`, `numpy`, `proofs`, `python-flint`, `scipy` | `estimation/membership`, `estimation/navigation`, `evidence/records`, `mission`, `mission/approach`, `mission/approach/deployment`, +10 more |
 | `estimation/` | Sensing, bounded navigation, membership and parameter adaptation. | `common`, `control`, `control/fallback`, `models/dynamics`, `numpy`, `proofs`, +2 more | `mission`, `mission/approach`, `mission/execution`, `mission/online`, `mission/records`, `mission/safety`, +1 more |

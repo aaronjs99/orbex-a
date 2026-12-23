@@ -67,4 +67,3 @@ Here the equitable matching is also shorter in total after sequential routing,
 because the pre-matching lengths that `total` minimizes do not include the
 detours around peers. That is one geometry; it is not a general result. The
 default stays `total`, so existing runs keep their assignment.
-`PatchMatching.equity` returns the four measures for any list of route lengths.

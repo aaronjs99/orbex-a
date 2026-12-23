@@ -29,19 +29,20 @@ The linked estimator keeps one persistent affine actuator hypothesis per
 chaser, rather than assigning unrelated errors to each hold. Its existing
 short mission window still retains every physical drag candidate.
 
-The optional integral membership estimator uses streamed three-position
-integral constraints and shared drag/gain/bias parameters. Exact dual-residual
-certificates authenticate any proposed support contraction or exclusion.
-Physical coefficient enclosures must come from an explicit provider. On the
-closed 66 s history, five longer arcs still give no certified parameter-support
-contraction: all drag-prior corners remain feasible in that affine outer set.
-This is not a proof of full nonlinear indistinguishability. Manufactured
-informative cases qualify the estimator's arithmetic, not useful learning on
-the mission or adaptive superiority.
+The integral membership estimator (`estimation/membership/integral.py`) is kept
+for later identification work; no mission option selects it. It uses streamed
+three-position integral constraints and shared drag/gain/bias parameters. Exact
+dual-residual certificates authenticate any proposed support contraction or
+exclusion. Physical coefficient enclosures must come from an explicit provider.
+On the closed 66 s history, five longer arcs still give no certified
+parameter-support contraction: all drag-prior corners remain feasible in that
+affine outer set. This is not a proof of full nonlinear indistinguishability.
+Manufactured informative cases qualify the estimator's arithmetic, not useful
+learning on the mission or adaptive superiority.
 
 The [drag identifiability bound](drag-identifiability.md) proves that this
-retention is not an estimator defect. For the declared sensors the whole drag
-prior is worst-case indistinguishable for 135.6 s at ranges of 30 m or more,
+retention is not an estimator defect. For the declared sensors and arc the whole
+drag prior is worst-case indistinguishable for 135.6 s at ranges of 30 m or more,
 and the 21 s comparison arms are shorter. No estimator can guarantee a
 contraction on them. L9 therefore closes as Bounded for the approach; the long attached
 and coast arcs are outside the bound and remain the place to identify drag.
