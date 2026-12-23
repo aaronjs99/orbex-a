@@ -158,14 +158,13 @@ class NonlinearMissionAdaptation:
         """Only navigation-accepted, delivered q=0 packets qualify the orbit."""
         if not self.initial_orbit_conditioning_enabled:
             return
-        accepted = frozenset(accepted_packet_ids)
         sensors = frozenset(sensor_fingerprints)
         for packet in packets:
             if (
                 packet.measurement_kind != "chaser_gnss"
                 or packet.acquired_q != (exact(0), exact(0))
                 or packet.packet_id in self.initial_packet_ids
-                or packet.packet_id not in accepted
+                or packet.packet_id not in accepted_packet_ids
                 or packet.quality_status != "VALID"
                 or packet.sensor_model_fingerprint not in sensors
             ):

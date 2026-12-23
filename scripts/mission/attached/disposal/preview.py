@@ -268,7 +268,8 @@ class FiniteBurnThrottlePlanner:
             remaining = state.fuel_kg - flow * active_time
             required_reserve = self.fuel_reserve_fraction * state.fuel_kg
             if (
-                not 0 <= active_time <= elapsed
+                # The integrated burn time carries the solver's own tolerances.
+                not 0 <= active_time <= elapsed * (1 + 1e-9) + 1e-7
                 or active_time > fuel_duration
                 or not np.all(np.isfinite(remaining))
                 or np.any(remaining < required_reserve)

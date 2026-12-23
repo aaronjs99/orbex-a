@@ -286,13 +286,21 @@ class CaptureModel:
 
         Inputs: chasers maps chaser ids to properties; default_chaser applies to ids not
         in chasers. State changes: sets target, chasers, default_chaser, options,
-        contact_options and contact_environment.
+        contact_options and contact_environment. contact_options takes the larger of
+        the two declared minimum bus clearances, for finite contact and for the lock.
         """
         self.target = target or TargetPhysicalProperties()
         self.chasers = dict(chasers or {})
         self.default_chaser = default_chaser or ChaserPhysicalProperties()
         self.options = options or CaptureOptions()
-        self.contact_options = contact_options or FiniteContactOptions()
+        contact_options = contact_options or FiniteContactOptions()
+        self.contact_options = replace(
+            contact_options,
+            minimum_bus_clearance_m=max(
+                self.options.minimum_bus_clearance_m,
+                contact_options.minimum_bus_clearance_m,
+            ),
+        )
         self.contact_environment = contact_environment
 
     def recorded_truth(self, approach) -> CaptureTruth:
@@ -993,15 +1001,7 @@ class CaptureModel:
                     if contact_environment is None
                     else contact_environment
                 )
-                contact = FiniteContactSimulator(
-                    replace(
-                        self.contact_options,
-                        minimum_bus_clearance_m=max(
-                            self.options.minimum_bus_clearance_m,
-                            self.contact_options.minimum_bus_clearance_m,
-                        ),
-                    )
-                ).run(
+                contact = FiniteContactSimulator(self.contact_options).run(
                     target_properties=self.target,
                     target_state=ContactBodyState(
                         truth.time_s,

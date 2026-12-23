@@ -15,12 +15,14 @@ from orbexa.proofs.reachability import FlowCertificate, SweptSegment
 
 
 class _AccelerationMomentLedger:
-    """Bounded exact acceleration moments guarded by current source scalars.
+    """Bounded exact acceleration moments keyed by the scalars of each hold.
 
     Lower and upper acceleration supports have separate scalar moments M0 and
     M1. Their query integral is delta(M1)-q0*delta(M0), exactly the old
     nonnegative segment weights. No interval subtraction or proof identity is
-    cached. Unsupported types or incomplete topology defer to the old scan.
+    cached. A hold's scalars are read once, when the hold first appears; holds are
+    immutable proof records. Unsupported types or incomplete topology defer to the
+    old scan.
     """
 
     def __init__(self):
@@ -66,8 +68,6 @@ class _AccelerationMomentLedger:
             lower, upper = segment.derivative.lower[3:], segment.derivative.upper[3:]
             if any(type(value) is not Fraction for value in lower + upper):
                 return None
-            # Copy primitive integers: tuple aliases or object identities alone
-            # miss forced same-object IntervalBox/Fraction mutations.
             scalars = tuple(
                 part
                 for value in lower + upper
@@ -164,8 +164,14 @@ class _AccelerationMomentLedger:
         if type(history) is not deque or history.maxlen is None or not history:
             return False
         sources = tuple(history)
+        # self.sources keeps these holds alive, so their ids stay unique.
+        known = (
+            dict(zip(map(id, self.sources), self.keys)) if self.owner is history else {}
+        )
         try:
-            keys = tuple(self._key(hold, agent) for hold in sources)
+            keys = tuple(
+                known.get(id(hold)) or self._key(hold, agent) for hold in sources
+            )
         except (KeyError, IndexError, AttributeError, TypeError, ValueError):
             return False
         if any(key is None for key in keys):
@@ -217,17 +223,14 @@ class _AccelerationMomentLedger:
             )
         )
 
-    def integral(self, history, agent, q0, q1):
-        """Return the bounds from integrals() for the single query (q0, q1).
-
-        Outputs: NotImplemented when the ledger cannot serve the history, None when
-        the query lies outside it, otherwise (lower, upper) three-component tuples.
-        """
-        result = self.integrals(history, agent, ((q0, q1),))
-        return result if result is NotImplemented else result[0]
-
     def integrals(self, history, agent, queries):
-        """Check the actual source once for a finite synchronous query batch."""
+        """Return the acceleration-moment bounds for a batch of anomaly queries.
+
+        Inputs: history: the filter's hold deque; queries: (q0, q1) anomaly pairs.
+        Outputs: NotImplemented when the ledger cannot serve the history, otherwise
+        one entry per query: None when it lies outside the retained holds, or the
+        (lower, upper) three-component tuples of _integral_prepared.
+        """
         queries = tuple(queries)
         if any(
             type(q) not in (Fraction, int)

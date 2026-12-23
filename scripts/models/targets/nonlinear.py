@@ -10,7 +10,9 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import copy
+from bisect import bisect_right
 from dataclasses import dataclass
+from operator import itemgetter
 
 import numpy as np
 from orbexa.models.dynamics.attitude import (
@@ -179,19 +181,19 @@ class _NonlinearTargetQueries:
     def _full_state_at(self, q):
         """Return the 14-component state at anomaly ``q``.
 
-        Searches the stored pieces from newest to oldest, then falls back to the
-        current state when ``q`` equals ``current_q``.
+        Uses the newest stored piece that starts at or before ``q``; the pieces are
+        consecutive. Falls back to the current state when ``q`` equals ``current_q``.
 
         Raises ValueError when ``q`` is invalid or not covered by executed truth or
         observed preview, and RuntimeError when the evaluated state is nonfinite.
         """
         value = self._query(q)
-        for lo, hi, solution in reversed(self._pieces):
-            if lo <= value <= hi:
-                state = np.asarray(solution(value), dtype=float)
-                if not np.all(np.isfinite(state)):
-                    raise RuntimeError("Nonlinear target state is nonfinite")
-                return state
+        index = bisect_right(self._pieces, value, key=itemgetter(0)) - 1
+        if index >= 0 and value <= self._pieces[index][1]:
+            state = np.asarray(self._pieces[index][2](value), dtype=float)
+            if not np.all(np.isfinite(state)):
+                raise RuntimeError("Nonlinear target state is nonfinite")
+            return state
         if value == float(self.current_q) and hasattr(self, "_current_state"):
             return self._current_state.copy()
         raise ValueError(
@@ -491,10 +493,6 @@ class NonlinearTargetTruth(_NonlinearTargetQueries):
             float(initial_time_s),
         ]
 
-    def advance(self, end_q):
-        """Propose and commit propagation to ``end_q``; return the new state."""
-        return self.commit_interval(self.propose_interval(end_q))
-
     def propose_interval(self, end_q):
         """Integrate from ``current_q`` to ``end_q`` without committing it.
 
@@ -581,8 +579,6 @@ class NonlinearTargetPreview(_NonlinearTargetQueries):
         self.physical_model_bounds = model_bounds
         self._initialize(template, clock, model_bounds.midpoint_model(), initial_q)
         self.preview_width_q = exact(preview_width_q)
-        self.observation_fingerprints = ()
-        self.pose_operator_error = 2
         initial_state = np.array(
             [
                 float((a + b) / 2)
@@ -602,35 +598,29 @@ class NonlinearTargetPreview(_NonlinearTargetQueries):
         self._predict(self.current_q + self.preview_width_q)
 
     def _predict(self, end):
-        """Integrate from the current state to ``end`` and store the dense piece."""
+        """Integrate from the current state to ``end`` and keep only that dense piece."""
         result = self._integrate(self.current_q, end, self._current_state)
-        self._pieces.append((float(self.current_q), float(end), result.sol))
+        self._pieces = [(float(self.current_q), float(end), result.sol)]
 
-    def update_observation(
-        self, navestimate, current_q=None, target_ephemeris_box=None, preview_end_q=None
-    ):
+    def update_observation(self, navestimate):
         """Reset the preview state from a navigation estimate and predict ahead.
 
         Sets the state to the estimate ephemeris midpoint, the observed orientation
         (composed with the reference-clock rotation) and angular-velocity midpoint,
-        and the physical-time midpoint. Pieces from ``q`` onward are discarded, and
-        ``pose_operator_error`` and ``observation_fingerprints`` are updated before
-        predicting to ``preview_end_q``.
+        and the physical-time midpoint. The previous prediction is replaced by one from
+        the event anomaly through ``preview_width_q``; earlier anomalies can no longer
+        be queried.
 
         Inputs:
             navestimate: Navigation estimate with status "VALID" and matching clock and
                 model fingerprints.
-            current_q: Event anomaly, rad; must equal ``navestimate.exact_event_q``.
-            target_ephemeris_box: Optional six-dimensional replacement for the
-                estimate ephemeris box.
-            preview_end_q: Optional end anomaly, rad; default ``q + preview_width_q``.
 
         Outputs:
             This preview.
 
-        Raises ValueError when the estimate is not valid for this clock and model, the
-        event anomaly is relabeled or earlier than ``current_q``, or the ephemeris
-        box is not six-dimensional.
+        Raises ValueError when the estimate is not valid for this clock and model, its
+        event anomaly is earlier than ``current_q``, or its ephemeris box is not
+        six-dimensional.
         """
         if (
             navestimate.status != "VALID"
@@ -638,16 +628,10 @@ class NonlinearTargetPreview(_NonlinearTargetQueries):
             or navestimate.model_fingerprint != self.physical_model_bounds.fingerprint
         ):
             raise ValueError("A valid same-clock navigation observation is required")
-        q = exact(navestimate.exact_event_q if current_q is None else current_q)
-        if q != exact(navestimate.exact_event_q) or q < self.current_q:
-            raise ValueError(
-                "Observed preview event cannot be relabeled or run backward"
-            )
-        ephemeris = (
-            navestimate.target_ephemeris_box
-            if target_ephemeris_box is None
-            else target_ephemeris_box
-        )
+        q = exact(navestimate.exact_event_q)
+        if q < self.current_q:
+            raise ValueError("Observed preview event cannot run backward")
+        ephemeris = navestimate.target_ephemeris_box
         if ephemeris.dimension != 6:
             raise ValueError("Observed target ephemeris has six SI states")
         rotation = np.asarray(navestimate.target_orientation_matrix, dtype=float)
@@ -674,20 +658,9 @@ class NonlinearTargetPreview(_NonlinearTargetQueries):
             )
             / 2
         )
-        # Truncate obsolete future previews; past intervals remain reproducible
-        # estimates, not a reconstructed truth trajectory.
-        self._pieces = [
-            (lo, min(hi, float(q)), solution)
-            for lo, hi, solution in self._pieces
-            if lo < float(q)
-        ]
         self._current_state, self.current_q = (
             np.r_[state, quaternion, omega, physical_time],
             q,
         )
-        self.pose_operator_error = navestimate.target_orientation_operator_error
-        self.observation_fingerprints = tuple(navestimate.packet_ids)
-        self._predict(
-            q + self.preview_width_q if preview_end_q is None else exact(preview_end_q)
-        )
+        self._predict(q + self.preview_width_q)
         return self

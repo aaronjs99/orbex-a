@@ -1,6 +1,6 @@
 {
   "schema": "orbexa.nonlinear-study.v1",
-  "study_id": "nonlinear-envisat-2026-10-19-v10",
+  "study_id": "nonlinear-envisat-2026-12-23-v11",
   "options": {
     "release_distance_m": 300.0,
     "release_pitch_m": 1.8,
@@ -36,7 +36,7 @@
     "membership_max_flow_evaluations_per_candidate": 256,
     "rendezvous_horizon_steps": 8,
     "docking_horizon_steps": 6,
-    "terminal_activation_distance_m": 0.3,
+    "terminal_activation_distance_m": 0.25,
     "initial_target_orientation_error": 0.02,
     "target_rate_bound_rad_s": 0.08,
     "target_acceleration_bound_rad_s2": 0.005,
