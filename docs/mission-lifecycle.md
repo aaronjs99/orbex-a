@@ -33,36 +33,6 @@ supplies acceleration beyond central gravity through the environment callback;
 configured gravity-gradient torque remains separate. A direct lifecycle without
 that callback uses its declared central-gravity baseline.
 
-## Optional analytical terminal handoff
-
-An optional `PhysicalTerminalHandoff` connects a successful physical terminal
-execution to its exact saved approach. The adapter binds the original file and
-normalized record, unchanged initial fleet states, exact shared anomaly event,
-target/port/parameter context, and the complete command/flow/swept-geometry proof
-chain. Refused or unrelated executions cannot supply a capture endpoint.
-
-`CompleteMissionRunner.complete(approach, terminal_handoff=handoff)` preserves
-the original model predictive control (MPC) result. It uses an explicitly
-combined actual trajectory and target kinematics only for attitude replay and
-conservative translation fuel accounting. No MPC solve or membership update is
-invented during terminal feedback. Attachment uses the literal final terminal
-states and reference-centered tube, with the reference evaluation error added
-outward to both position and sliding envelopes. The physical stages and saved
-lifecycle retain the compact handoff provenance. This finite certified window
-remains conditional on its declared analytical plant and target bounds; it does
-not certify a different orbital plant.
-
-Only `PhysicalTerminalHandoff.from_files` builds this object. It reads the saved
-approach and the saved terminal record. In this version it refuses every approach
-that the package records: it needs an enclosure of every chaser's state at the
-exact end of the approach (`endpoint_boxes`), and no module writes one to the
-approach record. The guide `terminal-handoff.md` in this folder gives an example,
-the complete checks and this limit.
-
-This optional analytical reproduction path does not supply nonlinear mission
-evidence. Its attachment stage still uses finite contact by default. Only
-`CaptureOptions.idealized_instantaneous=True` selects instantaneous reproduction.
-
 ## Interfaces and state conventions
 
 `CaptureModel`, `DetumblingSimulator`, and `DeorbitSimulator` are independently
@@ -206,12 +176,8 @@ lock brakes the relative motion that remains.
 The approach controls translation; the separate
 [chaser attitude controller](chaser-attitude.md) records actual bounded nozzle
 couples, quaternion/spin evolution and fuel. The complete runner requires that
-controller's successful final attitudes and rates. A direct capture call without
-physical chaser attitudes refuses by default. Callers may also explicitly set
-`assume_attitude_matched=True` for a labeled idealization. The latter assumes
-exact alignment to each mounting frame and exact matching of the physical target
-spin. It remains visible in the saved assumptions and is not an attitude-control
-validation. The nonlinear adapter uses causal past navigation observations for
+controller's successful final attitudes and rates. The nonlinear adapter uses causal
+past navigation observations for
 the separate attitude replay and declared biased contact observations. Actual
 physical states determine its final gates.
 
@@ -234,38 +200,14 @@ the motion of each body, and compare them with the same bond capacities. A faile
 check also stops the mission. None of these results qualifies a real structure or
 adhesive.
 
-### Explicit instantaneous reproduction
-
-Only `CaptureOptions.idealized_instantaneous=True` selects the following ideal
-articulating-tip path and coincident inelastic latch. It has no finite deployment
-time, compliant force history, adhesive law or strength qualification. The
-analytic geometry and conservation formulas below are reproduction checks;
-they do not replace the ordinary finite-contact history or gates.
-
-Let `a` be a selected bare-hull point, `n` its outward supporting normal and
-`t₀` the actual tip before contact, all in target body coordinates. The remaining
-tip correction is `a − t₀`, already bounded by the reach gate. The idealized
-contact path uses a progress variable `ξ ∈ [0,1]`:
-
-$$
-t(\xi)=t_0+\xi(a-t_0),\qquad
-n^T[t(\xi)-a]=(1-\xi)n^T(t_0-a)\ge0.
-$$
-
-The same supporting-plane argument holds for every tip in the admitted position
-box. Thus the tip closes to the surface without entering the solid, while the
-whole COM tube retains bus clearance. Saved `surface_contacts` record each
-assigned point, pre-contact tip, correction vector, reach bound, final zero-gap
-contact point and event clock. Contact and rigid attachment are coincident
-idealized events; no finite deployment time, adhesive law or gripper hardware
-performance is inferred. This is an explicit mission-planning abstraction.
+### Mass properties of the assembly
 
 Let `m_i`, `p_i`, `v_i`, `J_i`, and `ω_i` denote the component wet mass, centroid,
 velocity, centroidal inertia in common body axes, and inertial spin. Let `M`
 be total mass, `c` the combined COM, `V` its momentum velocity, and `d_i=p_i-c`
 the component lever arm. All positions in the following expressions share
-one inertial or body basis as appropriate. The composite inertia and its
-pre-latch angular momentum about the combined COM are:
+one inertial or body basis as appropriate. The mass, COM, momentum velocity,
+composite inertia and angular momentum about the combined COM are:
 
 $$
 M=\sum_i m_i,\quad c=M^{-1}\sum_i m_ip_i,\quad
@@ -278,21 +220,12 @@ H=\sum_i\left[J_i\omega_i+d_i\times m_i(v_i-V)\right].
 $$
 
 All intrinsic spin momenta, including the chasers', and all lever arms are
-retained. The post-latch spin is `J⁻¹H`, after the explicit frame conversion.
-The actual COM positions remain in place at this idealized latch; only their
-velocities change through the ideal inelastic impulse. The reported
-kinetic loss is pre-latch kinetic energy in the combined COM frame minus the
-resulting rigid rotational energy. Linear and angular momentum residuals,
-COM shift, and dissipated energy are recorded. Latch loads, impulse duration,
-flexibility, arm inertia, and mechanical strength remain unresolved in this
-instantaneous reproduction. The finite model separately bounds contact and lock
-loads within its stated scope of rigid bodies and massless arms.
+retained.
 
 Whole-tube bus and pair gates are centered on the **recorded nominal COM**,
 using the current component radii; actual-vehicle gates are checked separately.
 Centering those boxes on an outward-displaced actual state could incorrectly
-admit an inward unsafe corner. An explicitly declared tip-reference input also
-uses the physical chaser rotation to recover the COM offset.
+admit an inward unsafe corner.
 
 ## External torque, force allocation, and fuel
 
@@ -396,7 +329,7 @@ within 1200 s. A control step counts toward this dwell only when the rate is
 within the limit at its start and at its end. When the assembly carries an
 enclosure, as after every finite capture, the whole set of possible rates during
 the step must also stay within the limit. A step that does not count resets the
-dwell to zero. Without an enclosure, as after an instantaneous latch, only the
+dwell to zero. Without an enclosure, as in a direct call with one state, only the
 step endpoints are checked, which is not a continuous-time proof. Both orbital
 translation and quaternion attitude continue through this phase.
 
@@ -517,7 +450,7 @@ crossing is established in one of two ways:
   inside such a hold is therefore not accepted. The holds are not cut at the
   interface, so the last hold can end slightly below 120 km. That hold closes the
   bracket; it is not a model of atmospheric flight.
-- **State without an enclosure**, as after an instantaneous latch. An event root
+- **State without an enclosure**, as in a direct call with one state. An event root
   locates the crossing, both in the coast and in the powered phase, and the run
   stops there.
 
@@ -570,59 +503,17 @@ def complete(approach, runner, closed_hold_archive):
     )
 ```
 
-`hold_records` can be left out when the runner kept its own journal
-(`retain_journal=True`, the default). To continue a saved approach without its
-runner, leave out `nonlinear_runner` and supply `model`, `clock`, `design` and
-`hold_records`.
-
-An incomplete approach returns an incomplete result. Every other continuation,
-from a live runner or from saved inputs, must pass the arrival and source checks in
+An incomplete approach returns an incomplete result. Every other continuation must
+pass the arrival and source checks in
 [the nonlinear continuation contract](finite-contact.md#nonlinear-mission-continuation).
 A check that fails before the first stage raises `ValueError`. A refusal in a
 later stage returns an unsuccessful result that keeps the completed stages.
 
-The following is explicitly idealized analytical reproduction:
-
-```python
-from functools import partial
-
-from orbexa.mission.attached.propulsion import ThrusterSystem
-from orbexa.mission.contact.capture import CaptureModel, CaptureOptions
-from orbexa.mission.lifecycle.stages import MissionLifecycle, MissionLifecycleStore
-
-engine = MissionLifecycle(
-    capture=CaptureModel(
-        options=CaptureOptions(
-            assume_attitude_matched=True,
-            idealized_instantaneous=True,
-        )
-    ),
-    propulsion_factory=partial(
-        ThrusterSystem.for_assembly,
-        translation_force_n=10.0,
-        specific_impulse_s=300.0,
-    ),
-)
-
-
-def run_lifecycle(qualified_physical_approach, output_directory):
-    result = engine.run(qualified_physical_approach)
-    return MissionLifecycleStore.save(result, output_directory)
-```
-
-`save` writes `lifecycle_data.json` and returns its path. The explicit attitude
-and instantaneous-contact assumptions in this example are retained in the result.
-
-`CompleteMissionRunner` in `orbexa.mission.lifecycle.coordinator` joins the same
-stages without the attitude idealization. It replays the bounded attitude
-controller of every chaser and refuses `assume_attitude_matched=True`. It also
-refuses `assume_approach_point_is_capture_reference=True`, because the approach
-positions must be the chaser centers of mass.
+`CompleteMissionRunner` in `orbexa.mission.lifecycle.coordinator` joins the stages. It
+replays the bounded attitude controller of every chaser before the attachment.
 `CompleteMissionOptions.input_component_bound` is required. It bounds each
-component of every held translational command, in m/rad², for the default
-propellant allowance. Finite contact is the default; only
-`idealized_instantaneous=True` in `capture_options` selects the instantaneous
-latch.
+component of every held translational command, in m/rad². The approach positions are
+the chaser centers of mass.
 
 No installed command runs this class alone. The `orbexa-run-nonlinear` command and
 every live job of `orbexa-serve-studio` run the nonlinear approach and then

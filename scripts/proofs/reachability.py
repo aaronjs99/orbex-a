@@ -1,12 +1,12 @@
-"""reachability.py: Validated continuous held-input flow and swept collision certificates.
+"""reachability.py: Validated continuous held-input flow certificates.
 
 This module encloses the *continuous ODE*, not an RK4 map.  Its optional
 ``python-flint`` dependency supplies Arb ball arithmetic; no binary64
 transcendental evaluation participates in a proof.  See
 ``docs/continuous-safety.md`` for the theorem, units and conditional scope.
 
-Only ``PROVEN`` flows and ``PROVEN_SAFE`` collision decisions permit execution.
-An unresolved enclosure, missing dependency or nonseparating box never does.
+Only ``PROVEN`` flows permit execution. An unresolved enclosure or a missing
+dependency never does.
 
 Copyright: Aaron John Sabu
 """
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import itertools
 from bisect import bisect_left, bisect_right
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from fractions import Fraction
@@ -279,6 +278,73 @@ class FlowCertificate(CanonicalRecord):
     def segments_meeting(self) -> SegmentIndex:
         """Return the callable (lower, upper) that selects segments by anomaly."""
         return SegmentIndex(self.segments)
+
+    def check_structure(self):
+        """Check that the segments enclose the whole hold without gaps.
+
+        Raises ValueError or TypeError for a missing or wrongly sized box, a negative
+        hold, a gap in time, or a segment whose boxes break the state chain.
+        """
+        for box in (self.initial_state, self.endpoint, self.swept_state):
+            if not isinstance(box, IntervalBox) or box.dimension != 6:
+                raise ValueError(
+                    "A proved flow requires six-state initial, endpoint and swept boxes"
+                )
+        start, hold = (
+            _pair(self.start_anomaly, "flow start"),
+            _pair(self.hold_width, "flow hold"),
+        )
+        if hold[0] < 0:
+            raise ValueError("A proved flow cannot have a negative hold")
+        if not self.segments:
+            if (
+                hold[1] != 0
+                or self.endpoint != self.initial_state
+                or self.swept_state != self.initial_state
+            ):
+                raise ValueError(
+                    "Only an exact zero-width flow can omit continuous segments"
+                )
+            return
+        offset, previous = Fraction(0), self.initial_state
+        for segment in self.segments:
+            if not isinstance(segment, SweptSegment):
+                raise TypeError("Continuous coverage requires SweptSegment records")
+            lo, hi = _pair(segment.offset, "segment offset")
+            if lo != offset or hi <= lo:
+                raise ValueError(
+                    "Continuous segments must partition the complete hold without gaps"
+                )
+            qlo, qhi = _pair(segment.anomaly, "segment anomaly")
+            if qlo > start[0] + lo or qhi < start[1] + hi:
+                raise ValueError(
+                    "Segment anomaly does not cover its declared clock and offset"
+                )
+            for box in (
+                segment.initial_state,
+                segment.swept_state,
+                segment.endpoint,
+                segment.picard_image,
+                segment.derivative,
+            ):
+                if not isinstance(box, IntervalBox) or box.dimension != 6:
+                    raise ValueError(
+                        "Continuous segment boxes must all have six states"
+                    )
+            if (
+                not segment.initial_state.contains(previous)
+                or not segment.swept_state.contains(segment.initial_state)
+                or not segment.swept_state.contains(segment.endpoint)
+                or not self.swept_state.contains(segment.swept_state)
+            ):
+                raise ValueError(
+                    "Continuous segment boxes do not enclose their complete state chain"
+                )
+            offset, previous = hi, segment.endpoint
+        if offset != hold[1] or not self.swept_state.contains(self.endpoint):
+            raise ValueError(
+                "Continuous segments do not cover the complete hold and final successor"
+            )
 
     def as_dict(self, *, include_segments: bool = True) -> dict:
         """Return the certificate as strings and nested dicts, optionally with segments.
@@ -575,553 +641,4 @@ class ValidatedFlowEncloser:
             candidate = ar.inflate(
                 tuple(y.union(p) for y, p in zip(candidate, image)), self.config
             )
-        return None
-
-
-@dataclass(frozen=True)
-class RotatingCylinderBounds:
-    """Occupied solid cylinder, bounded pose at hold start and motion rates.
-
-    Orientation is an XYZ Euler-angle box for active Rx*Ry*Rz, or a matrix M
-    with a declared operator-norm error ||M-R_start||_2. The matrix entries
-    are exact rationals; a computed floating rotation usually needs positive
-    error. This bound must enclose sensing/integration error independently.
-    The rate bounds *relative angular velocity per anomaly*, not an individual
-    Euler rate. Center speed bounds translation in this common frame. Radius
-    and half-length are conservative physical upper bounds in metres.
-    """
-
-    radius: Any
-    half_length: Any
-    orientation_at_start: IntervalBox = field(
-        default_factory=lambda: IntervalBox.point((0, 0, 0))
-    )
-    center_at_start: IntervalBox = field(
-        default_factory=lambda: IntervalBox.point((0, 0, 0))
-    )
-    angular_rate_per_anomaly: Any = 0
-    center_speed_per_anomaly: Any = 0
-    orientation_matrix_at_start: tuple[tuple[Any, ...], ...] | None = None
-    orientation_matrix_error: Any = 0
-    frame: str = FRAME
-    scope: str = "Declared geometry and pose/rate bounds over this complete hold"
-
-    def __post_init__(self):
-        """Validate and normalise the cylinder geometry and pose bounds.
-
-        Raises ValueError for wrong box dimensions, a negative scalar, a matrix that
-        is not 3x3, both Euler bounds and a matrix being given, a matrix inconsistent
-        with its declared error (Gram deviation or sign of determinant), a matrix
-        error without a matrix, or an empty frame or scope.
-        """
-        if (
-            self.orientation_at_start.dimension != 3
-            or self.center_at_start.dimension != 3
-        ):
-            raise ValueError("Cylinder orientation and center boxes have dimension 3")
-        for name in (
-            "radius",
-            "half_length",
-            "angular_rate_per_anomaly",
-            "center_speed_per_anomaly",
-            "orientation_matrix_error",
-        ):
-            value = _exact(getattr(self, name))
-            if value < 0:
-                raise ValueError(f"{name} must be nonnegative")
-            object.__setattr__(self, name, value)
-        if self.orientation_matrix_at_start is not None:
-            matrix = tuple(
-                tuple(map(_exact, row)) for row in self.orientation_matrix_at_start
-            )
-            if len(matrix) != 3 or any(len(row) != 3 for row in matrix):
-                raise ValueError("Orientation matrix must have shape (3,3)")
-            if self.orientation_at_start != IntervalBox.point((0, 0, 0)):
-                raise ValueError(
-                    "Supply either Euler-angle bounds or a matrix with an error bound"
-                )
-            # Necessary compatibility conditions for existence of a proper R
-            # satisfying ||M-R||_2 <= error. The bound itself remains an
-            # explicit pose assumption, not an estimate of sensor/ODE error.
-            error = self.orientation_matrix_error
-            limit = 2 * error + error * error
-            for i in range(3):
-                for j in range(3):
-                    gram = sum(matrix[k][i] * matrix[k][j] for k in range(3))
-                    if abs(gram - int(i == j)) > limit:
-                        raise ValueError(
-                            "Orientation matrix is incompatible with its declared error"
-                        )
-            determinant = (
-                matrix[0][0]
-                * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
-                - matrix[0][1]
-                * (matrix[1][0] * matrix[2][2] - matrix[1][2] * matrix[2][0])
-                + matrix[0][2]
-                * (matrix[1][0] * matrix[2][1] - matrix[1][1] * matrix[2][0])
-            )
-            if error < 1 and determinant <= 0:
-                raise ValueError(
-                    "Orientation matrix cannot be close to a proper rotation"
-                )
-            object.__setattr__(self, "orientation_matrix_at_start", matrix)
-        elif self.orientation_matrix_error != 0:
-            raise ValueError("A matrix error bound requires an orientation matrix")
-        if not self.frame or not self.scope:
-            raise ValueError("Explicit geometry frame and bound scope are required")
-
-    def as_dict(self) -> dict:
-        """Return the geometry and pose bounds as strings and nested dicts."""
-        return {
-            "radius": str(self.radius),
-            "half_length": str(self.half_length),
-            "orientation_at_start": self.orientation_at_start.as_dict(),
-            "center_at_start": self.center_at_start.as_dict(),
-            "angular_rate_per_anomaly": str(self.angular_rate_per_anomaly),
-            "center_speed_per_anomaly": str(self.center_speed_per_anomaly),
-            "orientation_matrix_at_start": (
-                tuple(tuple(map(str, row)) for row in self.orientation_matrix_at_start)
-                if self.orientation_matrix_at_start is not None
-                else None
-            ),
-            "orientation_matrix_error": str(self.orientation_matrix_error),
-            "frame": self.frame,
-            "scope": self.scope,
-        }
-
-
-class GuardStatus(str, Enum):
-    """Outcome of a collision check: proven safe, unresolved or backend unavailable."""
-
-    PROVEN_SAFE = "PROVEN_SAFE"
-    UNRESOLVED = "UNRESOLVED"
-    UNAVAILABLE = "UNAVAILABLE"
-
-
-@dataclass(frozen=True)
-class CollisionCertificate:
-    """Result of a swept collision check with the evidence behind it.
-
-    Lengths (``body_radii``, ``clearance``, ``minimum_pair_center_distance``) are
-    in m, stored as strings. ``evidence`` holds per-segment target and pair
-    separation records, and ``flow_fingerprints`` identifies the checked flows.
-    """
-
-    status: GuardStatus
-    reason: str
-    evidence: tuple[dict, ...] = ()
-    target_bounds: dict | None = None
-    body_radii: tuple[str, ...] = ()
-    clearance: str = "0"
-    minimum_pair_center_distance: str = "0"
-    method: str = "arb-swept-separation-v1"
-    flow_fingerprints: tuple[str, ...] = ()
-
-    @property
-    def admissible(self) -> bool:
-        """Return True when the status is PROVEN_SAFE."""
-        return self.status == GuardStatus.PROVEN_SAFE
-
-    def as_dict(self) -> dict:
-        """Return the certificate as a dict with the status as its string value."""
-        return {
-            "status": self.status.value,
-            "reason": self.reason,
-            "method": self.method,
-            "evidence": self.evidence,
-            "target_bounds": self.target_bounds,
-            "body_radii": self.body_radii,
-            "clearance": self.clearance,
-            "minimum_pair_center_distance": self.minimum_pair_center_distance,
-            "flow_fingerprints": self.flow_fingerprints,
-        }
-
-
-class SweptCollisionGuard:
-    """Separate every swept position box from target and other finite bodies.
-
-    Chasers are enclosed by physical balls. A failed separating-plane search
-    means UNRESOLVED, not a claim of collision. Pair separation uses exact
-    rational box distance and handles different integration partitions.
-    """
-
-    def __init__(self, *, precision_bits: int = 128):
-        """Store the Arb working precision.
-
-        Raises ValueError unless precision_bits is an integer of at least 64.
-        """
-        if (
-            isinstance(precision_bits, bool)
-            or not isinstance(precision_bits, Integral)
-            or precision_bits < 64
-        ):
-            raise ValueError("Use an integer precision_bits >= 64")
-        self.precision_bits = precision_bits
-
-    def check(
-        self,
-        flows: Sequence[FlowCertificate],
-        body_radii: Sequence[Any],
-        *,
-        target: RotatingCylinderBounds | None = None,
-        clearance: Any = 0,
-        minimum_pair_center_distance: Any = 0,
-        normals: Sequence[Sequence[Any]] = (),
-    ) -> CollisionCertificate:
-        """Check that swept chaser positions stay separated from target and each other.
-
-        Inputs: proved flows, one physical radius per flow (m), an optional
-        rotating cylinder target, a nonnegative clearance (m), a minimum pair
-        center distance (m) and extra separating normals (3-vectors).
-        Outputs: PROVEN_SAFE only if every flow is a PROVEN FlowCertificate with
-        valid continuous coverage, frames and clock bounds agree, and a separation
-        margin is proved for every segment against the target and every overlapping
-        segment pair. Otherwise UNRESOLVED (invalid flow, no geometry supplied, or
-        no separation found) or UNAVAILABLE (python-flint missing).
-        Raises ValueError for an empty or mismatched flow/radius list, negative
-        radius, clearance or distance, or a zero or non-3D normal.
-        """
-        flows, radii, clearance = (
-            tuple(flows),
-            tuple(map(_exact, body_radii)),
-            _exact(clearance),
-        )
-        pair_distance = _exact(minimum_pair_center_distance)
-        if (
-            not flows
-            or len(flows) != len(radii)
-            or any(r < 0 for r in radii)
-            or clearance < 0
-            or pair_distance < 0
-        ):
-            raise ValueError(
-                "A nonnegative physical radius is required per flow, with nonnegative clearance"
-            )
-        common = {
-            "target_bounds": target.as_dict() if target else None,
-            "body_radii": tuple(map(str, radii)),
-            "clearance": str(clearance),
-            "minimum_pair_center_distance": str(pair_distance),
-        }
-        if any(not isinstance(flow, FlowCertificate) for flow in flows):
-            return CollisionCertificate(
-                GuardStatus.UNRESOLVED, "Every flow must be a FlowCertificate", **common
-            )
-        if any(
-            not isinstance(flow.status, EnclosureStatus) or not flow.proven
-            for flow in flows
-        ):
-            return CollisionCertificate(
-                GuardStatus.UNRESOLVED, "Every flow must first be PROVEN", **common
-            )
-        try:
-            for flow in flows:
-                self._check_flow_structure(flow)
-            common["flow_fingerprints"] = tuple(flow.fingerprint for flow in flows)
-        except (
-            ValueError,
-            TypeError,
-            OverflowError,
-            AttributeError,
-            RecursionError,
-        ) as error:
-            # Cached evidence with missing coverage, nonfinite metadata or an
-            # overflowing export cannot grant admission. In particular, an
-            # unresolved flow must not fail while merely hashing its metadata.
-            return CollisionCertificate(
-                GuardStatus.UNRESOLVED,
-                f"Flow identity or continuous coverage cannot be validated: {type(error).__name__}: {error}",
-                **common,
-            )
-        first = flows[0]
-        if any(
-            flow.initial_state.dimension != 6
-            or flow.frame != first.frame
-            or flow.start_anomaly != first.start_anomaly
-            or flow.hold_width != first.hold_width
-            for flow in flows
-        ) or (target and target.frame != first.frame):
-            return CollisionCertificate(
-                GuardStatus.UNRESOLVED,
-                "Incompatible state dimensions, frames, or common clock bounds",
-                **common,
-            )
-        if target is None and len(flows) == 1:
-            return CollisionCertificate(
-                GuardStatus.UNRESOLVED, "No occupied geometry was supplied", **common
-            )
-        fixed_normals = tuple(tuple(map(_exact, n)) for n in normals)
-        if any(len(n) != 3 or not any(n) for n in fixed_normals):
-            raise ValueError("Separating normals must be nonzero three-vectors")
-        try:
-            import flint
-        except ImportError as error:
-            return CollisionCertificate(
-                GuardStatus.UNAVAILABLE, f"python-flint is required: {error}", **common
-            )
-        with _ARB_LOCK, flint.ctx.workprec(self.precision_bits):
-            ar, evidence = _ArbArithmetic(flint), []
-            try:
-                for index, (flow, radius) in enumerate(zip(flows, radii)):
-                    if target:
-                        for segment in self._segments(flow):
-                            proof = self._target_segment(
-                                segment, radius + clearance, target, fixed_normals, ar
-                            )
-                            if proof is None:
-                                return CollisionCertificate(
-                                    GuardStatus.UNRESOLVED,
-                                    f"No target separation proved for chaser {index}, offset {segment.offset}",
-                                    tuple(evidence),
-                                    **common,
-                                )
-                            evidence.append(
-                                {"kind": "target", "chaser": index, **proof}
-                            )
-                for i in range(len(flows)):
-                    for j in range(i + 1, len(flows)):
-                        for left in self._segments(flows[i]):
-                            for right in self._segments(flows[j]):
-                                overlap = (
-                                    max(left.offset[0], right.offset[0]),
-                                    min(left.offset[1], right.offset[1]),
-                                )
-                                if overlap[0] > overlap[1]:
-                                    continue
-                                distance2 = self._box_distance_squared(
-                                    left.swept_state.slice(0, 3),
-                                    right.swept_state.slice(0, 3),
-                                )
-                                required = max(
-                                    radii[i] + radii[j] + clearance, pair_distance
-                                )
-                                if distance2 <= required * required:
-                                    return CollisionCertificate(
-                                        GuardStatus.UNRESOLVED,
-                                        f"No swept pair separation proved for chasers {i}/{j}, offset {overlap}",
-                                        tuple(evidence),
-                                        **common,
-                                    )
-                                evidence.append(
-                                    {
-                                        "kind": "pair",
-                                        "chasers": (i, j),
-                                        "offset": tuple(map(str, overlap)),
-                                        "distance_squared_lower": str(distance2),
-                                        "required_distance": str(required),
-                                    }
-                                )
-            except _ProofUnresolved as error:
-                return CollisionCertificate(
-                    GuardStatus.UNRESOLVED, str(error), tuple(evidence), **common
-                )
-        return CollisionCertificate(
-            GuardStatus.PROVEN_SAFE,
-            "Strict separation proved throughout every overlapping continuous swept interval",
-            tuple(evidence),
-            **common,
-        )
-
-    @staticmethod
-    def _check_flow_structure(flow):
-        """Reject incomplete purported proofs before examining their geometry."""
-        for box in (flow.initial_state, flow.endpoint, flow.swept_state):
-            if not isinstance(box, IntervalBox) or box.dimension != 6:
-                raise ValueError(
-                    "A proved flow requires six-state initial, endpoint and swept boxes"
-                )
-        start, hold = (
-            _pair(flow.start_anomaly, "flow start"),
-            _pair(flow.hold_width, "flow hold"),
-        )
-        if hold[0] < 0:
-            raise ValueError("A proved flow cannot have a negative hold")
-        if not flow.segments:
-            if (
-                hold[1] != 0
-                or flow.endpoint != flow.initial_state
-                or flow.swept_state != flow.initial_state
-            ):
-                raise ValueError(
-                    "Only an exact zero-width flow can omit continuous segments"
-                )
-            return
-        offset, previous = Fraction(0), flow.initial_state
-        for segment in flow.segments:
-            if not isinstance(segment, SweptSegment):
-                raise TypeError("Continuous coverage requires SweptSegment records")
-            lo, hi = _pair(segment.offset, "segment offset")
-            if lo != offset or hi <= lo:
-                raise ValueError(
-                    "Continuous segments must partition the complete hold without gaps"
-                )
-            qlo, qhi = _pair(segment.anomaly, "segment anomaly")
-            if qlo > start[0] + lo or qhi < start[1] + hi:
-                raise ValueError(
-                    "Segment anomaly does not cover its declared clock and offset"
-                )
-            for box in (
-                segment.initial_state,
-                segment.swept_state,
-                segment.endpoint,
-                segment.picard_image,
-                segment.derivative,
-            ):
-                if not isinstance(box, IntervalBox) or box.dimension != 6:
-                    raise ValueError(
-                        "Continuous segment boxes must all have six states"
-                    )
-            if (
-                not segment.initial_state.contains(previous)
-                or not segment.swept_state.contains(segment.initial_state)
-                or not segment.swept_state.contains(segment.endpoint)
-                or not flow.swept_state.contains(segment.swept_state)
-            ):
-                raise ValueError(
-                    "Continuous segment boxes do not enclose their complete state chain"
-                )
-            offset, previous = hi, segment.endpoint
-        if offset != hold[1] or not flow.swept_state.contains(flow.endpoint):
-            raise ValueError(
-                "Continuous segments do not cover the complete hold and final successor"
-            )
-
-    @staticmethod
-    def _segments(flow):
-        """Return the flow's segments, or one zero-width segment for a flow without any.
-
-        A proved zero-width flow has no integration segments; its initial box is
-        used for the substitute segment.
-        """
-        if flow.segments:
-            return flow.segments
-        # A proven zero-width flow has no integration segments.
-        box = flow.initial_state
-        return (
-            SweptSegment(
-                (Fraction(0), Fraction(0)),
-                flow.start_anomaly,
-                box,
-                box,
-                box,
-                box,
-                IntervalBox.point((0,) * 6),
-                0,
-            ),
-        )
-
-    @staticmethod
-    def _box_distance_squared(left, right):
-        """Return the exact squared distance between two axis-aligned boxes.
-
-        Computed per axis as the squared gap (zero if the intervals overlap), summed
-        as Fractions.
-        """
-        return sum(
-            (
-                max(Fraction(0), lo1 - hi2, lo2 - hi1) ** 2
-                for lo1, hi1, lo2, hi2 in zip(
-                    left.lower, left.upper, right.lower, right.upper
-                )
-            ),
-            Fraction(0),
-        )
-
-    def _target_segment(self, segment, body_radius, target, normals, ar):
-        """Try to separate one swept segment from the target cylinder.
-
-        Tests the supplied normals and a default set (axes, relative midpoint,
-        radial and cylinder-axis directions). For each normal, the margin is the
-        signed projection of the swept position relative to the target center minus
-        the cylinder support function, minus the norm times the motion reserve
-        (rotation and center translation over the segment offset) and the body
-        radius (m, already including clearance). Returns a dict naming the first
-        normal with a finite positive margin, or None if none is found.
-        """
-        position = segment.swept_state.slice(0, 3)
-        matrix = None
-        if target.orientation_matrix_at_start is not None:
-            matrix = tuple(
-                tuple(ar.scalar(value) for value in row)
-                for row in target.orientation_matrix_at_start
-            )
-            axis = tuple(row[2] for row in matrix)
-        else:
-            roll, pitch, _ = ar.vector(target.orientation_at_start)
-            # The cylinder body axis is z; yaw cannot change its occupied set.
-            axis = (pitch.sin(), -roll.sin() * pitch.cos(), roll.cos() * pitch.cos())
-        axis_mid = tuple(ar.exact_point(a.mid()) for a in axis)
-        relative_mid = tuple(
-            (lo + hi - clo - chi) / 2
-            for lo, hi, clo, chi in zip(
-                position.lower,
-                position.upper,
-                target.center_at_start.lower,
-                target.center_at_start.upper,
-            )
-        )
-        axis2 = sum(a * a for a in axis_mid)
-        projection = (
-            (sum(p * a for p, a in zip(relative_mid, axis_mid)) / axis2)
-            if axis2
-            else Fraction(0)
-        )
-        radial = tuple(p - projection * a for p, a in zip(relative_mid, axis_mid))
-        defaults = (
-            (1, 0, 0),
-            (-1, 0, 0),
-            (0, 1, 0),
-            (0, -1, 0),
-            (0, 0, 1),
-            (0, 0, -1),
-            relative_mid,
-            radial,
-            axis_mid,
-            tuple(-a for a in axis_mid),
-        )
-        center = ar.vector(target.center_at_start)
-        p = ar.vector(position)
-        r, half = ar.scalar(target.radius), ar.scalar(target.half_length)
-        circumsphere = (r * r + half * half).sqrt()
-        elapsed = ar.scalar(segment.offset[1])
-        # ||R(q)-R(q0)|| <= min(2, integral ||omega_rel|| dq).
-        rotation = min(Fraction(2), target.angular_rate_per_anomaly * segment.offset[1])
-        motion_reserve = (
-            circumsphere * ar.scalar(rotation + target.orientation_matrix_error)
-            + ar.scalar(target.center_speed_per_anomaly) * elapsed
-        )
-        for normal in normals + defaults:
-            if not any(normal):
-                continue
-            n = tuple(ar.scalar(value) for value in normal)
-            norm2 = sum((a * a for a in n), ar.arb(0))
-            norm = norm2.sqrt()
-            if matrix is None:
-                axial = sum((a * b for a, b in zip(n, axis)), ar.arb(0))
-                radial2 = (norm2 - axial * axial).nonnegative_part()
-                support = r * radial2.sqrt() + half * abs(axial)
-            else:
-                body_normal = tuple(
-                    sum((n[i] * matrix[i][j] for i in range(3)), ar.arb(0))
-                    for j in range(3)
-                )
-                # Arb ``** 2`` can return nan for a ball centred on zero.
-                radial2 = sum(
-                    (a * a for a in body_normal[:2]), ar.arb(0)
-                ).nonnegative_part()
-                support = r * radial2.sqrt() + half * abs(body_normal[2])
-            separation = sum((a * (b - c) for a, b, c in zip(n, p, center)), ar.arb(0))
-            margin = (
-                separation - support - norm * (motion_reserve + ar.scalar(body_radius))
-            )
-            if margin.is_finite() and margin > 0:
-                return {
-                    "offset": tuple(map(str, segment.offset)),
-                    "normal": tuple(map(str, normal)),
-                    "margin": ar.box((margin,)).as_dict(),
-                    "rotation_norm_bound": str(rotation),
-                    "rotation_and_translation_reserve": ar.box(
-                        (motion_reserve,)
-                    ).as_dict(),
-                }
         return None

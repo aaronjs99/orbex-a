@@ -410,7 +410,6 @@ class _ContactField:
                     name,
                     absolute,
                     add(values[3:6], row[3:6]),
-                    row[13],
                     ar,
                     self.environment_parameters,
                 )

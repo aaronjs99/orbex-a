@@ -4,7 +4,7 @@ The ordinary `CaptureModel` path admits a qualified physical approach, deploys c
 
 The general six-degree-of-freedom contact-force/moment scope is described by Glaese and Tobbe, [Contact dynamics math model, NASA-CR-179147 (1986)](https://ntrs.nasa.gov/citations/19870016368). The code's compliant adhesive-pad law and numerical parameters are separate representative assumptions. The target hull and buses remain rigid, and the finite-bandwidth positioners have negligible moving mass. Positioner reaction work is included explicitly.
 
-`CaptureOptions.idealized_instantaneous=True` selects an instantaneous model for explicit reproduction. It is false by default. A successful ordinary lifecycle requires a successful `attachment.audit.finite_contact` report and retains its actual body histories. An instantaneous result does not become finite-contact evidence by changing a label.
+A successful lifecycle requires a successful `attachment.audit.finite_contact` report and retains its actual body histories. A target whose record declares no component geometry is refused with `unsupported_target_geometry_at_capture`.
 
 ## Physical model
 
@@ -110,7 +110,12 @@ environment/domain checks remain. This avoids fictitious reaction bounds
 from independently evaluating a shared orbital acceleration.
 Remaining pad spring energy has a whole-set ledger, retaining the uncertain
 rest poses and carried strains. The final actual poses define the rigid assembly, with
-zero residual relative velocity at the modeled lock endpoint. No planned
+zero residual relative velocity at the modeled lock endpoint. The eight buses touch at
+different proved times within one coupled flow. Each bus carries its own mass and
+inertia and acts on the target through its compliant pad from its engagement on.
+`attachment_sequence` records the mass, center of mass and inertia of the target with
+the buses engaged so far, as one rigid body at their locked positions with the fuel set
+at the lock. One common lock then makes all eight joints rigid. No planned
 patch or nominal trajectory replaces those poses. This is an ideal internal
 encoder/servo mechanism model; actual mechanism tracking and material
 qualification are separate obligations.
@@ -124,6 +129,12 @@ P=F^T(R_t\dot a-R_j\dot x)+C^T(\omega_j-\omega_t).
 $$
 
 The lock bounds this power and its absolute time integral over every held step.
+The same step proofs bound what each pad carries through the lock. Force impulse,
+couple impulse about the pad surface point and absolute work are each at most the sum
+over the steps of step duration times the proved peak; `pad_transfer_upper` records
+them with the peaks. `relative_momentum_upper` records each body's momentum relative to
+the rigid assembly motion at the start, which the brake removes, and at the end, which
+is zero because $g(T)=0$. Forces are finite, so no velocity jumps at either end.
 The active mechanism explicitly permits work in both directions. The 0.1 mJ
 limit (`max_lock_energy_j`) applies only to the `settled_passive` rule, where it
 limits the residual kinetic energy before the handoff. It is not an actuator
@@ -158,19 +169,19 @@ The standoff, gripper offset, arm reach, remaining mass and actuator limits stil
 
 ## Observation and environment callbacks
 
-`capture(..., contact_feedback=callback)` calls `callback(time_s, snapshot)`. The snapshot has `target: ContactBodyState`, `chasers: {id: ContactBodyState}`, `positioner_encoders: {id: {extension_body_m, extension_velocity_body_m_s}}`, `contact_gaps_m: {id: outward_gap}`, and `contact_wrenches_eci: {id: {force_n, couple_nm}}`. The callback supplies estimated/measured versions of those channels. It changes commands, never physical plant state. Body estimates must name the exact fleet and current physical clock. With no callback, exact feedback is explicitly recorded as an assumption. Omitted injected wrench channels mean zero measured force; omitted range channels require slow search over the declared surface uncertainty. If the encoder channel is omitted, the positioner loop uses the exact simulated extension and velocity.
+`capture(..., contact_feedback=callback)` calls `callback(time_s, snapshot)`. The snapshot has `target: ContactBodyState`, `chasers: {id: ContactBodyState}`, `positioner_encoders: {id: {extension_body_m, extension_velocity_body_m_s}}`, `contact_gaps_m: {id: outward_gap}`, and `contact_wrenches_eci: {id: {force_n, couple_nm}}`. The callback supplies estimated/measured versions of those channels. It changes commands, never physical plant state. Body estimates must name the exact fleet and current physical clock. `CaptureModel.capture` requires this callback. The low-level `FiniteContactSimulator.run` accepts none and then records exact feedback as an assumption. Omitted injected wrench channels mean zero measured force; omitted range channels require slow search over the declared surface uncertainty. If the encoder channel is omitted, the positioner loop uses the exact simulated extension and velocity.
 
 A callback object can also have an `observation_support()` method that returns the error bounds of its measurements as `ContactObservationBounds`. The simulator then intersects its carried set with the bounded measurements before each step.
 
-`capture(..., contact_environment=callback)` and `CompleteMissionRunner.complete(..., contact_environment=callback)` use `callback(time_s, bodies_by_name)`, where names are flat `target` plus every actual chaser id. It must return every body's `acceleration_eci_m_s2` beyond central gravity and optional intrinsic `torque_body_nm` beyond configured gravity-gradient torque. The interval proofs accept only the typed `NonlinearEnvironment` described below, so finite capture refuses any other callback. Without a callback, the contact model uses central gravity and, when configured, gravity-gradient torque. Body torques use each body's own axes. The callback retains the caller's physical ECI basis, including an explicitly inclined axis for the J2 term of the Earth's oblateness if applicable. It survives into `AttachedAssembly`, the equations of motion of controlled detumbling and burn, deorbit coasts and joint-load reconstruction, so J2 and vector drag need not switch off at capture.
+`capture(..., contact_environment=callback)` and `CompleteMissionRunner.complete(..., contact_environment=callback)` use `callback(time_s, bodies_by_name)`, where names are flat `target` plus every actual chaser id. It must return every body's `acceleration_eci_m_s2` beyond central gravity and optional intrinsic `torque_body_nm` beyond configured gravity-gradient torque. The interval proofs accept only the typed `NonlinearEnvironment` described below, so finite capture refuses any other callback. `CaptureModel.capture` requires one. Body torques use each body's own axes. The callback retains the caller's physical ECI basis, including an explicitly inclined axis for the J2 term of the Earth's oblateness if applicable. It survives into `AttachedAssembly`, the equations of motion of controlled detumbling and burn, deorbit coasts and joint-load reconstruction, so J2 and vector drag need not switch off at capture.
 
 The separate saved-trajectory attitude replay accepts `observation_callback` on `ChaserAttitudeTracker.track`; `CompleteMissionRunner.complete(attitude_observations=...)` forwards it. It supplies sensed target and bus attitudes/rates to held feedback, records the observations, and keeps physical replay integration/final gates distinct. It remains a decoupled rotational replay with its documented inertia/depletion scope.
 
 ## Nonlinear mission continuation
 
-`orbexa.mission.lifecycle.nonlinear.coordinator.complete_nonlinear_mission(approach, nonlinear_runner)` composes the ordinary post-approach stages from the live runner's executed truth, original commanded clock, declared vehicle and full admitted hold journal. The `orbexa-run-nonlinear` command and every live job of `orbexa-serve-studio` call it after the approach. Saved inputs instead require explicit typed `model`, `clock`, `design`, and full `hold_records`; an optional explicit `CaptureTruth` must equal the retained actual boundary. Incomplete approaches stay incomplete. The adapter uses the declared 40 mm whole-position profile, 10 mm/s relative speed, 10 mrad orientation and 1 mrad/s spin admission limits; it retains the configured 100 mm mechanism reach and the configured contact handoff rule, `load_bounded_finite_lock` by default.
+`orbexa.mission.lifecycle.nonlinear.coordinator.complete_nonlinear_mission(approach, nonlinear_runner, hold_records=...)` composes the ordinary post-approach stages from the live runner's executed truth, original commanded clock, declared vehicle and full admitted hold journal. The `orbexa-run-nonlinear` command and every live job of `orbexa-serve-studio` call it after the approach. The model, clock and design come from that runner. Incomplete approaches stay incomplete. The adapter uses the declared 40 mm whole-position profile, 10 mm/s relative speed, 10 mrad orientation and 1 mrad/s spin admission limits; it retains the configured 100 mm mechanism reach and the configured contact handoff rule, `load_bounded_finite_lock` by default.
 
-Every complete approach, live or saved, must first pass `verify_nonlinear_arrival`. This check reads the saved records. It is not a new proof of the motion. It has these rules:
+Every complete approach must first pass `verify_nonlinear_arrival`. This check reads the saved records. It is not a new proof of the motion. It has these rules:
 
 - The approach fixed its arrival deadline once and never moved it.
 - An endpoint of an approach update counts as admitted only in the docking phase, after the deadline was fixed, and with a `VALID` navigation record. The recorded position and velocity bounds of every chaser must meet the docking tolerances. Together they must also keep the relative speed at or below 0.01 m/s. The separate contact-speed and reach bounds must pass.
@@ -181,7 +192,9 @@ The check computes the contact-speed and reach bounds again from the saved navig
 
 `NonlinearTranslationAccountant` checks the source result identity, the complete exact contiguous hold clock, every complete decision identity and commit, source actuator/sensor IDs, all component and peer geometry coverage, delivered-input containment and actual saved endpoint alignment. It rebuilds conservative fuel allowances from each saved applied-input box and the original clock's outward physical duration. It does not infer commands from outer means, use the journal of the analytical Carter–Humi model, or re-execute the independent interval witnesses. Those full witnesses remain producer evidence. The compact `fleet_hold_records` omit geometry certificates; retain the full `executor.journal` or the producer certificate archive as well. Serialize with numeric-aware utilities such as `orbexa.common.serialization.plain`; converting NumPy arrays with `default=str` loses the physical boundary.
 
-`NonlinearEnvironment` evaluates the same declared point central/J2/co-rotating-vector-drag law and supplies only its acceleration beyond central gravity. The original inclined physical axes remain unchanged. By default, the drag area per mass CdA/m stays constant as declared in the approach; optional explicit drag areas CdA are divided by each component's actual dry plus fuel mass. Its numerical radius domain extends to an 80 km altitude event bracket, with unchanged force parameters, while the mission stops at the descending 120 km interface. This extension does not establish atmospheric disposal physics.
+The contact start set carries the fuel uncertainty of the translation accounting. The numerical fuel already pays the proved upper debit of the approach and the replayed attitude use, and the real translation debit lies between zero and its bound, so each bus starts with the interval from its numerical fuel to its installed fuel. The attitude use is a replayed value, not a bound. The outward physical time of the endpoint is recorded with the transfer. The contact and assembly laws do not depend on absolute time, so this width stays a constant offset.
+
+`NonlinearEnvironment` evaluates the same declared point central/J2/co-rotating-vector-drag law and supplies only its acceleration beyond central gravity. The original inclined physical axes remain unchanged. The drag area per mass CdA/m stays constant as declared in the approach. Its numerical radius domain extends to an 80 km altitude event bracket, with unchanged force parameters, while the mission stops at the descending 120 km interface. This extension does not establish atmospheric disposal physics.
 
 `PastNavigationAttitudeObserver` uses the latest past `VALID` navigation record whose physical-time upper endpoint is no later than the replay query. Before delivered packets it uses and counts the declared initial navigation prior. It propagates the observed pose/rate center with rigid-body dynamics, and with gravity-gradient torque when the approach used it. The orbit follows the midpoint model of the public physical bounds, independently of the selected point truth. It never interpolates future target truth. It adds bounded own-bus errors of 0.3 mrad and 10 microrad/s. The finite-contact sensor realization supplies a shared satellite-navigation (GNSS) position bias below 1 m and velocity bias below 2 mm/s, individual camera position bias below 3 mm, relative velocity errors of 0.05 mm/s, 1 mrad target pose and 0.1 mrad/s target-rate errors, the same own-bus errors, a 1 mm local range bias, positioner encoder errors of 1 µm per axis and 0.1 µm/s, and explicit pad wrench biases. These are synthetic processed-product assumptions. Actual states still determine every physical gate. The completed result exports their contracts and environment continuity in `completion_audit`.
 
@@ -198,9 +211,6 @@ physical load/travel limits must pass before numerical propagation. Exact
 rational clocks preserve adjacency, engagement and settling dwell. The carried
 endpoint set also covers the numerical endpoint. Sampled guards are additional
 checks and can also refuse a step.
-
-This proof needs a target geometry with occupied components. A plain cylinder
-target is refused with `composite_occupied_component_geometry_required`.
 
 After lock, the allocator checks joint loads **before** each controlled step.
 At fixed assembly state $z$, each joint wrench is affine in the signed nozzle

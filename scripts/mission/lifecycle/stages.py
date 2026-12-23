@@ -66,9 +66,6 @@ class MissionLifecycleResult:
             "message": self.message,
             "approach": copy.deepcopy(self.approach),
             "configuration": copy.deepcopy(self.configuration),
-            "terminal_handoff": copy.deepcopy(
-                self.configuration.get("terminal_handoff")
-            ),
             "failure": copy.deepcopy(self.failure),
             "attachment": self.capture.to_dict(),
             "detumbling": None
@@ -161,12 +158,11 @@ class MissionLifecycle:
         self,
         approach,
         *,
-        capture_truth=None,
-        chaser_attitudes=None,
-        terminal_handoff=None,
-        contact_feedback=None,
-        contact_environment=None,
-        contact_initial_enclosure=None,
+        capture_truth,
+        chaser_attitudes,
+        contact_feedback,
+        contact_environment,
+        contact_initial_enclosure,
     ) -> MissionLifecycleResult:
         """Run attachment, detumbling and deorbit in order and return the result.
 
@@ -181,8 +177,6 @@ class MissionLifecycle:
             approach: recorded approach result.
             capture_truth, chaser_attitudes, contact_feedback, contact_environment,
             contact_initial_enclosure: passed to the capture stage.
-            terminal_handoff: optional PhysicalTerminalHandoff, verified against the
-                approach before capture.
         """
         configuration = self.configuration()
         expected = (ValueError, RuntimeError, ArithmeticError, ImportError)
@@ -203,24 +197,14 @@ class MissionLifecycle:
             }
 
         try:
-            if terminal_handoff is not None:
-                from orbexa.mission.approach.terminal.handoff import (
-                    PhysicalTerminalHandoff,
-                )
-
-                if not isinstance(terminal_handoff, PhysicalTerminalHandoff):
-                    raise ValueError(
-                        "Physical capture requires a verified PhysicalTerminalHandoff"
-                    )
-                terminal_handoff.verify_approach(approach)
-                configuration["terminal_handoff"] = terminal_handoff.as_dict()
-            arguments = {"truth": capture_truth, "chaser_attitudes": chaser_attitudes}
-            arguments["contact_feedback"] = contact_feedback
-            arguments["contact_environment"] = contact_environment
-            arguments["contact_initial_enclosure"] = contact_initial_enclosure
-            if terminal_handoff is not None:
-                arguments["terminal_handoff"] = terminal_handoff
-            attachment = self.capture.capture(approach, **arguments)
+            attachment = self.capture.capture(
+                approach,
+                truth=capture_truth,
+                chaser_attitudes=chaser_attitudes,
+                contact_feedback=contact_feedback,
+                contact_environment=contact_environment,
+                contact_initial_enclosure=contact_initial_enclosure,
+            )
         except expected as error:
             message = f"attachment_exception: {type(error).__name__}: {error}"
             attachment = CaptureResult(
@@ -246,10 +230,7 @@ class MissionLifecycle:
                 attachment,
                 configuration=configuration,
             )
-        if (
-            not self.capture.options.idealized_instantaneous
-            and not attachment.audit.get("finite_contact", {}).get("success")
-        ):
+        if not attachment.audit.get("finite_contact", {}).get("success"):
             return MissionLifecycleResult(
                 False,
                 "finite_contact_report_missing",

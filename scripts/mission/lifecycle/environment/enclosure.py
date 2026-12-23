@@ -76,15 +76,12 @@ class NonlinearEnvironmentEnclosure:
     Fields:
         model: copy of the declared nonlinear model bounds.
         dry_mass: sorted (name, exact dry mass in kg) pairs, including target.
-        drag_area: sorted (name, exact CdA in m^2) pairs, or None for the
-            model's constant sigma.
         point_environment_fingerprint: fingerprint of the point environment
             record it was built from.
     """
 
     model: object
     dry_mass: tuple
-    drag_area: tuple | None
     point_environment_fingerprint: str
 
     @classmethod
@@ -93,8 +90,7 @@ class NonlinearEnvironmentEnclosure:
 
         Raises _ProofUnresolved unless the environment is exactly the maintained
         NonlinearEnvironment with FloatArithmetic, its cached parameters equal its
-        declared model, the fleet includes the target with matching drag-area names,
-        and masses are positive and drag areas nonnegative.
+        declared model, the fleet includes the target and masses are positive.
         """
         from orbexa.mission.lifecycle.environment.point import NonlinearEnvironment
 
@@ -109,19 +105,11 @@ class NonlinearEnvironmentEnclosure:
             raise _ProofUnresolved(
                 "nonlinear environment cached parameters differ from its declaration"
             )
-        names = set(environment.dry_mass)
-        if "target" not in names or (
-            environment.drag_area is not None and set(environment.drag_area) != names
-        ):
+        if "target" not in environment.dry_mass:
+            raise _ProofUnresolved("nonlinear environment fleet declaration changed")
+        if any(value <= 0 for value in environment.dry_mass.values()):
             raise _ProofUnresolved(
-                "nonlinear environment fleet or drag-area declaration changed"
-            )
-        if any(value <= 0 for value in environment.dry_mass.values()) or (
-            environment.drag_area is not None
-            and any(value < 0 for value in environment.drag_area.values())
-        ):
-            raise _ProofUnresolved(
-                "nonlinear environment mass or drag-area declaration is not physical"
+                "nonlinear environment mass declaration is not physical"
             )
         return cls(
             copy.deepcopy(environment.model),
@@ -129,14 +117,6 @@ class NonlinearEnvironmentEnclosure:
                 sorted(
                     (key, Fraction(value))
                     for key, value in environment.dry_mass.items()
-                )
-            ),
-            None
-            if environment.drag_area is None
-            else tuple(
-                sorted(
-                    (key, Fraction(value))
-                    for key, value in environment.drag_area.items()
                 )
             ),
             fingerprint(environment.as_dict()),
@@ -150,9 +130,6 @@ class NonlinearEnvironmentEnclosure:
             "point_environment_fingerprint": self.point_environment_fingerprint,
             "model": self.model.as_dict(),
             "dry_mass_kg": {key: str(value) for key, value in self.dry_mass},
-            "drag_area_m2_by_name": None
-            if self.drag_area is None
-            else {key: str(value) for key, value in self.drag_area},
             "intrinsic_extra_torque": "exactly zero; central gravity gradient remains separate",
         }
 
@@ -161,7 +138,7 @@ class NonlinearEnvironmentEnclosure:
         arithmetic = _ForceArithmetic(ar)
         return parameters(self.model, arithmetic), arithmetic
 
-    def evaluate(self, name, position, velocity, fuel, ar, prepared=None):
+    def evaluate(self, name, position, velocity, ar, prepared=None):
         """Return the interval J2 plus drag acceleration of one body.
 
         The central term is not included.
@@ -170,14 +147,12 @@ class NonlinearEnvironmentEnclosure:
             name: body name from the declared fleet, or "target".
             position, velocity: interval components in the physical ECI frame
                 (m, m/s).
-            fuel: interval fuel mass in kg; added to the dry mass when explicit CdA
-                values are declared.
             ar: interval arithmetic.
             prepared: optional result of ``force_parameters`` to reuse.
 
         Outputs:
             Tuple of three interval accelerations in m/s^2. Raises _ProofUnresolved
-            for a body outside the fleet or a drag mass not proved positive.
+            for a body outside the fleet.
         """
         if name not in dict(self.dry_mass):
             raise _ProofUnresolved(
@@ -194,17 +169,12 @@ class NonlinearEnvironmentEnclosure:
             for x, k in zip(position, par["axis"])
         )
         sigma = par["sigma_target" if name == "target" else "sigma_chaser"]
-        if self.drag_area is not None:
-            mass = ar.scalar(dict(self.dry_mass)[name]) + fuel
-            if not mass > 0:
-                raise _ProofUnresolved("interval drag mass is not proved positive")
-            sigma = ar.scalar(dict(self.drag_area)[name]) / mass
         drag_force = drag(
             tuple(position) + tuple(velocity), radius, par, arithmetic, sigma
         )
         return tuple(a + b for a, b in zip(j2, drag_force))
 
-    def norm_upper_over_domain(self, velocity_norm_upper, minimum_mass, ar):
+    def norm_upper_over_domain(self, velocity_norm_upper, ar):
         """Uniform extra acceleration over the declared radial/velocity domain.
 
         The J2 vector triangle bound is 9|J2| mu Re^2/r^4. The density
@@ -224,16 +194,11 @@ class NonlinearEnvironmentEnclosure:
         j2 = max(abs(x) for x in self.model.j2)
         j2_upper = 9 * j2 * mu * self.model.gravity_reference_radius_m**2 / rlo**4
         result = {}
-        for name, dry in self.dry_mass:
+        for name, _ in self.dry_mass:
             sigma = (
                 self.model.sigma_target[1]
                 if name == "target"
                 else self.model.sigma_chaser[1]
             )
-            if self.drag_area is not None:
-                mass = Fraction(minimum_mass[name])
-                if mass <= 0:
-                    raise _ProofUnresolved("uniform interval drag mass is not positive")
-                sigma = dict(self.drag_area)[name] / mass
             result[name] = j2_upper + sigma * density_upper * speed * speed / 2
         return result

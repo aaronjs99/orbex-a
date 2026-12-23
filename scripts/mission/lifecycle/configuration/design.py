@@ -229,9 +229,8 @@ class SpacecraftMissionDesign:
         self,
         *,
         input_component_bound,
-        approach_runner=None,
+        translation_accountant,
         stage_sink=None,
-        translation_accountant=None,
         completion_profile=None,
     ):
         """Return a CompleteMissionRunner configured from this design.
@@ -242,10 +241,9 @@ class SpacecraftMissionDesign:
 
         Inputs:
             input_component_bound: held translational command bound in m/rad**2.
-            approach_runner: optional approach runner for ``run``.
+            translation_accountant: supplies the force and fuel debit of the
+                approach.
             stage_sink: optional callback receiving each stage result.
-            translation_accountant: optional accountant replacing the default
-                translation budget.
             completion_profile: None, profile or mapping for
                 ``MissionCompletionProfile.from_declaration``.
         """
@@ -270,7 +268,6 @@ class SpacecraftMissionDesign:
                 specific_impulse_s=self.specific_impulse_s,
                 finite_contact=profile.contact,
             ),
-            approach_runner=approach_runner,
             attitude_tracker=tracker,
             capture_options=CaptureOptions(arm_reach_m=self.arm_reach_m),
             detumbling=DetumblingSimulator(

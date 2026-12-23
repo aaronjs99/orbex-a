@@ -21,7 +21,6 @@ from orbexa.control.fallback.refuge import _absbox, _identity, exact_record
 from orbexa.proofs.reachability import (
     FlowCertificate,
     HeldInputRequest,
-    SweptCollisionGuard,
 )
 
 
@@ -495,7 +494,7 @@ class FleetAdmissionRuntime:
                 raise ValueError(
                     "Performance flow is unresolved/incomplete or bound to another request/model/frame"
                 )
-            SweptCollisionGuard._check_flow_structure(flow)
+            flow.check_structure()
             identity = flow.model_bounds
             if (
                 identity.get("plant_fingerprint") != b.context.parameter_set_id

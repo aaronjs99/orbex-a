@@ -492,7 +492,6 @@ class LifecycleDataset:
             "surface_contacts": surface_contacts,
             "attachment_success": bool(attachment.get("success")),
             "finite_contact": finite_contact,
-            "terminal_handoff": r.get("terminal_handoff"),
             "approach_canonical_sha256": approach_digest,
             "lifecycle_canonical_sha256": lifecycle_digest,
             "stages": {

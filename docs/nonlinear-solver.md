@@ -144,5 +144,5 @@ diagnostics. It does not apply an unverified zero input, arbitrary brake or
 fabricated trajectory. Physical time continues, and the fleet follows the
 fallback feedback that was admitted before the attempt. If no admitted hold
 remains, the run stops and records the failure. See
-[terminal tracking and admissible continuation](terminal-tracking.md) for the
-conditions under which such a stored backup chain stays admissible.
+[the fleet fallback](fleet-fallback.md) for the
+conditions under which the stored plan stays admissible.

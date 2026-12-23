@@ -114,6 +114,7 @@ class TerminalContactBoundary:
     omega: dict
     lambda_gain: tuple
     mounting_rotations: dict
+    installed_fuel_kg: dict
     clock: object
     orientation_gate_rad: float = 0.01
     spin_gate_rad_s: float = 0.001
@@ -132,6 +133,7 @@ class TerminalContactBoundary:
             "phi",
             "omega",
             "mounting_rotations",
+            "installed_fuel_kg",
         ):
             object.__setattr__(self, name, copy.deepcopy(getattr(self, name)))
         for name in ("nominal_centers", "phi", "omega"):
@@ -148,7 +150,7 @@ class TerminalContactBoundary:
             not ids
             or any(
                 set(getattr(self, name)) != ids
-                for name in ("phi", "omega", "mounting_rotations")
+                for name in ("phi", "omega", "mounting_rotations", "installed_fuel_kg")
             )
             or self.navigation.get("status") != "VALID"
             or self.navigation.get("clock_fingerprint") != self.clock.fingerprint
@@ -166,12 +168,19 @@ class TerminalContactBoundary:
 
     @classmethod
     def from_approach(
-        cls, approach, clock, *, orientation_gate_rad=0.01, spin_gate_rad_s=0.001
+        cls,
+        approach,
+        clock,
+        *,
+        installed_fuel_kg,
+        orientation_gate_rad=0.01,
+        spin_gate_rad_s=0.001,
     ):
         """Build the boundary from the terminal entries of a recorded approach.
 
         Inputs: approach supplies metadata, actual_trajectories and tube_diagnostics;
         the last navigation record and the last tube sample of each chaser are used.
+        installed_fuel_kg maps each chaser to its fuel (kg) before the approach.
         Outputs: raises ValueError if the navigation anomaly differs from the committed
         terminal endpoint or the chaser assignments differ from the recorded fleet.
         """
@@ -202,6 +211,7 @@ class TerminalContactBoundary:
                 key: mounting_frame(assignments[key]["docking_normal_body"]).tolist()
                 for key in ids
             },
+            installed_fuel_kg=installed_fuel_kg,
             clock=clock,
             orientation_gate_rad=orientation_gate_rad,
             spin_gate_rad_s=spin_gate_rad_s,
@@ -226,6 +236,7 @@ class TerminalContactBoundary:
             "exact_q": str(q),
             "navigation_fingerprint": fingerprint(nav),
             "clock_fingerprint": self.clock.fingerprint,
+            "physical_time_s": _saved_box(nav["physical_time_box"], 1).as_dict(),
             "target_ephemeris": target.as_dict(),
             "target_body_rate": rate_box.as_dict(),
             "attitude_gate_rad": self.orientation_gate_rad,
@@ -337,11 +348,18 @@ class TerminalContactBoundary:
                     + ar.vector(bus_q)
                     + tuple(x + uncertainty for x in bus_rate)
                 )
-                packed.append(ar.scalar(numerical[number + 1, 13]))
+                # The numerical fuel already pays the proved upper debit; the
+                # physical debit is unknown between zero and that bound.
+                fuel = IntervalBox(
+                    (exact(numerical[number + 1, 13]),),
+                    (exact(self.installed_fuel_kg[key]),),
+                )
+                packed.extend(ar.vector(fuel))
                 source["relative_sources"][key] = {
                     "navigation": _saved_box(relative[key], 6).as_dict(),
                     "admitted_tube": tube.as_dict(),
                     "intersection": state.as_dict(),
+                    "fuel_kg": fuel.as_dict(),
                 }
             packed.extend((ar.scalar(0),) * (6 * len(ids)))
             box = ar.box(packed)

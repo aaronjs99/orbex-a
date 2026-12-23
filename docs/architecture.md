@@ -81,7 +81,7 @@ it. There are no forwarding modules.
 |---|---|---|
 | 1 | `common/` | Solver records, project paths, serialization, intervals, geometry algebra and explicit configuration and data IO |
 | 2 | `models/` | Structured configuration, force and frame dynamics, spacecraft and patch geometry, target motion |
-| 3 | `proofs/` | Arb interval flows, held-input and attitude enclosures, swept and composite collision guards |
+| 3 | `proofs/` | Arb interval flows, held-input and attitude enclosures |
 | 4 | `control/` | MPC, tube algebra, actuation, finite fallback and terminal admission |
 | 5 | `estimation/` | Navigation, conservative membership and adaptation |
 | 6 | `solvers/` | GEKKO/IPOPT formulation and the optional SciPy and CasADi backends |
@@ -131,11 +131,11 @@ files.
 | `control/tubes/specification.py`, `control/tubes/sample_hold.py`, `solvers/gekko/tube.py` | `DynamicTubeSpec`, sensed held-feedback bounds and `GekkoDynamicTube` nonlinear GEKKO/IPOPT formulation |
 | `solvers/gekko/iterations.py` | Native IPOPT final-summary iteration counts with log hashes and exit provenance; unavailable work remains unknown |
 | `solvers/{base,registry,controller}.py`, `solvers/{constraints,scipy_solver,casadi_solver}.py` | `SolverBase` contract, backend choice by name, `MPCController`, and the optional backends with the check that refuses constraints they do not implement |
-| `control/mpc/`, `control/terminal/` | MPC problem assembly, terminal cost and reference samples; terminal tracking certificates and the contact-speed and reach checks |
+| `control/mpc/`, `control/terminal/` | MPC problem assembly, terminal cost and reference samples; the contact-speed and reach checks |
 | `mission/coordination/allocation/{contracts,networks,system}.py` | Agent state, explicit neighbor graphs and task-allocation scheduling |
 | `mission/coordination/allocation/policies/`, `mission/coordination/allocation/demo.py` | Greedy, Hungarian and auction policies; optional plotting and demonstration stay outside controller imports |
 | `control/fallback/fuel.py` | `FleetFuelBudget`: exact same-event, same-hardware remaining-fuel budget for finite successor selection; admission independently rechecks the debit and complete reserve |
-| `proofs/reachability.py`, `proofs/orbital.py` | Interval/held-input/flow records and geometry guards; `OrbitalHoldProofService` refines the nominal endpoint while retaining its swept witness |
+| `proofs/reachability.py`, `proofs/orbital.py` | Interval, held-input and flow records; `OrbitalHoldProofService` refines the nominal endpoint while retaining its swept witness |
 | `control/fallback/refuge.py`, `control/fallback/plan.py` | `RefugeController`, `FleetFallbackPlan`: finite feedback authority, complete route construction and retained certificates |
 | `control/fallback/polynomial.py`, `control/fallback/geometry.py` | Exact polynomial peer bounds, occupied-component projections and whole-fleet separation |
 | `control/fallback/records.py`, `control/fallback/runtime.py` | Immutable proposal/decision/resource records and `FleetAdmissionRuntime` transactions, current-state checks and fuel accounting |

@@ -8,8 +8,8 @@ continuous-to-held-feedback transfer invalid and supplied a concrete
 counterexample. The repaired derivation and implementation include every held
 cancellation, sliding, damping and robust-feedback term. The real-arithmetic
 inclusion argument remains conditional. Subsequent work added a separate
-validated continuous-flow/swept-geometry layer and conditional stored
-continuation and physical terminal constructions. These additions do not
+validated continuous-flow layer and a conditional stored
+continuation. These additions do not
 establish recursive feasibility of every ordinary performance NLP.
 
 Four independently scoped reviews covered mathematics, systems, evaluation and
@@ -77,8 +77,7 @@ and raw probes remain separate immutable work records.
 | Dense/node obstacle and dwell checks | Continuous physical safety and future feasibility | Insufficient alone | Samples do not cover the complete hold or supply a safe successor. | Use the separate admitted certificate layers; do not infer them from sample density. |
 | `proofs/reachability.py`, `proofs/nonlinear.py` and `control/fallback/runtime.py` | Continuous orbital flow and swept finite-body exclusion | Valid under condition | Arb Picard enclosure, original prior, input/measurement/process/pose bounds and complete hold coverage. | Fail closed on unresolved or malformed certificates; bind flow/geometry/request identities and exact clock. |
 | `control/fallback/plan.py` | Solver-failure admissible continuation | Valid under condition | A complete backup chain is admitted before performance control; each successor lies in the next certified entry set. | Retain the stored command on failure/rejection. The chain covers a finite anomaly window. A stopped approach or a checkpoint restart is not this theorem. |
-| `control/terminal/physical.py` and `mission/approach/terminal/execution.py` | Finite-domain reference-centered invariance | Valid under condition | Derived eccentric-orbit/rigid-target bounds, actuator/sensing assumptions and real entry-box membership. | Refuse nonmembers without state projection; certify held flow and whole-fleet swept geometry. |
-| `mission/contact/capture.py` and physical lifecycle | Attachment and subsequent disposal dynamics | Numerical model | Finite bus/reach/attitude/speed gates, known mass/inertia/nozzles, finite compliant contact and a finite load-bounded lock. The ideal inelastic latch applies only when `CaptureOptions.idealized_instantaneous` is set. | Preserve actual physical states and failed stages; audit momentum, force/fuel and descending entry events. |
+| `mission/contact/capture.py` and physical lifecycle | Attachment and subsequent disposal dynamics | Numerical model | Finite bus/reach/attitude/speed gates, known mass/inertia/nozzles, finite compliant contact and a finite load-bounded lock. | Preserve actual physical states and failed stages; audit momentum, force/fuel and descending entry events. |
 
 ## 5. First Consequential Error
 
@@ -153,31 +152,6 @@ and raw histories. Failed and interrupted qualification attempts are retained;
 they are not relabeled as completed demonstrations.
 
 ## 9. Remaining Scope and Independent Review
-
-The physical-terminal bound construction received a separate ten-part review:
-orbital coefficients and derivatives, rigid-spin first exit, reference derivatives,
-held forcing, input reserve, tolerance, geometry, runtime enclosure and entry
-membership. An eight-port window with recorded source hashes started inside the
-terminal set. It exercised 204 held intervals and 1,632 continuously enclosed
-orbital flows. Initialization inside that set does not establish admission of a
-different approach endpoint.
-
-A separate actual Envisat approach subsequently reached five accepted terminal
-endpoints. Its literal final fleet passed fresh full-inertia midpoint admission
-and a 32-hold physical terminal window. Serialized reproof checks every held
-command, all 256 orbital flows and all component/pair swept guards. That evidence
-retains the original approach, clock, full parameter prior and physical limits;
-it is distinct from the initialized fixture.
-
-The preserved first complete eight-agent arrival candidate also received a
-separate 352-hold, full-prior joint-tail proof with authenticated endpoint
-refinement. All eight whole endpoint boxes strictly enter a finite physical
-midpoint region after transporting the original spin enclosure. This is a
-prospective post-hoc proof, with no execution of that full stored tail and no
-retroactive or runtime fallback availability claim.
-
-No run name is recorded for the three results above, and the repository does not
-contain their files.
 
 The nonlinear mission does not move without an admitted finite fallback, and a
 failed performance solve selects that fallback. The fallback covers a finite

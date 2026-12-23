@@ -513,14 +513,8 @@ class AttachmentLoadEncloser:
                     "attachment environment mass/fleet differs from the admitted assembly"
                 )
             velocity_limit = max(Fraction(20000), 2 * norm_upper(v0) + 1000)
-            minimum_by_name = {
-                element.name: ar.box((m,)).lower[0]
-                for element, m in zip(assembly.elements, masses)
-            }
             extra_upper = max(
-                environment_model.norm_upper_over_domain(
-                    velocity_limit, minimum_by_name, ar
-                ).values()
+                environment_model.norm_upper_over_domain(velocity_limit, ar).values()
             )
             absolute_acceleration = (
                 mu / radial_reserve**2
@@ -597,7 +591,6 @@ class AttachmentLoadEncloser:
                     element.name,
                     position,
                     velocity,
-                    ar.interval(fuel[k]),
                     ar,
                     environment_parameters,
                 )

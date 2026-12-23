@@ -292,8 +292,53 @@ def _planned_outputs(audit):
         "energy_balance_residual_j",
         "accepted_generalized_state_set",
         "accepted_numerical_generalized_state",
+        "pad_transfer_upper",
+        "relative_momentum_upper",
     )
     return {name: audit.pop(name) for name in names if name in audit}
+
+
+_PAD_INTEGRALS = {
+    "force_n": "force_impulse_n_s",
+    "moment_nm": "moment_impulse_nm_s",
+    "positioner_power_w": "absolute_work_j",
+}
+
+
+def _pad_transfer(records):
+    """Bound the load and the momentum that each pad carries over accepted steps.
+
+    A step proof bounds the pad load everywhere on the step, so the step duration
+    times that bound is a bound on the magnitude of the integral over the step.
+
+    Inputs: `records` are accepted step records with exact start and end times (s)
+    and the member upper bounds of the step checks.
+    Outputs: audit fields with exact rationals as strings. `pad_transfer_upper` gives
+    each member the peak of every check and the integral bounds of pad force (N s),
+    pad couple about the surface point (N m s) and positioner power (J);
+    `integrated_absolute_interface_work_upper_j` sums the work bounds.
+    """
+    members = {}
+    for record in records:
+        duration = Fraction(record["exact_end_time_s"]) - Fraction(
+            record["exact_start_time_s"]
+        )
+        for key, bounds in record["checks"]["member_upper"].items():
+            row = members.setdefault(key, {})
+            for name, bound in bounds.items():
+                value = Fraction(bound)
+                row["peak_" + name] = max(value, row.get("peak_" + name, value))
+                if name in _PAD_INTEGRALS:
+                    total = _PAD_INTEGRALS[name]
+                    row[total] = row.get(total, 0) + duration * value
+    work = sum((row["absolute_work_j"] for row in members.values()), Fraction(0))
+    return {
+        "pad_transfer_upper": {
+            key: {name: str(value) for name, value in row.items()}
+            for key, row in members.items()
+        },
+        "integrated_absolute_interface_work_upper_j": str(work),
+    }
 
 
 class _LockField:
@@ -586,6 +631,29 @@ class _LockField:
             inertias,
         )
 
+    def relative_momentum(self, time, values):
+        """Bound each body's momentum relative to the rigid motion of the assembly.
+
+        This is the momentum the lock still has to remove at `time`, and the jump
+        that a rigid coordinate change at `time` would impose.
+
+        Inputs: `time` is the elapsed lock time (s); `values` is the lock state.
+        Outputs: upper bounds as strings, keyed by "target" and the member ids:
+        `linear_kg_m_s` and `angular_kg_m2_s` about the body's own center of mass.
+        """
+        ar = self.ar
+        _, g, _, _, velocities, _, _, _, inertias = self.shape(time, values)
+        names = ("target", *(member.id for member in self.fleet.members))
+        return {
+            name: {
+                "linear_kg_m_s": str(norm_upper(scale(mass, velocity), ar)),
+                "angular_kg_m2_s": str(norm_upper(matvec(inertia, scale(g, spin)), ar)),
+            }
+            for name, mass, velocity, inertia, spin in zip(
+                names, self.masses, velocities, inertias, self.relative_spin
+            )
+        }
+
     def evaluate(self, time, values):
         """Return the interval state derivative and diagnostics at a time.
 
@@ -692,7 +760,6 @@ class _LockField:
                         name,
                         position,
                         velocity,
-                        self.fuel[k],
                         ar,
                         self.environment_parameters,
                     ),
@@ -1079,6 +1146,7 @@ class FiniteLockTransition:
             contact=contact,
             environment=environment,
         )
+        plan.audit.update(_pad_transfer(plan.audit["step_records"]))
         if not plan.success:
             audit = copy.deepcopy(plan.audit)
             planned = {
@@ -1107,7 +1175,7 @@ class FiniteLockTransition:
                 physical_end_time_s=fleet.started,
                 step_records=[],
                 proof_chain_sha256=None,
-                integrated_absolute_interface_work_upper_j="0",
+                **_pad_transfer(()),
                 constitutive_transition_applied=False,
             )
             return replace(plan, elapsed_s=0.0, audit=audit)
@@ -1179,17 +1247,6 @@ class FiniteLockTransition:
                 "planned_outputs": _planned_outputs(audit),
                 "planned_step_records": records,
             }
-            absolute_work = sum(
-                (
-                    Fraction(record["exact_end_time_s"])
-                    - Fraction(record["exact_start_time_s"])
-                )
-                * sum(
-                    Fraction(value["positioner_power_w"])
-                    for value in record["checks"]["member_upper"].values()
-                )
-                for record in executed
-            )
             audit.update(
                 accepted_steps=len(executed),
                 accepted_elapsed_s=float(elapsed),
@@ -1198,7 +1255,7 @@ class FiniteLockTransition:
                 step_records=executed,
                 proof_chain_sha256=chain,
                 refusal=str(error),
-                integrated_absolute_interface_work_upper_j=str(absolute_work),
+                **_pad_transfer(executed),
                 constitutive_transition_applied=bool(executed),
                 final_rigid_coordinate_change_applied=False,
                 execution_replay={
@@ -1367,7 +1424,9 @@ class FiniteLockTransition:
                 audit["initial_com_frame_kinetic_energy_enclosure_j"] = ar.box(
                     (model.kinetic(ar.scalar(0), ar.vector(current)),)
                 ).as_dict()
-                absolute_work_upper = Fraction(0)
+                start_momentum = model.relative_momentum(
+                    ar.scalar(0), ar.vector(current)
+                )
                 swept, time = current, Fraction(0)
                 for index in range(count):
                     start = ar.vector(current)
@@ -1452,17 +1511,10 @@ class FiniteLockTransition:
                     swept = swept.hull(trial)
                     time += dt
                     audit["accepted_steps"] += 1
-                    absolute_work_upper += dt * sum(
-                        Fraction(value["positioner_power_w"])
-                        for value in checks["member_upper"].values()
-                    )
                     audit.update(
                         accepted_elapsed_s=float(time),
                         exact_accepted_elapsed_s=str(time),
                         physical_end_time_s=fleet.started + float(time),
-                        integrated_absolute_interface_work_upper_j=str(
-                            absolute_work_upper
-                        ),
                         accepted_generalized_state_set=current.as_dict(),
                         accepted_numerical_generalized_state=y.tolist(),
                     )
@@ -1483,8 +1535,12 @@ class FiniteLockTransition:
                         * fleet.chaser_count
                     ),
                     work_scope="The ideal active joint can exchange mechanical work in either direction within every proved power bound; finite throughput is bounded by the integral of absolute interface power, not an assumed instantaneous energy deletion or a qualified battery/heat-sink capacity",
-                    impulse_at_final_coordinate_change_kg_m_s=0.0,
-                    angular_impulse_at_final_coordinate_change_kg_m2_s=0.0,
+                    relative_momentum_upper={
+                        "start": start_momentum,
+                        "end": model.relative_momentum(
+                            ar.scalar(duration), ar.vector(current)
+                        ),
+                    },
                 )
                 after = nominal_model.kinetic(
                     ar.scalar(duration), ar.vector(IntervalBox.point(y))

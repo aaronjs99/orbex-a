@@ -88,8 +88,8 @@ The descending entry interface likewise needs a whole-set event bracket;
 an osculating perigee estimate or a point trajectory crossing is insufficient.
 
 These rules apply to an assembly that carries an enclosure, as after every
-finite capture. The optional instantaneous latch gives one state without an
-enclosure. Its dwell then uses only the ends of each interval, and its entry
+finite capture. The simulators also accept an assembly without one, given as one
+state. Its dwell then uses only the ends of each interval, and its entry
 uses an event root of one trajectory. Neither is a whole-set proof.
 
 ## Keep the orbital sweep directed

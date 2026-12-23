@@ -26,7 +26,7 @@ from orbexa.control.fallback.refuge import (
     exact_record,
     fingerprint,
 )
-from orbexa.proofs.reachability import FlowCertificate, SweptCollisionGuard
+from orbexa.proofs.reachability import FlowCertificate
 
 FLEET_SWEEP_METHOD = "exact-component-box-fleet-sweep-v1"
 
@@ -601,7 +601,7 @@ class FleetGeometryOracle(WriteOnce):
         for flow in ordered:
             if not isinstance(flow, FlowCertificate) or not flow.proven:
                 raise ValueError("Every performance flow must be PROVEN")
-            SweptCollisionGuard._check_flow_structure(flow)
+            flow.check_structure()
         first = ordered[0]
         if (
             first.start_anomaly[0] != first.start_anomaly[1]

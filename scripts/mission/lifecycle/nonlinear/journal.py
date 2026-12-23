@@ -85,21 +85,20 @@ def bind_nonlinear_journal(
     model,
     clock,
     hold_records,
-    expected_actuator_id=None,
-    expected_sensor_id=None,
+    expected_actuator_id,
+    expected_sensor_id,
 ):
     """Bind a full hold journal to the approach that saved its compact form.
 
     Checks that the journal is non-empty, has the same number of holds as the
     approach's fleet_hold_records, and that each hold projects to the saved
-    compact record. Takes the actuator and sensor identities from the arguments
-    or the first saved hold.
+    compact record.
 
     Inputs:
         approach: recorded approach result.
         model, clock: physical model and reference clock.
         hold_records: NonlinearHoldArchive or sequence of full hold records.
-        expected_actuator_id, expected_sensor_id: optional identities.
+        expected_actuator_id, expected_sensor_id: identities every hold must carry.
 
     Outputs:
         NonlinearJournalBinding with the source and journal hashes. Raises
@@ -138,13 +137,8 @@ def bind_nonlinear_journal(
         if isinstance(records, NonlinearHoldArchive)
         else digest(records)
     )
-    actuator_id = _identity(
-        expected_actuator_id or saved[0]["actuator_realization_id"],
-        "actuator realization",
-    )
-    sensor_id = _identity(
-        expected_sensor_id or saved[0]["sensor_profile_id"], "sensor profile"
-    )
+    actuator_id = _identity(expected_actuator_id, "actuator realization")
+    sensor_id = _identity(expected_sensor_id, "sensor profile")
 
     return NonlinearJournalBinding(
         model, clock, records, source_hash, journal_hash, actuator_id, sensor_id

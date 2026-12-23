@@ -124,10 +124,10 @@ Files: `control/fallback/{refuge,plan,fuel,runtime}.py`, `mission/safety/{candid
 
 Files: `mission/lifecycle/nonlinear/{boundary,coordinator}.py`, `mission/contact/{simulator,capture,enclosure}.py`, `mission/contact/lock/transition.py`, `control/terminal/contact.py`.
 
-- [ ] Wire `orbexa-run-nonlinear` so that it continues straight into completion from the authenticated approach journal. Drop the manual `--terminal-execution` path for the maintained mission.
-- [ ] Carry the remaining tube, fuel and clock uncertainty through the contact chart. No separate re-sampling.
-- [ ] Close the rigid-lock impulse certificate: bound the momentum jump and the pad load over the lock transition interval.
-- [ ] Sequence the eight attachments, with each completed lock updating the assembly mass and inertia for the next.
+- [x] Wire `orbexa-run-nonlinear` so that it continues straight into completion from the authenticated approach journal. The manual terminal path and its analytical controller are removed.
+- [x] Carry the remaining tube, fuel and clock uncertainty through the contact chart. No separate re-sampling. The attitude fuel use stays a replayed value until issue 50 bounds it.
+- [x] Close the rigid-lock impulse certificate: bound the momentum jump and the pad load over the lock transition interval.
+- [x] Record the assembly mass and inertia after each of the eight engagements. The coupled contact flow carries each bus's own mass and inertia, and one joint lock makes all joints rigid.
 - [ ] Gate: eight certified attachments start from L1's run endpoint.
 
 ## W4 Attached flight to entry (L4–L6). Budget: 3 iterations
