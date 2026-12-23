@@ -295,6 +295,18 @@ Acknowledgement follows event flush and file fsync. A closed reader additionally
 requires one completed checksummed frame with no trailing bytes. Interrupted
 prefixes remain aborted evidence rather than complete proof archives.
 
+A run can also continue after its process stops. `MissionSnapshotStore` saves the
+whole mission state between two updates, with the archive's length, entry count
+and rolling payload identity at that moment. Resuming copies exactly those entries
+into a new frame, refuses if their identity differs, and drops every later entry.
+The next update then starts from the saved state, so the archive holds one
+uninterrupted sequence of holds and the closed reader's checks do not change.
+Each resumption is listed in `resumptions.json` and in the result metadata.
+An operating-system or memory error is a failure of the computer and not a mission
+outcome. Once a snapshot exists it stops the process without a published result.
+Resuming continues a numerical simulation. It says nothing about how a flight
+computer would recover.
+
 ### Accepted-hold induction
 
 Let $\mathcal N_k$ be the current navigation enclosure,

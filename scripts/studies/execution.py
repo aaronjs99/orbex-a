@@ -5,19 +5,37 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+import json
+import shutil
 import time
 import traceback
+from contextlib import suppress
+from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
 
-from orbexa.evidence.source import hash_file
+from orbexa.common.host import host_error
+from orbexa.evidence.snapshots import MissionSnapshotStore
+from orbexa.evidence.source import (
+    RunDirectoryClaim,
+    StudySourceFreezer,
+    hash_file,
+    runtime_environment,
+)
 from orbexa.studies.metrics import collect_study_metrics
 from orbexa.studies.records import StudyTelemetry, write_record
 from orbexa.studies.request import STUDY_SCHEMA, load_declaration
 
 
 class StudyArmExecution:
-    """Own setup, approach, completion, and failure retention for one arm."""
+    """Own setup, approach, completion, and failure retention for one arm.
+
+    The mission state is saved every ``snapshot_interval_updates`` updates, so an arm
+    whose process was killed can be resumed by another one.
+    """
+
+    archive_filename = "nonlinear-certificates.jsonl.zst"
+    snapshot_interval_updates = 5
 
     def __init__(
         self,
@@ -39,8 +57,8 @@ class StudyArmExecution:
             output_dir: study output directory.
             steps: execution cap on updates, or None.
         Outputs:
-            Starts the wall-clock timer; runner, approach, completion, source and error
-            start as None.
+            Starts the wall-clock timer; archive, runner, approach, completion, source
+            and error start as None.
         """
         self.config_path = config
         self.spacecraft_path = spacecraft
@@ -52,33 +70,101 @@ class StudyArmExecution:
         self.steps = steps
         self.started = time.perf_counter()
         self._run_started = False
-        self.runner = self.approach = self.completion = self.source = None
+        self.archive = self.runner = None
+        self.approach = self.completion = self.source = None
         self.error = None
+        self.resumptions = []
+        self.snapshots = MissionSnapshotStore(self.directory)
 
     def run(self):
         """Prepare, run the approach, complete the mission, and return the summary.
 
-        An exception in any phase is kept by ``_retain_failure`` rather than raised.
-        Raises RuntimeError if called more than once.
+        An exception in any phase is kept as in ``_execute``. Raises RuntimeError if
+        called more than once.
+        """
+        self._start()
+        return self._execute()
+
+    def resume(self):
+        """Continue this directory's interrupted arm and return the summary.
+
+        The run continues after the update of its last snapshot. Everything the
+        interrupted process recorded after that snapshot is dropped and computed
+        again. An exception before the mission continues is raised and leaves the
+        directory resumable; a later one is kept as in ``run``.
+        """
+        self._start()
+        if not self.claim.exclusive:
+            raise RuntimeError(
+                f"The filesystem of {self.directory} cannot lock files, so another "
+                "process may still write the run. Copy the directory to a local disk "
+                "and resume it there"
+            )
+        # The other process may have finished before this one claimed the directory.
+        StudySourceFreezer.require_unfinished(self.directory)
+        record = self.snapshots.latest()
+        if record is None:
+            raise ValueError(f"No complete mission snapshot in {self.directory}")
+        self._prepare()
+        self._restore(record)
+        return self._execute()
+
+    def _start(self):
+        """Claim the run directory for this process.
+
+        Raises RuntimeError on a second call or if another process holds the claim.
         """
         if self._run_started:
             raise RuntimeError("Run each study arm in a separate process")
         self._run_started = True
+        self.claim = RunDirectoryClaim(self.directory)
+
+    def _execute(self):
+        """Run every stage that is still open and return the summary.
+
+        An exception is kept by ``_retain_failure`` and reported in the summary,
+        unless ``_stop_if_resumable`` ends the process.
+        """
         try:
-            self._prepare()
+            if self.runner is None:
+                self._prepare()
             self._run_approach()
             self._complete()
         except Exception as exception:
+            self._stop_if_resumable(exception)
             self._retain_failure(exception)
         return self._finalize()
+
+    def _stop_if_resumable(self, exception):
+        """Raise RuntimeError if the computer failed and the arm can be resumed.
+
+        A full disk or missing memory says nothing about the mission. Without a
+        published result the arm can continue from its last snapshot. Must be called
+        while handling the exception.
+        """
+        cause = host_error(exception)
+        if cause is None or self.snapshots.latest() is None:
+            return
+        with suppress(OSError):
+            self._write_traceback()
+        raise RuntimeError(
+            f"{type(cause).__name__}: {cause}. The arm stopped without a result and "
+            f"can be resumed from {self.directory}"
+        ) from exception
+
+    def _write_traceback(self):
+        """Write the exception being handled to ``execution-error.txt``."""
+        (self.directory / "execution-error.txt").write_text(
+            traceback.format_exc(), encoding="utf-8"
+        )
 
     def _prepare(self):
         """Load the declaration, config and design and validate them before any motion.
 
         Sets the options, selected case, config, design, spin prior, update cap,
-        telemetry, native controller and completion store. Raises ValueError for remote
-        solver use, a non-composite target, an invalid spin prior, a cap above the
-        declared update limit, or an unselected case.
+        telemetry and native controller. Raises ValueError for remote solver use, a
+        non-composite target, an invalid spin prior, a cap above the declared update
+        limit, or an unselected case.
         """
         # Load the complete execution dependency set before any physical motion.
         # Later stage-local imports make each stage's dependencies explicit and
@@ -86,14 +172,9 @@ class StudyArmExecution:
         import numpy as np
         from orbexa.common.intervals import IntervalBox
         from orbexa.estimation.navigation.records import StudySensorProfile
-        from orbexa.evidence.native import (
-            native_controller as _native_controller,
-        )
+        from orbexa.evidence.native import NativeSolverLedger
         from orbexa.mission.lifecycle.configuration.design import (
             SpacecraftMissionDesign,
-        )
-        from orbexa.mission.lifecycle.coordinator import (
-            CompleteMissionStore,
         )
         from orbexa.mission.profile import (
             IndependentTruthCase,
@@ -145,40 +226,125 @@ class StudyArmExecution:
                 "Execution cap exceeds the prospectively declared profile update limit"
             )
         self.telemetry = StudyTelemetry(self.directory, self.started)
-        self.controller = _native_controller(self.directory, self.telemetry)
-        self.store = CompleteMissionStore(self.directory / "completion")
+        self.controller = NativeSolverLedger(self.directory, self.telemetry)
 
-    def _run_approach(self):
-        """Run the approach with a proof archive and save its result.
+    def _restore(self, record):
+        """Return every file and object of the arm to its last snapshot.
 
-        Writes ``study-manifest.json``, streams certificates to
-        ``nonlinear-certificates.jsonl.zst``, closes the archive, adds the archive and
-        source-binding hashes to the result metadata, and saves it under ``approach``.
+        Inputs:
+            record: snapshot record written by ``_save_snapshot``.
+        Outputs:
+            Rewrites the proof archive up to the recorded entry, truncates the
+            progress and native transcripts, deletes the later stage and error
+            records, sets ``archive`` and ``runner`` and adds one entry to
+            ``resumptions.json``. A damaged archive or snapshot is refused before
+            anything is deleted. It can be repeated after an interruption.
         """
         from orbexa.evidence.records.archive import NonlinearProofArchive
-        from orbexa.evidence.records.results import MissionResultStore
+
+        self.archive = NonlinearProofArchive.continue_from(
+            self.directory / self.archive_filename, record["archive"]
+        )
+        self.runner = self.snapshots.load(record, owners=self._owners())
+        self.telemetry.rewind(record["telemetry"])
+        self.started = self.telemetry.started
+        self.controller.rewind(record["native"])
+        for name in ("approach", "completion"):
+            shutil.rmtree(self.directory / name, ignore_errors=True)
+        for name in (
+            "execution-error.txt",
+            "fuel-bound-refused.json",
+            "study-metrics.json",
+        ):
+            (self.directory / name).unlink(missing_ok=True)
+        self.archive.discard_interrupted()
+        path = self.directory / "resumptions.json"
+        if path.is_file():
+            self.resumptions = json.loads(path.read_text(encoding="utf-8"))
+        self.resumptions.append(
+            {
+                "resumed_at_utc": datetime.now(timezone.utc).isoformat(),
+                "next_update": record["next_update"],
+                "state_sha256": record["state_sha256"],
+                "runtime_environment": runtime_environment(),
+            }
+        )
+        write_record(path, self.resumptions)
+
+    def _owners(self):
+        """Name the objects of this process that a snapshot refers to by name only."""
+        return {
+            "archive": self.archive,
+            "telemetry": self.telemetry,
+            "native": self.controller,
+            "execution": self,
+        }
+
+    def _save_snapshot(self, runner):
+        """Save the mission state when a snapshot is due after a committed update.
+
+        A snapshot is due every ``snapshot_interval_updates`` updates and after the
+        last one. A failed save is reported in ``progress.jsonl`` and does not stop
+        the mission.
+        """
+        loop = runner.loop
+        last = loop.completed or not loop.valid or loop.next_update == self.cap
+        if loop.next_update % self.snapshot_interval_updates and not last:
+            return
+        try:
+            self.snapshots.save(
+                runner,
+                {
+                    "next_update": loop.next_update,
+                    "exact_q": str(runner.truth_target.current_q),
+                    "archive": self.archive.position(),
+                    "telemetry": self.telemetry.position(),
+                    "native": self.controller.position(),
+                },
+                owners=self._owners(),
+            )
+        except Exception as error:
+            self.telemetry.put(
+                {
+                    "kind": "snapshot_failed",
+                    "next_update": loop.next_update,
+                    "error": f"{type(error).__name__}: {error}",
+                }
+            )
+
+    def _run_approach(self):
+        """Run or continue the approach with its proof archive and save its result.
+
+        A new arm writes ``study-manifest.json`` first. Streams certificates to
+        ``nonlinear-certificates.jsonl.zst``, closes the archive, adds the archive and
+        source-binding records to the result metadata, and saves it under
+        ``approach``.
+        """
+        from orbexa.evidence.records.archive import NonlinearProofArchive
         from orbexa.mission.runner import NonlinearMissionRunner
 
-        with NonlinearProofArchive(
-            self.directory / "nonlinear-certificates.jsonl.zst"
-        ) as archive:
-            self.runner = NonlinearMissionRunner(
-                self.config,
-                self.design,
-                case=self.selected_case,
-                options=self.options,
-                adaptation_mode=self.adaptation,
-                bandwidth_mode=self.bandwidth,
-                certificate_sink=archive.append,
-                checkpoint_sink=partial(self.telemetry.checkpoint, archive),
-                controller_factory=self.controller,
-                initial_target_spin_prior=self.prior,
-                streamed_hold_index=True,
-                retain_journal=False,
-            )
-            self._write_manifest()
+        if self.archive is None:
+            self.archive = NonlinearProofArchive(self.directory / self.archive_filename)
+        with self.archive:
+            if self.runner is None:
+                self.runner = NonlinearMissionRunner(
+                    self.config,
+                    self.design,
+                    case=self.selected_case,
+                    options=self.options,
+                    adaptation_mode=self.adaptation,
+                    bandwidth_mode=self.bandwidth,
+                    certificate_sink=self.archive.append,
+                    checkpoint_sink=partial(self.telemetry.checkpoint, self.archive),
+                    snapshot_sink=self._save_snapshot,
+                    controller_factory=self.controller,
+                    initial_target_spin_prior=self.prior,
+                    streamed_hold_index=True,
+                    retain_journal=False,
+                )
+                self._write_manifest()
             self.approach = self.runner.run(mission="multi", steps=self.cap)
-            self.source = archive.close()
+            self.source = self.archive.close()
         self.approach.metadata["proof_archive"] = self.source.as_dict()
         self.approach.metadata["study_source_binding"] = {
             "source_manifest_sha256": hash_file(
@@ -190,6 +356,14 @@ class StudyArmExecution:
             "adaptation": self.adaptation,
             "bandwidth": self.bandwidth,
         }
+        self._save_approach()
+
+    def _save_approach(self):
+        """Save the approach result, with any resumptions, under ``approach``."""
+        from orbexa.evidence.records.results import MissionResultStore
+
+        if self.resumptions:
+            self.approach.metadata["resumptions"] = self.resumptions
         MissionResultStore.save(self.approach, self.directory / "approach")
 
     def _write_manifest(self):
@@ -226,7 +400,7 @@ class StudyArmExecution:
         )
 
     def _complete(self):
-        """Complete the mission accounting and record its stages.
+        """Complete the mission accounting and record its stages under ``completion``.
 
         Runs ``complete_nonlinear_mission``. If no translation budget results and
         more than one anomaly sample exists, attempts a whole-prefix budget; on
@@ -237,12 +411,16 @@ class StudyArmExecution:
         from dataclasses import replace
 
         from orbexa.mission.approach.physical.attitude import ChaserAttitudeTracker
-        from orbexa.mission.lifecycle.coordinator import CompleteMissionOptions
+        from orbexa.mission.lifecycle.coordinator import (
+            CompleteMissionOptions,
+            CompleteMissionStore,
+        )
         from orbexa.mission.lifecycle.nonlinear.coordinator import (
             NonlinearTranslationAccountant,
             complete_nonlinear_mission,
         )
 
+        self.store = CompleteMissionStore(self.directory / "completion")
         self.completion = complete_nonlinear_mission(
             self.approach,
             nonlinear_runner=self.runner,
@@ -306,9 +484,7 @@ class StudyArmExecution:
         exception.
         """
         self.error = {"type": type(exception).__name__, "message": str(exception)}
-        (self.directory / "execution-error.txt").write_text(
-            traceback.format_exc(), encoding="utf-8"
-        )
+        self._write_traceback()
         if self.runner is not None and self.approach is None:
             try:
                 self.runner._finish_attempt_timing("UNEXPECTED_EXECUTION_FAILURE")
@@ -341,11 +517,7 @@ class StudyArmExecution:
                     attempted_updates=len(timing),
                     timing_scope="Offline attempted updates including refused/exceptional tails; no flight deadline claim",
                 )
-                from orbexa.evidence.records.results import (
-                    MissionResultStore,
-                )
-
-                MissionResultStore.save(self.approach, self.directory / "approach")
+                self._save_approach()
             except Exception as recording_error:
                 self.error["prefix_recording_error"] = str(recording_error)
 
@@ -353,13 +525,15 @@ class StudyArmExecution:
         """Write study metrics and the run result, and return the run summary.
 
         Writes ``study-metrics.json`` (a METRICS_REFUSED record when collection fails)
-        and ``run-result.json`` in the output directory.
+        and ``run-result.json`` in the output directory. Raises RuntimeError instead
+        when ``_stop_if_resumable`` ends the process.
         """
         try:
             metrics = collect_study_metrics(
                 self.approach, self.completion, self.runner, self.directory, self.error
             )
         except Exception as metrics_error:
+            self._stop_if_resumable(metrics_error)
             metrics = {
                 "schema": "orbexa.nonlinear-study-metrics.v1",
                 "success": False,

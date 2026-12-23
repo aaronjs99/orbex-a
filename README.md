@@ -84,9 +84,24 @@ output goes to `results/`. Both folders are gitignored. `ORBEXA_DATA` and
 `--steps` caps the number of executed updates. A capped or refused run returns a
 nonzero status and keeps its recorded prefix; a cap never means completion.
 
-Before motion, each process freezes its Python source, explicit inputs and
-resolved study declaration. It streams complete admission witnesses before each
-applied hold, then records completion or assumption violation. A run directory
+A run saves its mission state in `snapshots/` every five updates. If its process
+or machine stops, another process can continue it:
+
+```bash
+python run.py --resume data/nonlinear/central/adaptive-dynamic/<run id>
+```
+
+The resumed run uses its own frozen source and inputs. It drops what was recorded
+after the last snapshot, computes it again and adds an entry to
+`resumptions.json`. It refuses a finished run, a run that another process is
+still writing, and different Python, package or solver versions. Snapshots are
+pickled, so resume only directories your own machine wrote. A full disk or missing
+memory also stops a run without a result, so it can be resumed once there is room.
+
+Before motion, each new run freezes its Python source, explicit inputs and
+resolved study declaration; a resumed run checks those copies instead. It streams
+complete admission witnesses before each applied hold, then records completion or
+assumption violation. A run directory
 holds `source-manifest.json`, `study-manifest.json`, `approach/`, `completion/`,
 `nonlinear-certificates.jsonl.zst` and `study-metrics.json`.
 

@@ -274,4 +274,4 @@ class ScipySolver(SolverBase):
         self._A_d = None
         self._B_d = None
         self._d_d = None
-        self._is_setup = False
+        super().cleanup()

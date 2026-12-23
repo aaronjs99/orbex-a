@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import partial
 from typing import Any
 
 from orbexa.common.intervals import _exact
@@ -125,7 +126,5 @@ class StudyPropulsionBounds:
         )
 
     def callback(self, clock):
-        """Return a function (key, input_box, q, h) that calls input_resource."""
-        return lambda key, input_box, q, h: self.input_resource(
-            key, input_box, q, h, clock
-        )
+        """Return a callable (key, input_box, q, h) that calls input_resource."""
+        return partial(self.input_resource, clock=clock)

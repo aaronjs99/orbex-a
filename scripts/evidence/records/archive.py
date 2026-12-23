@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import os
+import re
 from dataclasses import asdict, is_dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -21,6 +22,11 @@ HOLD_INDEX_SCHEMA = "orbexa.nonlinear-held-index.v1"
 MAXIMUM_ENTRY_BYTES = 256 * 1024 * 1024
 ZSTD_WINDOW_BYTES = 128 * 1024 * 1024
 _ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+_ENTRY_HEADER = re.compile(
+    rb'\{"schema":"'
+    + re.escape(SCHEMA.encode("ascii"))
+    + rb'","sequence":(?P<sequence>\d+),"payload_sha256":"(?P<identity>[0-9a-f]{64})",'
+)
 
 
 def _zstandard():
@@ -149,6 +155,20 @@ class _ClosedZstdReader(io.RawIOBase):
             self._pending = b""
             self._decoder = self._context = None
         super().close()
+
+
+class _FilePrefix:
+    """Read no more than the first bytes of an open binary file."""
+
+    def __init__(self, raw, length):
+        """Store the open file and the number of bytes (from its position) to read."""
+        self._raw, self._left = raw, length
+
+    def read(self, size):
+        """Return up to size bytes, and an empty block after the last one."""
+        block = self._raw.read(min(size, self._left))
+        self._left -= len(block)
+        return block
 
 
 def _open_archive_binary(path):
@@ -306,6 +326,104 @@ class NonlinearProofArchive:
         self.kinds, self.closed = {}, False
         self._rolling = hashlib.sha256()
         self._source = None
+
+    @classmethod
+    def continue_from(cls, path, position):
+        """Reopen an interrupted archive after its first recorded entries.
+
+        A Zstd frame cannot be extended by another process, so the recorded prefix is
+        written again into a new single frame. The interrupted file is kept beside it
+        as ``<name>.interrupted`` and stays the source if this step is itself
+        interrupted. Call ``discard_interrupted`` once the run can continue.
+
+        Inputs:
+            path: archive path of the interrupted run.
+            position: value of ``position()`` recorded by the interrupted process.
+        Outputs:
+            Returns an open archive holding exactly the recorded entries. Later
+            entries of the interrupted file are not copied. Raises ValueError when the
+            prefix is unreadable, incomplete or differs from the recorded identities;
+            the interrupted file then has its own name again.
+        """
+        path = Path(path).resolve()
+        interrupted = path.with_name(path.name + ".interrupted")
+        if interrupted.exists():
+            path.unlink(missing_ok=True)
+        else:
+            path.replace(interrupted)
+        archive = cls(path)
+        try:
+            archive._copy_prefix(interrupted, position)
+        except BaseException:
+            archive.stream.close()
+            archive._raw.close()
+            interrupted.replace(path)
+            raise
+        path.with_name(path.name + ".manifest.json").unlink(missing_ok=True)
+        return archive
+
+    def discard_interrupted(self):
+        """Delete the interrupted file that ``continue_from`` kept beside this one."""
+        self.path.with_name(self.path.name + ".interrupted").unlink()
+
+    def _copy_prefix(self, source, position):
+        """Copy the recorded entries of an unfinished Zstd archive into this one.
+
+        Inputs:
+            source: interrupted archive file. Bytes after the recorded length are not
+                read, so they may be damaged.
+            position: recorded length, counters and rolling payload identity.
+        Outputs:
+            Writes the entries, restores the counters and fsyncs once. Raises
+            ValueError if an entry is damaged, missing or out of order, or if the
+            rolling identity of the copied entries differs from the recorded one.
+        """
+        zstd = _zstandard()
+        with Path(source).open("rb") as raw:
+            stream = io.BufferedReader(
+                zstd.ZstdDecompressor(max_window_size=ZSTD_WINDOW_BYTES).stream_reader(
+                    _FilePrefix(raw, position["bytes"])
+                ),
+                buffer_size=1024 * 1024,
+            )
+            for sequence in range(position["entries"]):
+                try:
+                    line = stream.readline(self.maximum_entry_bytes + 1)
+                except zstd.ZstdError as error:
+                    raise ValueError(
+                        "Interrupted nonlinear archive is damaged in its recorded entries"
+                    ) from error
+                header = _ENTRY_HEADER.match(line)
+                if (
+                    header is None
+                    or int(header["sequence"]) != sequence
+                    or not line.endswith(b"\n")
+                ):
+                    raise ValueError(
+                        "Interrupted nonlinear archive does not hold its recorded entries"
+                    )
+                self.stream.write(line.rstrip(b"\r\n").decode("ascii"))
+                self.stream.write("\n")
+                self.stream.flush()
+                self._rolling.update(header["identity"])
+        self.entries = position["entries"]
+        self.holds = position["completed_holds"]
+        self.kinds = dict(position["event_kinds"])
+        if {**self.position(), "bytes": position["bytes"]} != position:
+            raise ValueError(
+                "Interrupted nonlinear archive differs from its recorded identities"
+            )
+
+    def position(self):
+        """Flush the archive and return its length (bytes), counters and identity."""
+        self.flush()
+        return {
+            "bytes": self.path.stat().st_size,
+            "entries": self.entries,
+            "completed_holds": self.holds,
+            "event_kinds": dict(self.kinds),
+            "payload_identities_sha256": self._rolling.hexdigest(),
+        }
 
     def __enter__(self):
         """Return the archive for use as a context manager."""

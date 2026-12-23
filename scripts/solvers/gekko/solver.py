@@ -458,4 +458,4 @@ class GekkoSolver(SolverBase):
             self._model = None
         self._states = None
         self._inputs = None
-        self._is_setup = False
+        super().cleanup()
