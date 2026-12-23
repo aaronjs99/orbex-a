@@ -125,7 +125,7 @@ durations of 480 to 1024 holds. `options.near_refuge_extra_holds` can declare lo
 ones, for example `[1536, 2048]` as in the shipped study. The values are distinct
 increasing integers above 1024. They count base feedback holds of
 `anom_step / feedback_substeps`, about 30 ms each in the shipped YAML. The planner
-tries them only after the complete first search has found no plan. Every extra
+tries them for a departure only after its shorter ones have given no plan. Every extra
 candidate still needs its full pose, nonlinear, input, geometry, entry and fuel
 proof, and the declared clock must cover its entire stop and final hold. The default
 is an empty list, which leaves only the first search.

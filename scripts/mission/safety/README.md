@@ -20,12 +20,13 @@ passed. See [the fallback guide](../../../docs/fleet-fallback.md).
 | `planner.py` | Prepares fallback plans of the fleet from an estimate or from the end of a hold. | `control/fallback`, `endpoint`, `forecast`, `models/dynamics`, `numpy`, `reuse`, +3 more | `mission` |
 | `providers.py` | Returns one stored proof on every call. Unlike a local function, this object can be sent to a separate planning process; the receiver still checks the scope of the proof. | none | `forecast` |
 | `proximity.py` | Radius around the target, never smaller than its occupied size. It selects the near routes and the geometry from the observed attitude; the radius proves no clearance. | `models/geometry` | `setting`, `tracking` |
-| `reference.py` | Exact piecewise polynomial references with continuous acceleration that end at rest at a fixed point, and their bounds. | `common`, `control/fallback`, `numpy` | `path`, `routes` |
+| `reference.py` | Exact piecewise polynomial references with continuous acceleration that end at rest at a fixed point, and their bounds. | `common`, `control/fallback`, `numpy` | `path`, `routes`, `turning` |
 | `resources.py` | Force margin and fuel bound of a command from the declared study propulsion. | `common`, `control/fallback` | `setting` |
 | `reuse.py` | Checks that an installed plan still covers the next update. | `control/fallback`, `drift`, `models/dynamics` | `planner` |
-| `routes.py` | Proposes the near and far fallback routes in a fixed order. | `braking`, `numpy`, `path`, `reference`, `tracking` | `planner`, `search` |
+| `routes.py` | Proposes the near and far fallback routes in a fixed order. | `braking`, `numpy`, `path`, `reference`, `tracking`, `turning` | `planner`, `search` |
 | `search.py` | Tries the proposed routes until one has a complete proof. | `construction`, `control/fallback`, `forecast`, `routes`, `tracking` | `planner`, `witness` |
 | `setting.py` | The plant, hardware, geometry and limits that every fallback proof of a mission shares. | `common`, `control/fallback`, `drift`, `estimation/navigation`, `models/dynamics`, `proximity`, +1 more | `mission`, `witness` |
 | `target_bounds.py` | Proved bounds on the error between each moving docking goal and its numerical preview. | `common`, `models/dynamics`, `proofs`, `python-flint` | `mission`, `mission/lifecycle/nonlinear` |
 | `tracking.py` | Tube sizes and gains of the tracking laws. | `common`, `control/fallback`, `proximity` | `routes`, `search` |
+| `turning.py` | Predicts how the target turns and proposes references that turn with it. | `models/dynamics`, `numpy`, `reference`, `scipy` | `routes` |
 | `witness.py` | The compact record and the complete archived witness of a prepared plan. | `control/fallback`, `endpoint`, `estimation/navigation`, `search`, `setting` | `planner` |

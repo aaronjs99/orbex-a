@@ -141,11 +141,11 @@ class RefugeSearch:
             if law not in usable
         ]
 
-    @staticmethod
-    def _screen(batch, attempts):
-        """Return the pairs whose sampled acceleration the law can track.
+    def _screen(self, batch, attempts):
+        """Return the pairs that the law can track with the chasers far enough apart.
 
-        The number of excluded routes per law is added to ``attempts``.
+        Both properties are sampled. The number of excluded routes per law and reason is
+        added to ``attempts``.
         """
         candidates, excluded = [], Counter()
         for law, route in batch:
@@ -155,18 +155,22 @@ class RefugeSearch:
                     route.peak_acceleration, law.reference_acceleration_limit
                 )
             ):
-                excluded[route.departure.node, law.label] += 1
+                reason = "Reference acceleration exceeds the limit of the law"
+            elif route.peer_distance(law.omega) <= self.setting.peer_distance_m:
+                reason = "Two chasers come too close on the reference routes"
             else:
                 candidates.append((law, route))
+                continue
+            excluded[route.departure.node, law.label, reason] += 1
         attempts.extend(
             {
                 "status": "SCREENED",
                 "departure_node": node,
                 "law": label,
                 "routes": count,
-                "reason": "Reference acceleration exceeds the limit of the law",
+                "reason": reason,
             }
-            for (node, label), count in excluded.items()
+            for (node, label, reason), count in excluded.items()
         )
         return candidates
 

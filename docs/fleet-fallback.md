@@ -332,11 +332,29 @@ point (`mission/safety/{path,routes}.py`).
 The planned states are a proposal. Tracking, force, fuel, geometry and entry are proved
 for the complete route.
 
-**Near routes.** Every chaser moves 2 m outward along its docking normal, and the fleet
-shares one tangent offset. The move takes 480, 642, 800 or 1024 base holds. The search
-combines these durations with 13 offsets and seven tracking laws. If all of them are
-refused, it adds the durations of the study option `near_refuge_extra_holds`. The study
-option `near_feedback_subdivisions` divides each base hold into shorter executed holds.
+**Near routes.** Parts of a tumbling target sweep past a point near it that is fixed in
+space. A near retreat therefore turns with the target while it moves away
+(`mission/safety/turning.py`):
+
+1. Every chaser moves 2 m outward along its docking normal in the target's body frame,
+   and the fleet shares one tangent offset. The move takes 480, 642, 800 or 1024 base
+   holds. Quintics of 48 base holds follow it in the reference frame.
+2. Every chaser stops turning within 336 base holds. The final hold follows at the point
+   reached.
+
+The turning comes from a torque-free prediction that starts at the estimated attitude and
+body rate. It only shapes the proposal. The proof checks the exact quintics against the
+proved attitude of the target.
+
+The search combines the durations with 5 offsets and four tracking laws. If a departure
+gives no plan with them, it adds the durations of the study option
+`near_refuge_extra_holds`. The study option `near_feedback_subdivisions` divides each base
+hold into shorter executed holds.
+
+**Screening.** Two sampled values exclude a route before any proof: a reference
+acceleration above the limit of the law, and a distance between two tubes that is not
+above the required one. The proof of a window covers all its samples, so it would refuse
+these routes as well.
 
 **Far routes.** The order is:
 
