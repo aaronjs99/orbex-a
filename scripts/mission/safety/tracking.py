@@ -41,17 +41,13 @@ FAR_WIDE = TrackingShape(
 )
 FAR_MEDIUM = TrackingShape("medium", ".12", 24.0, 200.0, 22000.0, 120000.0)
 
-# The first shapes suit a precise estimate close to the target. The last two accept
-# the full declared sensing error in a wider tube. A shape that cannot satisfy the
-# inequalities at the present estimate is refused before any route is built.
+# Neighboring stations on one attachment face are close together, so only a narrow tube
+# separates two chasers there. The wide shapes accept a larger sensing error. A shape
+# that cannot satisfy the inequalities at the present estimate is refused before any
+# route is built.
 NEAR_SHAPES = (
-    TrackingShape("compact-original", ".05", 25.0, 500.0, 10000.0, 100000.0),
-    TrackingShape("compact-high-gain", ".05", 25.0, 500.0, 35000.0, 120000.0),
-    TrackingShape("compact-cancelled-reference", ".05", 25.0, 500.0, 40000.0, 110000.0),
-    TrackingShape("compact-fast-sampling", ".05", 25.0, 500.0, 45000.0, 100000.0),
-    TrackingShape(
-        "compact-fast-sampling-high-gain", ".05", 25.0, 500.0, 50000.0, 110000.0
-    ),
+    TrackingShape("narrow", ".06", 21.0, 350.0, 30000.0, 120000.0),
+    TrackingShape("narrow-high-gain", ".06", 21.0, 350.0, 38000.0, 120000.0),
     TrackingShape("sensing-compatible", ".10", 30.0, 300.0, 22000.0, 120000.0),
     TrackingShape(
         "sensing-compatible-high-gain", ".10", 30.0, 300.0, 35000.0, 120000.0

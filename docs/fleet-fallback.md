@@ -346,7 +346,7 @@ The turning comes from a torque-free prediction that starts at the estimated att
 body rate. It only shapes the proposal. The proof checks the exact quintics against the
 proved attitude of the target.
 
-The search combines the durations with 5 offsets and seven tracking laws. If a departure
+The search combines the durations with 5 offsets and four tracking laws. If a departure
 gives no plan with them, it adds the durations of the study option
 `near_refuge_extra_holds`. The study option `near_feedback_subdivisions` divides each base
 hold into shorter executed holds.
