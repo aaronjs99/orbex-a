@@ -1,4 +1,4 @@
-"""intervals.py: exact rational interval boxes and Arb ball arithmetic shared by every layer.
+"""intervals.py: exact rational interval boxes and Arb ball arithmetic.
 
 Copyright: Aaron John Sabu
 """
@@ -36,6 +36,34 @@ def _exact(value: Any) -> Fraction:
         numerator, denominator = value.as_integer_ratio()
         return Fraction(int(numerator), int(denominator))
     raise TypeError("Use finite binary floats, integers, Fraction, or rational strings")
+
+
+def _over_common_denominator(values: Sequence[Fraction]) -> tuple[list[int], int]:
+    """Return integer numerators of exact rationals and their least common denominator.
+
+    Sums and products of the numerators stay integers, so a long exact expression
+    needs one reduction at its end instead of one per operation.
+    """
+    denominator = math.lcm(*(value.denominator for value in values))
+    return [
+        value.numerator * (denominator // value.denominator) for value in values
+    ], denominator
+
+
+def _sqrt_upper(value: Any) -> Fraction:
+    """Return a rational upper bound of the square root of a nonnegative value.
+
+    The root is rounded up on a grid of 1e-15. Raises ValueError for a negative
+    value.
+    """
+    value = _exact(value)
+    if value < 0:
+        raise ValueError("Nonnegative square root required")
+    scale = 10**15
+    root = math.isqrt(value.numerator * scale * scale // value.denominator)
+    if root * root * value.denominator < value.numerator * scale * scale:
+        root += 1
+    return Fraction(root, scale)
 
 
 def _pair(values: Sequence[Any], name: str) -> tuple[Fraction, Fraction]:
@@ -194,8 +222,9 @@ class _ArbArithmetic:
     """Conversions between exact rationals, Arb balls and interval boxes."""
 
     def __init__(self, flint):
-        """Keep the ball and matrix types of the supplied python-flint module."""
+        """Keep the ball, matrix and polynomial types of the supplied python-flint."""
         self.arb, self.arb_mat = flint.arb, flint.arb_mat
+        self.arb_poly = flint.arb_poly
 
     def scalar(self, value):
         """Return the Arb ball for an exact value as numerator over denominator."""

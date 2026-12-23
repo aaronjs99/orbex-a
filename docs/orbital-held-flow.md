@@ -91,24 +91,24 @@ The numbers above only illustrate the call. A mission must supply boxes, clocks 
 
 Let $q$ denote anomaly, $h>0$ the exact hold width, and $x$ the six-state position/anomaly-derivative vector. Let $\theta$ range over the original retained physical prior. Let $F(q,\theta)$ and $b(q,\theta)$ be the shared analytical orbital matrix and affine term, and let $B=[0;I]$ inject acceleration. Let $u_c$ be one unknown constant vector in the constant-input box $U_c$. Let $e_v(q)$ be varying actuator error in $E_v$. Let $w(q)$ be the six-state lift $[0;d(q)]$ of the original three-axis process acceleration, and let $W$ be its lifted box. The physical equation is
 
-\[
+$$
 x'=F(q,\theta)x+b(q,\theta)+Bu_c+Be_v(q)+w(q).
-\]
+$$
 
 The service builds the Picard certificate itself. The certificate supplies a box $Y$ that contains every state during the hold, called the swept box, and a Picard endpoint $P$. One private function evaluates the coefficients for both proofs. No input-dependent model or alternate nominal point is substituted.
 
 Choose any exact constant matrix $F_0$ and exact vector $b_0$. The implementation uses exact rational midpoints of the start coefficient enclosures under the full prior. Let $r_{\max}$ bound the componentwise magnitude of
 
-\[
+$$
 r=(F-F_0)Y+(b-b_0)+BE_v+W
-\]
+$$
 
 over the complete hold and prior. Define $E=\exp(F_0h)$ and $G=\int_0^h\exp(F_0s)\,ds$. The top blocks of the exponential of $h\begin{bmatrix}F_0&I\\0&0\end{bmatrix}$ produce $E$ and $G$ without inverting $F_0$. Entrywise comparison gives $|\exp(F_0t)|\le\exp(|F_0|t)$, so a sufficient endpoint is
 
-\[
+$$
 V=EX_0+G(b_0+BU_c)
 +[-h\exp(|F_0|h)r_{\max},\ h\exp(|F_0|h)r_{\max}].
-\]
+$$
 
 The returned endpoint is the exact intersection $V\cap P$. If the intersection is empty, the result is `UNRESOLVED`. The residual and the matrix exponentials use Arb arithmetic that rounds outward. A narrower endpoint box only means that the interval method overestimates less. It does not reduce the physical uncertainty, and it does not establish a small tracking error.
 

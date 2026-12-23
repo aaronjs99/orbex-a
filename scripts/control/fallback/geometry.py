@@ -453,6 +453,40 @@ class FleetGeometryOracle(WriteOnce):
             reasons=reasons,
         )
 
+    def declares(self, proof, controllers, start, end):
+        """Return True if a certificate is about these controllers and this oracle.
+
+        It compares the scope, the fleet, the components, every identity and distance,
+        and the certificate of each controller. The separation records themselves are
+        not recomputed.
+        """
+        return type(proof) is FleetGeometryCertificate and (
+            proof.start,
+            proof.end,
+            proof.object_ids,
+            proof.component_ids,
+            proof.geometry_id,
+            proof.target_model_id,
+            proof.frame,
+            proof.clock_id,
+            proof.body_radii,
+            proof.clearance,
+            proof.minimum_pair_center_distance,
+            proof.region_fingerprints,
+        ) == (
+            *_scope(start, end),
+            self.ids,
+            self.component_ids,
+            self.geometry_id,
+            self.target_model_id,
+            self.frame,
+            self.clock_id,
+            self.body_radii,
+            self.clearance,
+            self.minimum_pair_center_distance,
+            tuple(c.certificate.fingerprint for c in controllers.values()),
+        )
+
     def feedback_regions(self, controllers, start, end):
         """Retain same-time polynomial correlation solely for feedback plans.
 

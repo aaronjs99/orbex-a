@@ -1,0 +1,362 @@
+"""routes.py: Fallback routes proposed for one initial fleet state.
+
+A route family lists its feedback laws and yields batches of routes in the order in
+which a search tries them. Order and sampled values only choose what is proved first.
+
+Copyright: Aaron John Sabu
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from fractions import Fraction
+from functools import cached_property
+
+import numpy as np
+from orbexa.mission.safety.braking import coordinated_braking, eased_braking
+from orbexa.mission.safety.path import RouteDeparture
+from orbexa.mission.safety.reference import C2RefugeReference, retreat_pieces
+from orbexa.mission.safety.tracking import (
+    FAR_MEDIUM,
+    FAR_WIDE,
+    NEAR_SHAPES,
+    TrackingLaw,
+    sensing_budget,
+)
+
+
+@dataclass(frozen=True)
+class FleetRoute:
+    """Reference routes of the complete fleet with common piece boundaries.
+
+    ``references`` maps each chaser to its route. ``departure`` states where the
+    retreat starts and ``label`` how it is flown.
+    """
+
+    label: str
+    departure: RouteDeparture
+    references: Mapping[str, C2RefugeReference]
+
+    @property
+    def end(self):
+        """Return the anomaly at which the final hold ends (rad)."""
+        return next(iter(self.references.values())).boundaries[-1]
+
+    @cached_property
+    def _samples(self):
+        """Return the sampled positions and accelerations of every chaser."""
+        rows = [reference.samples() for reference in self.references.values()]
+        return tuple(np.concatenate(values) for values in zip(*rows))
+
+    @property
+    def peak_acceleration(self):
+        """Return the largest sampled acceleration per axis (m/rad^2)."""
+        return np.abs(self._samples[1]).max(axis=0)
+
+    @property
+    def nearest_distance(self):
+        """Return the smallest sampled distance to the target's center of mass (m)."""
+        return float(np.linalg.norm(self._samples[0], axis=1).min())
+
+    def as_dict(self):
+        """Return the exact route data that a record keeps."""
+        boundaries = next(iter(self.references.values())).boundaries
+        return {
+            "label": self.label,
+            "departure_node": self.departure.node,
+            "departure_q": str(self.departure.start),
+            "hold_start_q": str(boundaries[-2]),
+            "end_q": str(boundaries[-1]),
+            "reference_ids": {
+                key: value.reference_id for key, value in self.references.items()
+            },
+        }
+
+
+class RouteFamily:
+    """Base of the route proposals for one initial fleet state.
+
+    A subclass sets ``shapes``, ``holding`` (length of the final hold) and ``windows``
+    (widest and narrowest proof window), both in base command holds, and defines
+    ``maximum_hold`` (rad) and ``batches``.
+    """
+
+    shapes: tuple
+    holding: int
+    windows: tuple[int, int]
+    maximum_hold: Fraction
+
+    def __init__(self, setting, initial, path=None):
+        """Store the setting, the FleetInitialSet and the PlannedFleetPath, if any."""
+        self.setting, self.initial, self.path = setting, initial, path
+
+    @cached_property
+    def laws(self):
+        """Return the feedback law of every shape for this initial set."""
+        budget = sensing_budget(self.initial.half_widths)
+        return tuple(
+            TrackingLaw.from_shape(
+                shape,
+                setting=self.setting,
+                sensing_error_abs=budget,
+                maximum_hold=self.maximum_hold,
+            )
+            for shape in self.shapes
+        )
+
+    def departures(self):
+        """Yield the retreat starts: the end of the planned path, its middle, now."""
+        q, states = self.initial.exact_event_q, self.initial.centers
+        if self.path is not None:
+            last = self.path.last_node
+            for node in (last, (last + 1) // 2):
+                if self.path.start + node * self.path.step > q:
+                    yield self.path.departure(q, states, node)
+        yield RouteDeparture(q, states)
+
+    def route(self, label, departure, pieces):
+        """Return a FleetRoute, or None if it leaves the reference clock's domain.
+
+        Inputs: ``pieces`` maps each chaser to its pieces after the departure; the
+        path flown before it is added here.
+        """
+        if next(iter(pieces.values()))[-1].end > self.setting.clock.q_domain[1]:
+            return None
+        return FleetRoute(
+            label,
+            departure,
+            {
+                key: C2RefugeReference(
+                    (*departure.path_pieces(key), *rows),
+                    frame=self.initial.frame_id,
+                    clock_id=self.setting.clock.fingerprint,
+                )
+                for key, rows in pieces.items()
+            },
+        )
+
+
+class NearRoutes(RouteFamily):
+    """Retreats along the docking normals for a fleet close to the target.
+
+    Every chaser moves two meters outward and all share one offset along the
+    attachment patch, so the retreat keeps the fleet's spacing.
+    """
+
+    shapes = NEAR_SHAPES
+    holding = 96
+    windows = 48, 6
+    durations = 480, 642, 800, 1024
+    outward_m = 2.0
+    offsets = (
+        (0.5, 0.0),
+        (1.0, 0.0),
+        (0.0, 0.0),
+        (-0.5, 0.0),
+        (-1.0, 0.0),
+        (0.0, 0.5),
+        (0.0, 1.0),
+        (0.0, -0.5),
+        (0.0, -1.0),
+        (0.5, 0.5),
+        (0.5, -0.5),
+        (-0.5, 0.5),
+        (-0.5, -0.5),
+    )
+
+    def __init__(self, setting, initial, orientation, path=None):
+        """Store the initial set and turn the patch axes by the target orientation.
+
+        ``orientation`` is the estimated body-to-reference rotation matrix.
+        """
+        super().__init__(setting, initial, path)
+        rotation = np.asarray(orientation, dtype=float)
+        members = setting.assignments
+        self.normals = {}
+        for key, member in members.items():
+            normal = rotation @ np.asarray(member.docking_normal_body, dtype=float)
+            self.normals[key] = normal / np.linalg.norm(normal)
+        patch = setting.design.geometry.attachment_patch(
+            next(iter(members.values())).attachment_patch_id
+        )
+        self.tangents = np.array(
+            [
+                rotation @ np.asarray(axis, dtype=float)
+                for axis in (patch.tangent_u_body, patch.tangent_v_body)
+            ]
+        )
+
+    @property
+    def maximum_hold(self):
+        """Return the longest feedback hold near the target (rad)."""
+        return self.setting.maximum_holds[1]
+
+    def batches(self, laws):
+        """Yield (law, route) pairs, the shorter retreats of each departure first."""
+        for departure in self.departures():
+            for durations in (
+                self.durations,
+                self.setting.options.near_refuge_extra_holds,
+            ):
+                routes = [
+                    self._retreat(departure, holds, offset)
+                    for holds in durations
+                    for offset in self.offsets
+                ]
+                yield tuple(
+                    (law, route)
+                    for law in laws
+                    for route in routes
+                    if route is not None
+                )
+
+    def _retreat(self, departure, holds, offset):
+        """Return the route that retreats for ``holds`` base holds, then rests."""
+        dense = self.setting.dense_hold
+        end = departure.start + holds * dense
+        shift = np.asarray(offset) @ self.tangents
+        return self.route(
+            f"patch retreat of {holds} holds, tangent offset {offset}",
+            departure,
+            {
+                key: retreat_pieces(
+                    departure.start,
+                    end,
+                    end + self.holding * dense,
+                    (state[:3], state[3:], departure.acceleration(key)),
+                    np.asarray(state[:3], dtype=float)
+                    + self.outward_m * self.normals[key]
+                    + shift,
+                )
+                for key, state in departure.states.items()
+            },
+        )
+
+
+class FarRoutes(RouteFamily):
+    """Braking routes for a fleet that is not yet close to the target.
+
+    The first routes stop the velocity differences quickly and the shared velocity
+    slowly. The others stop every chaser on its own. Each duration follows from a
+    target acceleration and is a whole number of windows.
+    """
+
+    shapes = FAR_WIDE, FAR_MEDIUM
+    holding = 320
+    windows = 64, 16
+    transition = 64
+    shortest = 1600
+    shared_acceleration, relative_acceleration = 50000.0, 10000.0
+    retimings = Fraction(1), Fraction(9, 10), Fraction(4, 5), Fraction(2, 3)
+    independent = (
+        (FAR_WIDE.label, 60000.0),
+        (FAR_MEDIUM.label, 60000.0),
+        (FAR_MEDIUM.label, 63000.0),
+    )
+    outward_m = 2.0
+
+    @property
+    def maximum_hold(self):
+        """Return the longest feedback hold away from the target (rad)."""
+        return self.setting.maximum_holds[0]
+
+    def batches(self, laws):
+        """Yield the (law, route) pairs of one departure after the other."""
+        laws = {law.label: law for law in laws}
+        for departure in self.departures():
+            routes = [
+                *((FAR_WIDE.label, route) for route in self._coordinated(departure)),
+                *(
+                    (label, self._independent(departure, acceleration))
+                    for label, acceleration in self.independent
+                ),
+            ]
+            yield tuple(
+                (laws[label], route)
+                for label, route in routes
+                if label in laws and route is not None
+            )
+
+    def _duration(self, speed, acceleration):
+        """Return the braking duration (rad) of a cubic velocity decrease.
+
+        Its peak acceleration is 3 v / T. The result is a whole number of windows.
+        """
+        window = self.transition * self.setting.dense_hold
+        return -(-Fraction(3 * speed / acceleration) // window) * window
+
+    def _coordinated(self, departure):
+        """Yield the routes with separate shared and relative braking."""
+        dense = self.setting.dense_hold
+        states = np.asarray(list(departure.states.values()), dtype=float)
+        shared = states[:, 3:].mean(axis=0)
+        spread = np.linalg.norm(states[:, 3:] - shared, axis=1).max()
+        shortest = self.shortest * dense
+        common = max(
+            shortest,
+            self._duration(np.linalg.norm(shared), self.shared_acceleration),
+        )
+        relative = max(
+            self.transition * dense,
+            self._duration(spread, self.relative_acceleration),
+        )
+        center = states[:, :3].mean(axis=0)
+        distance = np.linalg.norm(center)
+        if distance <= 1e-12:
+            center, distance = states[0, :3], np.linalg.norm(states[0, :3])
+        window, tried = self.transition * dense, set()
+        for scale in self.retimings:
+            duration = max(shortest, -(-common * scale // window) * window)
+            if duration in tried:
+                continue
+            tried.add(duration)
+            arguments = {
+                "initial_states": departure.states,
+                "common_duration": duration,
+                "relative_duration": min(relative, duration),
+                "holding_duration": self.holding * dense,
+                "outward_displacement": self.outward_m * center / distance,
+            }
+            if departure.accelerations is None:
+                pieces = coordinated_braking(start=departure.start, **arguments)
+            else:
+                pieces = eased_braking(
+                    start=departure.start,
+                    initial_accelerations=departure.accelerations,
+                    transition_duration=window,
+                    **arguments,
+                )
+            yield self.route(
+                f"coordinated braking, duration scale {scale}", departure, pieces
+            )
+
+    def _independent(self, departure, acceleration):
+        """Return the route on which every chaser brakes on its own."""
+        dense = self.setting.dense_hold
+        states = {
+            key: np.asarray(state, dtype=float)
+            for key, state in departure.states.items()
+        }
+        speed = max(np.linalg.norm(state[3:]) for state in states.values())
+        duration = max(self.shortest * dense, self._duration(speed, acceleration))
+        end, pieces = departure.start + duration, {}
+        for key, state in states.items():
+            position, velocity = state[:3], state[3:]
+            braking = -3 * velocity / float(duration)
+            pieces[key] = retreat_pieces(
+                departure.start,
+                end,
+                end + self.holding * dense,
+                (
+                    departure.states[key][:3],
+                    departure.states[key][3:],
+                    departure.acceleration(key, braking),
+                ),
+                position
+                + 0.25 * float(duration) * velocity
+                + self.outward_m * position / np.linalg.norm(position),
+            )
+        return self.route(
+            f"independent braking at {acceleration:g} m/rad^2", departure, pieces
+        )

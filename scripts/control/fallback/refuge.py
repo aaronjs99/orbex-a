@@ -485,6 +485,117 @@ def _expanded(box, radius):
     )
 
 
+def feedback_range(law):
+    """Return the largest feedback acceleration of a tracking law per axis (m/rad^2).
+
+    It covers the velocity feedback over the whole tube, with the sensing and
+    reference errors, and the saturated switching term.
+    """
+    ev, rv = law.sensing_error_abs[3:], law.reference_error_abs[3:6]
+    return tuple(
+        gain * (sliding + gain * position + error + reference) + force
+        for gain, sliding, position, error, reference, force in zip(
+            law.lambda_gain, law.phi, law.omega, ev, rv, law.beta
+        )
+    )
+
+
+@dataclass(frozen=True)
+class FirstExitMargins:
+    """Slack of the first-exit inequalities on one tracking window, per axis.
+
+    ``position`` is in m/rad, ``acceleration`` and ``sliding`` are in m/rad^2; none
+    may be negative. ``relative_acceleration`` bounds the change of the velocity
+    error per radian that the sliding inequality used.
+    """
+
+    relative_acceleration: tuple[Fraction, ...]
+    position: tuple[Fraction, ...]
+    acceleration: tuple[Fraction, ...]
+    sliding: tuple[Fraction, ...]
+
+    @property
+    def refusals(self):
+        """Return one reason text for every inequality with a negative margin."""
+        return tuple(
+            f"Negative {name} margin"
+            for name, values in (
+                ("position inward", self.position),
+                ("acceleration self-bound", self.acceleration),
+                ("sliding inward", self.sliding),
+            )
+            if any(value < 0 for value in values)
+        )
+
+
+def first_exit_margins(law, reference_acceleration, reference_hold, drift_error):
+    """Evaluate the inequalities that keep a state inside its tube until first exit.
+
+    Inputs: ``law`` carries the gains, tube widths, hold and error budgets of a
+    RefugeTrackingSpec. ``reference_acceleration`` bounds |r_a|, ``reference_hold``
+    the change of r_a during one hold plus its evaluation error, and ``drift_error``
+    the forcing that the feedback does not cancel, all per axis in m/rad^2.
+    Outputs: FirstExitMargins. No margin grows when one of the three bounds grows, so
+    a law refused under smaller bounds is refused under the actual ones.
+    """
+    lam, phi, omega, beta, tau = (
+        law.lambda_gain,
+        law.phi,
+        law.omega,
+        law.beta,
+        law.maximum_hold,
+    )
+    ep, ev = law.sensing_error_abs[:3], law.sensing_error_abs[3:]
+    rp, rv, ra = (
+        law.reference_error_abs[:3],
+        law.reference_error_abs[3:6],
+        law.reference_error_abs[6:],
+    )
+    ve = tuple(p + l * o for p, l, o in zip(phi, lam, omega))
+    feedback = feedback_range(law)
+    # A second bound retains cancellation of the held reference feedforward.
+    # Writing e_v'=a_actual-r_a(q), the implemented law gives
+    # e_v' = [F(q,x)-Fbar(q_k,xhat_k)+actuation_error]
+    #        +[r_a_evaluated(q_k)-r_a(q)]
+    #        -Lambda*(vhat_k-r_v_evaluated(q_k))-beta*sat(s_hat_k/Phi).
+    # The four terms are bounded by drift_error, reference_hold,
+    # Lambda*(Ve+Ev+Rv), and beta. Both this bound and the independent
+    # absolute-acceleration-plus-reference bound are valid until first exit.
+    # The physical acceleration self-bound remains mandatory.
+    relative_acceleration = tuple(
+        min(absolute + reference, cancelled)
+        for absolute, reference, cancelled in zip(
+            law.acceleration_bound,
+            reference_acceleration,
+            _add(drift_error, reference_hold, feedback),
+        )
+    )
+    sliding_rate = _add(relative_acceleration, tuple(l * v for l, v in zip(lam, ve)))
+    sensing_s = _add(ev, rv, tuple(l * (e + r) for l, e, r in zip(lam, ep, rp)))
+    sliding_required = _add(
+        drift_error,
+        reference_hold,
+        tuple(
+            l * (e + r + tau * dv)
+            for l, e, r, dv in zip(lam, ev, rv, relative_acceleration)
+        ),
+        tuple(
+            (force / p) * (error + tau * rate)
+            for force, p, error, rate in zip(beta, phi, sensing_s, sliding_rate)
+        ),
+    )
+    acceleration_required = _add(reference_acceleration, ra, feedback, drift_error)
+    return FirstExitMargins(
+        relative_acceleration,
+        tuple(l * o - p for l, o, p in zip(lam, omega, phi)),
+        tuple(
+            got - need
+            for got, need in zip(law.acceleration_bound, acceleration_required)
+        ),
+        tuple(got - need for got, need in zip(beta, sliding_required)),
+    )
+
+
 class RefugeBoundsBuilder(WriteOnce):
     """Derive reference/drift bounds and verify exact first-exit inequalities.
 
@@ -553,14 +664,8 @@ class RefugeBoundsBuilder(WriteOnce):
             or r.clock_id != b.context.clock_id
         ):
             raise ValueError("Reference bounds do not cover the tracking scope/context")
-        lam, phi, omega, beta, tau = (
-            b.lambda_gain,
-            b.phi,
-            b.omega,
-            b.beta,
-            b.maximum_hold,
-        )
-        ve = tuple(p + l * o for p, l, o in zip(phi, lam, omega))
+        omega, tau = b.omega, b.maximum_hold
+        ve = tuple(p + l * o for p, l, o in zip(b.phi, b.lambda_gain, omega))
         vp = _absbox(r.velocity)
         ap = _absbox(r.acceleration)
         state_box = IntervalBox(
@@ -601,11 +706,7 @@ class RefugeBoundsBuilder(WriteOnce):
                 "Nonlinear residual bounds do not cover every admissible held input"
             )
         ep, ev = b.sensing_error_abs[:3], b.sensing_error_abs[3:]
-        rp, rv, ra = (
-            b.reference_error_abs[:3],
-            b.reference_error_abs[3:6],
-            b.reference_error_abs[6:],
-        )
+        ra = b.reference_error_abs[6:]
         eta = _add(b.actuator_error_abs, b.command_rounding_abs)
         absolute_velocity = _add(vp, ve)
         drift_error = _add(
@@ -622,71 +723,13 @@ class RefugeBoundsBuilder(WriteOnce):
                 tuple(e + tau * v for e, v in zip(ev, b.acceleration_bound)),
             ),
         )
-        # A second bound retains cancellation of the held reference feedforward.
-        # Writing e_v'=a_actual-r_a(q), the implemented law gives
-        # e_v' = [F(q,x)-Fbar(q_k,xhat_k)+actuation_error]
-        #        +[r_a_evaluated(q_k)-r_a(q)]
-        #        -Lambda*(vhat_k-r_v_evaluated(q_k))-beta*sat(s_hat_k/Phi).
-        # The four terms are bounded by drift_error, reference_hold,
-        # Lambda*(Ve+Ev+Rv), and beta. Both this bound and the independent
-        # absolute-acceleration-plus-reference bound are valid until first exit.
-        # The physical acceleration self-bound above remains mandatory.
         reference_hold = tuple(a + tau * j for a, j in zip(ra, r.jerk_abs))
-        cancelled_relative_acceleration = _add(
-            drift_error,
-            reference_hold,
-            tuple(l * (v + e + r0) for l, v, e, r0 in zip(lam, ve, ev, rv)),
-            beta,
-        )
-        relative_acceleration = tuple(
-            min(absolute + reference, cancelled)
-            for absolute, reference, cancelled in zip(
-                b.acceleration_bound, ap, cancelled_relative_acceleration
-            )
-        )
-        sliding_rate = _add(
-            relative_acceleration, tuple(l * v for l, v in zip(lam, ve))
-        )
-        sensing_s = _add(ev, rv, tuple(l * (e + r0) for l, e, r0 in zip(lam, ep, rp)))
-        acceleration_required = _add(
-            ap,
-            ra,
-            tuple(l * (v + e + r0) for l, v, e, r0 in zip(lam, ve, ev, rv)),
-            beta,
-            drift_error,
-        )
-        sliding_required = _add(
-            drift_error,
-            reference_hold,
-            tuple(
-                l * (e + r0 + tau * dv)
-                for l, e, r0, dv in zip(lam, ev, rv, relative_acceleration)
-            ),
-            tuple(
-                (force / p) * (error + tau * rate)
-                for force, p, error, rate in zip(beta, phi, sensing_s, sliding_rate)
-            ),
-        )
-        position_margin = tuple(l * o - p for l, o, p in zip(lam, omega, phi))
-        acceleration_margin = tuple(
-            got - need for got, need in zip(b.acceleration_bound, acceleration_required)
-        )
-        sliding_margin = tuple(got - need for got, need in zip(beta, sliding_required))
-        for name, values in (
-            ("position inward", position_margin),
-            ("acceleration self-bound", acceleration_margin),
-            ("sliding inward", sliding_margin),
-        ):
-            if any(value < 0 for value in values):
-                reasons.append(f"Negative {name} margin")
+        margins = first_exit_margins(b, ap, reference_hold, drift_error)
+        reasons.extend(margins.refusals)
         # Nominal drift evaluations include eps_F; reference evaluations include
         # their own independent errors.  Physical actuator and conversion errors
         # are both contained in the actual hardware input interval.
-        feedback = tuple(
-            l * (v + e + r0) + force
-            for l, v, e, r0, force in zip(lam, ve, ev, rv, beta)
-        )
-        padding = _add(feedback, eta, d.evaluation_error_abs, ra)
+        padding = _add(feedback_range(b), eta, d.evaluation_error_abs, ra)
         input_box = IntervalBox(
             tuple(
                 a - f - p
@@ -716,10 +759,10 @@ class RefugeBoundsBuilder(WriteOnce):
             sensing_box,
             ve,
             drift_error,
-            relative_acceleration,
-            position_margin,
-            acceleration_margin,
-            sliding_margin,
+            margins.relative_acceleration,
+            margins.position,
+            margins.acceleration,
+            margins.sliding,
             input_box,
             fuel,
             tuple(reasons),

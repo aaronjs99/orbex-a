@@ -10,7 +10,7 @@
 # *                                                         *
 # ***********************************************************/
 
-"""base.py: Abstract base classes and data structures for MPC solvers.
+"""base.py: Abstract base class of the MPC solvers.
 
 Copyright: Aaron John Sabu
 """

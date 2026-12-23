@@ -8,6 +8,7 @@ from __future__ import annotations
 import itertools
 from functools import cached_property
 
+import numpy as np
 from orbexa.common.immutability import WriteOnce
 from orbexa.common.intervals import _exact
 from orbexa.control.fallback.polynomial import (
@@ -24,6 +25,52 @@ from orbexa.control.fallback.refuge import (
     exact_record,
     fingerprint,
 )
+
+
+def quintic_piece(start, end, initial, final):
+    """Return the exact quintic piece between two reference jets.
+
+    Inputs: ``start`` and ``end`` in rad of anomaly; ``initial`` and ``final`` hold a
+    position (m), a velocity (m/rad) and an acceleration (m/rad^2), three values each.
+    Outputs: PolynomialReferencePiece that takes both jets exactly. Raises ValueError
+    unless start < end.
+    """
+    start, end = _scope(start, end)
+    duration, rows = end - start, []
+    for p0, v0, a0, p1, v1, a1 in zip(
+        *(_vec(value, 3, "reference jet") for value in (*initial, *final))
+    ):
+        c2 = a0 / 2
+        dp = p1 - p0 - v0 * duration - c2 * duration**2
+        dv = v1 - v0 - a0 * duration
+        da = a1 - a0
+        rows.append(
+            (
+                p0,
+                v0,
+                c2,
+                10 * dp / duration**3 - 4 * dv / duration**2 + da / (2 * duration),
+                -15 * dp / duration**4 + 7 * dv / duration**3 - da / duration**2,
+                6 * dp / duration**5 - 3 * dv / duration**4 + da / (2 * duration**3),
+            )
+        )
+    return PolynomialReferencePiece(start, end, rows)
+
+
+def retreat_pieces(start, retreat_end, hold_end, initial, goal):
+    """Return a quintic retreat to rest and the constant hold that follows it.
+
+    Inputs: three anomalies (rad) in increasing order; ``initial`` holds the position
+    (m), velocity (m/rad) and acceleration (m/rad^2) at ``start`` and ``goal`` the
+    position (m) held from ``retreat_end`` to ``hold_end``.
+    """
+    goal, rest = _vec(goal, 3, "refuge position"), (0, 0, 0)
+    return (
+        quintic_piece(start, retreat_end, initial, (goal, rest, rest)),
+        PolynomialReferencePiece(
+            retreat_end, hold_end, tuple((value,) for value in goal)
+        ),
+    )
 
 
 class C2RefugeReference(WriteOnce):
@@ -54,66 +101,6 @@ class C2RefugeReference(WriteOnce):
             {"pieces": exact_record(self.pieces), "frame": frame, "clock_id": clock_id}
         )
         _identity(self.reference_id, "reference identity")
-
-    @classmethod
-    def retreat(
-        cls,
-        *,
-        start,
-        retreat_end,
-        hold_end,
-        initial_state,
-        refuge_position,
-        initial_acceleration=(0, 0, 0),
-        frame,
-        clock_id,
-        reference_id=None,
-    ):
-        """Build a quintic retreat piece followed by a constant hold at the refuge.
-
-        The quintic starts from initial_state (position then velocity in the frame) and
-        initial_acceleration at start, and reaches refuge_position at retreat_end with
-        zero velocity and zero acceleration. The constant piece holds that position
-        until hold_end. Raises ValueError for an invalid scope or vector size.
-        """
-        start, retreat_end = _scope(start, retreat_end)
-        _, hold_end = _scope(retreat_end, hold_end)
-        x, goal = (
-            _vec(initial_state, 6, "reference initial state"),
-            _vec(refuge_position, 3, "refuge position"),
-        )
-        acceleration = _vec(initial_acceleration, 3, "initial reference acceleration")
-        duration, rows = retreat_end - start, []
-        for p, v, a, g in zip(x[:3], x[3:], acceleration, goal):
-            c0, c1, c2 = p, v, a / 2
-            dp, dv, da = (
-                g - c0 - c1 * duration - c2 * duration**2,
-                -c1 - 2 * c2 * duration,
-                -2 * c2,
-            )
-            rows.append(
-                (
-                    c0,
-                    c1,
-                    c2,
-                    10 * dp / duration**3 - 4 * dv / duration**2 + da / (2 * duration),
-                    -15 * dp / duration**4 + 7 * dv / duration**3 - da / duration**2,
-                    6 * dp / duration**5
-                    - 3 * dv / duration**4
-                    + da / (2 * duration**3),
-                )
-            )
-        return cls(
-            (
-                PolynomialReferencePiece(start, retreat_end, rows),
-                PolynomialReferencePiece(
-                    retreat_end, hold_end, tuple((g,) for g in goal)
-                ),
-            ),
-            frame=frame,
-            clock_id=clock_id,
-            reference_id=reference_id,
-        )
 
     @cached_property
     def _source(self):
@@ -177,26 +164,28 @@ class C2RefugeReference(WriteOnce):
             proof_kind="analytic-global",
         )
 
-    def windows(self, maximum_width, maximum_windows=10000):
-        """Split every piece into equal windows no wider than maximum_width.
+    @property
+    def boundaries(self):
+        """Return the exact anomalies at which the pieces start and the route ends."""
+        return (*(piece.start for piece in self.pieces), self.pieces[-1].end)
 
-        Returns a tuple of (start, end) pairs. Raises ValueError if maximum_width is not
-        positive or the window count would exceed maximum_windows.
+    def samples(self, per_piece=33):
+        """Return sampled positions (m) and accelerations (m/rad^2) of the route.
+
+        Inputs: ``per_piece`` equally spaced samples on every piece, ends included.
+        Outputs: two floating-point arrays with one row per sample. They choose between
+        proposals; they are no bound and enter no proof.
         """
-        width = _exact(maximum_width)
-        if width <= 0:
-            raise ValueError("Positive finite reference bound width is required")
-        output = []
+        fraction = np.linspace(0.0, 1.0, per_piece)[:, None] ** np.arange(6)
+        positions, accelerations = [], []
         for piece in self.pieces:
-            ratio = (piece.end - piece.start) / width
-            count = max(
-                1, (ratio.numerator + ratio.denominator - 1) // ratio.denominator
-            )
-            if len(output) + count > maximum_windows:
-                raise ValueError("Finite reference-window budget exhausted")
-            step = (piece.end - piece.start) / count
-            output.extend(
-                (piece.start + i * step, piece.start + (i + 1) * step)
-                for i in range(count)
-            )
-        return tuple(output)
+            width = piece.end - piece.start
+            scaled = np.zeros((6, 3))
+            for axis, row in enumerate(piece.coefficients):
+                for power, value in enumerate(row):
+                    scaled[power, axis] = float(value * width**power)
+            powers = np.arange(6)
+            curvature = (powers * (powers - 1))[2:, None] * scaled[2:]
+            positions.append(fraction @ scaled)
+            accelerations.append(fraction[:, :4] @ curvature / float(width) ** 2)
+        return np.concatenate(positions), np.concatenate(accelerations)

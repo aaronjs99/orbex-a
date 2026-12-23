@@ -10,7 +10,7 @@
 # *                                                         *
 # ***********************************************************/
 
-"""belief.py: Controller feasible sets and point estimates with reproducible priors.
+"""belief.py: Controller feasible sets and point estimates.
 
 Copyright: Aaron John Sabu
 """

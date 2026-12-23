@@ -19,8 +19,9 @@ from orbexa.models.geometry.composite import SpacecraftGeometry
 class RigidBodySpacecraftTarget(RigidBodyMotion):
     """Unactuated quaternion/Euler target independent of a collision primitive.
 
-    Every occupied component participates in exclusion. The bounding radius is
-    only a camera/deployment scale; it never replaces collision geometry.
+    Every occupied component participates in exclusion. The bounding radius
+    scales views, reference standoffs and the inertia check; it never replaces
+    collision geometry.
     Mass and inertia are explicit study inputs, not identified flight truth.
     """
 
@@ -85,7 +86,7 @@ class RigidBodySpacecraftTarget(RigidBodyMotion):
 
     @property
     def rendezvous_radius(self):
-        """Deployment scale only; exclusion always uses the occupied union."""
+        """Scale of reference standoffs (m); exclusion uses the occupied union."""
         return self.bounding_sphere_radius
 
     def collision_params(self, operation: str, anom: float) -> dict[str, Any]:

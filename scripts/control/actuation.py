@@ -10,10 +10,9 @@ from fractions import Fraction
 from functools import cached_property
 
 import numpy as np
-from orbexa.common.intervals import IntervalBox
+from orbexa.common.intervals import IntervalBox, _sqrt_upper
 from orbexa.common.serialization import file_digest, fingerprint
 from orbexa.models.dynamics.reference_frame import exact
-from orbexa.proofs.attitude import _sqrt_upper
 
 _ACTUATION_SOURCE_SHA256 = file_digest(__file__)
 

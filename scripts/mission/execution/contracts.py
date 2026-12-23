@@ -14,7 +14,7 @@ from orbexa.mission.approach.execution import ExecutionStep
 
 @dataclass(frozen=True)
 class BlackoutNavigationEstimate:
-    """Immutable navigation estimate produced during a sensor blackout.
+    """Immutable navigation estimate produced while the motion cannot be proved.
 
     It carries the event anomaly, physical time box, per-agent relative state boxes
     and clock and model fingerprints, with status BLACKOUT_CONDITIONAL by default.

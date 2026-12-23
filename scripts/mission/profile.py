@@ -24,9 +24,6 @@ from orbexa.mission.approach.deployment.component import (
 )
 from orbexa.mission.approach.safety import MissionSafety
 from orbexa.mission.lifecycle.configuration.profile import MissionCompletionProfile
-from orbexa.mission.safety.contingency import (
-    AccelerationContingencyOptions,
-)
 from orbexa.models.dynamics.reference_frame import ReferenceClockFrame
 from orbexa.models.dynamics.relative import ExponentialAtmosphere, NonlinearModelBounds
 
@@ -93,7 +90,6 @@ class NonlinearStudyOptions:
     carrier_transfer_duration_rad: float | None = None
     near_refuge_extra_holds: tuple = ()
     completion: MissionCompletionProfile | None = None
-    far_contingency: AccelerationContingencyOptions | None = None
 
     def __post_init__(self):
         """Validate and normalize the declared study options.
@@ -101,7 +97,7 @@ class NonlinearStudyOptions:
         Outputs: replaces list-like and mapping fields with canonical tuples or typed
         options. Raises ValueError for non-positive or non-finite scalars, invalid
         counts, policies, priors, spin vectors, durations or refuge holds, and
-        TypeError for an untyped deployment or far contingency.
+        TypeError for an untyped deployment.
         """
         for key, value in vars(self).items():
             if key in (
@@ -125,7 +121,6 @@ class NonlinearStudyOptions:
                 "deployment",
                 "sensor_visibility",
                 "completion",
-                "far_contingency",
                 "carrier_transfer_duration_rad",
                 "near_refuge_extra_holds",
             ):
@@ -281,15 +276,6 @@ class NonlinearStudyOptions:
                 "completion",
                 MissionCompletionProfile.from_declaration(self.completion),
             )
-        if self.far_contingency is not None:
-            value = self.far_contingency
-            if hasattr(value, "items"):
-                value = AccelerationContingencyOptions(**dict(value))
-            if not isinstance(value, AccelerationContingencyOptions):
-                raise TypeError(
-                    "far_contingency requires explicit AccelerationContingencyOptions"
-                )
-            object.__setattr__(self, "far_contingency", value)
         lo, hi = self.bandwidth_bounds_per_rad
         if not 0 < lo <= self.initial_bandwidth_per_rad <= hi:
             raise ValueError("Initial bandwidth must belong to its prospective range")
@@ -310,8 +296,6 @@ class NonlinearStudyOptions:
             result.pop("completion")
         else:
             result["completion"] = self.completion.as_dict()
-        if self.far_contingency is None:
-            result.pop("far_contingency")
         if self.sensor_visibility is None:
             result.pop("sensor_visibility")
         if self.carrier_transfer_duration_rad is None:

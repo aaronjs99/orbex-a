@@ -1,4 +1,4 @@
-"""studio.py: Export a professional, fully local recorded-mission replay workspace.
+"""studio.py: Export recorded missions as a local replay workspace.
 
 Copyright: Aaron John Sabu
 """

@@ -8,11 +8,11 @@ from __future__ import annotations
 import itertools
 from dataclasses import dataclass
 from fractions import Fraction
-from functools import cached_property
-from math import comb, perm
+from functools import cache, cached_property
+from math import comb, lcm, perm
 from typing import Any
 
-from orbexa.common.intervals import IntervalBox, _exact
+from orbexa.common.intervals import IntervalBox, _exact, _over_common_denominator
 from orbexa.control.fallback.refuge import _identity, _scope, fingerprint
 
 POLYNOMIAL_PEER_METHOD = "exact-same-time-polynomial-reference-peer-v1"
@@ -55,20 +55,55 @@ def _polynomial_shift(coefficients, offset):
     )
 
 
+@cache
+def _bernstein_rows(degree):
+    """Return integer rows and their denominator from power to Bernstein coefficients.
+
+    Row ``k`` holds ``C(k, j) / C(degree, j)`` for ``j <= k``, times the denominator.
+    """
+    scale = lcm(*(comb(degree, j) for j in range(degree + 1)))
+    return tuple(
+        tuple(comb(k, j) * (scale // comb(degree, j)) for j in range(k + 1))
+        for k in range(degree + 1)
+    ), scale
+
+
 def _polynomial_range(coefficients, lower, upper):
     """Exact Bernstein convex hull, after retaining the common time variable."""
     # Shared fleet motion can cancel every nonconstant coefficient exactly.
     # Its interval is then a point; no basis shift or degree elevation remains.
     if coefficients and not any(coefficients[1:]):
         return coefficients[0], coefficients[0]
-    degree = len(coefficients) - 1
-    shifted = coefficients if lower == 0 else _polynomial_shift(coefficients, lower)
-    power = tuple(value * (upper - lower) ** j for j, value in enumerate(shifted))
-    values = tuple(
-        sum(power[j] * Fraction(comb(k, j), comb(degree, j)) for j in range(k + 1))
-        for k in range(degree + 1)
+    return _integer_range(
+        *_over_common_denominator(coefficients),
+        *_over_common_denominator((lower, upper - lower)),
     )
-    return min(values), max(values)
+
+
+def _integer_range(values, scale, window, clock):
+    """Return the Bernstein hull of a polynomial from integers only.
+
+    Inputs: ``values`` over ``scale`` are the ascending coefficients, and ``window``
+    over ``clock`` the lower end and the width of the queried interval. Integer
+    products need one reduction per returned bound.
+    """
+    degree, (start, width) = len(values) - 1, window
+    starts, widths, clocks = [1], [1], [1]
+    for _ in range(degree):
+        starts.append(starts[-1] * start)
+        widths.append(widths[-1] * width)
+        clocks.append(clocks[-1] * clock)
+    # p((start + width*s) / clock) times scale * clock**degree, in powers of s.
+    terms = tuple(value * power for value, power in zip(values, reversed(clocks)))
+    power = tuple(
+        widths[j]
+        * sum(comb(i, j) * terms[i] * starts[i - j] for i in range(j, degree + 1))
+        for j in range(degree + 1)
+    )
+    rows, bernstein_scale = _bernstein_rows(degree)
+    hull = tuple(sum(a * b for a, b in zip(row, power)) for row in rows)
+    scale *= clocks[-1] * bernstein_scale
+    return Fraction(min(hull), scale), Fraction(max(hull), scale)
 
 
 @dataclass(frozen=True)
@@ -97,6 +132,36 @@ class PolynomialReferencePiece:
         object.__setattr__(self, "end", end)
         object.__setattr__(self, "coefficients", rows)
 
+    @cached_property
+    def unit_coefficients(self):
+        """Return the axis polynomials in powers of (q - start) / (end - start).
+
+        The piece width cancels from the coefficients and a query on the piece's own
+        clock grid is a short fraction, so exact values and ranges stay cheap.
+        """
+        width = self.end - self.start
+        return tuple(
+            tuple(value * width**i for i, value in enumerate(row))
+            for row in self.coefficients
+        )
+
+    @cached_property
+    def _derivative_rows(self):
+        """Return integer rows of each axis for the derivative orders 0 to 3.
+
+        Every row is a pair of numerators and denominator in powers of the unit time.
+        """
+        width = self.end - self.start
+        return tuple(
+            tuple(
+                _over_common_denominator(
+                    [value / width**order for value in _derivative(row, order)]
+                )
+                for row in self.unit_coefficients
+            )
+            for order in range(4)
+        )
+
     def jets(self, q):
         """Return the exact value, first and second derivative of each axis at clock q.
 
@@ -105,11 +170,12 @@ class PolynomialReferencePiece:
         q = _exact(q)
         if not self.start <= q <= self.end:
             raise ValueError("Polynomial query exceeds its finite piece")
-        offset = q - self.start
+        width = self.end - self.start
+        unit = (q - self.start) / width
         return tuple(
             tuple(
-                _polynomial(_derivative(row, order), offset)
-                for row in self.coefficients
+                _polynomial(_derivative(row, order), unit) / width**order
+                for row in self.unit_coefficients
             )
             for order in range(3)
         )
@@ -118,15 +184,18 @@ class PolynomialReferencePiece:
         """Return an IntervalBox enclosing the order-th derivative of each axis.
 
         The range over [start, end] is bounded exactly by the Bernstein convex hull.
-        Raises ValueError unless self.start <= start <= end <= self.end.
+        The order is 0 to 3. Raises ValueError unless
+        self.start <= start <= end <= self.end.
         """
         if not self.start <= start <= end <= self.end:
             raise ValueError("Polynomial range exceeds its finite piece")
+        width = self.end - self.start
+        window, clock = _over_common_denominator(
+            ((start - self.start) / width, (end - start) / width)
+        )
         pairs = tuple(
-            _polynomial_range(
-                _derivative(row, order), start - self.start, end - self.start
-            )
-            for row in self.coefficients
+            _integer_range(values, scale, window, clock)
+            for values, scale in self._derivative_rows[order]
         )
         return IntervalBox(tuple(lo for lo, _ in pairs), tuple(hi for _, hi in pairs))
 
@@ -241,13 +310,23 @@ class PolynomialReferenceSource:
             if left is None or right is None:
                 raise ValueError("Incomplete polynomial peer source window")
             ranges = []
-            for first, second in zip(left.coefficients, right.coefficients):
-                if left.start == right.start:
-                    # Cancel shared translation in the original exact basis
-                    # before shifting once. The resulting Bernstein numbers
-                    # are identical to shifting both polynomials separately.
+            # Pieces on one common scope cancel shared translation in their unit
+            # basis before the only shift. The Bernstein numbers are those of
+            # shifting both polynomials separately.
+            common = (left.start, left.end) == (right.start, right.end)
+            width = left.end - left.start
+            rows = (
+                zip(left.unit_coefficients, right.unit_coefficients)
+                if common
+                else zip(left.coefficients, right.coefficients)
+            )
+            for first, second in rows:
+                if common:
                     a, b = first, second
-                    local_lower, local_upper = lower - left.start, upper - left.start
+                    local_lower, local_upper = (
+                        (lower - left.start) / width,
+                        (upper - left.start) / width,
+                    )
                 else:
                     a, b = (
                         _polynomial_shift(first, lower - left.start),

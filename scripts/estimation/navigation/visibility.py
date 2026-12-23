@@ -1,6 +1,6 @@
-"""visibility.py: Line-of-sight and field-of-view gating of target observations.
+"""visibility.py: Line-of-sight and field-of-view gating of relative range and bearing packets.
 
-A chaser observes the target only when enough declared fiducial points on the
+A chaser obtains range and bearing only when enough declared fiducial points on the
 target are in view. A fiducial is in view when the straight segment from the
 chaser to it misses every target component, dilated by its geometry
 uncertainty, and when it lies inside a cone about the line to the target
@@ -131,15 +131,15 @@ class VisibilityGate:
                 return False
         return True
 
-    def __call__(self, relative_position_lvlh_m, target_rotation) -> VisibilityRecord:
+    def __call__(self, relative_position_m, target_rotation) -> VisibilityRecord:
         """Return the visibility record of one chaser.
 
-        Inputs: ``relative_position_lvlh_m`` is the chaser position relative to
-        the target centre of mass in LVLH (m); ``target_rotation`` is the 3x3
-        body-to-LVLH rotation. Raises ValueError for a non-finite or wrongly
+        Inputs: ``relative_position_m`` is the chaser position relative to the
+        target centre of mass in the reference-orbit frame (m); ``target_rotation``
+        is the 3x3 rotation from the body to that frame. Raises ValueError for a non-finite or wrongly
         shaped input.
         """
-        position = np.asarray(relative_position_lvlh_m, dtype=float)
+        position = np.asarray(relative_position_m, dtype=float)
         rotation = np.asarray(target_rotation, dtype=float)
         if (
             position.shape != (3,)

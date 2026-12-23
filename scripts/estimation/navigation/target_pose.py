@@ -68,8 +68,7 @@ def propagate_pose_estimate(
     becoming an unmodeled pose lag while retaining the full error support.
     """
     import flint
-    from orbexa.common.intervals import _ARB_LOCK, _Arithmetic
-    from orbexa.proofs.attitude import _sqrt_upper
+    from orbexa.common.intervals import _ARB_LOCK, _Arithmetic, _sqrt_upper
     from scipy.spatial.transform import Rotation
 
     q0, q1 = bounds(q_start), bounds(q_end)

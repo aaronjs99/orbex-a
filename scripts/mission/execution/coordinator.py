@@ -51,6 +51,8 @@ from orbexa.mission.execution.sensing import (
     MissionSensorDelivery,
     SensorAcquisitionAudit,
 )
+from orbexa.mission.safety.endpoint import ProspectiveFleetEndpoint
+from orbexa.mission.safety.path import PlannedFleetPath
 from orbexa.models.dynamics.reference_frame import exact
 from orbexa.models.dynamics.relative import NonlinearRelativeDynamics
 from orbexa.proofs.nonlinear import FRAME, NonlinearFlowEncloser
@@ -97,7 +99,7 @@ class NonlinearDenseExecutor:
         Inputs:
         - truth_relative_by_agent: agent key to six-element relative truth state at the
           truth target's current anomaly; copied.
-        - maximum_blackout_q: largest anomaly extent of a sensor blackout; positive.
+        - maximum_blackout_q: largest anomaly extent without a proved motion; positive.
         - admission_runtime: optional FleetAdmissionRuntime installed at construction.
         - retain_journal: whether completed holds are kept in the journal.
 
@@ -411,19 +413,27 @@ class NonlinearDenseExecutor:
         return result
 
     def _performance_successor(
-        self, q, h, applied, observations, controllers, record, witnesses
+        self,
+        q,
+        h,
+        applied,
+        observations,
+        controllers,
+        record,
+        witnesses,
+        planned_path=None,
     ):
         """Prepare entry from full prospective flows without advancing sensing.
 
         The current stored suffix is preferred when both entry and its complete
-        fuel reserve fit. A fresh builder can search for an affordable successor.
-        Admission subsequently replays these same requests through the cache.
+        fuel reserve fit. A fresh builder can search for an affordable successor whose
+        routes follow ``planned_path`` first. Admission subsequently replays these
+        same requests through the cache.
         """
         suffix = self.runtime.active_fallback.suffix(q + h)
         if self.successor_preparer is None:
             return suffix
         from orbexa.control.fallback.refuge import fingerprint as source_fingerprint
-        from orbexa.mission.safety.planner import ProspectiveFleetEndpoint
 
         estimate = self.navigation.estimate()
         if (
@@ -599,7 +609,10 @@ class NonlinearDenseExecutor:
 
         try:
             candidate, summary = self.successor_preparer(
-                projection, sensing_prior=estimate, certificate_sink=archive_witness
+                projection,
+                sensing_prior=estimate,
+                certificate_sink=archive_witness,
+                planned_path=planned_path,
             )
             if not isinstance(candidate, FleetFallbackPlan) or not isinstance(
                 summary, dict
@@ -663,6 +676,30 @@ class NonlinearDenseExecutor:
             # A builder receives immutable data and never owns current runtime
             # installation, fuel, observation time or navigation state.
             check_current_state()
+
+    def _enclose_target_hold(self, q, h):
+        """Prove the target motion of one hold and start its empty flow cache.
+
+        Outputs: (flow, service error). The flow is None when the proof service failed
+        and the error record is None when it answered.
+        """
+        self.current_target_flow, self.flow_cache = None, {}
+        try:
+            self.current_target_flow = self.encloser.enclose_target(
+                self.navigation.target,
+                (q, q),
+                (h, h),
+                self.model,
+                self.clock,
+                self.navigation.time,
+            )
+        except (RuntimeError, TimeoutError) as error:
+            return None, {
+                "exception_type": type(error).__name__,
+                "message": str(error),
+                "service": "target-flow",
+            }
+        return self.current_target_flow, None
 
     def _navigation_actuation_supports(self, decision):
         """Return the per-agent navigation actuation support for the admitted commands.
@@ -1603,13 +1640,13 @@ class NonlinearDenseExecutor:
         """Run the holds that cover one outer anomaly step.
 
         Performance is attempted only with a successful plan, no blackout and a valid
-        stage-source binding; any refusal falls back to the fallback path. Each hold
-        takes the shortest of the feedback substep, the remaining outer step, the
-        segment
-        and the controller maximum hold, then: observes, proves the target flow, builds
-        the performance proposal, lets the runtime decide, proves flows and archives the
-        admitted hold. It then proposes numerical truth, commits the physical target and
-        completes the hold. The loop stops early if the outcome is unsuccessful.
+        stage-source binding; any refusal falls back to the fallback path. A performance
+        hold lasts one feedback substep or the rest of the outer step. A stored-feedback
+        hold also ends at its segment end and at the controller maximum hold. Each hold
+        observes, proves the target flow, builds the performance proposal, lets the
+        runtime decide, proves flows and archives the admitted hold. It then proposes
+        numerical truth, commits the physical target and completes the hold. The loop
+        stops early if the outcome is unsuccessful.
 
         Inputs:
         - see `advance`.
@@ -1650,7 +1687,7 @@ class NonlinearDenseExecutor:
             else "Performance plan unavailable or proof blackout",
             solver_id="gekko-ipopt",
         )
-        stage, source_bindings, nominal_matrix = {}, {}, None
+        stage, source_bindings, nominal_matrix, planned_path = {}, {}, None, None
         if performance:
             try:
                 if (
@@ -1666,6 +1703,9 @@ class NonlinearDenseExecutor:
                 source_bindings, nominal_matrix = self._bind_stage_sources(
                     planning, planner, q0, stage
                 )
+                planned_path = PlannedFleetPath.from_plans(
+                    q0, exact(self.config.anom_step), planning.plans
+                )
             except (ValueError, KeyError, TypeError) as error:
                 performance = False
                 attempt = PerformanceAttempt(
@@ -1675,7 +1715,7 @@ class NonlinearDenseExecutor:
             self._execution_stage = "PRE_ADMISSION"
             q = self.observed_q
             segment = self.runtime.active_fallback.segment_at(q)
-            h = min(
+            feedback_h = min(
                 base_h,
                 outer_end - q,
                 segment.end - q,
@@ -1684,10 +1724,13 @@ class NonlinearDenseExecutor:
                     for _, controller in segment.controllers
                 ),
             )
-            if h <= 0:
+            if feedback_h <= 0:
                 raise ValueError(
                     "No positive hold remains in the installed feedback scope"
                 )
+            # The sampling limit and segment ends bind the stored feedback only. A
+            # performance hold needs a proof of its own complete width.
+            h = min(base_h, outer_end - q) if performance else feedback_h
             observations = self.observations()
             if not self.blackout_holds:
                 self.navigation.condition_on_admitted_fallback(
@@ -1701,32 +1744,19 @@ class NonlinearDenseExecutor:
             successor_preparation, successor_witnesses, tube_memberships = {}, {}, {}
             feedback_coefficients, feedback_evaluations = None, {}
             service_error = None
+            sensed = not proof_blackout and not self.blackout_holds
             self.current_target_flow, self.flow_cache = None, {}
             self.performance_regions = {} if planner is None else planner.regions
-            if not proof_blackout and not self.blackout_holds:
-                try:
-                    tf = self.encloser.enclose_target(
-                        self.navigation.target,
-                        (q, q),
-                        (h, h),
-                        self.model,
-                        self.clock,
-                        self.navigation.time,
-                    )
-                except (RuntimeError, TimeoutError) as error:
-                    service_error = {
-                        "exception_type": type(error).__name__,
-                        "message": str(error),
-                        "service": "target-flow",
-                    }
+            if sensed:
+                tf, service_error = self._enclose_target_hold(q, h)
+                if service_error is not None:
                     performance = False
                     attempt = PerformanceAttempt(
                         "PROOF_SERVICE_UNAVAILABLE",
-                        str(error),
+                        service_error["message"],
                         solver_id="arb-nonlinear",
                     )
-                self.current_target_flow = tf
-                if tf is not None and not tf.proven:
+                elif not tf.proven:
                     performance = False
                     attempt = PerformanceAttempt(
                         "FLOW_UNRESOLVED", tf.reason, solver_id="arb-nonlinear"
@@ -1743,9 +1773,7 @@ class NonlinearDenseExecutor:
                         )
                     self._check_stage_sources(planning, planner, source_bindings)
                     applied = {}
-                    controllers = dict(
-                        self.runtime.active_fallback.segment_at(q, h).controllers
-                    )
+                    controllers = dict(segment.controllers)
                     from orbexa.proofs.nonlinear import (
                         bound_nominal_coefficients,
                     )
@@ -1845,6 +1873,7 @@ class NonlinearDenseExecutor:
                             controllers,
                             successor_preparation,
                             successor_witnesses,
+                            planned_path,
                         )
                     finally:
                         self._checking_performance = False
@@ -1874,7 +1903,7 @@ class NonlinearDenseExecutor:
                 decision = self.runtime.decide(
                     observations,
                     q=q,
-                    hold_width=h,
+                    hold_width=feedback_h,
                     proposal=proposal,
                     failed_attempt=attempt,
                     target_flow_fingerprint=None if tf is None else tf.fingerprint,
@@ -1888,6 +1917,13 @@ class NonlinearDenseExecutor:
                     == successor_preparation.get("successor_id")
                 )
                 successor_preparation["selected_decision_id"] = decision.fingerprint
+            if decision.hold_width != h:
+                # The stored feedback flies a shorter hold than the refused proposal,
+                # so the proofs of the longer hold do not describe it.
+                h = decision.hold_width
+                if sensed:
+                    tf, refused = self._enclose_target_hold(q, h)
+                    service_error = refused or service_error
             navigation_supports = self._navigation_actuation_supports(decision)
             flows = {}
             blackout = (

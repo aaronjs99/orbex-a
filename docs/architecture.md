@@ -141,10 +141,10 @@ files.
 | `control/fallback/records.py`, `control/fallback/runtime.py` | Immutable proposal/decision/resource records and `FleetAdmissionRuntime` transactions, current-state checks and fuel accounting |
 | `mission/safety/reference.py`, `mission/safety/drift.py` | Exact C2 retreat bounds and Arb actual-drift envelopes under a fixed nominal model |
 | `mission/safety/{geometry,resources}.py`, `common/immutability.py` | Complete occupied-pose adapters, physical propulsion limits, and the write-once base that fixes a plan's or provider's identity at construction |
-| `mission/safety/candidates.py`, `mission/safety/planner.py` | Bounded refuge search, backup preparation/reuse and `ProspectiveFleetEndpoint` successors |
-| `mission/safety/{proximity,braking,contingency}.py` | `TargetProximityRegion` selects near or far backup candidates; the braking and acceleration-prefix modules propose references for the far ones. A proposal has no authority until the complete plan is proved |
+| `mission/safety/{setting,endpoint,forecast}.py` | What a fallback proof assumes, the proved fleet states it starts from (`ProspectiveFleetEndpoint` for a successor), and the target motion, attitude and drift along it |
+| `mission/safety/{path,routes,tracking,braking,proximity}.py` | Proposals: planned path, near and far retreats, tracking laws and the radius that selects between them. A proposal has no authority until the complete plan is proved |
+| `mission/safety/{construction,search,planner,reuse,witness}.py` | Window-by-window proof of a route, search for the first proved one, preparation and reuse of a plan, and its archived witness |
 | `mission/execution/blackout.py` | Finite causal observation propagation while the installed backup executes |
-| `mission/online/` | Optional classes that renew a backup in a separate process while an executor applies proved feedback; `NonlinearMissionRunner` does not use them |
 | `control/actuation.py`, `control/tubes/sensed.py` | Declared actuator support/realization, exact sensed sliding-tube algebra, stage checks, feedback evaluation and physical tube witnesses |
 | `mission/execution/coordinator.py`, `mission/execution/contracts.py`, `mission/approach/state.py` | `NonlinearDenseExecutor`: admission, physical commit and failure ordering; explicit execution outcomes and controller estimate state |
 | `mission/execution/plant.py`, `mission/execution/sensing.py` | `NonlinearFleetPlant` proposes numerical motion; `MissionSensorDelivery` owns acquisition and delayed packet queues |

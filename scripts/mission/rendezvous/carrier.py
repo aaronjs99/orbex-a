@@ -15,7 +15,8 @@ from orbexa.mission.rendezvous.routes import _point, _positive
 class CarrierTransferReference:
     """Blend a fixed reference-orbit-frame centre into a small rotating cluster.
 
-    Only the finite dispenser offsets share the target's rotation. The distant
+    The dispenser offsets and, with the weight of the blend, the close-route centre
+    share the target's rotation. The distant
     carrier centre (center_lvlh_m, a historical name) has zero initial velocity in
     that frame; it is never multiplied by the target rotation or angular rate.
     This declares post-release states, rather than simulating launch, ejection or

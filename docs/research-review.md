@@ -52,15 +52,15 @@ that the full sensed deployment-to-disposal mission completes.
 
 ### Resource-feasible continuation
 
-Let \(F_i(q)\) be chaser \(i\)'s remaining tank mass, \(c_i(q,h)\) a proved upper
-fuel debit for the proposed hold of anomaly width \(h\), and \(R_i(q+h)\) the
+Let $F_i(q)$ be chaser $i$'s remaining tank mass, $c_i(q,h)$ a proved upper
+fuel debit for the proposed hold of anomaly width $h$, and $R_i(q+h)$ the
 complete candidate continuation's fuel reserve, including terminal holding.
 The prospective selection budget and unchanged final admission condition are
 
-\[
+$$
  B_i(q+h)=F_i(q)-c_i(q,h),\qquad R_i(q+h)\le B_i(q+h),
  \qquad c_i(q,h)+R_i(q+h)\le F_i(q).
-\]
+$$
 
 The first geometrically admissible candidate can be unaffordable even when a
 later one fits. Selection now continues in that case, including near-patch
@@ -69,13 +69,13 @@ the complete reserve again before motion. Budget records bind the exact clock,
 fleet, hardware domain and available mass. Callback mutation is refused before
 the early stored-suffix return as well as after successor construction.
 
-For an applied acceleration box, define \(a_j=\max(|u_j^-|,|u_j^+|)\). For every
-proper body rotation \(C\), orthogonality and Cauchy–Schwarz give
+For an applied acceleration box, define $a_j=\max(|u_j^-|,|u_j^+|)$. For every
+proper body rotation $C$, orthogonality and Cauchy–Schwarz give
 
-\[
+$$
  \|Cu\|_1\le\sqrt3\|u\|_2
  \le\sqrt{3\sum_j a_j^2}\le3\max_j a_j.
-\]
+$$
 
 The force/fuel service uses an outward rational square-root upper bound, capped
 by the old valid bound. Clock-rate conversion, attitude-force allocation,
@@ -104,8 +104,8 @@ inconsistent hypothesis and preserves truth and unresolved candidates.
 
 Useful mission-regime drag learning remains unestablished. At the initial
 central-case scale, the full relative drag-prior acceleration span is about
-\(9\times10^{-8}\,\mathrm{m/s^2}\). Over a roughly 0.030 s hold its leading-order
-position effect is about \(4\times10^{-11}\) m, against roughly millimetre fixed
+$9\times10^{-8}\,\mathrm{m/s^2}$. Over a roughly 0.030 s hold its leading-order
+position effect is about $4\times10^{-11}$ m, against roughly millimetre fixed
 range/bias support. The actuator-bias support is larger than that drag span.
 These are local scale estimates, not rigorous separation bounds. Last-hold
 evidence retention and independent per-hold nuisance bounds discard useful
@@ -210,13 +210,13 @@ The mathematical review distinguishes an unsupported guarantee from a demonstrat
 
 ### The tube edge is a contact-set issue
 
-Let \(\bar d\) be nominal signed normal distance from a hull patch, and let \(r_n>0\) bound the normal error of every admissible state. Before contact, sufficient whole-tube nonpenetration is
+Let $\bar d$ be nominal signed normal distance from a hull patch, and let $r_n>0$ bound the normal error of every admissible state. Before contact, sufficient whole-tube nonpenetration is
 
-\[
+$$
   \bar d-r_n\geq0.
-\]
+$$
 
-Placing the nominal point at \(\bar d=r_n\) lets the nearest admissible state touch, while another admissible state can remain at distance \(2r_n\). Exact simultaneous point contact for every state is impossible under that nonzero two-sided uncertainty. Changing the animation or moving the nominal target does not resolve this geometry.
+Placing the nominal point at $\bar d=r_n$ lets the nearest admissible state touch, while another admissible state can remain at distance $2r_n$. Exact simultaneous point contact for every state is impossible under that nonzero two-sided uncertainty. Changing the animation or moving the nominal target does not resolve this geometry.
 
 The mission therefore needs a finite hybrid capture set: patch footprint, approach cone, nonpenetration, closing-speed and compliant-pad travel bounds, followed by a modeled contact/latch transition. The current contact-admission gates are useful sufficient entry conditions. The subsequent contact integration and post-lock held-load bounds still need their own whole-step uncertainty and integration-defect treatment.
 
@@ -224,18 +224,18 @@ Dynamic goals and dynamic obstacles can use a common target pose/geometry foreca
 
 ### Coordinated braking and the failed successor
 
-For initial fleet velocities \(v_i\), define the common velocity \(v_c=N^{-1}\sum_i v_i\) and relative velocity \(w_i=v_i-v_c\). The existing coordinated reference is
+For initial fleet velocities $v_i$, define the common velocity $v_c=N^{-1}\sum_i v_i$ and relative velocity $w_i=v_i-v_c$. The existing coordinated reference is
 
-\[
+$$
  p_i(t)=p_i(0)+v_c b_{T_c}(t)+w_i b_{T_r}(t)+d s_{T_c}(t),
  \qquad b_T'(t)=(1-t/T)^3,
-\]
+$$
 
-until the corresponding stopping time; \(b_T(T)=T/4\), and \(s_T\) is a quintic unit step with zero endpoint velocity and acceleration. Shared terms cancel in every same-time peer difference. This helps preserve a compact deployed formation, but its common stopping displacement is \(v_cT_c/4\): a slow common stop can approach the solar wing too closely.
+until the corresponding stopping time; $b_T(T)=T/4$, and $s_T$ is a quintic unit step with zero endpoint velocity and acceleration. Shared terms cancel in every same-time peer difference. This helps preserve a compact deployed formation, but its common stopping displacement is $v_cT_c/4$: a slow common stop can approach the solar wing too closely.
 
 A component replay from the first fallback's adjacent acknowledged endpoint reproduced the failure: the original coordinated route could not prove solar-array separation; the independent alternatives could not prove one peer separation. Shortening the shared duration to the next rational-grid candidate produced a complete 89-segment nonlinear finite-refuge certificate with 10,324 geometry records. The minimum peer squared-distance surplus was approximately 0.43246 m²; maximum reserved fuel was approximately 2.00908 kg per chaser. More aggressive candidates were refused by the unchanged hardware input check. This is a discriminating component result, not a replay of the unavailable refused performance endpoint and not a completed mission.
 
-The candidate generator searches finite common-duration scales \(1,9/10,4/5,2/3\), rounds to the existing exact hold grid, and preserves the faster relative stop. Every proposal goes through the original model, sensing, input, force, fuel, geometry and full-entry proofs. No physical limit is increased to obtain acceptance.
+The candidate generator searches finite common-duration scales $1,9/10,4/5,2/3$, rounds to the existing exact hold grid, and preserves the faster relative stop. Every proposal goes through the original model, sensing, input, force, fuel, geometry and full-entry proofs. No physical limit is increased to obtain acceptance.
 
 ## 4. Consensus, disagreement and shared blind spots
 
@@ -300,18 +300,18 @@ coverage: the original route plus hold needs approximately 0.196 rad, while the
 complete proof; the out-of-domain route is refused individually. This closes a
 review-found candidate-filtering bug without extending the clock domain.
 
-For a held fallback command, let \(c_{\rm uniform}\) be the installed certificate's
-fuel upper debit, and let \(c_{\rm command}\) be a typed bound for the same exact
+For a held fallback command, let $c_{\rm uniform}$ be the installed certificate's
+fuel upper debit, and let $c_{\rm command}$ be a typed bound for the same exact
 clock, hold width, applied-input box and hardware domain. The new debit is
 
-\[
+$$
  c=\min(c_{\rm uniform},c_{\rm command}),\qquad
  c+R_{\rm suffix}(q+h)\leq F_{\rm remaining}.
-\]
+$$
 
 The minimum is valid because both bounds enclose the same physical cost. A
 missing, refused or mismatched optional command bound leaves the original
-uniform debit in force. The complete future reserve \(R_{\rm suffix}\) is not
+uniform debit in force. The complete future reserve $R_{\rm suffix}$ is not
 discounted. Exact resource provenance is retained when the smaller debit is used.
 
 ### Earlier analytical comparison retained with its original scope
