@@ -15,7 +15,6 @@ from pathlib import Path
 
 import numpy as np
 from gekko import GEKKO
-from orbexa.common.geometry.algebra import tait_bryan_to_rotation_matrix
 from orbexa.common.solver_options import composite_geometry_mode, gekko_memory_exponent
 from orbexa.control.terminal.contact import _norm_upper, _outward
 from orbexa.control.terminal.region import TerminalRegion
@@ -28,6 +27,12 @@ from orbexa.control.tubes.sample_hold import (
 from orbexa.control.tubes.specification import ProspectiveContactConstraint
 from orbexa.models.dynamics.reference_frame import exact, fingerprint
 from orbexa.solvers.base import SolverResult
+from orbexa.solvers.constraints import (
+    affine_rows,
+    pairwise_rows,
+    target_data,
+    target_poses,
+)
 from orbexa.solvers.gekko.iterations import (
     NATIVE_IPOPT_LOG,
     native_ipopt_iteration_metadata,
@@ -298,7 +303,7 @@ class GekkoDynamicTube:
         ]
 
     def _guess(self, key, shape, fallback):
-        """Return extra_params[key] as a float array of the given shape.
+        """Return a float copy of extra_params[key] with the given shape.
 
         fallback is returned when the key is absent; a transposed array is accepted.
         Raises ValueError if the shape is wrong or an entry is not finite.
@@ -306,7 +311,7 @@ class GekkoDynamicTube:
         value = self.problem.extra_params.get(key)
         if value is None:
             return fallback
-        value = np.asarray(value, dtype=float)
+        value = np.array(value, dtype=float)
         if value.shape != shape and value.shape == shape[::-1]:
             value = value.T
         if value.shape != shape or not np.all(np.isfinite(value)):
@@ -345,8 +350,6 @@ class GekkoDynamicTube:
             raise ValueError(
                 "Dynamic tube requires continuous six-state/three-input dynamics"
             )
-        if p.extra_params.get("use_anomaly_scaling", False):
-            raise ValueError("Dynamic tube dynamics must already use true anomaly")
         expected_b = np.vstack((np.zeros((3, 3)), np.eye(3)))
         if not np.allclose(p.input_matrix, expected_b):
             raise ValueError(
@@ -887,42 +890,14 @@ class GekkoDynamicTube:
             contact_seeds: (state, phi, omega) initial iterates; required for the
                 reference-corridor geometry mode and the contact terminal.
         Outputs:
-            Raises ValueError for invalid target data, rotations or pairwise data, a
-            missing or invalid initial iterate, or missing terminal tolerances.
+            Raises ValueError for invalid target, rotation, pairwise or affine data, a
+            target without equations here, a missing or invalid initial iterate, or
+            missing terminal tolerances.
         """
         p, m, spec = self.problem, self.model, self.spec
         lam = np.asarray(spec["lambda_gain"], dtype=float)
         target = p.extra_params.get("target_params") or {}
-        center = np.asarray(target.get("center", np.zeros(3)), dtype=float)
-        if center.shape != (3,) or not np.all(np.isfinite(center)):
-            raise ValueError("Target center must be a finite three-vector")
-        rotations = target.get("rotation_matrices")
-        orientations = target.get("orientations")
-        if rotations is None:
-            if orientations is None:
-                angles = np.asarray(target.get("orientation", np.zeros(3)), dtype=float)
-                rates = np.asarray(
-                    target.get("angular_velocity", np.zeros(3)), dtype=float
-                )
-                orientations = (
-                    angles[None, :]
-                    + np.arange(p.num_steps)[:, None] * p.anom_step * rates[None, :]
-                )
-            orientations = np.asarray(orientations, dtype=float)
-            if orientations.shape != (p.num_steps, 3):
-                raise ValueError("target orientations must have shape (T,3)")
-            rotations = np.array(
-                [tait_bryan_to_rotation_matrix(a) for a in orientations]
-            )
-        rotations = np.asarray(rotations, dtype=float)
-        if rotations.shape != (p.num_steps, 3, 3) or not np.all(np.isfinite(rotations)):
-            raise ValueError("target rotation_matrices must have shape (T,3,3)")
-        if not np.allclose(
-            rotations.transpose(0, 2, 1) @ rotations, np.eye(3), atol=1e-7
-        ) or not np.allclose(np.linalg.det(rotations), 1.0, atol=1e-7):
-            raise ValueError(
-                "Target rotation matrices must be proper orthogonal matrices"
-            )
+        center, rotations = target_poses(p)
         if target.get("shape") == "composite":
             from orbexa.solvers.gekko.geometry import (
                 GekkoCompositeGeometry,
@@ -953,32 +928,7 @@ class GekkoDynamicTube:
                         "Composite normal construction requires a finite (6,T) initial iterate with its prescribed node zero; "
                         "this does not establish dynamic infeasibility"
                     )
-        pairs = (
-            p.extra_params.get("pairwise_constraints")
-            or target.get("pairwise_constraints")
-            or []
-        )
-        pair_data = []
-        for pair in pairs:
-            positions = np.asarray(pair["reference_positions"], dtype=float)
-            if positions.shape == (3,):
-                positions = np.tile(positions, (p.num_steps, 1))
-            radii = np.broadcast_to(
-                np.asarray(pair.get("tube_radius", 0.0), dtype=float), (p.num_steps,)
-            )
-            separation = float(pair["min_separation"])
-            if (
-                positions.shape != (p.num_steps, 3)
-                or not np.all(np.isfinite(positions))
-                or not np.all(np.isfinite(radii))
-                or np.any(radii < 0)
-                or not np.isfinite(separation)
-                or separation < 0
-            ):
-                raise ValueError(
-                    "Pairwise reference_positions/tube_radius have invalid shape or values"
-                )
-            pair_data.append((positions, radii, separation))
+        pair_data, affine_data = pairwise_rows(p), affine_rows(p)
         for k, x in enumerate(self.states):
             self.constraint_context = f"geometry_and_state_bounds[{k}]"
             omega = self.omega[k]
@@ -1061,19 +1011,18 @@ class GekkoDynamicTube:
                     self._ge(
                         sum(normal[i] * body[i] for i in range(3)), support + clearance
                     )
+            elif target_data(p):
+                raise ValueError(
+                    "Dynamic tube does not implement the target "
+                    f"(operation {target.get('operation')}, shape {target.get('shape')})"
+                )
             for positions, radii, separation in pair_data:
                 delta = [x[i] - float(positions[k, i]) for i in range(3)]
                 self._ge(
                     sum(v * v for v in delta),
                     (separation + float(radii[k]) + radius_tube) ** 2,
                 )
-            for constraint in p.extra_params.get("affine_constraints") or []:
-                if hasattr(constraint, "normal"):
-                    row = np.asarray(constraint.normal, dtype=float)
-                    offset = float(constraint.offset)
-                else:
-                    row = np.asarray(constraint["normal"], dtype=float)
-                    offset = float(constraint["offset"])
+            for row, offset in affine_data:
                 robust = sum(abs(float(row[i])) * envelope[i] for i in range(len(row)))
                 self._ge(
                     sum(float(row[i]) * x[i] for i in range(len(row))) + offset, robust
@@ -1768,7 +1717,9 @@ class GekkoDynamicTube:
                 result.message += f"; alternate initialization failed: {error}"
         if (
             not result.success
-            and result.message == "Coupled dynamic-tube residual verification failed"
+            and result.message.startswith(
+                "Coupled dynamic-tube residual verification failed"
+            )
             and self.config.get("residual_refinement_retry", True)
         ):
             # Refine a numerically rejected candidate under the same physical

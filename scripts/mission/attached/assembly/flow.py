@@ -536,20 +536,7 @@ class AssemblyFlowEncloser:
                             # Keep the inherited uncertainty and enlarge only
                             # the uncovered Picard image excess. The same
                             # strict inclusion condition decides the proof.
-                            trial = IntervalBox(
-                                tuple(
-                                    lo
-                                    - Fraction(3, 2) * max(Fraction(0), lo - c)
-                                    - Fraction(1, 10**18)
-                                    for lo, c in zip(trial.lower, image.lower)
-                                ),
-                                tuple(
-                                    hi
-                                    + Fraction(3, 2) * max(Fraction(0), d - hi)
-                                    + Fraction(1, 10**18)
-                                    for hi, d in zip(trial.upper, image.upper)
-                                ),
-                            )
+                            trial = trial.grown_past(image, Fraction(1, 10**18))
                         else:
                             raise _ProofUnresolved(
                                 "full assembly Picard inclusion exceeded its finite budget"

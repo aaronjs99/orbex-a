@@ -52,18 +52,23 @@ COMPLETE_MISSION_SCHEMA = "orbexa.complete-mission.v1"
 def _outward_float(value: Fraction) -> float:
     """Return the float at or above the exact Fraction ``value``.
 
-    Raises ValueError when the value is not representable as a finite float.
+    Raises ValueError when the value is outside the range of finite floats.
     """
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        number = np.inf
+    if np.isfinite(number) and Fraction(number) < value:
+        number = float(np.nextafter(number, np.inf))
     if not np.isfinite(number):
         raise ValueError(
             "Physical accounting bound cannot be represented by a finite float"
         )
-    return float(np.nextafter(number, np.inf)) if Fraction(number) < value else number
+    return number
 
 
 def bind_approach_body_geometry(
-    approach, chasers, default_chaser, *, capture_reference=False, terminal_handoff=None
+    approach, chasers, default_chaser, *, terminal_handoff=None
 ) -> dict:
     """Bind physical bus envelopes to the geometry used during free flight.
 
@@ -104,8 +109,7 @@ def bind_approach_body_geometry(
     ids = tuple(approach.actual_trajectories)
     if not ids or set(chasers) - set(ids):
         raise ValueError("Physical bus properties must name the recorded fleet")
-    actual, required = {}, {}
-    terminal_radii = None
+    body_radii, terminal_radii = {}, None
     if terminal_handoff is not None:
         terminal_handoff.verify_approach(approach)
         bounds = terminal_handoff.as_dict()["controller_bounds"]
@@ -122,34 +126,25 @@ def bind_approach_body_geometry(
             raise ValueError(
                 f"{key}: physical bus properties must be ChaserPhysicalProperties"
             )
-        # An explicitly reinterpreted tip reference must enclose the COM
-        # offset as well as the bus, for every possible attitude along flight.
-        required[key] = properties.body_radius_m + (
-            properties.gripper_offset_m if capture_reference else 0.0
-        )
-        if required[key] > radius:
+        body_radius = properties.body_radius_m
+        if body_radius > radius:
             raise ValueError(
                 f"{key}: physical bus radius exceeds the body envelope used during approach"
             )
-        exact_required = Fraction(properties.body_radius_m) + (
-            Fraction(properties.gripper_offset_m) if capture_reference else 0
-        )
-        if terminal_radii is not None and exact_required > terminal_radii[key]:
+        if terminal_radii is not None and Fraction(body_radius) > terminal_radii[key]:
             raise ValueError(
                 f"{key}: physical bus radius exceeds the body envelope proved during terminal tracking"
             )
-        actual[key] = float(properties.body_radius_m)
+        body_radii[key] = body_radius
     return dict(
         **envelopes,
         binding_body_radius_m=radius,
         terminal_body_radii_m=None
         if terminal_radii is None
         else {key: str(value) for key, value in terminal_radii.items()},
-        physical_body_radii_m=actual,
-        required_enclosing_radii_m=required,
-        reference_interpretation="explicit_capture_reference"
-        if capture_reference
-        else "chaser_center_of_mass",
+        physical_body_radii_m=body_radii,
+        required_enclosing_radii_m=dict(body_radii),
+        reference_interpretation="chaser_center_of_mass",
         scope="Known spherical bus bodies are enclosed by every recorded approach body envelope; capture gates still apply",
     )
 
@@ -695,20 +690,3 @@ class CompleteMissionStore:
         ):
             raise OSError("Could not save complete mission summary")
         return path
-
-    @staticmethod
-    def save(result: CompleteMissionResult, output_dir: Path) -> Path:
-        """Record every present stage of ``result`` into a new ``output_dir`` and
-        return the summary path.
-        """
-        store = CompleteMissionStore(output_dir)
-        store.record("approach", result.approach)
-        if result.terminal_handoff is not None:
-            store.record("terminal_handoff", result.terminal_handoff)
-        if result.translation_budget is not None:
-            store.record("translation_budget", result.translation_budget)
-        if result.attitude is not None:
-            store.record("chaser_attitude", result.attitude)
-        if result.lifecycle is not None:
-            store.record("lifecycle", result.lifecycle)
-        return store.finish(result)

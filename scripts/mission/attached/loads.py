@@ -478,9 +478,9 @@ class AttachmentLoadEncloser:
         )
         _, p0, v0 = map(ar.vector, boxes)
         r0sq = sum(square(x) for x in p0)
-        radial_lower = ar.box((r0sq.sqrt(),)).lower[0]
-        if radial_lower <= 0:
+        if ar.box((r0sq,)).lower[0] <= 0:
             raise _ProofUnresolved("initial assembly radius is not proved positive")
+        radial_lower = ar.box((r0sq.sqrt(),)).lower[0]
         radial_reserve = radial_lower / 2
         offset_upper = max(norm_upper(x) for x in offsets)
         component_radial = radial_reserve - offset_upper

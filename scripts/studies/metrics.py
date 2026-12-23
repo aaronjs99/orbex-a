@@ -80,7 +80,19 @@ def native_attempt_metrics(directory):
 
 
 def collect_study_metrics(approach, completion, runner, directory, error=None):
-    """Report recorded physics and refusals without success-only filtering."""
+    """Report recorded physics and refusals without success-only filtering.
+
+    Inputs:
+        approach, completion: results of the two stages, or None.
+        runner: mission runner, or None when the setup failed.
+        directory: output directory of the arm.
+        error: record of the exception that ended the arm, or None.
+    Outputs:
+        JSON-ready metrics record. ``failures`` names each refusal once: the recorded
+        failure events, or the approach message when there is none, every failed
+        gate and the error. Without an approach record the measurements are empty, and
+        the status is SETUP_FAILED if no runner was built and FAILED otherwise.
+    """
     import numpy as np
     from orbexa.evidence.records.archive import HOLD_INDEX_SCHEMA
 
@@ -93,7 +105,7 @@ def collect_study_metrics(approach, completion, runner, directory, error=None):
     }
     if approach is None:
         result.update(
-            status="SETUP_FAILED",
+            status="SETUP_FAILED" if runner is None else "FAILED",
             physical_elapsed_s=None,
             safety=None,
             tubes={},
@@ -102,7 +114,7 @@ def collect_study_metrics(approach, completion, runner, directory, error=None):
             effort={},
             fuel_bound=None,
             fuel_equity=None,
-            fallback_counts={},
+            command_source_counts={},
             deadline_misses=None,
             failures=[error],
         )
@@ -194,14 +206,13 @@ def collect_study_metrics(approach, completion, runner, directory, error=None):
         if completion.lifecycle.failure
         else []
     )
-    failure += metadata.get("failure_events", [])
-    for message in approach.message.split("; "):
-        if (
-            message
-            and message
-            != "nonlinear_approach_not_complete_within_declared_update_budget"
-        ):
-            failure.append({"stage": "approach", "message": message})
+    events = metadata.get("failure_events", [])
+    failure += events
+    message = approach.message.removesuffix(
+        "nonlinear_approach_not_complete_within_declared_update_budget"
+    ).removesuffix("; ")
+    if message and not events:
+        failure.append({"stage": "approach", "message": message})
     for name in (
         "active_target_margins_safe",
         "pairwise_spacing_safe",
@@ -230,7 +241,7 @@ def collect_study_metrics(approach, completion, runner, directory, error=None):
         and not failure
     ):
         failure.append({"stage": "completion", "message": completion.message})
-    if error is not None:
+    if error is not None and error not in failure:
         failure.append(error)
     fuel_unavailable = directory / "fuel-bound-refused.json"
     physical_complete = bool(completion is not None and completion.success)
@@ -286,7 +297,7 @@ def collect_study_metrics(approach, completion, runner, directory, error=None):
         fuel_bound_unavailable=None
         if not fuel_unavailable.is_file()
         else json.loads(fuel_unavailable.read_text(encoding="utf-8")),
-        fallback_counts=sources,
+        command_source_counts=sources,
         deadline_misses=metadata.get("observed_deadline_misses"),
         deadline_unknown_updates=metadata.get("observed_deadline_unknown_updates"),
         planner_only_deadline_misses=metadata.get("planner_ready_deadline_misses"),

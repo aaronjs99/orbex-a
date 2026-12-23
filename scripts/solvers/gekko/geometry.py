@@ -118,8 +118,9 @@ class GekkoCompositeGeometry:
         """Return the reserve (m) added to a component's support inequality.
 
         It is the safety reserve plus the center error plus the rotation error times
-        the largest nominal vertex norm plus the component uncertainty. Results are
-        cached under a key of the exact built-in component inputs when one exists.
+        (largest nominal vertex norm + component uncertainty). The uncertainty itself
+        is added by the support inequality, not here. Results are cached under a key
+        of the exact built-in component inputs when one exists.
         """
         # The declared component matrix is used as an affine map. Include its
         # small permitted departure from orthogonality in the rotation reserve.
@@ -359,7 +360,6 @@ class GekkoReferenceCorridorGeometry(GekkoCompositeGeometry):
             )
         self.center = self._vector(center, "Reference-corridor target center")
         self.witnesses = []
-        self.normal_parameters = []
         self.constant_geometry_objective = 0.0
 
     @staticmethod
@@ -531,7 +531,6 @@ class GekkoReferenceCorridorGeometry(GekkoCompositeGeometry):
             float(target_local @ target_local) + 1e-20
         )
         parameters = [backend.model.Param(value=float(value)) for value in normal]
-        self.normal_parameters.extend(parameters)
         backend.constraint_context = (
             f"reference_component_support[{node}:{component.id}]"
         )

@@ -1,4 +1,4 @@
-"""samples.py: Shared recorded-sample alignment and saved target kinematics.
+"""samples.py: Recorded-sample alignment and saved target orientation.
 
 Copyright: Aaron John Sabu
 """
@@ -22,7 +22,7 @@ def recorded_array(value) -> np.ndarray:
 
 
 class MissionSamples:
-    """Aligned recorded states and saved target kinematics shared by renderers.
+    """Aligned recorded states and saved target orientation for the Studio projection.
 
     Missing histories are never extrapolated from a new scenario. A saved target's
     own constant orientation-rate model may reconstruct missing target samples;
@@ -37,10 +37,10 @@ class MissionSamples:
                 to empty values.
         Outputs:
             Sets the aligned arrays and metadata as attributes (``q``, ``states``,
-            ``ids``, ``phases``, ``orientation``, ``rates``, ``rotations``,
-            ``goals_body``, ``position_error``, ``velocity_error``, ``notes``). Samples
-            are cut at the first nonfinite value and at the shortest trajectory;
-            ``notes`` records each truncation, reconstruction or omission.
+            ``ids``, ``phases``, ``orientation``, ``rotations``, ``goals_body``,
+            ``position_error``, ``notes``). Samples are cut at the first nonfinite
+            value and at the shortest trajectory; ``notes`` records each truncation,
+            reconstruction or omission.
         """
         if isinstance(result, Mapping):
             result = SimpleNamespace(
@@ -50,7 +50,6 @@ class MissionSamples:
                     "actual_trajectories": {},
                     "sample_phase_history": [],
                     "target_attitude_history": [],
-                    "target_angular_velocity_history": [],
                     "target": {},
                     "docking_points": {},
                     "nominal_trajectories": {},
@@ -108,46 +107,21 @@ class MissionSamples:
             self.notes.append(
                 f"Views use the {count} state samples shared by the saved anomaly and trajectory histories."
             )
-        self.title = (
-            "Single chaser" if len(self.ids) == 1 else f"{len(self.ids)} chasers"
-        )
         phases = list(
             result.sample_phase_history or self.metadata.get("sample_phase_history", [])
         )
         self.phases = (phases + ["unknown"] * count)[:count]
-        docking = [
-            index for index, phase in enumerate(self.phases) if phase == "docking"
-        ]
-        self.docking_start = docking[0] if docking else None
         self.recorded_orientation = self._target_history(
-            result.target_attitude_history,
-            "initial_orientation",
-            "orientation",
-            q=self.recorded_q,
-        )
-        self.recorded_rates = self._target_history(
-            result.target_angular_velocity_history,
-            "angular_velocity",
-            "rate",
-            q=self.recorded_q,
+            result.target_attitude_history, self.recorded_q
         )
         self.orientation = (
             None
             if self.recorded_orientation is None or not count
             else self.recorded_orientation[:count]
         )
-        self.rates = (
-            None
-            if self.recorded_rates is None or not count
-            else self.recorded_rates[:count]
-        )
         if count and self.orientation is None:
             self.orientation = self._target_history(
-                result.target_attitude_history, "initial_orientation", "orientation"
-            )
-        if count and self.rates is None:
-            self.rates = self._target_history(
-                result.target_angular_velocity_history, "angular_velocity", "rate"
+                result.target_attitude_history, self.q
             )
         self.rotations = (
             None
@@ -156,12 +130,10 @@ class MissionSamples:
                 [tait_bryan_to_rotation_matrix(value) for value in self.orientation]
             )
         )
-        self.rotation_primes = None
         kinematics = self.metadata.get("target_kinematics", {})
         if isinstance(kinematics, Mapping) and kinematics:
             recorded_anomaly = recorded_array(kinematics.get("anomaly", []))
             rotations = recorded_array(kinematics.get("rotations", []))
-            primes = recorded_array(kinematics.get("rotation_primes", []))
             aligned = (
                 recorded_anomaly.ndim == 1
                 and len(recorded_anomaly) >= count
@@ -180,10 +152,6 @@ class MissionSamples:
             )
             if aligned and proper:
                 self.rotations = rotations[:count]
-                if primes.shape == rotations.shape and np.all(
-                    np.isfinite(primes[:count])
-                ):
-                    self.rotation_primes = primes[:count]
             else:
                 self.notes.append(
                     "Stored target kinematics are invalid or unaligned; only usable saved Euler geometry is shown."
@@ -192,11 +160,6 @@ class MissionSamples:
             self.notes.append(
                 "Saved target orientation is unavailable; views omit the rotating target and docking geometry."
             )
-        self.body = (
-            None
-            if self.rotations is None
-            else np.einsum("tji,tcj->tci", self.rotations, self.states[:, :, :3])
-        )
         self.goals_body = {}
         for identifier in self.ids:
             value = recorded_array(
@@ -204,7 +167,7 @@ class MissionSamples:
             ).reshape(-1)
             if value.shape == (3,) and np.all(np.isfinite(value)):
                 self.goals_body[identifier] = value
-        self.position_error = self.velocity_error = None
+        self.position_error = None
         if (
             count
             and self.rotations is not None
@@ -215,48 +178,19 @@ class MissionSamples:
             self.position_error = np.linalg.norm(
                 self.states[:, :, :3] - positions, axis=2
             )
-            if self.rotation_primes is not None:
-                velocities = np.einsum("tij,cj->tci", self.rotation_primes, goals)
-                self.velocity_error = np.linalg.norm(
-                    self.states[:, :, 3:] - velocities, axis=2
-                )
-            elif self.rates is not None:
-                from orbexa.models.geometry.constraints import (
-                    rotating_body_point_velocity,
-                )
 
-                velocities = np.array(
-                    [
-                        [
-                            rotating_body_point_velocity(goal, orientation, rate)
-                            for goal in goals
-                        ]
-                        for orientation, rate in zip(self.orientation, self.rates)
-                    ]
-                )
-                self.velocity_error = np.linalg.norm(
-                    self.states[:, :, 3:] - velocities, axis=2
-                )
-
-    def _target_history(
-        self, history, saved_key: str, kind: str, *, q=None
-    ) -> np.ndarray | None:
-        """Return an (N, 3) target orientation or rate history aligned to q, or None.
+    def _target_history(self, history, q) -> np.ndarray | None:
+        """Return an (N, 3) target orientation history (rad) aligned to q, or None.
 
         Inputs:
-            history: recorded per-sample rows of three values.
-            saved_key: key in the saved target giving the initial orientation or the
-                constant rate when the history is unusable.
-            kind: "orientation" or "rate"; orientation is rebuilt as the saved value
-                plus ``q`` times the saved ``angular_velocity``, rate as the saved value
-                repeated.
-            q: sample anomalies; defaults to ``self.q``.
+            history: recorded per-sample rows of three angles.
+            q: sample anomalies.
         Outputs:
-            The recorded rows when finite and long enough. Otherwise a reconstruction
-            that keeps finite recorded rows, with a note appended to ``self.notes``;
-            None when the saved values needed are missing or nonfinite.
+            The recorded rows when finite and long enough. Otherwise the saved
+            ``initial_orientation`` plus ``q`` times the saved ``angular_velocity``,
+            keeping finite recorded rows, with a note appended to ``self.notes``; None
+            when the saved values are missing or nonfinite.
         """
-        q = self.q if q is None else q
         if not len(q):
             return None
         values = recorded_array(history)
@@ -267,16 +201,13 @@ class MissionSamples:
             and np.all(np.isfinite(values[: len(q)]))
         ):
             return values[: len(q)]
-        saved = recorded_array(self.target.get(saved_key, []))
+        saved = recorded_array(self.target.get("initial_orientation", []))
         if saved.shape != (3,) or not np.all(np.isfinite(saved)):
             return None
-        if kind == "orientation":
-            rate = recorded_array(self.target.get("angular_velocity", []))
-            if rate.shape != (3,) or not np.all(np.isfinite(rate)):
-                return None
-            reconstructed = saved + q[:, None] * rate
-        else:
-            reconstructed = np.repeat(saved[None, :], len(q), axis=0)
+        rate = recorded_array(self.target.get("angular_velocity", []))
+        if rate.shape != (3,) or not np.all(np.isfinite(rate)):
+            return None
+        reconstructed = saved + q[:, None] * rate
         # Preserve finite recorded rows when a saved model completes a partial
         # history. Never extend a final recorded pose by holding it constant.
         if values.ndim == 2 and values.shape[1] == 3:
@@ -285,9 +216,7 @@ class MissionSamples:
             reconstructed[np.flatnonzero(finite)] = values[:count][finite]
         if not np.all(np.isfinite(reconstructed)):
             return None
-        note = (
-            f"Target {kind} samples reconstructed from the model stored in this result."
-        )
+        note = "Target orientation samples reconstructed from the model stored in this result."
         if note not in self.notes:
             self.notes.append(note)
         return reconstructed

@@ -19,8 +19,8 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Any
 
-import numpy as np
 from orbexa.common.contracts import MPCProblem, SolverResult
+from orbexa.solvers.constraints import declared_features
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,13 @@ class SolverBase(ABC):
 
     All solver backends must inherit from this class and implement
     the setup() and solve() methods.
+
+    Attributes:
+        supported_features: Names from ``declared_features`` that the backend builds
+            into its optimization.
     """
+
+    supported_features: frozenset[str] = frozenset()
 
     def __init__(self, config: dict[str, Any] | None = None):
         """
@@ -54,9 +60,21 @@ class SolverBase(ABC):
         """
         Set up the optimization problem.
 
+        Every backend calls this method before it builds its own model. It refuses a
+        problem with a declared feature that the backend would otherwise drop, and
+        stores the problem.
+
         Args:
             problem: MPC problem definition
+
+        Raises:
+            ValueError: If the backend does not implement a declared feature
         """
+        self._is_setup = False
+        unsupported = sorted(declared_features(problem) - self.supported_features)
+        if unsupported:
+            raise ValueError(f"{self.name} does not implement {', '.join(unsupported)}")
+        self._problem = problem
 
     @abstractmethod
     def solve(self) -> SolverResult:
@@ -96,34 +114,3 @@ class SolverBase(ABC):
         else:
             logger.warning(f"{self.name} solver failed: {result.message}")
         return result
-
-    def _discretize(
-        self, A: np.ndarray, B: np.ndarray, anom_step: float
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """
-        Discretize continuous-time system using matrix exponential.
-
-        Args:
-            A: Continuous state matrix
-            B: Continuous input matrix
-            anom_step: Independent variable step (time or anomaly)
-
-        Returns:
-            Tuple of (A_d, B_d) discrete matrices
-        """
-        from scipy import linalg
-
-        n = A.shape[0]
-        m = B.shape[1]
-
-        # Build augmented matrix for discretization
-        em_upper = np.hstack([A, B]) * anom_step
-        em_lower = np.zeros((m, n + m))
-        em = np.vstack([em_upper, em_lower])
-
-        # Matrix exponential
-        ms = linalg.expm(em)
-        A_d = ms[:n, :n]
-        B_d = ms[:n, n:]
-
-        return A_d, B_d

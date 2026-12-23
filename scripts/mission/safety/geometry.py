@@ -259,8 +259,8 @@ class AttitudePoseBoundsProvider:
     """Adapt a proved quaternion/Euler flow to complete rotation-entry bounds.
 
     attitude_provider(start,end) returns a same-context AttitudeFlowCertificate
-    whose initial pose observation and full relative angular-rate bound cover
-    the requested window. It is never reconstructed from sampled rotations.
+    whose proved segments cover the requested window. The pose bounds come from
+    their swept quaternion boxes, never from sampled rotations.
     """
 
     def __init__(

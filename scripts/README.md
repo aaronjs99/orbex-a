@@ -18,6 +18,6 @@ Imports only go downward through these layers: `common`, `models`, `proofs`, `co
 | `models/` | Physical models: clocks and frames, dynamics, geometry, targets and configuration. | `common`, `common/geometry`, `common/io`, `numpy`, `python-flint`, `scipy` | `control`, `control/fallback`, `control/terminal`, `control/tubes`, `estimation/adaptation`, `estimation/membership`, +30 more |
 | `proofs/` | Validated enclosures: Picard flows, orbital and attitude hold proofs, geometry bounds. | `common`, `models/dynamics`, `models/geometry`, `numpy`, `python-flint`, `scipy` | `control`, `control/fallback`, `control/terminal`, `estimation/membership`, `estimation/navigation`, `mission`, +12 more |
 | `service/` | Loopback live simulation service and HTTP adapter. | `common`, `evidence`, `evidence/projections`, `evidence/records`, `figures/renderers`, `mission`, +5 more | `cli` |
-| `solvers/` | ORBEX-A Solvers Module. | `casadi`, `common`, `common/geometry`, `common/io`, `control/mpc`, `control/terminal`, +6 more | `evidence`, `mission/approach` |
+| `solvers/` | ORBEX-A Solvers Module. | `casadi`, `common`, `common/geometry`, `control/mpc`, `control/terminal`, `control/tubes`, +5 more | `evidence`, `mission/approach` |
 | `studies/` | Study arms: requests, execution, telemetry and metrics. | `common`, `estimation/navigation`, `evidence`, `evidence/records`, `mission`, `mission/approach/physical`, +5 more | `cli` |
 | `__init__.py` | orbexa package root. Adaptive dynamic tube MPC for multi-chaser capture and disposal of a tumbling spacecraft. | none | none |

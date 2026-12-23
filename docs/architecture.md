@@ -132,7 +132,7 @@ Paths in this table are relative to `scripts/`.
 | `studies/api.py`, `studies/request.py`, `evidence/source.py`, `cli/run_nonlinear.py` | Guarded study entry for new and resumed arms, prospective request/declaration, coherent source/input freezing and the claim of one run directory by one process |
 | `studies/execution.py`, `studies/records.py`, `studies/metrics.py` | `StudyArmExecution`, `StudyTelemetry`, atomic records and outcome metrics; setup, approach, completion, resumption and failure retention remain separate stages |
 | `evidence/snapshots.py`, `common/pickling.py` | `MissionSnapshotStore`: saved mission state from which another process continues a stopped run; process-bound objects are stored by name |
-| `mission/lifecycle/nonlinear/coordinator.py`, `mission/lifecycle/nonlinear/contracts.py` | Physical lifecycle composition, compatible imports and shared completion contracts/source identity |
+| `mission/lifecycle/nonlinear/coordinator.py`, `mission/lifecycle/nonlinear/contracts.py` | Physical lifecycle composition and shared completion contracts/source identity |
 | `mission/lifecycle/nonlinear/boundary.py`, `mission/lifecycle/nonlinear/journal.py`, `mission/lifecycle/accounting.py` | Arrival/contact-boundary authentication, complete-hold authentication and translation fuel accounting |
 | `mission/lifecycle/environment/point.py`, `mission/lifecycle/nonlinear/observers.py` | Physical environment and causal attitude/contact observations |
 | `mission/approach/physical/attitude.py`, `mission/contact/simulator.py`, `mission/contact/capture.py` | Controlled chaser-attitude replay, finite-contact coordination, reach/contact gates and accepted assembly construction |
@@ -163,8 +163,10 @@ imports use the nested implementation owners. The execution coordinator forwards
 its established packet, journal, sink and nominal-cache attributes to their owners,
 so there is one queue/cache rather than copied state. Actuation and tube records
 bind the implementation file responsible for their mathematics; study manifests
-bind the complete Python source inventory. Contact and completion also expose
-source bundles covering every component in their respective implementations.
+bind the complete Python source inventory. Contact, lock and attached-load
+certificates name the source files behind their own proofs. Each terminal
+contact-speed record binds every source file of the completion packages, which
+`mission/lifecycle/nonlinear/contracts.py` lists.
 
 This decomposition preserves the numerical model and admission rules. It does
 not establish full-mission success, real-time speed or an adaptive advantage.
@@ -202,7 +204,9 @@ regional nonlinear residuals, measurement/actuator supports, sample-and-hold
 terms and numerical endpoint-transfer allowances. `NonlinearPlanningContext`
 binds one observation/model/clock/target forecast snapshot to that solve.
 `GekkoDynamicTube` remains the nonconvex GEKKO/IPOPT backend; SciPy and optional
-CasADi supporting solvers do not silently replace this formulation.
+CasADi supporting solvers do not silently replace this formulation. They solve
+the nominal problem with its bounds and affine constraints, and refuse a problem
+that declares a tube, a target or a pairwise constraint.
 
 Before performance motion, the executor checks the source bindings, declared
 regional domain, current sensing support, reserves and tube peaks.

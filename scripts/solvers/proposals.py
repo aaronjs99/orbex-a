@@ -1,7 +1,8 @@
-"""proposals.py: Dynamics-consistent initial guesses for the existing MPC problem boundary.
+"""proposals.py: One-interval maps of an MPC problem and the initial guesses that follow them.
 
 These hints own no motion authority. The actual moving reference, frame, input
 units and RK4 coefficients come from MPCProblem. No toy simulator is substituted.
+The ordinary GEKKO, CasADi and SciPy backends take the same maps as their dynamics.
 MIT source attribution: THIRD_PARTY_NOTICES.md.
 
 Copyright: Aaron John Sabu
@@ -46,7 +47,9 @@ class AffinePrediction:
             raise ValueError("Prediction step must be positive and finite")
         start = float(problem.extra_params.get("start_anom", 0.0))
         tp = problem.extra_params.get("time_periapsis", 0.0)
-        a_function = problem.extra_params.get("dynamics_callable")
+        dynamics = problem.extra_params.get("dynamics_callable")
+        if not callable(dynamics):
+            dynamics = problem.dynamics_matrix
         d_function = problem.extra_params.get("disturbance_callable")
 
         def coefficients(q):
@@ -55,8 +58,7 @@ class AffinePrediction:
             Raises ValueError if their shapes are wrong or entries are not finite.
             """
             a = np.asarray(
-                a_function(q, tp) if callable(a_function) else problem.dynamics_matrix,
-                dtype=float,
+                dynamics(q, tp) if callable(dynamics) else dynamics, dtype=float
             )
             raw = problem.extra_params.get("disturbance_vector", np.zeros(n))
             if raw is None:

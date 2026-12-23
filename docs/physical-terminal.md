@@ -495,8 +495,8 @@ source_context = {
 Pass this context to `PhysicalTerminalRunner`. Its new execution method is
 `physical-terminal-midpoint-execution-v1`, with schema
 `orbexa.physical_terminal_execution.midpoint.v1`. The context binds the
-original arrival policy, required region, runtime state and transition
-lineage without appending fictitious MPC or adaptation records.
+recorded arrival state of the original approach without appending fictitious
+MPC or adaptation records.
 An initialized terminal fixture must instead declare
 `origin="initialized_terminal_fixture"`; it cannot become an actual-approach
 handoff.

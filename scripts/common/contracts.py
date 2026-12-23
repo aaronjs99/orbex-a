@@ -17,7 +17,7 @@ class MPCProblem:
     Defines an MPC optimization problem.
 
     Attributes:
-        dynamics_matrix: State transition matrix (n x n) or callable A(t)
+        dynamics_matrix: State transition matrix (n x n) or callable A(q, t_periapsis)
         input_matrix: Input matrix (n x m)
         state_cost_matrix: State cost matrix (n x n)
         input_cost_matrix: Input cost matrix (m x m)

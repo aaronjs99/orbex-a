@@ -288,7 +288,7 @@ class PhysicalTerminalHandoff:
                 context["caller"].get("origin") == "actual_approach_endpoint"
                 and digest(context["caller"].get("source_approach_lineage"))
                 == digest(terminal_source_lineage(record)),
-                "midpoint execution is not bound to the original actual arrival/region/transition lineage",
+                "midpoint execution is not bound to the arrival state of the original approach",
             )
         _require(
             _target_signature(context["target"]) == _target_signature(record["target"]),

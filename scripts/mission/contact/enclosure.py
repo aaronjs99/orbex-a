@@ -1041,20 +1041,7 @@ class ContactStepEncloser:
                         # invents large trial excursions even for tiny motion.
                         # Every prior point remains, and the same strict
                         # Picard inclusion and swept guards still decide proof.
-                        trial = IntervalBox(
-                            tuple(
-                                lo
-                                - Fraction(3, 2) * max(Fraction(0), lo - c)
-                                - Fraction(1, 10**22)
-                                for lo, c in zip(trial.lower, image.lower)
-                            ),
-                            tuple(
-                                hi
-                                + Fraction(3, 2) * max(Fraction(0), d - hi)
-                                + Fraction(1, 10**22)
-                                for hi, d in zip(trial.upper, image.upper)
-                            ),
-                        )
+                        trial = trial.grown_past(image, Fraction(1, 10**22))
                     else:
                         raise _ProofUnresolved(
                             "contact Picard inclusion exceeded its finite budget"

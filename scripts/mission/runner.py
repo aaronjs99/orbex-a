@@ -1138,7 +1138,16 @@ class NonlinearMissionRunner:
             if update > 0 and update % 20 == 0:
                 # All agents contribute; no failed NLP is a negative truth label.
                 consistent = self.adaptation.contract(update=update)
-                valid &= consistent
+                if not consistent:
+                    failure = {
+                        "stage": "MODEL_MEMBERSHIP_REFUTED",
+                        "actual_exact_q": str(self.truth_target.current_q),
+                        "reason": "The observations exclude every declared physical model, so no hold certificate applies",
+                    }
+                    self.failure_events.append(failure)
+                    self.recorder.all_certified = False
+                    messages.append(failure["stage"] + ": " + failure["reason"])
+                    valid = False
             self.recorder.arrays.record_belief(self.adaptation.belief)
             estimate = self.navigation.estimate()
             self.recorder.record_navigation(estimate)

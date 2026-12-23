@@ -13,7 +13,7 @@
 """controller.py: ORBEX-A MPC Controller Module.
 
 This module implements the Model Predictive Control (MPC) logic for spacecraft
-rendezvous and docking, with optional parameter-estimate adaptation.
+rendezvous and docking.
 Coupled robust missions are orchestrated by NonlinearMissionRunner.
 
 Key Design Principles:
@@ -29,8 +29,9 @@ from collections.abc import Callable
 from typing import Any
 
 import numpy as np
+from orbexa.common.contracts import SolverResult
 from orbexa.control.mpc.problem import build_from_dynamics
-from orbexa.solvers import SolverResult, get_solver, get_solver_from_config
+from orbexa.solvers.registry import get_solver
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,6 @@ class MPCController:
         self,
         solver_backend: str = "gekko",
         solver_config: dict[str, Any] | None = None,
-        config_path: str | None = None,
         proposal_provider=None,
     ):
         """
@@ -56,17 +56,12 @@ class MPCController:
         Args:
             solver_backend: Solver to use ("gekko", "casadi", "scipy")
             solver_config: Solver-specific configuration
-            config_path: Path to YAML config file (overrides other options)
         """
         self.solver_backend = solver_backend
         self.solver_config = solver_config or {}
-        self.config_path = config_path
 
         # Get solver instance
-        if config_path:
-            self._solver = get_solver_from_config(config_path)
-        else:
-            self._solver = get_solver(solver_backend, solver_config)
+        self._solver = get_solver(solver_backend, solver_config)
         if proposal_provider is not None:
             from orbexa.solvers.proposal_seed import ProposalSeededSolver
 

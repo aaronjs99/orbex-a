@@ -480,14 +480,18 @@ class StudyArmExecution:
         Writes ``execution-error.txt`` and sets ``self.error``. If the runner exists
         but no approach result does, builds an invalid, incomplete result with failure
         and timing metadata and saves it under ``approach``; a failure while doing so is
-        stored as ``prefix_recording_error``. Must be called while handling the
-        exception.
+        stored as ``prefix_recording_error``. A ValueError or ArithmeticError is a
+        refused check, which can concern the bounds behind the hold certificates, so
+        the prefix is then not reported as certified. Must be called while handling
+        the exception.
         """
         self.error = {"type": type(exception).__name__, "message": str(exception)}
         self._write_traceback()
         if self.runner is not None and self.approach is None:
             try:
                 self.runner._finish_attempt_timing("UNEXPECTED_EXECUTION_FAILURE")
+                if isinstance(exception, (ValueError, ArithmeticError)):
+                    self.runner.recorder.all_certified = False
                 self.approach = self.runner.recorder.result(
                     valid=False,
                     completed=False,
@@ -525,8 +529,9 @@ class StudyArmExecution:
         """Write study metrics and the run result, and return the run summary.
 
         Writes ``study-metrics.json`` (a METRICS_REFUSED record when collection fails)
-        and ``run-result.json`` in the output directory. Raises RuntimeError instead
-        when ``_stop_if_resumable`` ends the process.
+        and ``run-result.json`` in the output directory. The message of the summary is
+        the error record of the run, or the message of the metrics without an error.
+        Raises RuntimeError instead when ``_stop_if_resumable`` ends the process.
         """
         try:
             metrics = collect_study_metrics(
@@ -538,6 +543,7 @@ class StudyArmExecution:
                 "schema": "orbexa.nonlinear-study-metrics.v1",
                 "success": False,
                 "status": "METRICS_REFUSED",
+                "message": str(metrics_error),
                 "error": self.error,
                 "metrics_error": {
                     "type": type(metrics_error).__name__,
@@ -550,7 +556,7 @@ class StudyArmExecution:
         summary = {
             "success": bool(metrics.get("success")),
             "status": metrics.get("status"),
-            "message": metrics.get("message", self.error),
+            "message": metrics.get("message") if self.error is None else self.error,
             "case": self.case,
             "adaptation": self.adaptation,
             "bandwidth": self.bandwidth,
