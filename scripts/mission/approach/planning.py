@@ -183,9 +183,11 @@ class CoupledMissionPlanner:
         peer, or a constant-velocity extrapolation when none exists, and is warm
         started from its own previous plan. Planning stops at the first failed
         chaser, which is recorded in the attempts and messages and clears success.
-        Numeric setup errors (ValueError, FloatingPointError, OverflowError) become a
-        failed attempt. After all plans succeed, the planned tube separation check
-        may add messages and clear success.
+        A ValueError, FloatingPointError or OverflowError raised by the controller's
+        solve_step becomes a failed attempt. The same errors raised while building a
+        chaser's tube specification, bounds, references or costs propagate, and the
+        attempts already made in this call are lost. After all plans succeed, the
+        planned tube separation check may add messages and clear success.
         Inputs: state, belief, phase, chasers; previous_plans by chaser ID;
         arrival_step, required for docking under an arrival policy and refused
         otherwise.

@@ -193,9 +193,8 @@ class _AssemblyField:
 
         Inputs: assembly, propulsion (thruster list), commands_n (N, one per
         thruster), ar (interval arithmetic context).
-        State changes: sets positions, specific inertias, mounting rotations,
-        per-element forces, moments about the body origin and propellant flow
-        (kg/s, exact).
+        State changes: sets positions, specific inertias, per-element forces, moments
+        about the body origin and propellant flow (kg/s, exact).
         """
         self.assembly, self.ar = assembly, ar
         self.environment = None
@@ -211,24 +210,23 @@ class _AssemblyField:
             None if self.environment is None else self.environment.force_parameters(ar)
         )
         parameters = assembly.parameter_enclosure
-        self.positions, self.specific, self.local_rotations = [], [], []
+        self.positions, self.specific, rotations = [], [], []
         for index, element in enumerate(assembly.elements):
             if parameters is None:
                 position = ar.vector(IntervalBox.point(element.position_body_m))
                 specific = ar.vector(IntervalBox.point(element.inertia_per_kg_m2.flat))
-                rotation = ar.vector(
-                    IntervalBox.point(element.rotation_element_to_assembly.flat)
-                )
             else:
                 position = ar.vector(parameters["position_body_m"][index])
                 specific = ar.vector(parameters["inertia_per_kg_m2"][index])
                 rotation = ar.vector(parameters["rotation_element_to_assembly"][index])
+                rotations.append(
+                    tuple(
+                        tuple(rotation[3 * i + j] for j in range(3)) for i in range(3)
+                    )
+                )
             self.positions.append(position)
             self.specific.append(
                 tuple(tuple(specific[3 * i + j] for j in range(3)) for i in range(3))
-            )
-            self.local_rotations.append(
-                tuple(tuple(rotation[3 * i + j] for j in range(3)) for i in range(3))
             )
         zero = tuple(ar.scalar(0) for _ in range(3))
         self.forces = [zero for _ in assembly.elements]
@@ -238,21 +236,26 @@ class _AssemblyField:
 
         for command, nozzle in zip(commands, propulsion.thrusters):
             k = nozzle.owner_index
-            element = assembly.elements[k]
-            # Nozzle installation coordinates are expressed in the actual
-            # constituent bus, so uncertain capture geometry rotates them.
-            direction = element.rotation_element_to_assembly.T @ nozzle.direction_body
-            lever = element.rotation_element_to_assembly.T @ (
-                nozzle.position_body_m - element.position_body_m
-            )
-            force = scale(
-                ar.scalar(command),
-                matvec(self.local_rotations[k], tuple(map(ar.scalar, direction))),
-            )
-            origin = add(
-                self.positions[k],
-                matvec(self.local_rotations[k], tuple(map(ar.scalar, lever))),
-            )
+            direction = tuple(map(ar.scalar, nozzle.direction_body))
+            origin = tuple(map(ar.scalar, nozzle.position_body_m))
+            if parameters is not None:
+                # Nozzle installation coordinates are expressed in the actual
+                # constituent bus, so uncertain capture geometry rotates them. The
+                # exact inverse of the nominal mounting keeps the declared nozzle
+                # inside the set; a rounded transpose does not.
+                element = assembly.elements[k]
+                to_element = inverse3(
+                    tuple(
+                        tuple(map(ar.scalar, row))
+                        for row in element.rotation_element_to_assembly
+                    )
+                )
+                lever = subtract(origin, tuple(map(ar.scalar, element.position_body_m)))
+                direction = matvec(rotations[k], matvec(to_element, direction))
+                origin = add(
+                    self.positions[k], matvec(rotations[k], matvec(to_element, lever))
+                )
+            force = scale(ar.scalar(command), direction)
             self.forces[k] = add(self.forces[k], force)
             self.moments_at_origin[k] = add(
                 self.moments_at_origin[k], cross(origin, force)

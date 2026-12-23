@@ -655,10 +655,11 @@ class PhysicalTerminalRunner:
         Inputs: initial_anomaly (exact, must equal the certified start), initial_states
         (one six-state per member), initial_observation, and optional end_anomaly.
         Outputs: a PhysicalTerminalExecutionResult. A refused or failed hold returns
-        with its status and reason and no state reset; refused holds are appended to
-        the records and passed to record_sink. Raises ValueError for an entry that
-        is not the certified start, a bad end, malformed states or a missing
-        observation.
+        with its status and reason and no state reset. Every hold that reaches the
+        flow proof is appended to the records and passed to record_sink; clock,
+        reference, observation and membership refusals appear only in the returned
+        status and reason. Raises ValueError for an entry that is not the certified
+        start, a bad end, malformed states or a missing observation.
         """
         import numpy as np
         from scipy.integrate import solve_ivp
@@ -970,12 +971,6 @@ class PhysicalTerminalRunner:
                 upper = tuple(
                     min(a, b) for a, b in zip(observed.upper, flow.endpoint.upper)
                 )
-                if any(lo > hi for lo, hi in zip(lower, upper)):
-                    observation = next_observation
-                    return finish(
-                        "REFUSED_OBSERVATION",
-                        "Independent observation and preceding flow enclosures are disjoint",
-                    )
                 intersections.append(IntervalBox(lower, upper))
             observation = TerminalObservation(
                 next_observation.measurements, tuple(intersections)

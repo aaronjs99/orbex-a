@@ -395,7 +395,11 @@ class AttachedAssembly:
         return result
 
     def component_states(self, state):
-        """Physical component poses for renderers, relative to the current COM."""
+        """Return the absolute ECI state of each component, keyed by element name.
+
+        Outputs: position_eci_m (m), velocity_eci_m_s (m/s) and scalar-last
+        quaternion_body_to_eci, using offsets from the COM at the current fuel load.
+        """
         rotation = Rotation.from_quat(state.quaternion_body_to_eci)
         center = self.mass_properties(state.fuel_kg)[1]
         result = {}

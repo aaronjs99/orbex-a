@@ -114,7 +114,9 @@ class ContactGuards:
                 b[j, 3:6] - b[0, 3:6] - np.cross(wt, b[j, :3] - b[0, :3])
             )
             # Both endpoint and an integration-step travel reserve are
-            # checked. This is a declared velocity/acceleration sweep bound.
+            # checked. The reserve estimates bus center-of-mass travel only,
+            # without tip extension or bus spin. ContactStepEncloser proves
+            # the whole-step bus, pad and positioner separation.
             travel = relative_speed * dt + 0.5 * dt**2 * (
                 np.linalg.norm(diag["acceleration"][j] - diag["acceleration"][0])
                 + 2 * np.linalg.norm(wt) * relative_speed

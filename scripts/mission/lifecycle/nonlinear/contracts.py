@@ -34,7 +34,6 @@ _COMPLETION_SOURCE_FILES = (
     "mission/attached/assembly/observation.py",
     "mission/attached/disposal/entry.py",
     "mission/attached/disposal/schedule.py",
-    "evidence/stages.py",
     "mission/lifecycle/nonlinear/contracts.py",
     "mission/lifecycle/environment/point.py",
     "mission/lifecycle/environment/enclosure.py",

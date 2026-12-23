@@ -76,9 +76,8 @@ class ChaserPhysicalProperties:
     def __post_init__(self):
         """Validate the chaser properties and coerce them to floats.
 
-        Outputs: raises ValueError if a value is not finite and positive (fuel and
-        gripper offset may be zero) or the gripper offset is smaller than the body
-        radius.
+        Outputs: raises ValueError if a value is not finite and positive (fuel may
+        be zero) or the gripper offset is smaller than the body radius.
         """
         object.__setattr__(
             self, "dry_mass_kg", positive(self.dry_mass_kg, "Chaser dry mass")
@@ -587,12 +586,7 @@ class CaptureModel:
                             "body_radius"
                         ]
                     )
-                    enclosing_radius = Fraction(properties.body_radius_m) + (
-                        Fraction(properties.gripper_offset_m)
-                        if self.options.assume_approach_point_is_capture_reference
-                        else 0.0
-                    )
-                    if enclosing_radius > certified_radius:
+                    if Fraction(properties.body_radius_m) > certified_radius:
                         return refused(
                             f"{key}: physical_bus_exceeds_certified_terminal_envelope"
                         )

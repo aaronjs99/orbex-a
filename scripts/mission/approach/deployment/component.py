@@ -38,6 +38,8 @@ class CompositeDeploymentOptions:
 
     These limits schedule a geometric reference; they do not prove bounded
     control feasibility. A common carrier/release mechanism is not simulated.
+    carrier_center_lvlh_m is a historical name: it holds coordinates (m) in the
+    commanded reference-orbit frame.
     """
 
     release_direction_body: tuple[float, float, float] = (0.0, -1.0, 0.0)
@@ -271,7 +273,7 @@ class CompositePatchDeployment:
         return self._staging_anomaly
 
     def rotation_kinematics(self, anomaly):
-        """Return the target body-to-LVLH rotation and two anomaly derivatives.
+        """Return the body-to-reference-orbit-frame rotation and two derivatives.
 
         Inputs: anomaly in rad. Outputs: three 3x3 arrays. Raises ValueError if the
         kinematics are not finite or have the wrong shape.
@@ -311,11 +313,12 @@ class CompositePatchDeployment:
         return route.staging_point_body_m.copy(), np.zeros(3), np.zeros(3)
 
     def kinematics(self, index, anomaly):
-        """Return one chaser's LVLH state and its anomaly derivative at anomaly (rad).
+        """Return one chaser's state and its anomaly derivative at anomaly (rad).
 
-        Outputs: the 6-vector of position and velocity, and the 6-vector of velocity
-        and acceleration. Before transfer_anomaly the carrier transfer reference
-        supplies them; afterwards the body-frame route is rotated into LVLH.
+        Outputs, in the commanded reference-orbit frame: the 6-vector of position
+        and velocity, and the 6-vector of velocity and acceleration. Before
+        transfer_anomaly the carrier transfer reference supplies them; afterwards the
+        body-frame route is rotated into that frame.
         """
         point, velocity, acceleration = self.body_kinematics(index, anomaly)
         rotation, derivative, second = self.rotation_kinematics(float(anomaly))
@@ -360,7 +363,7 @@ class CompositePatchDeployment:
 
         Records options, geometry identity, release centre, staging anomaly and the
         route order, waypoints and schedules. When a carrier transfer exists, adds
-        its centre, transfer end anomaly and initial LVLH states.
+        its centre, transfer end anomaly and initial reference-frame states.
         """
         metadata = {
             "deployment": {
@@ -473,7 +476,7 @@ class CompositeDeploymentFleet(FleetInitializer):
         ]
 
     def multi_initial_states(self, count):
-        """Return each chaser's LVLH state at anomaly 0.
+        """Return each chaser's reference-orbit-frame state at anomaly 0.
 
         Raises ValueError if count is not an integer equal to the deployment's chaser
         count.

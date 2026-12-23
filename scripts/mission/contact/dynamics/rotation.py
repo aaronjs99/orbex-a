@@ -23,10 +23,9 @@ from orbexa.proofs.numerics.rigid_interval import (
 
 
 def intersect(left, right):
-    """Return the componentwise intersection of two interval boxes.
+    """Return the componentwise intersection of two boxes of equal dimension.
 
-    The result is not checked for emptiness; a coordinate with lower above
-    upper is returned as computed."""
+    Raises ValueError if the boxes are disjoint in any coordinate."""
     return IntervalBox(
         tuple(max(a, b) for a, b in zip(left.lower, right.lower)),
         tuple(min(a, b) for a, b in zip(left.upper, right.upper)),

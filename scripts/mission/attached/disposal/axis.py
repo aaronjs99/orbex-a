@@ -126,7 +126,8 @@ class AxialBurnPlanner:
             AxialBurnPlan with every candidate row, accepted or not.
 
         Raises ValueError if the duration is not positive, active thrusters lack
-        six-axis wrench authority, or no direction is accepted.
+        six-axis wrench authority, or no direction is accepted. That last message
+        lists the distinct allocator refusals.
         """
         duration = positive(duration_s, "Planned allocation hold")
         matrix = propulsion.matrix(assembly, state.fuel_kg)
@@ -279,8 +280,15 @@ class AxialBurnPlanner:
                 )
             )
         if not accepted:
+            refusals = {
+                attempt["allocation"]["message"]
+                for row in candidates
+                for attempt in row.get("force_candidates", ())
+                if not attempt["allocation"]["success"]
+            }
             raise ValueError(
                 "No installed burn direction has an admitted coupled-wrench witness"
+                + "".join("; " + refusal for refusal in sorted(refusals))
             )
         _, negative_capacity, index, capacity_commands, minimum_commands, flow = min(
             accepted, key=lambda item: item[:3]

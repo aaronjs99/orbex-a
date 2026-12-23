@@ -31,9 +31,9 @@ class ContactMechanics:
         Outputs: `(derivative, diag)`. `diag` holds per-chaser pad rows (gap,
         compression, forces in ECI and patch axes, couple, activation, tip state),
         body rotations, spins, masses, inertias, contact potential, kinetic energy,
-        linear and angular momentum, internal force and torque residual norms,
-        fuel flow and accelerations. The derivative includes the balance ledgers
-        in the entries from `ledger_start`.
+        linear and angular momentum, internal force and torque residual norms
+        and linear accelerations. The derivative includes the balance ledgers in
+        the entries from `ledger_start`.
         Raises ValueError if the environment does not name every body or returns
         non-finite values."""
         fleet, o = self.fleet, self.options
@@ -127,11 +127,7 @@ class ContactMechanics:
             )
             pad_force = normals[k] * normal_force + friction
             pad_couple = np.zeros(3)
-            bond_force, angle, relative_w = (
-                np.zeros(3),
-                np.zeros(3),
-                r[0].T @ (w[j] - w[0]),
-            )
+            angle, relative_w = np.zeros(3), r[0].T @ (w[j] - w[0])
             activation = float(
                 np.clip((t - engagement[k]) / o.bond_engagement_s, 0.0, 1.0)
             )
@@ -182,7 +178,6 @@ class ContactMechanics:
                     "normal_force": normal_force,
                     "force": f,
                     "force_patch": pad_force,
-                    "bond_force": bond_force,
                     "couple": couple,
                     "e": e,
                     "u": u,
@@ -191,8 +186,6 @@ class ContactMechanics:
                     "activation": activation,
                     "positioner_power": positioner_power,
                     "tip": tip,
-                    "patch": patch,
-                    "rotation": r[j],
                     "tip_velocity": tip_velocity,
                     "relative_rotation": r[0].T @ r[j],
                 }
@@ -282,9 +275,7 @@ class ContactMechanics:
             "angular": angular,
             "internal_force": float(np.linalg.norm(np.sum(internal_force, axis=0))),
             "internal_torque": float(np.linalg.norm(internal_h)),
-            "fuel_flow": flow,
             "acceleration": db[:, 3:6].copy(),
-            "angular_acceleration": db[:, 10:13].copy(),
         }
 
     def settling_state(self, values, diag):

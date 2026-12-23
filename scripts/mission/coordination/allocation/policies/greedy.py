@@ -73,9 +73,10 @@ class GreedySwapPolicy:
     ) -> int:
         """Swap goals with intersecting neighbors of agent_id and return the swap count.
 
-        Stores the current intersecting neighbors on the agent, then swaps goals with
-        each one in turn, recomputing after every swap and stopping once none remain.
-        Mutates goal_pos of the agent and the swapped neighbors.
+        Stores the current intersecting neighbors on the agent, then goes through them
+        in turn, recomputing after every swap. A neighbor that no longer intersects is
+        skipped, so every swap shortens the summed start-to-goal distance. Stops once
+        none remain. Mutates goal_pos of the agent and the swapped neighbors.
         """
         agent = agents[agent_id]
         nbrs = network.neighbors(agent_id)
@@ -84,6 +85,8 @@ class GreedySwapPolicy:
         interactions = 0
 
         for j in list(agent.intersecting_neighbors):
+            if j not in agent.intersecting_neighbors:
+                continue
             tmp = agent.copy_goal()
             agent.goal_pos = agents[j].copy_goal()
             agents[j].goal_pos = tmp
