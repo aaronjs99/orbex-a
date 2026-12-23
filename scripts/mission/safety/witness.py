@@ -53,7 +53,7 @@ class PreparedRefuge:
             else "fallback_successor",
             "exact_start": str(self.initial.exact_event_q),
             "route": self.result.route.as_dict(),
-            "law": exact_record(self.result.law),
+            "laws": exact_record(self.result.laws.members),
         }
         if self.projection is not None:
             fields["projection_id"] = self.projection.fingerprint

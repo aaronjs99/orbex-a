@@ -336,9 +336,12 @@ for the complete route.
 space. A near retreat therefore turns with the target while it moves away
 (`mission/safety/turning.py`):
 
-1. Every chaser moves 2 m outward along its docking normal in the target's body frame,
-   and the fleet shares one tangent offset. The move takes 480, 642, 800 or 1024 base
-   holds. Quintics of 48 base holds follow it in the reference frame.
+1. Every chaser moves 1.5 m outward along its docking normal in the target's body frame,
+   and the fleet shares one tangent offset of 0 or 1 m. The fleet also fans out by a
+   tenth of each chaser's distance to its middle. A chaser that is still coming in gets
+   the additional way that it needs to stop gradually, but no closer than 1.5 m above the
+   lowest chaser. The move takes 480, 642, 800 or 1024 base holds. Quintics of 48 base
+   holds follow it in the reference frame.
 2. Every chaser stops turning within 336 base holds. The final hold follows at the point
    reached.
 
@@ -346,7 +349,15 @@ The turning comes from a torque-free prediction that starts at the estimated att
 body rate. It only shapes the proposal. The proof checks the exact quintics against the
 proved attitude of the target.
 
-The search combines the durations with 5 offsets and four tracking laws. If a departure
+**One law per chaser.** The tube of a law is a box on the fixed reference axes. Two
+stations 1.5 m apart must keep more than 1.3 m between their boxes. A half-width of 0.06 m
+leaves less than that when the turning target brings their direction close to a diagonal
+of the axes. A half-width of 0.05 m always suffices, but its law tracks only about
+27000 m per rad squared, which cannot stop a chaser that is still coming in. Every chaser
+therefore gets the narrowest law that can track its own route. The search repeats the
+routes without the narrowest law, then without the two narrowest, and so on.
+
+The search combines the durations with 5 offsets and these choices of laws. If a departure
 gives no plan with them, it adds the durations of the study option
 `near_refuge_extra_holds`. The study option `near_feedback_subdivisions` divides each base
 hold into shorter executed holds.
@@ -383,12 +394,12 @@ laws are listed in `mission/safety/tracking.py`.
 ### What a refusal costs
 
 Before any proof, the planner drops a law that cannot hold even a resting reference and a
-route whose sampled acceleration its law cannot track. The exact proof would refuse both.
+route whose sampled acceleration its laws cannot track. The exact proof would refuse both.
 `RefugePlanBuilder` then proves a route window by window. It proves the final hold first,
 because most refused routes end too close to the turning target. A window starts wide (48
 base holds near the target, 64 far from it). A refused window is halved down to 6 or 16
 base holds before the route is given up. If the planned path itself is refused, no other
-route with the same path and law is tried. A route that ends outside the clock domain is
+route with the same path and laws is tried. A route that ends outside the clock domain is
 left out.
 
 The record keeps every refused law, route and forecast with its reason. If every route is

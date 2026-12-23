@@ -5,6 +5,7 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
@@ -42,12 +43,16 @@ FAR_WIDE = TrackingShape(
 FAR_MEDIUM = TrackingShape("medium", ".12", 24.0, 200.0, 22000.0, 120000.0)
 
 # Neighboring stations on one attachment face are close together, so only a narrow tube
-# separates two chasers there. The wide shapes accept a larger sensing error. A shape
+# separates two chasers there. A tube is a box on fixed axes, so it takes the most room
+# between two stations when their direction lies diagonal to them. The closest shape
+# separates stations 1.5 m apart in every direction, but tracks smaller reference
+# accelerations than the narrow one. The shapes are listed from the narrowest tube to the
+# widest. The wide shapes accept a larger sensing error. A shape
 # that cannot satisfy the inequalities at the present estimate is refused before any
 # route is built.
 NEAR_SHAPES = (
+    TrackingShape("closest", ".05", 25.0, 500.0, 44000.0, 120000.0),
     TrackingShape("narrow", ".06", 21.0, 350.0, 30000.0, 120000.0),
-    TrackingShape("narrow-high-gain", ".06", 21.0, 350.0, 38000.0, 120000.0),
     TrackingShape("sensing-compatible", ".10", 30.0, 300.0, 22000.0, 120000.0),
     TrackingShape(
         "sensing-compatible-high-gain", ".10", 30.0, 300.0, 35000.0, 120000.0
@@ -134,6 +139,13 @@ class TrackingLaw:
         )
         return None if margins.refusals or min(limit) < 0 else limit
 
+    def tracks(self, acceleration):
+        """Return whether this law can track a peak acceleration per axis (m/rad^2)."""
+        return all(
+            peak <= limit
+            for peak, limit in zip(acceleration, self.reference_acceleration_limit)
+        )
+
     def command_range(self, acceleration):
         """Return the commands of this law along a reference acceleration box."""
         padding = _add(
@@ -173,4 +185,43 @@ class TrackingLaw:
                 "Mass upper bound and Isp lower bound remain valid throughout the finite route",
                 "Unknown proper body rotation uses the outward sqrt(3 sum max|u_i|^2) bound, capped by 3 max|u|, with explicit attitude allocation",
             ),
+        )
+
+
+@dataclass(frozen=True)
+class FleetLaws:
+    """The tracking law of every chaser on one fallback route."""
+
+    members: Mapping[str, TrackingLaw]
+
+    @classmethod
+    def uniform(cls, law, chasers):
+        """Return the assignment of one law to all chasers."""
+        return cls(dict.fromkeys(chasers, law))
+
+    @classmethod
+    def narrowest(cls, laws, peaks):
+        """Return the first law for each chaser that tracks its peak acceleration.
+
+        Inputs: ``laws`` from the narrowest tube to the widest; ``peaks`` maps each
+        chaser to its peak acceleration per axis (m/rad^2). A chaser that no law can
+        track gets the last one, which the screening then excludes.
+        """
+        return cls(
+            {
+                key: next((law for law in laws if law.tracks(peak)), laws[-1])
+                for key, peak in peaks.items()
+            }
+        )
+
+    @property
+    def label(self):
+        """Return the label of a common law, or each label with its chasers."""
+        groups = {}
+        for key, law in self.members.items():
+            groups.setdefault(law.label, []).append(key)
+        if len(groups) == 1:
+            return next(iter(groups))
+        return "; ".join(
+            f"{label}: {', '.join(keys)}" for label, keys in groups.items()
         )

@@ -21,6 +21,7 @@ from orbexa.mission.safety.tracking import (
     FAR_MEDIUM,
     FAR_WIDE,
     NEAR_SHAPES,
+    FleetLaws,
     TrackingLaw,
     sensing_budget,
 )
@@ -50,10 +51,10 @@ class FleetRoute:
         rows = [reference.samples() for reference in self.references.values()]
         return tuple(np.stack(values) for values in zip(*rows))
 
-    @property
+    @cached_property
     def peak_acceleration(self):
-        """Return the largest sampled acceleration per axis (m/rad^2)."""
-        return np.abs(self._samples[1]).max(axis=(0, 1))
+        """Return each chaser's largest sampled acceleration per axis (m/rad^2)."""
+        return dict(zip(self.references, np.abs(self._samples[1]).max(axis=1)))
 
     @property
     def nearest_distance(self):
@@ -63,12 +64,14 @@ class FleetRoute:
     def peer_distance(self, half_widths):
         """Return the smallest sampled distance between the tubes of two chasers (m).
 
-        Inputs: ``half_widths`` of one tube cross-section per axis (m). The proof of a
-        window covers its samples, so it cannot show a larger distance than this.
+        Inputs: ``half_widths`` maps each chaser to its tube half-widths per axis (m).
+        The proof of a window covers its samples, so it cannot show a larger distance
+        than this.
         """
         first, second = np.triu_indices(len(self.references), k=1)
         apart = np.abs(self._samples[0][first] - self._samples[0][second])
-        gap = np.maximum(apart - 2 * np.asarray(half_widths, dtype=float), 0)
+        widths = np.array([half_widths[key] for key in self.references], dtype=float)
+        gap = np.maximum(apart - (widths[first] + widths[second])[:, None], 0)
         return float(np.linalg.norm(gap, axis=-1).min(initial=np.inf))
 
     def as_dict(self):
@@ -152,10 +155,13 @@ class RouteFamily:
 class NearRoutes(RouteFamily):
     """Retreats along the docking normals for a fleet close to the target.
 
-    Every chaser moves two meters outward in the target's body frame and all share one
-    offset along the attachment patch, so the retreat keeps the fleet's spacing. The
-    chasers turn with the target meanwhile, because parts of a tumbling target sweep
-    past a point near it that is fixed in space. They stop turning when they are clear.
+    Every chaser moves 1.5 meters outward in the target's body frame and all share one
+    offset along the attachment patch. The fleet also fans out, which gives neighbors
+    room when their direction lies diagonal to the axes of their tubes. A chaser that is
+    still moving also gets the way that it needs to stop gradually, but stops above the
+    others. Each one uses the narrowest tube that can follow its route. The chasers turn
+    with the target meanwhile, because parts of a tumbling target sweep past a point
+    near it that is fixed in space. They stop turning when they are clear.
     """
 
     shapes = NEAR_SHAPES
@@ -164,8 +170,11 @@ class NearRoutes(RouteFamily):
     durations = 480, 642, 800, 1024
     piece = 48
     stopping = 336
-    outward_m = 2.0
-    offsets = (0.0, 0.0), (0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5)
+    outward_m = 1.5
+    offsets = (0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)
+    spread = 0.1
+    glide = 0.5
+    standoff_m = 1.5
 
     def __init__(self, setting, initial, estimate, path=None):
         """Store the initial set and predict the turning from the current estimate."""
@@ -187,7 +196,10 @@ class NearRoutes(RouteFamily):
         return self.setting.maximum_holds[1]
 
     def batches(self, laws):
-        """Yield (law, route) pairs, the shorter retreats of each departure first."""
+        """Yield (FleetLaws, route) pairs, shorter retreats of each departure first.
+
+        A second pass over the routes leaves out the narrowest law, and so on.
+        """
         for departure in self.departures():
             for durations in (
                 self.durations,
@@ -197,13 +209,41 @@ class NearRoutes(RouteFamily):
                     route
                     for holds in durations
                     for route in self._retreats(departure, holds)
-                ]
-                yield tuple(
-                    (law, route)
-                    for law in laws
-                    for route in routes
                     if route is not None
-                )
+                ]
+                pairs = {}
+                for first in range(len(laws)):
+                    for route in routes:
+                        chosen = FleetLaws.narrowest(
+                            laws[first:], route.peak_acceleration
+                        )
+                        pairs.setdefault((chosen.label, route.label), (chosen, route))
+                yield tuple(pairs.values())
+
+    def _displacements(self, departure, point, coasting):
+        """Return the displacement that depends on each chaser's own motion (m).
+
+        It has two parts in body coordinates: ``spread`` times the distance to the mean
+        position, without the component along the docking normal, and the velocity at
+        the departure times ``coasting`` (rad). A chaser coasts inward no further than
+        ``standoff_m`` above the lowest one. Inputs: ``point`` is the TurningPoint at
+        the departure.
+        """
+        jets = {
+            key: point.to_body(state[:3], state[3:], departure.acceleration(key))
+            for key, state in departure.states.items()
+        }
+        middle, result = np.mean([jet[0] for jet in jets.values()], axis=0), {}
+        for key, (place, velocity, _) in jets.items():
+            away, normal = place - middle, self.normals[key]
+            lowest = min(jet[0] @ normal for jet in jets.values())
+            room = max(place @ normal - lowest - self.standoff_m, 0.0)
+            inward = max(-(velocity @ normal), 1e-9)
+            result[key] = (
+                self.spread * (away - (away @ normal) * normal)
+                + min(coasting, room / inward) * velocity
+            )
+        return result
 
     def _retreats(self, departure, holds):
         """Yield the routes, one per offset, that retreat for ``holds`` base holds."""
@@ -217,6 +257,9 @@ class NearRoutes(RouteFamily):
         if rest + self.holding * dense > self.setting.clock.q_domain[1]:
             return
         points = self.turning.points(anomalies)
+        extra = self._displacements(
+            departure, points[0], self.glide * float(turned - departure.start)
+        )
         for offset in self.offsets:
             shift, pieces = np.asarray(offset) @ self.tangents, {}
             for key, state in departure.states.items():
@@ -224,7 +267,7 @@ class NearRoutes(RouteFamily):
                     anomalies,
                     points,
                     (state[:3], state[3:], departure.acceleration(key)),
-                    self.outward_m * self.normals[key] + shift,
+                    self.outward_m * self.normals[key] + shift + extra[key],
                 )
                 pieces[key] = (
                     *turning,
@@ -271,7 +314,7 @@ class FarRoutes(RouteFamily):
         return self.setting.maximum_holds[0]
 
     def batches(self, laws):
-        """Yield the (law, route) pairs of one departure after the other."""
+        """Yield the (FleetLaws, route) pairs of one departure after the other."""
         laws = {law.label: law for law in laws}
         for departure in self.departures():
             routes = [
@@ -282,7 +325,7 @@ class FarRoutes(RouteFamily):
                 ),
             ]
             yield tuple(
-                (laws[label], route)
+                (FleetLaws.uniform(laws[label], route.references), route)
                 for label, route in routes
                 if label in laws and route is not None
             )
