@@ -75,9 +75,11 @@ class RunDirectoryClaim:
         """Claim the directory.
 
         Creates ``run.lock`` in it. Raises RuntimeError if another process holds the
-        claim.
+        claim. ``exclusive`` is False when the filesystem cannot lock files, so another
+        writer cannot be ruled out.
         """
         path = Path(directory) / self.filename
+        self.exclusive = True
         self._stream = path.open("ab")
         try:
             if os.name == "nt":
@@ -88,11 +90,14 @@ class RunDirectoryClaim:
                 import fcntl
 
                 fcntl.flock(self._stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as error:
+        except (BlockingIOError, PermissionError) as error:
             self._stream.close()
             raise RuntimeError(
                 f"Another process is still writing {path.parent}"
             ) from error
+        except OSError:
+            # Some network filesystems offer no locks.
+            self.exclusive = False
 
 
 class StudySourceFreezer:
@@ -181,6 +186,12 @@ class StudySourceFreezer:
         )
 
     @staticmethod
+    def require_unfinished(directory):
+        """Raise ValueError if the run directory already holds a final result."""
+        if (Path(directory) / "run-result.json").is_file():
+            raise ValueError(f"The run in {directory} already published its result")
+
+    @staticmethod
     def reopen(directory):
         """Verify the frozen source and inputs of an interrupted run directory.
 
@@ -197,8 +208,7 @@ class StudySourceFreezer:
         path = directory / "source-manifest.json"
         if not path.is_file():
             raise ValueError(f"No frozen study source in {directory}")
-        if (directory / "run-result.json").is_file():
-            raise ValueError(f"The run in {directory} already published its result")
+        StudySourceFreezer.require_unfinished(directory)
         manifest = json.loads(path.read_text(encoding="utf-8"))
         destination = directory / "runtime" / "orbexa"
         found = {

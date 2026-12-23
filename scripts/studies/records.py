@@ -41,6 +41,8 @@ def write_record(path, value):
             value, stream, default=convert, allow_nan=False, separators=(",", ":")
         )
         stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
     replace_deadline = time.monotonic() + 2.0
     while True:
         try:

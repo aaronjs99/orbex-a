@@ -24,6 +24,20 @@ def durable_size(path):
         return stream.tell()
 
 
+def sync_directory(path):
+    """Make renames and new files in a directory survive a power loss.
+
+    Windows cannot flush a directory, so nothing happens there.
+    """
+    if os.name == "nt":
+        return
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def _write_json(path, value):
     """Write value as strict JSON to path through a temporary file.
 

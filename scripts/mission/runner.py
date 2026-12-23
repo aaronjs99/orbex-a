@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
 import numpy as np
+from orbexa.common.host import host_error
 from orbexa.common.intervals import IntervalBox
 from orbexa.control.fallback.records import PerformanceAttempt
 from orbexa.control.fallback.refuge import fingerprint as source_fingerprint
@@ -457,7 +458,13 @@ class NonlinearMissionRunner:
         self._attempt_timing = None
 
     def _record_failure(self, stage, error):
-        """Retain the physical tail even if downstream bookkeeping refuses."""
+        """Retain the physical tail even if downstream bookkeeping refuses.
+
+        An error caused by the computer, such as a full disk, is raised again. It
+        stops the process and is not an outcome of the mission.
+        """
+        if host_error(error) is not None:
+            raise error
         self._finish_attempt_timing(stage)
         from orbexa.control.fallback.refuge import exact_record
 

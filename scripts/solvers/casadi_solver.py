@@ -241,4 +241,4 @@ class CasadiSolver(SolverBase):
         self._opti = None
         self._states = None
         self._controls = None
-        self._is_setup = False
+        super().cleanup()

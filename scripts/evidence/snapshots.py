@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 from orbexa.common.pickling import RecordPickler, RecordUnpickler
-from orbexa.evidence.artifacts import _sha, _write_json
+from orbexa.evidence.artifacts import _sha, sync_directory
 
 SNAPSHOT_SCHEMA = "orbexa.mission-snapshot.v1"
 
@@ -45,24 +45,26 @@ class MissionSnapshotStore:
             owners: mapping from a name to each process-bound object the state refers
                 to. They are stored by name.
         Outputs:
-            Returns the written JSON record. Pickle and file errors propagate; the
-            earlier snapshots are then unchanged.
+            Returns the written JSON record. Both files are on disk before an older
+            snapshot is deleted. Pickle and file errors propagate; the earlier
+            snapshots are then unchanged and no partial file is left.
         """
         import zstandard
 
         started = time.perf_counter()
         self.directory.mkdir(exist_ok=True)
+        sync_directory(self.directory.parent)
         stem = f"update-{record['next_update']:06d}"
         path = self.directory / (stem + ".pkl.zst")
-        temporary = path.with_name(path.name + ".tmp")
-        with temporary.open("wb") as raw:
+
+        def write_state(raw):
+            """Write the compressed pickle of the state."""
             with zstandard.ZstdCompressor(level=1, write_checksum=True).stream_writer(
                 raw, closefd=False
             ) as stream:
                 RecordPickler(stream, owners).dump(state)
-            raw.flush()
-            os.fsync(raw.fileno())
-        temporary.replace(path)
+
+        self._publish(path, write_state)
         record = {
             "schema": SNAPSHOT_SCHEMA,
             **record,
@@ -71,11 +73,30 @@ class MissionSnapshotStore:
             "state_bytes": path.stat().st_size,
             "save_wall_s": time.perf_counter() - started,
         }
-        _write_json(self.directory / (stem + ".json"), record)
+        text = json.dumps(record, allow_nan=False).encode("utf-8")
+        self._publish(self.directory / (stem + ".json"), lambda raw: raw.write(text))
         for old in sorted(self.directory.glob("update-*.json"))[: -self.retained]:
             old.unlink()
             old.with_name(old.stem + ".pkl.zst").unlink(missing_ok=True)
         return record
+
+    def _publish(self, path, write):
+        """Write a file through a temporary one and make its name durable.
+
+        Inputs:
+            path: destination in the snapshot folder.
+            write: callable that receives the open binary file.
+        """
+        temporary = path.with_name(path.name + ".tmp")
+        try:
+            with temporary.open("wb") as raw:
+                write(raw)
+                raw.flush()
+                os.fsync(raw.fileno())
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        sync_directory(self.directory)
 
     def latest(self):
         """Return the newest record whose state file matches its digest, or None."""

@@ -68,7 +68,11 @@ class SolverBase(ABC):
         """
 
     def cleanup(self) -> None:
-        """Clean up solver resources. Override if needed."""
+        """Drop the problem. A backend with its own resources extends this method.
+
+        The problem holds local callbacks, which a mission snapshot cannot pickle.
+        """
+        self._problem = None
         self._is_setup = False
 
     def solve_problem(self, problem: MPCProblem) -> SolverResult:
@@ -82,9 +86,11 @@ class SolverBase(ABC):
             SolverResult with trajectory and status
         """
         logger.debug(f"Solving MPC problem with {self.name} solver")
-        self.setup(problem)
-        result = self.solve()
-        self.cleanup()
+        try:
+            self.setup(problem)
+            result = self.solve()
+        finally:
+            self.cleanup()
         if result.success:
             logger.debug(f"{self.name} solver succeeded in {result.solve_time:.4f}s")
         else:

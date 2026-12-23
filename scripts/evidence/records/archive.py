@@ -157,6 +157,20 @@ class _ClosedZstdReader(io.RawIOBase):
         super().close()
 
 
+class _FilePrefix:
+    """Read no more than the first bytes of an open binary file."""
+
+    def __init__(self, raw, length):
+        """Store the open file and the number of bytes (from its position) to read."""
+        self._raw, self._left = raw, length
+
+    def read(self, size):
+        """Return up to size bytes, and an empty block after the last one."""
+        block = self._raw.read(min(size, self._left))
+        self._left -= len(block)
+        return block
+
+
 def _open_archive_binary(path):
     """Open a closed archive for binary reading, chosen by its leading magic bytes.
 
@@ -328,7 +342,8 @@ class NonlinearProofArchive:
         Outputs:
             Returns an open archive holding exactly the recorded entries. Later
             entries of the interrupted file are not copied. Raises ValueError when the
-            prefix is unreadable, incomplete or differs from the recorded identities.
+            prefix is unreadable, incomplete or differs from the recorded identities;
+            the interrupted file then has its own name again.
         """
         path = Path(path).resolve()
         interrupted = path.with_name(path.name + ".interrupted")
@@ -336,14 +351,15 @@ class NonlinearProofArchive:
             path.unlink(missing_ok=True)
         else:
             path.replace(interrupted)
-        path.with_name(path.name + ".manifest.json").unlink(missing_ok=True)
         archive = cls(path)
         try:
             archive._copy_prefix(interrupted, position)
         except BaseException:
             archive.stream.close()
             archive._raw.close()
+            interrupted.replace(path)
             raise
+        path.with_name(path.name + ".manifest.json").unlink(missing_ok=True)
         return archive
 
     def discard_interrupted(self):
@@ -354,23 +370,29 @@ class NonlinearProofArchive:
         """Copy the recorded entries of an unfinished Zstd archive into this one.
 
         Inputs:
-            source: interrupted archive file, which may end in the middle of a block.
-            position: recorded counters and rolling payload identity.
+            source: interrupted archive file. Bytes after the recorded length are not
+                read, so they may be damaged.
+            position: recorded length, counters and rolling payload identity.
         Outputs:
             Writes the entries, restores the counters and fsyncs once. Raises
-            ValueError if an entry is missing or out of order, or if the rolling
-            identity of the copied entries differs from the recorded one.
+            ValueError if an entry is damaged, missing or out of order, or if the
+            rolling identity of the copied entries differs from the recorded one.
         """
         zstd = _zstandard()
         with Path(source).open("rb") as raw:
             stream = io.BufferedReader(
                 zstd.ZstdDecompressor(max_window_size=ZSTD_WINDOW_BYTES).stream_reader(
-                    raw
+                    _FilePrefix(raw, position["bytes"])
                 ),
                 buffer_size=1024 * 1024,
             )
             for sequence in range(position["entries"]):
-                line = stream.readline(self.maximum_entry_bytes + 1)
+                try:
+                    line = stream.readline(self.maximum_entry_bytes + 1)
+                except zstd.ZstdError as error:
+                    raise ValueError(
+                        "Interrupted nonlinear archive is damaged in its recorded entries"
+                    ) from error
                 header = _ENTRY_HEADER.match(line)
                 if (
                     header is None
@@ -387,15 +409,16 @@ class NonlinearProofArchive:
         self.entries = position["entries"]
         self.holds = position["completed_holds"]
         self.kinds = dict(position["event_kinds"])
-        if self.position() != position:
+        if {**self.position(), "bytes": position["bytes"]} != position:
             raise ValueError(
                 "Interrupted nonlinear archive differs from its recorded identities"
             )
-        self.flush()
 
     def position(self):
-        """Return the counters and rolling identity of the entries written so far."""
+        """Flush the archive and return its length (bytes), counters and identity."""
+        self.flush()
         return {
+            "bytes": self.path.stat().st_size,
             "entries": self.entries,
             "completed_holds": self.holds,
             "event_kinds": dict(self.kinds),
