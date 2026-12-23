@@ -17,7 +17,6 @@ import numpy as np
 from orbexa.common.host import host_error
 from orbexa.common.intervals import IntervalBox
 from orbexa.control.fallback.records import PerformanceAttempt
-from orbexa.control.fallback.refuge import fingerprint as source_fingerprint
 from orbexa.control.terminal.contact import (
     ContactReachPolicy,
     ContactReferenceKinematics,
@@ -633,25 +632,13 @@ class NonlinearMissionRunner:
                     "Adaptive physical forecast unresolved: " + residual_target.reason
                 )
 
-        def navigation_identity(value):
-            """Return the fingerprint of the estimate's attributes."""
-            return source_fingerprint(
-                {
-                    **vars(value),
-                    "relative_state_box_by_agent": dict(
-                        value.relative_state_box_by_agent
-                    ),
-                }
-            )
-
-        contact_by_agent = None
-        contact_forecast = None
-        navigation_id = navigation_identity(estimate)
+        contact_by_agent = contact_forecast = navigation_id = None
         if phase.operation == "docking":
             if estimate.status != "VALID":
                 raise ValueError(
                     "Prospective contact forecast requires the current valid navigation event"
                 )
+            navigation_id = estimate.fingerprint
             global_target_id = future.fingerprint
             attitude_id = attitude.fingerprint
             source = {
@@ -744,7 +731,7 @@ class NonlinearMissionRunner:
             if (
                 future.fingerprint != global_target_id
                 or attitude.fingerprint != attitude_id
-                or navigation_identity(estimate) != navigation_id
+                or estimate.fingerprint != navigation_id
             ):
                 raise ValueError(
                     "Prospective contact forecast sources changed during construction"
@@ -773,9 +760,7 @@ class NonlinearMissionRunner:
             outward_upper(bounds["position_error_norm_upper"]),
             outward_upper(bounds["velocity_error_norm_upper"]),
             contact_terminal_by_agent=contact_by_agent,
-            navigation_fingerprint=navigation_id
-            if contact_by_agent is not None
-            else None,
+            navigation_fingerprint=navigation_id,
         )
         record = dict(
             exact_q=str(q),
@@ -984,15 +969,6 @@ class NonlinearMissionRunner:
                     self.truth_target.current_q
                 ),
             }
-            if self.executor.blackout_holds:
-                try:
-                    self.executor.recover_navigation()
-                except Exception as error:
-                    messages.append(
-                        self._record_failure("NAVIGATION_RECOVERY_REFUSED", error)
-                    )
-                    valid = False
-                    break
             estimate = self.navigation.estimate()
             self.preview.update_observation(estimate)
             phase = self.scenario.reference.select_phase(
@@ -1011,7 +987,7 @@ class NonlinearMissionRunner:
                     )
                     for c in self.chasers
                 ]
-                if max(distances) <= 0.25:
+                if max(distances) <= self.config.mission.terminal_activation_distance:
                     self.planner.absolute_deadline_q = estimate.exact_event_q + (
                         self.scenario.reference.horizon_steps_for_phase(phase) - 1
                     ) * exact(self.config.anom_step)
@@ -1140,6 +1116,16 @@ class NonlinearMissionRunner:
                 valid = False
                 messages.extend(outcome.messages)
                 break
+            if self.executor.blackout_holds:
+                # Terminal admission needs navigation at the tube's own event.
+                try:
+                    self.executor.recover_navigation()
+                except Exception as error:
+                    messages.append(
+                        self._record_failure("NAVIGATION_RECOVERY_REFUSED", error)
+                    )
+                    valid = False
+                    break
             self.recorder.record_execution(
                 self.state,
                 outcome,

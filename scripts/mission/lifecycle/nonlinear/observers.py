@@ -5,6 +5,9 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+from bisect import bisect_right
+from operator import itemgetter
+
 import numpy as np
 from orbexa.common.serialization import digest
 from orbexa.mission.contact.simulator import ContactBodyState
@@ -183,16 +186,11 @@ class PastNavigationAttitudeObserver:
             maximum prediction age and used records. Raises ValueError when no past
             record exists or the propagation fails.
         """
-        eligible = [
-            index
-            for index, record in enumerate(self.records)
-            if record[0] <= time_s + 1e-10
-        ]
+        index = bisect_right(self.records, time_s + 1e-10, key=itemgetter(0)) - 1
         _require(
-            eligible,
+            index >= 0,
             "no past accepted target observation is available at this replay time",
         )
-        index = eligible[-1]
         _available, epoch, initial, packets, _q = self.records[index]
         if (
             self._cached is not None

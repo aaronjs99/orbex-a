@@ -219,7 +219,10 @@ class NavigationEstimate:
     """Immutable navigation product: state boxes, target pose bounds and provenance.
 
     exact_event_q is the unwrapped-anomaly event and physical_time_box its
-    physical-time enclosure (s). status and reason report the filter state.
+    physical-time enclosure (s). packet_ids lists every accepted packet since the
+    start, and packet_history_id is the chained SHA-256 of that list in acceptance
+    order, so identities can bind the whole history at constant cost. status and
+    reason report the filter state.
     """
 
     exact_event_q: object
@@ -235,6 +238,7 @@ class NavigationEstimate:
     sensor_fingerprints: tuple
     status: str
     reason: str
+    packet_history_id: str
     frame_id: str = FRAME
 
     def __post_init__(self):
@@ -257,3 +261,43 @@ class NavigationEstimate:
                 for key, box in self.relative_state_box_by_agent.items()
             }
         )
+
+    def as_dict(self):
+        """Return the exact record that identities and proof witnesses bind.
+
+        Outputs: a dictionary with every bound as an exact string. The accepted
+        packets appear as their count, packet_history_id and the newest 32 ids, so
+        its size does not grow with the mission; the recorded navigation samples
+        list every id.
+        """
+        return {
+            "exact_event_q": str(self.exact_event_q),
+            "physical_time_box": self.physical_time_box.as_dict(),
+            "relative_state_boxes": {
+                key: box.as_dict()
+                for key, box in self.relative_state_box_by_agent.items()
+            },
+            "target_ephemeris_box": self.target_ephemeris_box.as_dict(),
+            "target_orientation_matrix": [
+                [str(exact(value)) for value in row]
+                for row in self.target_orientation_matrix
+            ],
+            "target_orientation_operator_error": str(
+                exact(self.target_orientation_operator_error)
+            ),
+            "target_angular_velocity_box": self.target_angular_velocity_box.as_dict(),
+            "accepted_packet_count": len(self.packet_ids),
+            "packet_history_id": self.packet_history_id,
+            "recent_packet_ids": list(self.packet_ids[-32:]),
+            "sensor_fingerprints": list(self.sensor_fingerprints),
+            "model_fingerprint": self.model_fingerprint,
+            "clock_fingerprint": self.clock_fingerprint,
+            "frame_id": self.frame_id,
+            "status": self.status,
+            "reason": self.reason,
+        }
+
+    @property
+    def fingerprint(self):
+        """Return the SHA-256 hex digest of as_dict()."""
+        return fingerprint(self.as_dict())

@@ -444,15 +444,6 @@ class NonlinearDenseExecutor:
         from orbexa.control.fallback.refuge import fingerprint as source_fingerprint
         from orbexa.mission.safety.planner import ProspectiveFleetEndpoint
 
-        def navigation_id(value):
-            """Return the fingerprint of a navigation estimate's attributes."""
-            return source_fingerprint(
-                {
-                    name: (dict(item) if isinstance(item, MappingProxyType) else item)
-                    for name, item in vars(value).items()
-                }
-            )
-
         estimate = self.navigation.estimate()
         if (
             estimate.status != "VALID"
@@ -475,7 +466,7 @@ class NonlinearDenseExecutor:
             self.runtime._pending,
             self.runtime.acceleration_disturbance,
         )
-        estimate_id = navigation_id(estimate)
+        estimate_id = estimate.fingerprint
 
         def check_current_state():
             """Raise RuntimeError if runtime or navigation state changed since guarded.
@@ -494,7 +485,7 @@ class NonlinearDenseExecutor:
                 or source_fingerprint(self.runtime.remaining_fuel) != runtime_guard[2]
                 or self.runtime._pending is not runtime_guard[3]
                 or self.runtime.acceleration_disturbance != runtime_guard[4]
-                or navigation_id(self.navigation.estimate()) != estimate_id
+                or self.navigation.estimate().fingerprint != estimate_id
             ):
                 raise RuntimeError(
                     "Prospective proof service altered authoritative current execution state"
@@ -1311,7 +1302,7 @@ class NonlinearDenseExecutor:
                     "target_ephemeris_box": membership_target_record,
                     "clock_fingerprint": estimate.clock_fingerprint,
                     "model_fingerprint": estimate.model_fingerprint,
-                    "packet_ids": estimate.packet_ids,
+                    "packet_history_id": estimate.packet_history_id,
                     "sensor_fingerprints": estimate.sensor_fingerprints,
                 }
             )
@@ -1962,7 +1953,16 @@ class NonlinearDenseExecutor:
                         raise ValueError(
                             "Admitted performance flow disappeared from its exact cache"
                         )
+                    service_error = {
+                        "message": "; ".join(
+                            key + ": " + value.reason
+                            for key, value in flows.items()
+                            if not value.proven
+                        ),
+                        "service": "fallback-navigation-flow",
+                    }
                     blackout = True
+                    flows = {}
             navigation_flows = {}
             if not blackout:
                 try:

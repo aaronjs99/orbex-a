@@ -238,7 +238,12 @@ class ContactController:
             force = np.clip(
                 force_requested, -o.translation_force_n, o.translation_force_n
             )
-            torque_limit = 2 * o.attitude_moment_arm_m * o.attitude_nozzle_force_n
+            couple = 2 * Fraction(o.attitude_moment_arm_m)
+            couple *= Fraction(o.attitude_nozzle_force_n)
+            torque_limit = float(couple)
+            # The step proof compares with the exact product, so round inward.
+            if Fraction(torque_limit) > couple:
+                torque_limit = np.nextafter(torque_limit, 0.0)
             torque = np.clip(torque_requested, -torque_limit, torque_limit)
             self.saturation_count += int(
                 np.any(force != force_requested) or np.any(torque != torque_requested)

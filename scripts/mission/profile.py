@@ -82,7 +82,7 @@ class NonlinearStudyOptions:
     docking_horizon_steps: int = 6
     near_feedback_subdivisions: int = 1
     near_target_radius_m: float = 30.0
-    terminal_activation_distance_m: float = 0.3
+    terminal_activation_distance_m: float = 0.25
     initial_target_orientation_error: float = 0.02
     target_rate_bound_rad_s: float = 0.08
     target_acceleration_bound_rad_s2: float = 0.005
@@ -340,7 +340,7 @@ class NonlinearStudyOptions:
             defaults = {
                 "rendezvous_horizon_steps": 8,
                 "docking_horizon_steps": 6,
-                "terminal_activation_distance_m": 0.3,
+                "terminal_activation_distance_m": 0.25,
                 "near_feedback_subdivisions": 1,
                 "initial_target_orientation_error": 0.02,
                 "target_rate_bound_rad_s": 0.08,

@@ -134,8 +134,8 @@ class CompositePatchDeployment:
         composite geometry; body_radius_m, the chaser body radius (m); options,
         defaulting to CompositeDeploymentOptions().
         Outputs: sets the release centre, initial body-frame positions, optional
-        carrier transfer, planned routes, per-chaser segment schedule and staging
-        anomaly (rad).
+        carrier transfer, planned routes, per-chaser segment schedule, staging
+        anomaly (rad) and the LVLH release states at anomaly 0.
         Raises TypeError if options has the wrong type. Raises ValueError for a
         non-integer or nonpositive fleet size, a target without composite collision
         geometry, a carrier release point inside an inflated component, or a target
@@ -250,6 +250,13 @@ class CompositePatchDeployment:
             raise ValueError(
                 f"Target domain must extend beyond the complete staged reference ({self.staging_anomaly:.9g} rad)"
             )
+        # A preview target answers past anomalies only until its next observation.
+        self.release_states = tuple(
+            self.kinematics(index, 0.0)[0] for index in range(self.count)
+        )
+        self.release_center_lvlh_m = (
+            self.rotation_kinematics(0.0)[0] @ self.release_center
+        )
 
     @property
     def transfer_anomaly(self):
@@ -348,7 +355,7 @@ class CompositePatchDeployment:
         route = self.routes[index]
         return ChaserConfig(
             chaser_id=f"chaser_{index + 1}",
-            initial_state=np.asarray(state, dtype=float),
+            initial_state=np.array(state, dtype=float),
             docking_point_body=route.final_com_point_body_m,
             docking_normal_body=route.normal_body,
             docking_azimuth=float(
@@ -377,9 +384,7 @@ class CompositePatchDeployment:
                 "count": self.count,
                 "initial_anomaly": 0.0,
                 "release_center_body_m": self.release_center.tolist(),
-                "common_direction_position": (
-                    self.rotation_kinematics(0.0)[0] @ self.release_center
-                ).tolist(),
+                "common_direction_position": self.release_center_lvlh_m.tolist(),
                 "initial_pitch_m": float(self.release_pitch),
                 "staging_anomaly": self.staging_anomaly,
                 "assignment_strategy": "component_visibility_route_length_matching_then_sequential_fleet_screening",
@@ -414,9 +419,7 @@ class CompositePatchDeployment:
                 kind="carrier_cluster_to_component_aware_patch_routes",
                 carrier_center_lvlh_m=list(self.carrier_transfer.center_lvlh_m),
                 transfer_end_anomaly=self.transfer_anomaly,
-                initial_states_lvlh=[
-                    self.kinematics(i, 0.0)[0].tolist() for i in range(self.count)
-                ],
+                initial_states_lvlh=[state.tolist() for state in self.release_states],
                 close_route_start_body_m=self.initial_body_positions.tolist(),
                 common_direction_position=list(self.carrier_transfer.center_lvlh_m),
                 carrier_context={
@@ -478,8 +481,8 @@ class CompositeDeploymentFleet(FleetInitializer):
     def multi_chasers(self):
         """Return one assignment per chaser, from its release state at anomaly 0."""
         return [
-            self.deployment.assignment(index, self.deployment.kinematics(index, 0.0)[0])
-            for index in range(self.deployment.count)
+            self.deployment.assignment(index, state)
+            for index, state in enumerate(self.deployment.release_states)
         ]
 
     def multi_initial_states(self, count):
@@ -496,7 +499,7 @@ class CompositeDeploymentFleet(FleetInitializer):
             raise ValueError(
                 "Composite fleet count must match its predeclared release routes"
             )
-        return [self.deployment.kinematics(index, 0.0)[0] for index in range(count)]
+        return [state.copy() for state in self.deployment.release_states]
 
     def build_chaser_configs(self, initial_states):
         """Return the assignments for initial_states, which must be the release states.

@@ -343,7 +343,7 @@ class CoupledMissionPlanner:
                     matrices[0](q, params["time_periapsis"]),
                     matrices[1](),
                     kwargs["state_cost_matrix"],
-                    cfg.mpc.R,
+                    kwargs["input_cost_matrix"],
                     cfg.anom_step,
                 )
             solve_started = time.perf_counter()

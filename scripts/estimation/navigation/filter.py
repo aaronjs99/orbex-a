@@ -6,6 +6,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 from collections import deque
+from hashlib import sha256
 
 from orbexa.common.intervals import IntervalBox
 from orbexa.estimation.navigation.boxes import _product, intersect
@@ -120,18 +121,16 @@ class BoundedNavigationFilter:
         }
         self.encloser = encloser or NonlinearFlowEncloser()
         self.packet_ids, self.sensor_ids = [], set()
+        self._accepted_packet_ids, self._packet_history = set(), ()
+        self.packet_history_id = sha256().hexdigest()
         self.allowed_sensor_ids = set(sensor_fingerprints)
-        self.status, self.reason, self.events = (
-            "VALID",
-            "Initial declared navigation prior",
-            [],
-        )
+        self.status, self.reason = "VALID", "Initial declared navigation prior"
 
-    def predict(self, flows_by_agent, target_flow, commands=None):
+    def predict(self, flows_by_agent, target_flow):
         """Advance every agent and the target through one proved simultaneous hold.
 
         Inputs: flows_by_agent: agent to proved relative flow; target_flow: proved
-            target flow. commands is not used.
+            target flow.
         Outputs: the NavigationEstimate after prediction.
         State: appends the hold to history, replaces the boxes with the flow
         endpoints, moves q and the physical-time enclosure to the target flow's end,
@@ -277,8 +276,6 @@ class BoundedNavigationFilter:
             indexes.add(len(previous) - lookback)
             lookback *= 2
         selected = tuple(previous[index] for index in sorted(indexes))
-        if not hasattr(self, "_acceleration_moments"):
-            self._acceleration_moments = {}
         ledger = self._acceleration_moments.get(agent)
         if ledger is None:
             ledger = _AccelerationMomentLedger()
@@ -289,8 +286,8 @@ class BoundedNavigationFilter:
         result = None
         for index, (q0, p0) in enumerate(selected):
             if integrals is NotImplemented:
-                candidate = BoundedNavigationFilter._velocity_constraint_scan(
-                    self, agent, acquired, position, previous=(q0, p0)
+                candidate = self._velocity_constraint_scan(
+                    agent, acquired, position, (q0, p0)
                 )
             else:
                 integral = integrals[index]
@@ -319,25 +316,16 @@ class BoundedNavigationFilter:
                 raise ValueError(self.reason)
         return result
 
-    def _velocity_constraint_scan(self, agent, acquired, position, *, previous=None):
+    def _velocity_constraint_scan(self, agent, acquired, position, previous):
         """Bound endpoint velocity from two positions and certified acceleration.
 
         w(q1)=(p1-p0)/dq + integral((s-q0)*w'(s),q0,q1)/dq.
         Segment weights are nonnegative exact integrals, so interval sums are
         rigorous. No measured or numerical truth velocity is used.
+
+        Inputs: previous: (q0, p0), the earlier anomaly and its position box.
+        Outputs: velocity IntervalBox, or None when the history has a gap.
         """
-        earliest = self.history[0]["start"] if self.history else self.q
-        if previous is None:
-            previous = next(
-                (
-                    (q, p)
-                    for q, p in self.position_observations[agent]
-                    if earliest <= q < acquired
-                ),
-                None,
-            )
-        if previous is None:
-            return None
         q0, p0 = previous
         duration, cursor = acquired - q0, q0
         lower, upper = [exact(0)] * 3, [exact(0)] * 3
@@ -491,12 +479,10 @@ class BoundedNavigationFilter:
 
         Inputs: packets: iterable of SensorPacket; event_q: optional, must equal q;
             physical_time_box: optional, must equal the retained time enclosure.
-        Outputs: NavigationEstimate. Packets already accepted are skipped. Packets
-        with an unsupported frame, acquisition after q, delivery after the lower
-        physical-time bound, or non-VALID quality are logged as
-        NOT_READY_OR_UNSUPPORTED. A packet whose resolution is unavailable is logged
-        UNRESOLVED and the loop continues. Accepted packets append to packet_ids and
-        events.
+        Outputs: NavigationEstimate. Packets already accepted are skipped, and so are
+        packets with an unsupported frame, acquisition after q, delivery after the
+        lower physical-time bound, non-VALID quality or an unavailable replay.
+        Accepted packets append to packet_ids and extend packet_history_id.
         State: sets status INCONSISTENT and returns at once when a sensor fingerprint
         is not allowed or an observation contradicts the retained enclosure.
         Raises ValueError when the filter is already INCONSISTENT, event_q or
@@ -511,9 +497,8 @@ class BoundedNavigationFilter:
             raise ValueError(
                 "Measurement consumer must use the retained physical-time enclosure"
             )
-        accepted = set(self.packet_ids)
         for packet in packets:
-            if packet.packet_id in accepted:
+            if packet.packet_id in self._accepted_packet_ids:
                 continue
             if (
                 packet.frame_id not in (FRAME, "inertial-cartesian-si-v1")
@@ -521,12 +506,6 @@ class BoundedNavigationFilter:
                 or packet.delivery_time_s.upper[0] > self.time.lower[0]
                 or packet.quality_status != "VALID"
             ):
-                self.events.append(
-                    {
-                        "packet_id": packet.packet_id,
-                        "status": "NOT_READY_OR_UNSUPPORTED",
-                    }
-                )
                 continue
             if not self.allowed_sensor_ids:
                 self.allowed_sensor_ids.add(packet.sensor_model_fingerprint)
@@ -567,13 +546,6 @@ class BoundedNavigationFilter:
                             "Observation contradicts validated state enclosure",
                         )
                         return self.estimate()
-                    self.events.append(
-                        {
-                            "packet_id": packet.packet_id,
-                            "status": "UNRESOLVED",
-                            "reason": reason,
-                        }
-                    )
                     continue
                 self.boxes[packet.agent_id] = narrowed
                 self.position_observations[packet.agent_id].append(
@@ -589,12 +561,6 @@ class BoundedNavigationFilter:
             ):
                 inferred = self._gnss(packet)
                 if inferred is None:
-                    self.events.append(
-                        {
-                            "packet_id": packet.packet_id,
-                            "status": "UNRESOLVED_GNSS_REPLAY",
-                        }
-                    )
                     continue
                 narrowed = (
                     None if inferred is False else intersect(self.target, inferred)
@@ -655,16 +621,21 @@ class BoundedNavigationFilter:
             else:
                 continue
             self.packet_ids.append(packet.packet_id)
-            accepted.add(packet.packet_id)
+            self._accepted_packet_ids.add(packet.packet_id)
+            self.packet_history_id = sha256(
+                (self.packet_history_id + packet.packet_id).encode()
+            ).hexdigest()
             self.sensor_ids.add(packet.sensor_model_fingerprint)
             self.reason = reason
-            self.events.append(
-                {"packet_id": packet.packet_id, "status": "ACCEPTED", "reason": reason}
-            )
         return self.estimate()
 
     def estimate(self):
-        """Return a NavigationEstimate snapshot of the current retained state."""
+        """Return a NavigationEstimate snapshot of the current retained state.
+
+        Estimates share one tuple of accepted packet ids until the next acceptance.
+        """
+        if len(self._packet_history) != len(self.packet_ids):
+            self._packet_history = tuple(self.packet_ids)
         return NavigationEstimate(
             self.q,
             self.time,
@@ -673,12 +644,13 @@ class BoundedNavigationFilter:
             self.rotation,
             self.rotation_error,
             self.omega,
-            tuple(self.packet_ids),
+            self._packet_history,
             self.clock.fingerprint,
             self.model.fingerprint,
             tuple(sorted(self.sensor_ids)),
             self.status,
             self.reason,
+            self.packet_history_id,
         )
 
     def condition_on_admitted_fallback(self, plan, observations):
@@ -702,13 +674,6 @@ class BoundedNavigationFilter:
             if updated[key] is None:
                 raise ValueError("Admitted invariant contradicts navigation")
         self.boxes = updated
-        self.events.append(
-            {
-                "status": "CONDITIONED_ON_ADMITTED_INVARIANT",
-                "q": str(self.q),
-                "fallback_id": plan.fingerprint,
-            }
-        )
         return self.estimate()
 
     def verify_angular_acceleration_bound(self, attitude_certificate):
@@ -761,11 +726,9 @@ class BoundedNavigationFilter:
             refuse(
                 "Declared target angular-acceleration bound is smaller than the admitted physical attitude inclusion"
             )
-        record = {
+        return {
             "status": "ANGULAR_ACCELERATION_BOUND_VERIFIED",
             "attitude_flow_id": attitude_certificate.fingerprint,
             "physical_acceleration_upper_rad_s2": str(maximum),
             "declared_bound_rad_s2": str(self.acceleration_bound),
         }
-        self.events.append(record)
-        return record

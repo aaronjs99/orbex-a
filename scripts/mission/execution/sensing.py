@@ -23,9 +23,10 @@ class SensorAcquisitionArchiveError(RuntimeError):
 class SensorAcquisitionAudit:
     """Stream measured products before consumption; retain only one batch.
 
-    A missing sink is explicitly unarchived. A failed supplied sink blocks
-    further sampling and consumption, keeping the unconfirmed batch available
-    to the existing execution-failure recorder. No truth state is published.
+    A missing sink leaves events unarchived. A failed supplied sink blocks
+    further sampling and consumption. The unconfirmed batch stays in memory, in
+    `unconfirmed_event` and on the raised error; the execution-failure record
+    keeps only the error text. No truth state is published.
     """
 
     def __init__(
@@ -53,8 +54,7 @@ class SensorAcquisitionAudit:
             "model_fingerprint": str(model_fingerprint),
             "truth_model_fingerprint": str(truth_model_fingerprint),
         }
-        self.last_event = self.unconfirmed_event = None
-        self.unarchived_events = 0
+        self.unconfirmed_event = None
 
     def require_confirmed(self):
         """Raise SensorAcquisitionArchiveError if the last write is unconfirmed."""
@@ -67,14 +67,11 @@ class SensorAcquisitionAudit:
         """Record an audit event and write it to the sink.
 
         It first requires the previous write to be confirmed. Without a sink the event
-        is
-        counted as unarchived. With a sink the event stays unconfirmed until the sink
-        returns; a sink exception raises SensorAcquisitionArchiveError.
+        is dropped. With a sink the event stays unconfirmed until the sink returns; a
+        sink exception raises SensorAcquisitionArchiveError.
         """
         self.require_confirmed()
-        self.last_event = event
         if self.sink is None:
-            self.unarchived_events += 1
             return
         self.unconfirmed_event = event
         try:
@@ -167,12 +164,12 @@ class SensorAcquisitionAudit:
         )
         if estimate is not None:
             offered = {packet.packet_id for packet in packets}
+            # Packets accepted from this batch are the newest entries of the history.
+            recent = getattr(estimate, "packet_ids", ())[-len(packets) :]
             record.update(
                 status=getattr(estimate, "status", "UNAVAILABLE"),
                 accepted_source_packet_ids=[
-                    identity
-                    for identity in getattr(estimate, "packet_ids", ())
-                    if identity in offered
+                    identity for identity in recent if identity in offered
                 ],
                 accepted_scope="OFFERED_BATCH_ONLY",
                 reason=getattr(estimate, "reason", None),
@@ -194,11 +191,8 @@ class MissionSensorDelivery:
         self.acquisition_audit = acquisition_audit
         self._initial_recorded = not bool(self.pending)
 
-    def record_initial(self, q=None):
-        """Audit the initially supplied packets once, if there were any.
-
-        The `q` argument is not used.
-        """
+    def record_initial(self):
+        """Audit the initially supplied packets once, if there were any."""
         if not self._initial_recorded:
             if self.acquisition_audit is not None:
                 self.acquisition_audit.acquired(self.pending, origin="INITIAL_SUPPLIED")

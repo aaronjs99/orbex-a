@@ -610,12 +610,10 @@ class _ContactField:
                     scale(1 / mass, torque), cross(wb, matvec(self.specific[k], wb))
                 ),
             )
+            command = [abs(Fraction(float(x))) for x in self.actuation.controls[k]]
             flow = (
-                sum(abs(x) for x in self.actuation.controls[k, :3])
-                + sum(abs(x) for x in self.actuation.controls[k, 3:])
-                / o.attitude_moment_arm_m
-            )
-            flow = 0.0 if k == 0 else flow / (o.specific_impulse_s * STANDARD_GRAVITY)
+                sum(command[:3]) + sum(command[3:]) / Fraction(o.attitude_moment_arm_m)
+            ) / (Fraction(o.specific_impulse_s) * Fraction(STANDARD_GRAVITY))
             relative_acceleration = (
                 (ar.scalar(0),) * 3
                 if k == 0

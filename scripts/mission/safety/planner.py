@@ -594,7 +594,7 @@ class NonlinearSafetyPlanner:
             _check_sensing_prior and _build_plan do.
         """
         self._check_sensing_prior(estimate)
-        source_id = fingerprint(self._prior_record(estimate))
+        source_id = estimate.fingerprint
         initial = _SafetyInitialSet(
             exact(estimate.exact_event_q),
             dict(estimate.relative_state_box_by_agent),
@@ -792,7 +792,7 @@ class NonlinearSafetyPlanner:
             "coverage_end": str(plan.certificate.end),
             "active_plan_id": plan.fingerprint,
             "source_plan_id": plan.certificate.source_plan_id,
-            "navigation_id": fingerprint(self._prior_record(estimate)),
+            "navigation_id": estimate.fingerprint,
             "model_id": self.model.fingerprint,
             "clock_id": self.clock.fingerprint,
             "remaining_fuel": exact_record(runtime.remaining_fuel),
@@ -843,36 +843,6 @@ class NonlinearSafetyPlanner:
             raise ValueError(
                 "Safety preparation requires the complete unique declared navigation fleet"
             )
-
-    @staticmethod
-    def _prior_record(estimate):
-        """Return an exact-string record of the estimate used to compute identities.
-
-        It holds the event q, boxes, target orientation, packet and sensor ids, model,
-        clock and frame identities, and status.
-        """
-        return {
-            "exact_event_q": str(estimate.exact_event_q),
-            "physical_time_box": estimate.physical_time_box.as_dict(),
-            "relative_state_boxes": {
-                key: box.as_dict()
-                for key, box in estimate.relative_state_box_by_agent.items()
-            },
-            "target_ephemeris_box": estimate.target_ephemeris_box.as_dict(),
-            "target_orientation_matrix": exact_record(
-                estimate.target_orientation_matrix
-            ),
-            "target_orientation_operator_error": exact_record(
-                estimate.target_orientation_operator_error
-            ),
-            "target_angular_velocity_box": estimate.target_angular_velocity_box.as_dict(),
-            "packet_ids": tuple(estimate.packet_ids),
-            "sensor_fingerprints": tuple(estimate.sensor_fingerprints),
-            "model_fingerprint": estimate.model_fingerprint,
-            "clock_fingerprint": estimate.clock_fingerprint,
-            "frame_id": estimate.frame_id,
-            "status": estimate.status,
-        }
 
     def prepare_successor(self, projection, *, sensing_prior, certificate_sink=None):
         """Certify a future backup from full proved endpoints without installing it.
@@ -1352,7 +1322,7 @@ class NonlinearSafetyPlanner:
         position = (exact(".05" if near else REFUGE_POSITION_COMPONENT_RADIUS_M),) * 3
         phi = np.full(3, 25.0 if near else 30.0)
         gain = 500.0 if near else 200.0
-        if np.any(sensing[3:] + gain * sensing[:3] >= phi):
+        if not near and np.any(sensing[3:] + gain * sensing[:3] >= phi):
             raise ValueError("Navigation uncertainty leaves no refuge sliding margin")
         drift = NonlinearZeroDriftBounds(
             model=self.model,
@@ -1429,6 +1399,18 @@ class NonlinearSafetyPlanner:
                 ("-.5", "-.5"),
             )
             for label, omega, sliding, near_gain, beta, acceleration in near_profiles:
+                shape = {
+                    "profile": label,
+                    "omega": omega,
+                    "phi": sliding,
+                    "lambda_gain": near_gain,
+                    "beta": beta,
+                    "acceleration_bound": acceleration,
+                }
+                if np.any(sensing[3:] + near_gain * sensing[:3] >= sliding):
+                    refusal = "Navigation uncertainty leaves no refuge sliding margin"
+                    attempts.append(dict(shape, attempts=[refusal]))
+                    continue
                 candidate_tracking = dict(
                     tracking,
                     omega=(exact(omega),) * 3,
@@ -1457,17 +1439,7 @@ class NonlinearSafetyPlanner:
                     acceleration_bound=(acceleration,) * 3,
                     **candidate_tracking,
                 )
-                attempts.append(
-                    {
-                        "profile": label,
-                        "omega": omega,
-                        "phi": sliding,
-                        "lambda_gain": near_gain,
-                        "beta": beta,
-                        "acceleration_bound": acceleration,
-                        "attempts": exact_record(search.attempts),
-                    }
-                )
+                attempts.append(dict(shape, attempts=exact_record(search.attempts)))
                 if search.early_refusals:
                     attempts[-1]["early_target_refusals"] = exact_record(
                         search.early_refusals
@@ -1475,18 +1447,11 @@ class NonlinearSafetyPlanner:
                 if search.admissible:
                     plan = search.plan
                     retreat_width = search.attempts[-1].retreat_duration
-                    near_profile = {
-                        "profile": label,
-                        "omega": omega,
-                        "phi": sliding,
-                        "lambda_gain": near_gain,
-                        "beta": beta,
-                        "acceleration_bound": acceleration,
-                        "tangent_offset": exact_record(
-                            search.attempts[-1].tangent_offset
-                        ),
-                        "maximum_hold_q": str(candidate_tracking["maximum_hold"]),
-                    }
+                    near_profile = dict(
+                        shape,
+                        tangent_offset=exact_record(search.attempts[-1].tangent_offset),
+                        maximum_hold_q=str(candidate_tracking["maximum_hold"]),
+                    )
                     break
             if plan is None:
                 if not _extended_near and self.options.near_refuge_extra_holds:
@@ -1657,7 +1622,11 @@ class NonlinearSafetyPlanner:
                     "acceleration_bound": 120000.0,
                     "reference_acceleration_target": reference_acceleration,
                     "retreat_duration_q": str(candidate_width),
-                    "holding_duration_q": str(hold_width),
+                    "holding_duration_q": str(
+                        next(iter(candidate_references.values())).pieces[-1].end
+                        - q
+                        - candidate_width
+                    ),
                     "reference_ids": {
                         key: value.reference_id
                         for key, value in candidate_references.items()
@@ -1837,7 +1806,7 @@ class NonlinearSafetyPlanner:
                     "target_box": estimate.target_ephemeris_box.as_dict(),
                     "physical_time_box": estimate.physical_time_box.as_dict(),
                 },
-                "current_navigation_prior": self._prior_record(sensing_prior),
+                "current_navigation_prior": sensing_prior.as_dict(),
                 "endpoint_projection_id": None
                 if projection is None
                 else projection.fingerprint,
@@ -1852,7 +1821,9 @@ class NonlinearSafetyPlanner:
             "feedback_maximum_hold_q": str(tracking["maximum_hold"]),
             "near_feedback_subdivisions": self.near_feedback_subdivisions,
             "retreat_duration_q": str(retreat_width),
-            "holding_duration_q": str(hold_width),
+            "holding_duration_q": str(hold_width)
+            if far_profile is None
+            else far_profile["holding_duration_q"],
             "refuge_policy": "finite-patch-candidates"
             if near
             else "finite-fleet-braking-candidates",

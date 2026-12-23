@@ -32,7 +32,8 @@ chaser's planning input cost by
 weight = clip((burden / fleet mean burden) ** exponent, weight_bounds)
 ```
 
-The burden is the chaser's acknowledged squared-input integral from the
+The weight applies to the running input cost and to the terminal cost computed
+from it. The burden is the chaser's acknowledged squared-input integral from the
 recorder. A chaser that has spent more than the mean is charged more for
 further effort. Before any effort is acknowledged every weight is 1.
 
@@ -50,7 +51,9 @@ and those are not bounded here.
 
 Two capped central adaptive/dynamic runs of 9 updates (8.65 s of flight, all in
 the carrier transfer), on 29 November 2026. One run each, so the differences
-below are a single observation, not a statistical result.
+below are a single observation, not a statistical result. The weighted run used
+the unweighted terminal cost; it has not been repeated since the terminal cost
+was corrected on 23 December 2026.
 
 | Quantity | No weighting | Exponent 1, bounds 0.5 to 2 |
 |---|---|---|

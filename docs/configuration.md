@@ -96,8 +96,9 @@ initial spin box with `initial_target_spin_prior.center_rad_s` and
 
 Other exposed study fields include:
 
-- `rendezvous_horizon_steps`, `docking_horizon_steps` and
-  `terminal_activation_distance_m`.
+- `rendezvous_horizon_steps` and `docking_horizon_steps`.
+- `terminal_activation_distance_m`: once every nominal centre is this close to
+  its docking goal, the arrival deadline is fixed and the terminal set applies.
 - `controller_parameter_prior` with `eccentricity`, `alpha` and `beta` intervals;
   `target_sigma_prior_m2_kg` and `chaser_sigma_prior_m2_kg` for physical drag.
 - `initial_target_orientation_error`, `target_rate_bound_rad_s` and
