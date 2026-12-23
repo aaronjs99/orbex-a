@@ -2,25 +2,28 @@
 
 ## Overview
 
-Adaptive dynamic tube MPC for a configurable fleet deployed in a common cluster
-from a tumbling spacecraft. The default study releases eight chasers at 300 m.
-The mission sequence is approach, finite attachment, assembly detumbling and
-orbital lowering to a descending 120 km interface. The default target uses
+Adaptive dynamic tube model predictive control (MPC) for a configurable fleet of
+chasers that captures an uncontrolled, tumbling spacecraft. The chasers start as
+one compact cluster. The default study releases eight of them 300 m from the
+target. The mission sequence is approach, finite attachment, assembly detumbling
+and orbital lowering to a descending 120 km interface. The default target uses
 Envisat bus, solar-wing and appendage geometry. Other solid-component targets,
 patch layouts and vehicle designs enter through
 [explicit mission configuration](docs/configuration.md).
 
-**Start with [mission readiness](docs/mission-readiness.md).** It lists the
-current results, unresolved problems and the modules responsible for each one.
-The complete sensed nonlinear mission and real-time operation remain unverified.
+**Start with [mission readiness](docs/mission-readiness.md).** It says what works,
+what the recorded evidence shows and what is still open. The complete sensed
+nonlinear mission and real-time operation remain unverified.
 
 [Nonlinear mission theory](docs/nonlinear-mission.md) connects the equations and
 assumptions. The commanded reference orbit frame has a fixed clock; it is not
-the perturbed target LVLH. Carter–Humi dynamics remain the optimizer's nominal
-surrogate. Independently bounded nonlinear residuals and physical flows bridge
-that surrogate to the declared truth model. The COM uncertainty tube stays
-outside the hull, and a finite carried mechanism closes the remaining gap after
-the whole terminal tube meets the position and physical-speed gates.
+the perturbed local-vertical, local-horizontal (LVLH) frame of the target. The
+optimizer uses Carter–Humi dynamics as its nominal surrogate. Separate bounds on
+the nonlinear residual and on the physical motion connect that surrogate to the
+declared truth model. The uncertainty tube around each chaser's center of mass
+(COM) stays outside the target's hull. A finite carried mechanism closes the
+remaining gap after the whole terminal tube meets the position and
+physical-speed gates.
 
 ## Responsibilities
 
@@ -38,21 +41,21 @@ the whole terminal tube meets the position and physical-speed gates.
 | Motion admission | Independent interval flows, every spacecraft component and peer, finite backup and fuel reservation | `control`, `mission` |
 | Attachment | Finite positioners, compliant pad contact, friction, finite bonds and settling/load gates | `mission` |
 | Post-contact flight | Actual assembled mass/inertia, external thrusters, propellant and environmental dynamics | `mission` |
-| Records | Durable journals, proof archives and result records | `evidence` |
+| Records | Durable journals, proof archives, snapshots and result records | `evidence` |
 | Studies | Matched adaptive/frozen by dynamic/fixed arms | `studies` |
 | Figures and Studio | Plots, replay and browser Studio from recorded data | `figures`, `service` |
 
-Source lives in `scripts/`, installed as the `orbexa` package. Imports only go
-downward through `common`, `models`, `proofs`, `control`, `estimation`,
-`solvers`, `evidence`, `mission`, `studies`, `figures`, `service` and `cli`.
-See the [architecture map](docs/architecture.md).
+Source lives in `scripts/`, installed as the `orbexa` package. Each package imports
+only from itself and from the packages before it in this order: `common`, `models`,
+`proofs`, `control`, `estimation`, `solvers`, `evidence`, `mission`, `studies`,
+`figures`, `service`, `cli`. See the [architecture map](docs/architecture.md).
 
 ## Requirements
 
 - Python 3.10 or later.
 - NumPy, SciPy, GEKKO (with IPOPT), Matplotlib and PyYAML.
-- `certification` extra: python-flint (Arb) and zstandard. Without them every certified step refuses.
-- `studio` extra: the theory renderer. `video` extra: a local video encoder. `casadi` extra: an optional proposal backend.
+- `certification` extra: python-flint (Arb) and zstandard. A mission run needs both. Without python-flint every certified step refuses; without zstandard the proof archive cannot be written.
+- `studio` extra: the theory renderer. `video` extra: a local video encoder. `casadi` extra: an optional proposal backend. `all` installs the four extras.
 - ROS 2 is optional. `package.xml` makes the package an `ament_python` package.
 
 ## Installation
@@ -72,7 +75,8 @@ python run.py --case central --adaptation adaptive --bandwidth dynamic
 
 The launcher supplies `config/envisat.yaml`, `config/spacecraft/envisat.json`
 and `config/nonlinear-study.json`; override them explicitly when needed. The
-installed command is `orbexa-run-nonlinear`, and `python -S run.py --help` needs
+installed command is `orbexa-run-nonlinear`. It has no default input files, so
+pass `--config`, `--spacecraft` and `--study`. `python -S run.py --help` needs
 no scientific packages. Each invocation runs one declared case and arm. A matched
 study runs all four arms, adaptive or frozen adaptation crossed with dynamic or
 fixed bandwidth, for each case.
@@ -84,8 +88,8 @@ output goes to `results/`. Both folders are gitignored. `ORBEXA_DATA` and
 `--steps` caps the number of executed updates. A capped or refused run returns a
 nonzero status and keeps its recorded prefix; a cap never means completion.
 
-A run saves its mission state in `snapshots/` every five updates. If its process
-or machine stops, another process can continue it:
+A run saves its mission state in `snapshots/` every five updates and after its
+last update. If its process or machine stops, another process can continue it:
 
 ```bash
 python run.py --resume data/nonlinear/central/adaptive-dynamic/<run id>
@@ -96,14 +100,18 @@ after the last snapshot, computes it again and adds an entry to
 `resumptions.json`. It refuses a finished run, a run that another process is
 still writing, and different Python, package or solver versions. Snapshots are
 pickled, so resume only directories your own machine wrote. A full disk or missing
-memory also stops a run without a result, so it can be resumed once there is room.
+memory also stops a run without a result once it has a snapshot, so it can be
+resumed when there is room. Before the first snapshot, such a failure is the
+run's result.
 
-Before motion, each new run freezes its Python source, explicit inputs and
-resolved study declaration; a resumed run checks those copies instead. It streams
-complete admission witnesses before each applied hold, then records completion or
-assumption violation. A run directory
-holds `source-manifest.json`, `study-manifest.json`, `approach/`, `completion/`,
-`nonlinear-certificates.jsonl.zst` and `study-metrics.json`.
+Before motion, each new run copies its Python source to `runtime/` and its three
+input files to `inputs/`, and records their hashes in `source-manifest.json`. It
+also writes the resolved study declaration to `study-manifest.json`. A resumed run
+checks the copies against those hashes. The run streams a complete admission
+witness before each applied hold, then records completion or an assumption
+violation. Its directory also holds `nonlinear-certificates.jsonl.zst` with those
+witnesses, `approach/`, `completion/`, `study-metrics.json` and
+`run-result.json`. A run is finished when `run-result.json` exists.
 
 ```bash
 orbexa-figures mission data/nonlinear/central/adaptive-dynamic/<run id>
@@ -114,10 +122,13 @@ python serve.py
 `orbexa-figures` renders a run's plots, and a matched comparison of arms with its
 `comparison` subcommand, into `results/`. `orbexa-identifiability` writes the drag
 distinguishability bound for a study to `results/identifiability/`, with the
-method in [drag identifiability](docs/drag-identifiability.md). `python serve.py` starts the local
-Studio at `http://127.0.0.1:8881/studio/`, where release distance, spacing and
-target-spin knobs start fresh native solver runs through a loopback API. The
-browser is a viewer; it does not run GEKKO.
+method in [drag identifiability](docs/drag-identifiability.md).
+
+`python serve.py` starts the local Studio at `http://127.0.0.1:8881/studio/`. Its
+release distance, spacing and target-spin knobs set the next run; changing one
+stops the current run. The Run button starts a fresh native solver run through a
+loopback API, or continues a paused run. The browser is a viewer; it does not run
+GEKKO.
 
 ## Validation
 
@@ -144,14 +155,14 @@ states the remaining obligations.
 | File | Relevance | Dependencies | Used by |
 | --- | --- | --- | --- |
 | `scripts/` | The `orbexa` package: layered models, proofs, control, mission stages, evidence, studies, figures, service and command lines. | `numpy`, `scipy`, `gekko`, `matplotlib`, `pyyaml`, `python-flint`, `zstandard` | `run.py`, `serve.py`, installed commands |
-| `config/` | Scenario inputs: orbit and controller YAML, vehicle geometry and the study declaration. | none | `run.py`, `serve.py` |
-| `docs/` | Guides for the models, proofs and stages, and the design record. | none | readers |
+| `config/` | Scenario inputs: orbit and controller YAML, target geometry and the study declaration. | none | `run.py`, `serve.py` |
+| `docs/` | Guides for the models, proofs and stages, and the design record. | none | readers, `serve.py` |
 | `run.py` | Checkout launcher for one study arm. | `scripts/cli/run_nonlinear.py`, `config/` | users |
 | `serve.py` | Checkout launcher for the local Studio service. | `scripts/cli/serve_studio.py`, `config/` | users |
-| `setup.py` | Package metadata, the `scripts/` to `orbexa` mapping and the ament data files. | `setuptools`, `package.xml`, `resource/` | `pip`, `colcon` |
+| `setup.py` | Package metadata, the `scripts/` to `orbexa` mapping and the ament data files. | `setuptools`, `scripts/__init__.py` (version), `README.md`, `package.xml`, `resource/` | `pip`, `colcon` |
 | `setup.cfg` | Console-script install directory for ROS 2. | none | `colcon` |
 | `pyproject.toml` | Build system and `ruff` settings. | `setuptools` | `pip`, `ruff` |
-| `package.xml`, `resource/` | ROS 2 `ament_python` package manifest and resource marker. | none | `colcon` |
+| `package.xml`, `resource/` | ROS 2 `ament_python` package manifest and resource marker. | none | `colcon`, `setup.py` |
 | `INSTALL.md` | Installation, extras, ROS 2 build and figure commands. | none | readers |
 | `AGENTS.md` | Standing rules for code, documentation and workflow. | none | maintainers |
 | `CITATION.cff` | Machine-readable citation: the software (version 2.3.0) and the IEEE Aerospace Conference paper. | none | readers |

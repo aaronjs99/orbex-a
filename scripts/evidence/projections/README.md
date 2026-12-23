@@ -1,10 +1,12 @@
 # `evidence/projections`
 
-Projections of recorded mission data into sample tables and Studio views.
+Views of mission records for the Studio and its live service. No module here runs a
+mission.
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `samples.py` | Recorded-sample alignment and saved target orientation. | `common/geometry`, `evidence/records`, `numpy` | `studio` |
-| `studio.py` | Portable, sample-aligned projection of a recorded mission for browser replay. | `numpy`, `samples` | `figures/publishing`, `mission/records`, `service` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `samples.py` | Aligns the recorded samples of all chasers and the target orientation, and notes every cut or reconstruction. | `common/geometry`, `evidence/records`, `numpy` | `studio` |
+| `studio.py` | Builds the Studio data from a mission result, and the part of it that a client does not have yet. | `numpy`, `samples` | `figures/publishing`, `mission/records`, `service` |

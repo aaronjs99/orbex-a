@@ -1,10 +1,12 @@
 # `mission/approach/deployment`
 
-Fleet deployment from the payload cluster.
+Release of the chasers as a compact cluster and their staged routes to the target. See
+[deployment](../../../../docs/deployment.md).
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `component.py` | Compact release and staged, component-aware spacecraft approach references. | `component_policy`, `mission/approach`, `mission/rendezvous`, `numpy` | `mission` |
-| `component_policy.py` | Readiness gates and reference previews for explicit spacecraft components. | `control/mpc`, `mission/approach`, `mission/approach/references`, `numpy` | `component` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `component.py` | Release cluster, patch matching, routes and the schedule over the orbit angle, for the approach to a target of several components. | `component_policy`, `mission/approach`, `mission/rendezvous`, `numpy` | `mission` |
+| `component_policy.py` | Reference policy that stages a deployment behind readiness checks and then hands over to docking. | `control/mpc`, `mission/approach`, `mission/approach/references`, `numpy` | `component` |

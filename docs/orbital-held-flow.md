@@ -1,53 +1,91 @@
 # Analytical orbital holds and separate endpoint refinement
 
-`orbexa.proofs.orbital` proves one held-input family for the maintained six-state analytical orbital model. It constructs a genuine continuous Picard proof, then a separate variation-of-constants (VoC) endpoint witness. It performs no mission execution, fleet admission, terminal handoff or fallback dispatch.
+`orbexa.proofs.orbital` bounds where the six-state analytical orbital model can go during one hold. A hold is an anomaly interval in which the commanded input is constant. The module first builds a continuous Picard proof, an interval integration that encloses every state during the hold. It then computes a second box for the end state from the variation-of-constants (VoC) formula. It performs no mission execution, fleet admission, terminal handoff or fallback dispatch.
 
-Import the service directly. Arb remains optional and is imported only at the proof boundary. If it is unavailable, the result is unproved with status `UNAVAILABLE`. A failed enclosure has status `UNRESOLVED`; it never grants admission.
+In the package, only `orbexa.mission.execution.nominal.NominalTubePropagator` uses this module. For each performance hold of the nonlinear mission it proves the end state of the nominal model, which is the point model that the controller plans with. The midpoint of the proved box becomes the next nominal centre. The box radius widens the tracking tube around that centre. If the proof is unresolved, the performance proposal is refused and the stored fallback feedback applies. This proof says nothing about the physical plant: physical admission uses separate nonlinear flow proofs.
+
+Import the service directly. The proofs use Arb interval arithmetic from the optional `python-flint` package, which is imported only when a proof runs. If it is unavailable, the result is unproved with status `UNAVAILABLE`. A failed enclosure has status `UNRESOLVED`; it never grants admission.
 
 ## Explicit context and request
 
-`OrbitalHoldContext` binds the complete retained `OrbitalModelBounds`, exact anomaly domain, original three-axis process disturbance, physical input limits, original model-declaration SHA-256, and full `ReachabilityConfig` with at least 128 proof bits. The service never replaces that prior with an estimated point or contracted box. The caller must establish that the declaration contains the physical plant; its hash provides identity, not evidence of physical accuracy.
+`OrbitalHoldContext` holds the assumptions that all holds share.
 
-`OrbitalHoldRequest` declares the complete initial six-state box, a box of **constant** input vectors, one exact start and positive hold width, and a separate box for possibly time-varying actuator-delivery error. State units are metres and metres per anomaly radian; input/process units are metres per anomaly radian squared. Uncertain clocks, jitter, nonlinear inertial/J2 plants and arbitrary coefficient callbacks are outside this v1 method.
+| Field | Meaning |
+|---|---|
+| `model` | `OrbitalModelBounds`, the prior: the ranges that the eccentricity, the two drag parameters and the phase can take, with one fixed semi-major axis and gravitational parameter |
+| `anomaly_domain` | Exact first and last anomaly, rad |
+| `input_limits` | Box of the physical input limits on three axes, m/rad² |
+| `acceleration_disturbance` | Box of the process disturbance on three axes, m/rad² |
+| `model_source_sha256` | SHA-256 hash of the declaration of the physical model |
+| `reachability_config` | `ReachabilityConfig`, the settings of the interval proof, with at least 128 proof bits |
 
-The constant input box must cover the actual held binary command and any permitted constant input variation. The service checks that the constant input plus varying actuator-delivery box fits the original physical actuator limits. It adds varying delivery to the original process box once for Picard and once in the separate endpoint residual. The original process declaration remains visible and unchanged. An actuator error already allocated to that declaration must not be silently declared as a second independent error.
+The service never replaces the prior with an estimated point or a narrower box. The caller must establish that the declaration contains the physical plant. The hash identifies the declaration. It is not evidence that the declaration is accurate.
 
-For existing exact boxes and declarations, the API is:
+`OrbitalHoldRequest` declares one hold.
+
+| Field | Meaning |
+|---|---|
+| `initial_state` | Box of the complete six-component state at the start, m and m/rad |
+| `constant_input` | Box of **constant** input vectors, m/rad² |
+| `start_anomaly` | One exact start, rad |
+| `hold_width` | One exact positive width, rad |
+| `varying_actuator_error` | Box of the actuator error, which may vary during the hold, m/rad²; zero by default |
+
+This method does not cover uncertain clocks, jitter, plants with nonlinear inertial or J2 dynamics, or coefficient functions supplied by the caller.
+
+The constant input box must cover the binary number that is actually held as the command, and any constant variation of it that is permitted. The service checks that the constant input plus the varying actuator error fits the physical input limits. A box of the wrong dimension, a hold that leaves the anomaly domain and an input outside the limits raise a `ValueError`; they return no result. The service adds the varying error to the process box once in the Picard proof and once in the separate endpoint residual. The declared process box itself stays visible and unchanged. If that box already includes an actuator error, do not declare the same error a second time as an independent one.
+
+This example proves one hold. Decimal strings keep the declared numbers exact.
 
 ```python
-from orbexa.proofs.orbital import OrbitalHoldContext, OrbitalHoldRequest, OrbitalHoldProofService
-from orbexa.proofs.reachability import ReachabilityConfig
+from orbexa.common.intervals import IntervalBox
+from orbexa.common.serialization import fingerprint
+from orbexa.proofs.orbital import (
+    OrbitalHoldContext,
+    OrbitalHoldProofService,
+    OrbitalHoldRequest,
+)
+from orbexa.proofs.reachability import OrbitalModelBounds, ReachabilityConfig
 
+retained_prior = OrbitalModelBounds(
+    eccentricity=("0.01", "0.02"),
+    alpha=(0, "1e-7"),
+    beta=(0, "1e-7"),
+    semi_major_axis=7178137,  # m
+)
 context = OrbitalHoldContext(
     model=retained_prior,
-    anomaly_domain=(exact_domain_start, exact_domain_end),
-    input_limits=physical_input_limits,
-    acceleration_disturbance=original_process_box,
-    model_source_sha256=original_model_declaration_sha256,
+    anomaly_domain=(0, "0.01"),
+    input_limits=IntervalBox((-100,) * 3, (100,) * 3),
+    acceleration_disturbance=IntervalBox(("-0.01",) * 3, ("0.01",) * 3),
+    model_source_sha256=fingerprint(retained_prior.as_dict()),
     reachability_config=ReachabilityConfig(precision_bits=192),
 )
 service = OrbitalHoldProofService(context)
 request = OrbitalHoldRequest(
-    initial_state=complete_entry,
-    constant_input=constant_command_box,
-    start_anomaly=exact_start,
-    hold_width=exact_width,
-    varying_actuator_error=varying_delivery_box,
+    initial_state=IntervalBox.from_center_radius(
+        (2, 0, 0, 0, 0, 0), ("0.001",) * 3 + ("0.01",) * 3
+    ),
+    constant_input=IntervalBox.point((1, 0, 0)),
+    start_anomaly=0,
+    hold_width="0.001",
+    varying_actuator_error=IntervalBox(("-1e-6",) * 3, ("1e-6",) * 3),
 )
 proof = service.prove(request)
 if not proof.proven:
     raise ValueError(proof.as_dict()["reason"])
 
 # Geometry uses the unchanged original continuous swept witness.
-original_flow = proof.picard_flow
-# A successor uses this separate endpoint and its witness identity.
+swept_states = proof.picard_flow.swept_state
+# A successor uses this separate endpoint.
 complete_successor = proof.endpoint
+print(complete_successor.float_bounds())
 
-# Stored evidence is reconstructed, not trusted by its saved status.
+# Stored evidence is proved again, not trusted by its saved status.
 restored = service.rebuild(proof.as_dict())
 ```
 
-The names supplied by the caller above are independently justified exact boxes, clocks and declarations, not sampled maxima. This example selects no physical command and advances no state.
+The numbers above only illustrate the call. A mission must supply boxes, clocks and declarations that it can justify; sampled maxima do not qualify. This example selects no physical command and advances no state.
 
 ## Endpoint theorem
 
@@ -57,11 +95,7 @@ Let $q$ denote anomaly, $h>0$ the exact hold width, and $x$ the six-state positi
 x'=F(q,\theta)x+b(q,\theta)+Bu_c+Be_v(q)+w(q).
 \]
 
-The coefficients, the frozen system and its matrix exponentials depend on the start
-anomaly and the width, not on the agent. The service keeps those of its latest hold, so
-the other agents of a fleet hold reuse them. Saved service state leaves them out.
-
-The authentic Picard certificate supplies a whole-hold swept box $Y$ and a Picard endpoint $P$. The same private coefficient evaluator supplies both proofs; no input-dependent model or alternate nominal point is substituted.
+The service builds the Picard certificate itself. The certificate supplies a box $Y$ that contains every state during the hold, called the swept box, and a Picard endpoint $P$. One private function evaluates the coefficients for both proofs. No input-dependent model or alternate nominal point is substituted.
 
 Choose any exact constant matrix $F_0$ and exact vector $b_0$. The implementation uses exact rational midpoints of the start coefficient enclosures under the full prior. Let $r_{\max}$ bound the componentwise magnitude of
 
@@ -76,18 +110,20 @@ V=EX_0+G(b_0+BU_c)
 +[-h\exp(|F_0|h)r_{\max},\ h\exp(|F_0|h)r_{\max}].
 \]
 
-The returned endpoint is the exact intersection $V\cap P$. Empty intersection refuses. The residual and matrix exponentials use outward Arb arithmetic. Narrower bounds reduce enclosure wrapping; they do not reduce physical uncertainty or establish small tracking error.
+The returned endpoint is the exact intersection $V\cap P$. If the intersection is empty, the result is `UNRESOLVED`. The residual and the matrix exponentials use Arb arithmetic that rounds outward. A narrower endpoint box only means that the interval method overestimates less. It does not reduce the physical uncertainty, and it does not establish a small tracking error.
 
-The constant-input quantifier matters. For a planar rotation generator and one full rotation, $G=0$: every constant input has zero endpoint from zero initial state. A varying input that rotates opposite the transition can instead yield a nonzero accumulated endpoint. Thus a varying actuator box cannot be treated solely as a constant through $GU_c$; it belongs in the residual.
+The coefficient enclosures, $F_0$, $b_0$ and the matrix exponentials depend on the start anomaly and the width, not on the chaser. The service keeps those of its latest hold, so the other chasers of the same hold reuse them. Saved service state leaves them out.
+
+It matters that the input is constant. Take a planar rotation generator as $F_0$ and one full rotation as the hold. Then $G=0$, so every constant input leads from a zero initial state to a zero endpoint. A varying input that rotates opposite to the transition can still accumulate to a nonzero endpoint. The varying actuator error therefore cannot enter through $GU_c$ as if it were constant. It belongs in the residual.
 
 ## Proof identities and saved data
 
-The original `FlowCertificate`, Picard segments, swept box, physical velocity/time bounds and fingerprint remain unchanged. The endpoint has distinct method `arb-voc-affine-orbital-endpoint-v1` and schema `orbexa.orbital_endpoint.v1`. A composed `orbexa.orbital_hold.v1` record binds both identities, the exact requests, full context, actual supported source-file hashes, precision/backend identity and complete VoC witness.
+The endpoint step does not change the `FlowCertificate` of the Picard proof. The certificate keeps its segments, its swept box, its bounds on physical velocity and time, and its fingerprint. The endpoint has its own method name, `arb-voc-affine-orbital-endpoint-v1`, and its own schema, `orbexa.orbital_endpoint.v1`. A record with the schema `orbexa.orbital_hold.v1` joins the two. It contains both certificates and their fingerprints, the exact requests, the full context, the SHA-256 hashes of the three proof source files, and the precision and backend version.
 
-`prove` owns the supported Picard encloser. It accepts neither an arbitrary flow nor an unvalidated coefficient/provider callback. `rebuild` checks the expected context/source/method, re-proves the original request, recomputes the endpoint witness and compares the complete evidence. A typed object, `PROVEN` flag, fingerprint or source hash alone is not an authentication boundary. Evidence constructors exist for records; only fresh service construction/reconstruction establishes the supported proof.
+`prove` runs the Picard proof itself. It accepts no flow certificate and no coefficient function from the caller. `rebuild` takes a saved record with status `PROVEN`. It checks the context, the source hashes and the method names. It then proves the original request again and requires the complete new record to equal the saved one. A result object, a `PROVEN` status, a fingerprint or a source hash alone proves nothing, because any caller can construct such an object. Rely only on a result that `prove` or `rebuild` has just returned.
 
-An optional `swept_entry` may be a larger complete initial box for the original Picard proof. The service requires it to contain the proposed entry and constructs all other request/model fields identically. The original swept set therefore encloses the smaller trajectory family. This is exact request-family inclusion; two independently regenerated interval boxes need not be numerically nested.
+The optional argument `swept_entry` of `prove` gives the Picard proof a larger initial box. The service requires this box to contain the initial box of the request. Everything else in the two proofs is equal: the model, the input box, the start, the width and the disturbance. The swept box of the larger proof therefore encloses every trajectory of the request. This follows from the inclusion of the two requests. Two interval boxes that are computed separately need not be nested.
 
-Instances bind readable supported source files to the identities recorded when the modules were loaded. Both existing and newly constructed services refuse changed files under already loaded code. Different context, prior, domain, input/process declaration, precision, implementation or backend requires a separately qualified source/context transition; it is not silently accepted as an old proof. Real-plant containment and delivery assumptions remain conditional.
+The module records the SHA-256 hashes of its proof source files when it is loaded. A service refuses to prove when a file on disk differs from the loaded code, or when the service was saved under other hashes. `rebuild` refuses a record when its context, prior, domain, input or process declaration, precision, source files or backend version differ. Such a change needs a fresh proof. Every proof remains conditional on its declarations. The declared model must contain the real plant. The real state at the start must lie in the initial box, and the held command must lie in the constant-input box. The real actuator error and the real process disturbance must stay inside their declared boxes during the whole hold.
 
-Existing execution guards, scalar continuation, mission/checkpoint schemas and fleet policies are not changed to consume this endpoint. A later integration must preserve all eight original swept witnesses, jointly prove every component and pair, maintain an exact cursor and whole-successor containment, and independently admit the physical terminal successor. This module establishes none of those larger outcomes.
+A proved endpoint alone admits no motion. A caller that wants to admit a fleet hold with it must also keep the swept witness of every chaser, prove the joint separation of every component and pair, keep an exact clock, check that each complete endpoint lies in the entry region of a successor, and admit that successor separately. This module establishes none of those larger outcomes.

@@ -1,15 +1,19 @@
 # `evidence`
 
-Durable journals, native solver evidence, records and accounting.
+Records of a run that stay on disk when its process stops: hold proofs, solver
+transcripts, snapshots, source copies and results. A later process can resume a run from
+them, and figures are made from them. A hold in the table is the interval in which every
+chaser keeps one command.
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `projections/` | Projections of recorded mission data into sample tables and Studio views. | `common/geometry`, `evidence/records`, `numpy` | `figures/publishing`, `mission/records`, `service` |
-| `records/` | Mission records, results and proof archives. | `common`, `common/io`, `control/fallback`, `numpy`, `zstandard` | `evidence/projections`, `figures/plots`, `figures/publishing`, `figures/renderers`, `mission/approach/terminal`, `mission/lifecycle`, +4 more |
-| `artifacts.py` | Atomic JSON records and flushed files and directories. | none | `native`, `service`, `service/jobs`, `snapshots`, `studies` |
-| `journal.py` | Durable publication and acknowledged completed-hold retention. | none | `mission/execution` |
-| `native.py` | Shared native solver transcript retention for isolated study and live jobs. | `artifacts`, `common`, `gekko`, `solvers`, `solvers/gekko` | `service/jobs`, `studies` |
-| `snapshots.py` | Durable mission-state snapshots a later process can continue from. | `artifacts`, `common`, `zstandard` | `studies` |
-| `source.py` | Freeze coherent study source, explicit inputs, and runtime identities. | `common` | `studies` |
+| `projections/` | Views of a recorded mission: aligned samples and the data of the Studio. | `common/geometry`, `evidence/records`, `numpy` | `figures/publishing`, `mission/records`, `service` |
+| `records/` | Mission result record and the compressed archive of hold proofs. | `common`, `common/io`, `control/fallback`, `numpy`, `zstandard` | `evidence/projections`, `figures/plots`, `figures/publishing`, `figures/renderers`, `mission/approach/terminal`, `mission/lifecycle`, +4 more |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `artifacts.py` | Writes JSON records atomically and flushes files and folders to disk. | none | `native`, `service`, `service/jobs`, `snapshots`, `studies` |
+| `journal.py` | Sends each hold event to the archive before the run counts the hold as completed, and keeps the records of completed holds. | none | `mission/execution` |
+| `native.py` | Keeps the working folder of every GEKKO tube solve and logs its outcome and file hashes in `native-attempts.jsonl`. | `artifacts`, `common`, `gekko`, `solvers`, `solvers/gekko` | `service/jobs`, `studies` |
+| `snapshots.py` | Saves the mission state so that a later process can continue the run; it keeps the newest two by default. A snapshot is a pickle, which can run code when it loads, so continue only runs that your own machine wrote. | `artifacts`, `common`, `zstandard` | `studies` |
+| `source.py` | Copies the package source and the inputs into the run folder, records versions and hashes, and lets one process write a run folder at a time. | `common` | `studies` |

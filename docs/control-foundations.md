@@ -1,9 +1,10 @@
 # ORBEX-A: control foundations for adaptive orbital capture
 
 This is a teaching derivation and a map to the implementation. The maintained
-mission controller is adaptive dynamic tube MPC (ADTMPC). Optional proposal
-providers may seed its native nonlinear solve; none replaces nonlinear motion
-admission.
+mission controller is adaptive dynamic tube MPC (ADTMPC). An optional proposal
+provider may seed its native nonlinear solve; none replaces nonlinear motion
+admission. The package defines this interface (`proposal_provider` of
+`MPCController`) but supplies no provider, and the maintained mission passes none.
 
 Read sections 1–3 for motion, prediction and braking geometry; 4–6 for MPC,
 tubes and adaptation; 7–9 for attachment, contact and online operation. Each
@@ -33,7 +34,8 @@ Density $\rho$, drag coefficient $C_D$ and effective area $A$ need a stated
 model and uncertainty domain. Treating drag as three unrelated scalar squares
 loses its direction. All bodies experience gravity; thrust is not used to
 cancel an artificial world gravity vector after computing a constrained input.
-See [the nonlinear plant](nonlinear-mission.md) for the declared ORBEX model.
+See [the nonlinear plant](nonlinear-mission.md) for the declared ORBEX model. That
+model can also add a constant wind to $v_{\rm atm}$; the shipped study declares none.
 
 Let $R(t)$ rotate reference-frame coordinates into inertial coordinates and
 $p=R^T(r_i-r_T)$ be relative position to the target. Let $\omega$ be the
@@ -108,7 +110,9 @@ disagree.
 
 `AffinePrediction` builds the ORBEX nominal RK4 map, including its
 time-varying affine drift. Given $x_0$ and controls $u_k$, every proposal and the
-ordinary GEKKO, CasADi and SciPy backends use that same map.
+ordinary GEKKO, CasADi and SciPy backends use that same map. Ordinary here means a
+problem without a dynamic tube. The mission's coupled tube solve writes the same
+RK4 step as solver equations.
 
 ## 3. Shared braking references
 
@@ -223,18 +227,20 @@ $$
 \Omega'=-\Lambda\Omega+\Phi.
 $$
 
-With fixed bandwidth and forcing on an interval of width $H$,
+With fixed bandwidth and forcing on an interval of width $h$,
 
 $$
-\Phi_{k+1}=e^{-\alpha H}\odot\Phi_k+
- \frac{1-e^{-\alpha H}}{\alpha}\odot D.
+\Phi_{k+1}=e^{-\alpha h}\odot\Phi_k+
+ \frac{1-e^{-\alpha h}}{\alpha}\odot D.
 $$
 
 The position comparison is coupled to the evolving $\Phi$. For each axis,
 the exact update follows the exponential of the augmented linear system
 with state $[\Omega_i,\Phi_i,1]$. Holding $\Phi$ arbitrarily at its endpoint
-can underestimate the position tube. `advance_tube` uses the positive
-comparison construction, not that shortcut.
+can underestimate the position tube. `advance_tube` avoids this. It updates
+$\Phi$ exactly. For $\Omega$ it holds $\Phi$ at the larger of its two endpoint
+values, or at the declared stage peak, so the result bounds the position tube
+from above.
 
 ### Why higher bandwidth is not free
 
@@ -252,9 +258,12 @@ mission results.
 
 ORBEX evaluates feedback at hold boundaries. Let $H$ be the maximum hold,
 $E=[\Omega_{\rm peak};V_{\rm peak}]$ a declared stage error box, and
-$V_{\rm peak}=\Phi_{\rm peak}+\Lambda\Omega_{\rm peak}$. Let $N=[N_p;N_v]$
-be bounded state measurement error. In component absolute-value arithmetic,
-one reserve contribution is
+$V_{\rm peak}=\Phi_{\rm peak}+\Lambda\Omega_{\rm peak}$.
+[The full derivation](theory.md) writes the bandwidth $\alpha$, the forcing $D$ and
+the maximum hold $H$ of this section as $\kappa$, $w$ and $\tau$. There $\alpha$ is
+the target's drag constant. The tube code names the bandwidth `alpha`. Let
+$N=[N_p;N_v]$ be bounded state measurement error. In component absolute-value
+arithmetic, one reserve contribution is
 
 $$
 R\ \ge\ (|\bar A_a|+\Delta A)E+\Lambda V_{\rm peak}
@@ -262,12 +271,13 @@ R\ \ge\ (|\bar A_a|+\Delta A)E+\Lambda V_{\rm peak}
  +(|\bar A_a|+\Delta A)N+\Lambda N_v.
 $$
 
-This bounds the *held ancillary input*, not just its value at an endpoint.
-The forcing $D$ also includes model and disturbance error, variation during
-the hold, sensing, integration/reset defects and declared padding.
-`control/tubes/sample_hold.py`, [the held-feedback derivation](theory.md) and
-[the sensed-tube derivation](sensed-tube.md) define the complete expressions.
-The reserve displayed above alone is not the complete physical proof.
+This bounds the *held ancillary input*, not just its value at an endpoint. The
+forcing $D$ also includes model and disturbance error, variation during the hold,
+sensing and integration/reset defects. Declared padding widens the stage peaks, and
+through them both $R$ and $D$. `control/tubes/sample_hold.py`,
+[the held-feedback derivation](theory.md) and
+[the sensed-tube derivation](sensed-tube.md) define the complete expressions. The
+reserve displayed above alone is not the complete physical proof.
 
 If actuator tracking error satisfies $|e_{\rm act}|\le E_{\rm act}$ in the
 **same input coordinates**, robust input tightening is
@@ -280,8 +290,9 @@ $$
 For example, a one-axis ±1 input limit, ancillary reserve 0.1 and actuator
 error bound 0.2 leave at most ±0.7 for the nominal command. Putting actuator
 error only in the error-tube forcing does not reserve this hardware authority.
-The dedicated `applied_actuator_input_error_abs` field now makes the two roles
-explicit. Backends without this formulation refuse a nonzero declaration.
+The dedicated `applied_actuator_input_error_abs` field makes the two roles
+explicit. The CasADi and SciPy backends have no tube formulation and refuse any
+problem that declares a dynamic tube.
 
 ## 6. Adaptation: a set of possible truths, not a fitted truth
 
@@ -337,7 +348,12 @@ component box $|e_p|\le\Omega$, a sufficient condition is
 
 $$\|z_{p,T}-g_T\|_2+\|\Omega_T\|_2+\eta_g\le\varepsilon_p.$$
 
-For a terminal component box, check
+ORBEX checks the exact norm of the component box, equation (15) of
+[the derivation](theory.md), which is never larger:
+
+$$\big\|\,|z_{p,T}-g_T|+\Omega_T\,\big\|_2+\eta_g\le\varepsilon_p.$$
+
+If the tolerance is itself a component box, check
 $|z_{p,T}-g_T|+\Omega_T+\eta_g\le\varepsilon_p$ componentwise instead.
 Physical speed needs the clock and moving-patch velocity conversion as well.
 These are sufficient whole-set conditions, not requirements that $e_p$ equal
@@ -411,7 +427,11 @@ now. `ProposalSeededSolver.maximum_preparation_s` can reject a late completed
 proposal and records preparation time. It does **not** preempt Python or native
 code. Hard online deadlines require a separate proposal worker, bounded
 communication and an actuation/admission schedule with measured worst-case
-behavior.
+behavior. `mission/online/` contains a worker that runs one preparation job at a
+time in a separate process. The one job that the package defines extends the
+holding part of the installed fallback; see
+[independent preparation](fleet-fallback.md#independent-preparation-and-finite-execution).
+The maintained offline runner does not use it.
 
 Measure end-to-end sensing, belief update, proposal, native solve, physical
 admission, continuation and recording separately, then against the actual

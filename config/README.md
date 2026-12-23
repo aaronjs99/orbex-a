@@ -3,42 +3,63 @@
 The current sensed nonlinear mission uses three explicit inputs:
 
 - `envisat.yaml`: orbital constants, MPC cost/constraints, native GEKKO/IPOPT and execution grid.
-- `spacecraft/envisat.json`: eleven occupied components, eight attachment patches, vehicle mass and propulsion.
-- `nonlinear-study.json`: the complete prospective profile and independently selected truth/noise cases, crossed with adaptive/frozen belief and dynamic/fixed bandwidth.
+- `spacecraft/envisat.json`: eleven occupied components, eight attachment patches, target mass and inertia.
+- `nonlinear-study.json`: the study options and the independently selected truth and noise cases. The command line selects one case and one arm: adaptive or frozen belief, and dynamic or fixed bandwidth.
 
-`NonlinearStudyOptions.controller_config` explicitly resolves the current tube,
-sensing and terminal settings over the base YAML. Its full resolved mapping is
-saved before motion. The profile uses one 300 m payload cluster, 1.8 m spacing,
-a fixed reference clock and a common 1000/rad initial/fixed bandwidth. The
-terminal COM position bound is 40 mm; the separate physical relative-speed gate
-is 10 mm/s. A 100 mm mechanism closes the remaining contact gap.
+`NonlinearStudyOptions.controller_config` writes the study's controller settings
+over the base YAML: release state, tube gains and bandwidth, docking tolerances,
+horizon steps and terminal activation distance. An option that the study file omits
+uses its default in `NonlinearStudyOptions`, not the YAML value. The spacecraft file
+replaces `target.docking_standoff` and `target.inertia`. Sensing and parameter priors
+come from the study options, not from the YAML. A run copies its three input files to
+`inputs/` and saves the resolved study options in `study-manifest.json` before motion.
 
-The initial target spin prior is nonzero and independent of the selected truth.
-Physical sigma bounds, processed sensor errors/latency/dropout, actuator gain/tilt/
-bias and every case's noise seed are declarations. They are not measured Envisat
-telemetry or hardware accuracy. See [the nonlinear contract](../docs/nonlinear-mission.md).
+The profile uses one payload cluster 300 m from the target, 1.8 m spacing and a
+fixed reference clock. Its bandwidth of 1000/rad is the initial value of the
+dynamic arms and the constant value of the fixed arms. The terminal COM position
+bound is 40 mm; the separate physical relative-speed gate is 10 mm/s. A mechanism
+with 100 mm reach closes the remaining contact gap.
+
+The Studio service reads `envisat.yaml` and the spacecraft file, but not
+`nonlinear-study.json`. A live run uses the defaults of `NonlinearStudyOptions`
+in `mission/profile.py`, the three knob values and one truth case. The truth case is
+fixed except for the true spin rate, which is one of the knob values. A live run always
+has eight chasers. Its settings therefore differ from the study file; for example,
+`lambda_per_rad` is 300/rad in a live run and 150/rad in the study file.
+
+In a study, the initial target spin prior is nonzero and independent of the selected
+truth. In a live run, the center of the prior and the true spin are the same value from
+the page. Physical sigma bounds, processed sensor errors/latency/dropout, actuator
+gain/tilt/bias and every case's noise seed are declarations. They are not measured
+Envisat telemetry or hardware accuracy. See
+[the nonlinear contract](../docs/nonlinear-mission.md).
 
 Each chaser is 130 kg wet (30 kg dry, 100 kg fuel), with a 0.55 m body radius,
 0.85 m COM standoff, 0.8 m tip offset, 100 N translation authority and 300 s
-specific impulse. The target mass remains 7827.867 kg. Route construction,
-finite-body separation, force/fuel, arm reach, contact load and disposal gates
-may refuse a run. A resource cap is not completion.
+specific impulse. These are the defaults of `SpacecraftMissionDesign`, because
+`envisat.json` declares no chaser hardware. The target mass is 7827.867 kg. Route
+construction, finite-body separation, force/fuel, arm reach, contact load and
+disposal gates may refuse a run. A resource cap is not completion.
 
-`near_target_radius_m` optionally declares a positive minimum COM distance for
-near proposals (30 m by default). The planner raises it when necessary to cover
-every expanded target component, the larger of attachment COM standoff or finite
-bus radius plus clearance, and the largest refuge position box. All members must be inside that radius for
-near tracking; one member inside requests observed-pose geometry for the whole
-fleet. The default Envisat radius remains 30 m. This selects proposals; changing
-target geometry, mass, inertia or spin still requires every original dynamics,
-sensing, force, fuel, contact and whole-set collision check. It does not establish
-arrival for every target.
+`near_target_radius_m` optionally sets the distance from the target's COM below
+which the planner uses its near-target proposals (30 m by default). The planner
+raises it when necessary. It is never smaller than the sum of three lengths: the
+distance of the farthest target vertex, the larger of the attachment COM standoff
+and the chaser body radius plus clearance, and the half-diagonal of the largest
+position box of a fallback plan (about 0.26 m). For the default Envisat that sum is
+about 21.7 m, so the radius stays 30 m.
+
+All members must be inside that radius for near tracking. One member inside
+requests observed-pose geometry for the whole fleet. The radius only selects
+proposals. Changing target geometry, mass, inertia or spin still requires every
+original dynamics, sensing, force, fuel, contact and whole-set collision check.
+It does not establish arrival for every target.
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `envisat.yaml` | Orbital constants, MPC cost and constraints, native GEKKO/IPOPT settings and the execution grid. | `models/configuration` loads it | `run.py`, `serve.py`, `orbexa-run-nonlinear`, `orbexa-serve-studio` |
-| `nonlinear-study.json` | The prospective study profile: explicit options and the independently selected truth and noise cases. | `studies/request.py` validates it | `run.py`, `orbexa-run-nonlinear` |
-| `spacecraft/` | The complete vehicle geometry JSON: components, attachment patches, mass and propulsion. | `models/geometry` | `run.py`, `serve.py`, `mission/lifecycle/configuration` |
+| `envisat.yaml` | Orbital constants, MPC cost and constraints, native GEKKO/IPOPT settings and the execution grid. | `models/configuration` loads it | `run.py`, `serve.py`, `orbexa-run-nonlinear`, `orbexa-serve-studio`, `orbexa-identifiability` |
+| `nonlinear-study.json` | The prospective study profile: explicit options and the independently selected truth and noise cases. | `studies/request.py` validates it for a run | `run.py`, `orbexa-run-nonlinear`, `orbexa-identifiability` |
+| `spacecraft/` | The complete target geometry JSON: components, attachment patches, mass and inertia. | `models/geometry` | `run.py`, `serve.py`, `mission/lifecycle/configuration` |
 

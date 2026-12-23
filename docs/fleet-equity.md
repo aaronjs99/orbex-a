@@ -1,8 +1,8 @@
 # Fleet equity
 
-Equity here means how evenly the chasers share a burden: effort or fuel. The
-release layout shapes it and the study metrics measure it. No admission, tube,
-input-bound or fallback check reads an equity value.
+Equity here means how evenly the chasers share a burden: effort or fuel. The release
+layout shapes it, and the study metrics measure it. No admission, tube, input-bound or
+fallback check reads an equity value.
 
 ## Measure
 
@@ -11,13 +11,22 @@ unit and returns:
 
 - `total` and `largest`;
 - `spread`, the largest minus the smallest;
-- `jain_index`, `(sum x)^2 / (n sum x^2)`: 1 when all burdens are equal and
-  `1 / n` when one agent carries everything.
+- `jain_index`, `(sum x)^2 / (n sum x^2)` for the burdens `x` of `n` agents: 1 when
+  all burdens are equal or all are zero, and `1 / n` when one agent carries
+  everything.
 
-Study metrics report `effort_equity` from the per-chaser squared-input integral
-and `fuel_equity` from the per-chaser translation fuel debit whenever a fuel
-bound exists. They also report `tracking`: each chaser's largest position and
-velocity error against its reference before docking, and its last position error.
+A study run writes `<run folder>/study-metrics.json` when it ends, also when the mission
+fails. A run that stopped for a full disk or missing memory, and that can be resumed,
+has no such file yet. The file reports this measure twice:
+
+- `effort_equity`: the burden is the integral of the squared input of each chaser.
+- `fuel_equity`: the burden is the translation fuel debit of each chaser in kg. This
+  debit is a conservative upper bound from the admitted inputs, not measured fuel.
+  Without a fuel bound the value is `null`.
+
+The file also reports `tracking`: the largest position and velocity error of each chaser
+against its reference before docking, and its last position error. If the metrics cannot
+be computed at all, the file has the status `METRICS_REFUSED` and none of these values.
 
 ## What sets the burden
 

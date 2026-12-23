@@ -1,8 +1,9 @@
 # Configure a mission
 
-Envisat is the default study, not the controller's target type. A mission uses
+Envisat is the default target, but the controller is not tied to it. A mission uses
 three explicit files: an orbit/controller YAML, a spacecraft JSON, and a study
-JSON. Each run writes to a new directory under the gitignored `data/` folder.
+JSON. Each run writes to a new directory under the gitignored `data/` folder. Module
+paths in this guide are relative to `scripts/`, the folder of the `orbexa` package.
 
 ```bash
 python run.py --config my-orbit.yaml --spacecraft my-spacecraft.json --study my-study.json --case central --adaptation adaptive --bandwidth dynamic
@@ -16,17 +17,31 @@ python run.py --config my-orbit.yaml --spacecraft my-spacecraft.json --study my-
 | Spacecraft JSON | Oriented box enclosures for every occupied component, their uncertainties, attachment patches, target mass/inertia and chaser hardware. Include solar arrays and appendages. |
 | Study JSON | Deployment, tube gains/bandwidth, horizons, parameter priors, sensing, actuator uncertainty, observation windows, contact/disposal settings, update cap and independently selected physical cases. |
 
-A setting that the loader does not know is refused by name, so a misspelled optional
-setting cannot fall back to its default unnoticed. The study's named fields override
-corresponding controller defaults. Resolved values, source bytes and input hashes are recorded before motion. Changing the
-model requires new evidence; a previous target's result does not qualify it.
+The YAML loader refuses a setting that it does not know and names it. The study loader
+does the same for the fields in `options` and `cases`. A misspelled setting in these
+places cannot fall back to its default unnoticed. There is one exception: in
+`mpc.state_bounds`, a misspelled `lower` or `upper` leaves that side without a limit and
+gives no warning. The spacecraft file is checked less strictly; see
+[below](#spacecraft-and-fleet).
+
+The study's `options` replace the corresponding YAML values: the release state, the tube
+gains and bandwidth, the docking tolerances, the horizon steps and the terminal
+activation distance. This also holds for an option that the study omits: its default in
+`NonlinearStudyOptions` (`mission/profile.py`) applies, not the YAML value. The
+spacecraft file replaces `target.docking_standoff` and `target.inertia`.
+
+The run records the resolved values, the source, the input files and their hashes before
+motion. Changing the model requires new evidence: a result for one target does not
+qualify another.
 
 ## Spacecraft and fleet
 
-The existing `config/spacecraft/envisat.json` is a geometry-only declaration
-that retains the original study vehicle defaults. For another vehicle use
-the explicit wrapper below. `geometry` is a complete `SpacecraftGeometry`
-record with the same structure as that file; it is an object, not a file path.
+`config/spacecraft/envisat.json` declares only the target: its components, attachment
+patches, mass and inertia. With such a file, the chaser hardware comes from the
+defaults of `SpacecraftMissionDesign`
+(`mission/lifecycle/configuration/design.py`). To declare other chaser hardware, use
+the wrapper below. `geometry` is a complete `SpacecraftGeometry` record with the same
+structure as `envisat.json`; it is an object, not a file path.
 
 ```json
 {
@@ -53,84 +68,150 @@ record with the same structure as that file; it is an object, not a file path.
 }
 ```
 
-Replace the empty `geometry` with its complete components and patches; an empty
-object is deliberately invalid. The numbers above explain the existing vehicle
-fields, not appropriate sizing for another mission. Target mass and inertia
+Replace the empty `geometry` with the complete components and patches; an empty
+object is refused. The numbers above are the default values of the vehicle fields.
+They are not a recommended size for another mission. Target mass and inertia
 belong in `geometry.metadata.mass_properties`, as `nominal_mass_kg` and the
 positive-definite 3 × 3 `inertia_kg_m2` matrix.
 
-Set `num_chasers` in the YAML. The target must supply at least that many valid
-patches. There is no fixed eight-agent override. The planner checks every
-declared component and peer. The study currently uses one hardware design for
-all chasers; heterogeneous vehicles require a per-agent design interface.
+Write `schema` exactly as shown. The loader then requires every field of
+`vehicle_design` and refuses any other field there. If `schema` is missing or
+different, the loader gives no warning: it reads only the geometry, ignores
+`vehicle_design` and uses the default chaser hardware. Inside `geometry`, it ignores
+names that it does not know. For example, a component whose `uncertainty_m` is
+misspelled gets an uncertainty of 0 m, and the collision checks then use its box
+without that margin. Check these names yourself. The `design` entry of the run's
+`study-manifest.json` shows the chaser hardware that the run used.
+
+Set `num_chasers` in the YAML. The target must declare at least that many valid
+patches. `run.py` uses the declared number; the Studio service always runs eight
+chasers. The planner checks every declared component and every pair of chasers. The
+study uses one hardware design for all chasers. A fleet with different vehicles would
+need a design for each chaser.
 
 ## Deployment, spin and uncertainty
 
-The short form keeps a common payload cluster: `options.release_distance_m`
-and `options.release_pitch_m`. Set `options.carrier_transfer_duration_rad` to
-change its approach timing while retaining the same deployment geometry.
-Omitting it preserves the 0.18 rad reference. Timing selects a reference;
-it does not relax the nonlinear, stopping-path, sensing or fuel checks.
-For an off-axis carrier, another release direction, selected patches or
-different route timing, supply `options.deployment` using the named fields of
-`CompositeDeploymentOptions`. Its `carrier_center_lvlh_m` is required; omitted
-fields keep the values of the short form with 1.8 m pitch and 0.18 rad. When
-this object is present it controls deployment; the short-form distance and
-pitch are unused. If the short-form duration is also supplied, it must match
-the duration in that object. Reference speed, acceleration and tube settings
-schedule a route whose feasibility still requires the controller and admission
-checks.
+A duration in rad is an angle of the reference orbit. One controller update covers
+`anom_step`, which is 0.001 rad or about 0.96 s in the shipped YAML.
 
-Docking starts once every chaser passes the deployment's staging checks. Their
-tolerances are `staging_position_tolerance_m` and
-`staging_velocity_tolerance_m_per_rad` in `options.deployment`, 0.2 m and
-15 m/rad when omitted. The orbit/controller YAML keys `mission.rendezvous_standoff`,
+In the short form, the whole fleet starts as one payload cluster.
+`options.release_distance_m` is its distance from the target, and
+`options.release_pitch_m` is the spacing of the chasers inside it. The approach begins
+with the carrier transfer, which moves the cluster close to the target.
+`options.carrier_transfer_duration_rad` sets the duration of that transfer without
+changing the start geometry. It is 0.18 rad when omitted; the shipped study declares
+0.54 rad. The duration selects a reference. It does not relax the nonlinear,
+stopping-path, sensing or fuel checks.
+
+The short form puts the cluster on the third axis of the reference frame. For another
+carrier position, another release direction, selected patches or different route timing,
+supply `options.deployment` with the named fields of `CompositeDeploymentOptions`
+(`mission/approach/deployment/component.py`). Its `carrier_center_lvlh_m` is required.
+When this object is present, it controls the deployment, and the short-form distance
+and pitch are unused. If the short-form duration is also supplied, it must match the
+duration in that object. A field that the object omits keeps the value that the short
+form has with a pitch of 1.8 m and a duration of 0.18 rad. The speed, acceleration and
+tube settings schedule a route. Its feasibility still requires the controller and
+admission checks.
+
+After the carrier transfer, each chaser flies to its staging point, `staging_offset_m`
+(2 m by default) in front of its patch. Docking starts once every chaser passes the
+staging checks. Their tolerances are `staging_position_tolerance_m` and
+`staging_velocity_tolerance_m_per_rad` in `options.deployment`, 0.2 m and 15 m/rad when
+omitted. The orbit/controller YAML keys `mission.rendezvous_standoff`,
 `mission.rendezvous_capture_radius`, `mission.rendezvous_position_tolerance` and
 `mission.rendezvous_velocity_tolerance` do not affect these missions. Only the
 generic `MissionReferencePolicy`, which no mission command uses, reads them.
 
-`options.near_refuge_extra_holds` can declare additional stopping durations,
-for example `[1536, 2048]`. Values are distinct increasing integers above
-1024, measured in the base feedback grid `anom_step / feedback_substeps`.
-The complete original near-refuge search and its shorter pose forecast run
-first. Only an exhausted search requests these extra durations. Every extra
+The [fallback plan](fleet-fallback.md) brings every chaser to a stop when no new command
+is admitted. Close to the target, the planner first searches with its own stopping
+durations of 480 to 1024 holds. `options.near_refuge_extra_holds` can declare longer
+ones, for example `[1536, 2048]` as in the shipped study. The values are distinct
+increasing integers above 1024. They count base feedback holds of
+`anom_step / feedback_substeps`, about 30 ms each in the shipped YAML. The planner
+tries them only after the complete first search has found no plan. Every extra
 candidate still needs its full pose, nonlinear, input, geometry, entry and fuel
-proof; the declared clock must cover its entire stop and final hold. The
-default empty list preserves the original search.
+proof, and the declared clock must cover its entire stop and final hold. The default
+is an empty list, which leaves only the first search.
 
-`options.nominal_body_spin_rad_s` accepts three body-axis components. Each
-physical case can supply `body_spin_rad_s`. If omitted, the original
-`nominal_spin_deg_s` / `target_spin_deg_s` z-axis settings apply. Declare an
-initial spin box with `initial_target_spin_prior.center_rad_s` and
-`radius_rad_s`; it must cover the selected truth within
+`options.nominal_body_spin_rad_s` declares the target spin that the controller expects,
+as three body-axis components. A case declares the true spin in the same way with
+`body_spin_rad_s`. When a vector is omitted, `nominal_spin_deg_s` or
+`target_spin_deg_s` gives a spin about the body z axis instead. Every case must still
+declare a positive `target_spin_deg_s`, even when it also has a vector.
+
+`initial_target_spin_prior` is a top-level entry of the study JSON. Its
+`center_rad_s` and `radius_rad_s` declare a box that contains the initial spin. When it
+is omitted, the box is the nominal spin plus or minus 0.002, 0.002 and 0.008 rad/s. The
+box must contain the true spin of the selected case and stay within
 `options.target_rate_bound_rad_s`.
 
-Other exposed study fields include:
+`NonlinearStudyOptions` (`mission/profile.py`) lists every study option with its
+default. These also need an explanation:
 
-- `rendezvous_horizon_steps` and `docking_horizon_steps`.
-- `terminal_activation_distance_m`: once every nominal centre is this close to
-  its docking goal, the arrival deadline is fixed and the terminal set applies.
-- `controller_parameter_prior` with `eccentricity`, `alpha` and `beta` intervals;
-  `target_sigma_prior_m2_kg` and `chaser_sigma_prior_m2_kg` for physical drag.
+- `maximum_updates`: the largest number of approach updates (1200 by default).
+  `run.py --steps` can lower it for one run but cannot raise it.
+- `rendezvous_horizon_steps` and `docking_horizon_steps`: the number of time points in
+  the optimizer's horizon, 8 and 6 by default.
+- `terminal_activation_distance_m` (0.25 m by default): once every chaser's nominal
+  center is this close to its docking position, the runner fixes the arrival deadline
+  and the terminal constraints apply; see [arrival](arrival-policy.md).
+- `near_target_radius_m` (30 m by default): the distance from the target's center of
+  mass below which the planner uses its near-target methods. The planner raises it for a
+  large target or chaser; see [scenario inputs](../config/README.md).
+- `controller_parameter_prior`: the intervals of `eccentricity`, the target drag
+  constant `alpha` and the chaser drag constant `beta` in the optimizer's nominal model.
+- `target_sigma_prior_m2_kg` and `chaser_sigma_prior_m2_kg`: the intervals of the
+  physical drag parameter, which is the drag coefficient times the area divided by the
+  mass. The true values of the selected case must lie inside them.
 - `initial_target_orientation_error`, `target_rate_bound_rad_s` and
-  `target_acceleration_bound_rad_s2`.
-- The complete `sensor` record and command-dependent actuator error bounds.
-- Linked identification's finite history, nuisance-cell and flow budgets.
-- `near_feedback_subdivisions`: a positive integer dividing the base feedback
-  hold near the target. The actual executor obeys the shorter certified hold;
-  this is a different control rate, not additional interpolation of a movie.
-- Optional `far_contingency`, with `coast_holds`, `transition_holds` and
-  `acceleration_limit_m_per_rad2`, adds an acceleration-prefix proposal before
-  the existing braking candidates. It uses the projected derivative enclosure,
-  never a future observation. Every original entry, nonlinear, geometry,
-  force and fuel gate still applies. Leaving it absent preserves the original
-  search; a longer unresolved forecast can retry the shorter original search.
+  `target_acceleration_bound_rad_s2`: bounds on the target's initial attitude error, its
+  spin rate and its angular acceleration.
+- The complete `sensor` record, and the command-dependent actuator error bounds
+  `actuator_gain_error`, `actuator_axis_error_rad` and `actuator_bias_m_per_rad2`.
+- `sensor_visibility`: when declared, a chaser gets no range or bearing measurement
+  while too few attachment patches are in its view. When omitted, a chaser sees the
+  target whenever it is within sensor range. See
+  [sensor visibility](nonlinear-navigation.md#sensor-visibility).
+- `initial_orbit_conditioning`: whether the first satellite-navigation (GNSS)
+  measurements narrow the eccentricity interval. `enabled` does this in every arm and
+  `disabled` in none. The default `legacy` does it only in adaptive arms. The shipped
+  study uses `enabled`.
+- `membership_policy`: how an adaptive arm tests drag candidates against the
+  observations. The default `independent-holds-v1` allows a new actuator error in every
+  hold. `linked-affine-window-v1`, which the shipped study uses, assumes one fixed error
+  law per chaser and tests its last `membership_window_holds` (8) holds together. For
+  each candidate and chaser it may split the set of possible errors into at most
+  `membership_max_nuisance_cells` (2) parts. For each candidate it computes at most
+  `membership_max_flow_evaluations_per_candidate` (256) motion bounds. A candidate that
+  these limits leave undecided is kept.
+- `near_feedback_subdivisions`: a positive integer that divides the base feedback hold
+  near the target, 1 by default and 4 in the shipped study. The executor obeys the
+  shorter certified hold. This is a faster control rate, not interpolation between
+  recorded points.
+- `far_contingency`: an extra candidate for the fallback plan far from the target. The
+  chasers keep their predicted acceleration for `coast_holds` (16) holds, change it
+  steadily over `transition_holds` (64) holds and then brake.
+  `acceleration_limit_m_per_rad2` (50000) limits the predicted acceleration that the
+  candidate uses. It comes from the proved bounds on the coming motion, never from a
+  future observation. The planner tries this candidate before the braking candidates.
+  Every entry, nonlinear, geometry, force and fuel check still applies. If the longer
+  forecast that it needs cannot be proved, the planner searches again without it. The
+  candidate applies only to a plan that is prepared for the end of a coming update.
+  When the option is omitted, only the braking candidates are tried.
+- `planning_workers`: how many chasers are planned at the same time, from 1 to 8 (8 by
+  default). With one worker, each chaser sees the new plans of the chasers before it.
+  With more, all chasers see the plans of the last update. The step from one worker to
+  more can therefore change the result, not only the speed.
+- `fallback_fuel_reserve_kg` (10 kg by default): the fuel per chaser that one fallback
+  plan may use. It cannot exceed the chaser's tank.
 
 ## Contact, detumbling and disposal
 
-Use `options.completion` in the study JSON to change stage policies without
-changing spacecraft hardware. Missing fields retain the typed stage defaults;
-unknown fields and invalid physical values refuse setup.
+Use `options.completion` in the study JSON to change the settings of the later stages
+without changing spacecraft hardware. A missing field keeps the default of its stage.
+An unknown field or an invalid value is refused before any motion. The run directory
+then keeps the refusal as its result, so start the corrected study in a new directory.
 
 ```json
 {
@@ -157,32 +238,37 @@ unknown fields and invalid physical values refuse setup.
 }
 ```
 
-The names above are the public option names of the corresponding stage
-dataclasses. Hardware force, moment arm and specific impulse remain in
-`vehicle_design`; the contact policy cannot override them. Numerical contact
-substeps and interval-proof partitions resolve a held command without changing
-its sensor or controller frequency. A longer allowed stage duration is a
-budget, never evidence that its acceptance gates passed.
+The names above are fields of the stage dataclasses `FiniteContactOptions`,
+`DetumblingOptions` and `DeorbitOptions`. Hardware force, moment arm and specific
+impulse remain in `vehicle_design`; the contact settings cannot override them.
+
+`contact.max_step_s` is the longest time that one contact command is held. It
+therefore sets the rate of the contact controller: 0.005 s gives 200 commands per
+second. The program divides each hold further for the numerical integration and for the
+interval proof. This division does not change the control rate. A longer allowed stage
+duration is a budget, never evidence that the stage passed its checks.
 
 Setup also refuses settings with which detumbling or a disposal burn can never
 complete. Leave `deorbit.burn_force_n` out, because the throttle planner selects
 the burn force. Keep `detumbling.control_step_s` and `deorbit.control_step_s` at
 or below 12.8 s, the longest hold whose attachment loads can be proved.
 
-Disposal ends at a descending entry-interface handoff. It does not establish
-atmospheric breakup, demise or a safe ground footprint. A different target
-also needs valid patches, mass/inertia and load capacities; selecting another
-mesh cannot qualify the new mission.
+Disposal ends when the assembly passes the entry-interface altitude on its way down.
+It does not establish atmospheric breakup, demise or a safe ground footprint. A
+different target also needs valid patches, mass/inertia and load capacities; selecting
+another mesh cannot qualify the new mission.
 
-The maintained environment is Earth central gravity, inclined J2 and a declared
-co-rotating exponential atmosphere. Configurable orbit and target properties
-do not establish arbitrary celestial-body, flexible-appendage or unmodeled
-contact dynamics. A solid-component envelope is not a flexible-body model.
+The environment model has Earth's central gravity, the oblateness term J2 about Earth's
+inclined axis, and a declared exponential atmosphere that rotates with Earth. Other
+orbit and target properties can be declared. This does not add other celestial bodies,
+flexible appendages or contact effects outside the model. A solid-component envelope is
+not a flexible-body model.
 
 ## Current evidence
 
-Two distinct synthetic spacecraft declarations, with two and three chasers,
-have initialized and installed complete initial nonlinear finite backups with
-their own target mass/inertia and propulsion. These are interface and initial
-proof results. Their full approach, attachment, detumbling and disposal
-missions remain unverified. See [mission readiness](mission-readiness.md).
+Two different synthetic spacecraft, with two and three chasers, have been tried. For
+each one the program loaded the declaration and installed a complete first fallback
+plan with the spacecraft's own target mass, inertia and propulsion. These results cover
+the interface and the first proof only. The two declarations are not part of this
+repository. Their full approach, attachment, detumbling and disposal missions remain
+unverified. See [mission readiness](mission-readiness.md).

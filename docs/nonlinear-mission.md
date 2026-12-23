@@ -1,9 +1,11 @@
 # Nonlinear fleet mission
 
 The maintained mission separates physical truth, measurements, navigation,
-ADTMPC, continuous admission and finite contact. Its scope is a declared
-simulation study. Every accepted run must retain its exact source, profile,
-truth case, observations, failed attempts and applied commands.
+adaptive dynamic-tube model predictive control (ADTMPC), continuous admission and
+finite contact. Admission is the set of checks that a command must pass before it
+moves the fleet. The scope of the mission is a declared simulation study. Every
+accepted run must retain its exact source, profile, truth case, observations,
+failed attempts and applied commands.
 
 ## Coordinates and physical plant
 
@@ -16,8 +18,8 @@ p=C^T(r_c-r_t),\qquad w=p',\qquad
 v_c-v_t=\nu C(w+Zp).
 $$
 
-Both spacecraft propagate Cartesian central gravity, inclined-axis J2 and
-vector drag in a co-rotating exponential atmosphere:
+Both spacecraft move under central gravity, Earth's oblateness (J2) about an
+inclined axis, and vector drag in a co-rotating exponential atmosphere:
 
 $$
 a(r,v)=-\frac{\mu r}{\|r\|^3}
@@ -40,18 +42,23 @@ $$
 The command is held in these coordinates: $a_{thr}=\nu^2Cu$.
 The target quaternion and Euler rigid-body equations use physical seconds and
 central gravity-gradient torque. The coordinates are **reference orbit axes**,
-not the perturbed target LVLH. The model includes neither flexible wings nor
-unmodeled aerodynamic, magnetic or solar-pressure torques.
+not the local-vertical local-horizontal (LVLH) axes of the perturbed target. The
+model includes neither flexible wings nor aerodynamic, magnetic or solar-pressure
+torques.
 
 ## What ADTMPC controls
 
-GEKKO/IPOPT optimizes the Carter–Humi nominal surrogate, its dynamic tube and
-feedback bandwidth together. An Arb interval calculation bounds the complete
-nonlinear-minus-surrogate residual over the prospective regional domain.
-The optimizer is restricted to that domain; the executed nonlinear sweep must
-also remain inside it. A pointwise sampled model discrepancy is insufficient.
+The nominal plan follows the Carter–Humi surrogate, a simplified model of
+relative motion with quadratic drag. A nonlinear program (NLP) optimizes this
+plan, its dynamic tube and the feedback bandwidth together. The arms with a fixed
+bandwidth keep that value constant. GEKKO builds the program and IPOPT solves it.
+An interval calculation with Arb, from the `python-flint` package, bounds the
+complete nonlinear-minus-surrogate residual over the prospective regional domain.
+The optimizer is restricted to that domain; the executed nonlinear sweep must also
+remain inside it. A pointwise sampled model discrepancy is insufficient.
 
-For $e=x-\bar x$, $s=e_v+\Lambda e_p$, the tube is
+Let $x$ be the true relative state and $\bar x$ the nominal one. For
+$e=x-\bar x$, $s=e_v+\Lambda e_p$, the tube is
 $|e_p|\le\Omega$, $|s|\le\Phi$. The implemented feedback uses the navigation
 estimate and its bounded error. Its [input reserve and forcing](sensed-tube.md)
 include sensing and the maximum feedback hold. The comparison dynamics are
@@ -90,20 +97,28 @@ forcing integrates to the corresponding endpoint jump over one hold; positivity
 then bounds their repeated accumulation. The zero-rate limits are
 $\epsilon_s/h$ and $\epsilon_p/h$. These are numerical reset allowances, not
 physical disturbances or extra thrust. Physical forcing and actuator reserve
-use the resulting larger stage peaks. Execution checks the actual certified
-nominal defect against the budgets, the exact hold schedule and strict peaks;
-a refused transfer selects the admitted feedback. The current profile declares
+use the resulting larger stage peaks. Execution checks the certified nominal
+defect of every performance hold against these budgets. A hold shorter than $h$
+scales the budgets by the ratio of the two widths; a longer hold is refused.
+Shorter holds occur at the end of a feedback segment and when the whole fleet is
+near the target, where the shipped study holds a command for at most $h/4$. The
+tube must also stay within the declared stage peaks, with no added tolerance. A
+refused transfer selects the admitted feedback. The shipped study declares
 1 nm position and $10^{-8}$ m/rad velocity budgets per nominal transfer.
 
-The nonlinear profile also declares prospective peak padding of $10^{-6}$
+The shipped study also declares prospective peak padding of $10^{-6}$
 m/rad for $\Phi$ and $10^{-7}$ m for $\Omega$. Both endpoint-to-peak
 inequalities in the NLP include this padding. The enlarged peaks enter the
-same forcing, input-reserve and geometry constraints; strict runtime checks
-remain unchanged. This keeps native feasibility and decimal-output errors
-from turning an active equality into a smaller-than-required physical peak.
-Absent or zero padding retains the analytical reproduction formulation.
+same forcing and input-reserve terms and the recursion of the position tube. In
+this way they also widen the node tubes that the geometry constraints use. The
+peak comparisons at execution do not change. The padding keeps native feasibility
+and decimal-output errors from turning an active equality into a
+smaller-than-required physical peak. With no padding, or zero padding, the NLP
+keeps only the analytical inequalities.
 
-Independent per-chaser NLP candidates use the preceding shared fleet preview.
+The shipped study solves the per-chaser NLPs in parallel, and all of them use the
+preceding shared fleet preview. With `planning_workers` set to 1 they are solved in
+sequence, and each chaser uses the new plans of the chasers before it.
 Every peer remains constrained. A simultaneous planned-tube check and the
 independent whole-fleet admission service decide whether the candidate can run.
 Solver setup errors, numerical failures and rejected candidates remain in the
@@ -112,19 +127,21 @@ record. An optimizer failure is not a proof of physical infeasibility.
 The declared component corridor chooses its support planes around a nominal
 RK4 rollout of the guessed held controls from the current state. It does not
 choose them around the moving goal: a goal-side plane can exclude the fixed
-initial state. A supplied warm state plan is validated but projected from the
-current state, since a previously optimized plan may have been rejected in
-favor of fallback. This corridor still restricts the free-normal feasible set;
+initial state. A supplied warm state plan is validated but does not replace the
+rollout, since a previously optimized plan may have been rejected in favor of
+fallback. This corridor still restricts the free-normal feasible set;
 seed separation does not prove horizon feasibility or continuous safety. All
 component supports and independent whole-hold checks remain active.
 
 ## Sensing and adaptation
 
 Only the sensor generator receives truth. The navigator consumes priors,
-timestamped range/bearing, target pose/rate, own-chaser GNSS and proved input
-flows. Delayed packets are replayed through their actual acquisition history.
-Velocity follows position histories and enclosed acceleration, rather than a
-hidden true-velocity measurement. The processed products and error supports
+timestamped range/bearing, target pose/rate, own-chaser satellite navigation
+(GNSS) and proved input flows. Delayed packets are replayed through their actual
+acquisition history.
+Relative velocity follows position histories and enclosed acceleration; no packet
+measures it. GNSS reports each chaser's own inertial position and velocity with
+declared errors. The processed products and error supports
 are [study declarations](nonlinear-navigation.md), not calibrated hardware.
 
 Initial GNSS/relative observations contract initial **osculating** eccentricity.
@@ -138,11 +155,13 @@ fixed affine actuator matrix $M_i$, bias $b_i$, declared command $u_k$ and
 bounded evaluation remainder $r_k$, it uses
 $u_k^{applied}=M_i u_k+b_i+r_k$. Every observation in a surviving branch must
 share the same $(M_i,b_i)$. Candidate-conditioned target, physical-time and
-relative-state endpoints intersect the next contiguous observation. Covering
-splits retain all unresolved or unevaluated nuisance cells; exclusion requires
-every covering branch to be proved inconsistent. Gaps reset state links,
-without inventing a new actuator. Bounded histories and proof budgets bound
-work; they do not guarantee informative data or a timely contraction.
+relative-state endpoints intersect the next contiguous observation. The
+estimator may split the set of possible $(M_i,b_i)$ into parts, called nuisance
+cells. Every unresolved or unevaluated cell is retained. A candidate is excluded
+only when its target/time sequence is proved inconsistent, or when every cell of
+one agent is. Gaps reset state links, without inventing a new actuator. Bounded
+histories and proof budgets bound work; they do not guarantee informative data or
+a timely contraction.
 
 Raw measured packets and their actual acquisition events are archived before
 consumption. Delivery attempts/results are separate events. Their source hashes,
@@ -151,10 +170,11 @@ without mistaking a later acceptance timestamp for acquisition.
 
 ## Moving goal, moving obstacle, finite contact
 
-One observed target pose generates both a moving COM goal and the occupied
-component union. Goal tracking attracts the trajectory. Obstacle exclusion
-keeps every finite bus and peer separated throughout an admitted hold. These
-are different constraints despite their common pose prediction.
+One observed target pose generates both a moving goal for each chaser's center of
+mass (COM) and the occupied component union. Goal tracking attracts the trajectory.
+Obstacle exclusion keeps every finite chaser body away from the target and from its
+peers throughout an admitted hold. These are different constraints despite their
+common pose prediction.
 
 A nonzero uncertainty tube cannot generally guarantee that every state touches
 one sharp surface boundary. The COM instead tracks an exterior reference. The
@@ -164,8 +184,10 @@ deadline must be anchored before an endpoint can start entry or dwell. Once
 anchored, it cannot silently recede or switch off after a retreat.
 Whole-set entry must occur by that exact deadline. Every checked endpoint at
 or after the deadline must remain admissible until the five-endpoint dwell
-finishes; a late first entry or a lost dwell fails the mission. The saved
-exact-clock history is checked again before contact can start.
+finishes. A late first entry, or an endpoint lost at or after the deadline, fails
+the mission. An endpoint lost before the deadline only restarts the count; see
+[arrival with a fixed deadline](arrival-policy.md). The saved exact-clock history
+is checked again before contact can start.
 The inertial error screen $\nu_u(P+V)\le0.01$ is retained, and a shared
 rotating-tip speed certificate also connects planning to capture. This extra
 check closes a handoff gap: the capture gate adds separate nominal and tube norms,
@@ -222,7 +244,8 @@ S_0+\min(Q_{split},Q_{kin})\le0.01\;\mathrm{m/s}.
 $$
 
 The nominal endpoint constraint uses four nonnegative norm epigraphs at each
-required terminal node. Its constants come from that node's validated attitude
+required terminal node. An epigraph is an auxiliary variable that bounds the norm
+from above. The constants of the constraint come from that node's validated attitude
 forecast. Actual endpoint admission and saved-arrival verification use the
 same certificate with the accepted same-event navigation support. Forecast
 uncertainty is not replaced by an assumed future valid measurement. These
@@ -270,9 +293,10 @@ or regulatory-compliance result.
 An admitted [fleet refuge](fleet-fallback.md) is installed before motion.
 Performance requires a continuous nonlinear flow, all component/peer sweeps,
 entry into an admitted successor, and fuel for the complete finite backup.
-If the current stored suffix cannot contain the candidate endpoint, a separate
-builder may construct a new complete backup from the full nonlinear endpoint
-enclosures and proved target/time endpoint. This is a prospective set, not a
+The remaining part of the stored plan is its suffix. If the current stored suffix
+cannot contain the candidate endpoint, or needs more fuel than the hold leaves, a
+separate builder may construct a new complete backup from the full nonlinear
+endpoint enclosures and proved target/time endpoint. This is a prospective set, not a
 future measurement. Close-range attitude prediction starts at the actual
 current observed pose and spans the entire new suffix. Runtime admission
 independently rechecks endpoint entry, source identities and remaining fuel;
@@ -297,13 +321,17 @@ prefixes remain aborted evidence rather than complete proof archives.
 
 A run can also continue after its process stops. `MissionSnapshotStore` saves the
 whole mission state between two updates, with the archive's length, entry count
-and rolling payload identity at that moment. Resuming copies exactly those entries
-into a new frame, refuses if their identity differs, and drops every later entry.
+and rolling payload identity at that moment. A study saves one after every fifth
+update and after the last one. The command `python run.py --resume RUN_DIR`
+continues the run from its last snapshot. It copies exactly those entries into a
+new frame, refuses if their identity differs, and drops every later entry.
 The next update then starts from the saved state, so the archive holds one
 uninterrupted sequence of holds and the closed reader's checks do not change.
 Each resumption is listed in `resumptions.json` and in the result metadata.
 An operating-system or memory error is a failure of the computer and not a mission
-outcome. Once a snapshot exists it stops the process without a published result.
+outcome. A proof service that runs out of time is not such an error. Once a
+snapshot exists, a failure of the computer stops the process without a published
+result.
 Resuming continues a numerical simulation. It says nothing about how a flight
 computer would recover.
 
@@ -324,11 +352,15 @@ x(q)\in\mathcal X_k(q),\quad
 $$
 
 Here $\mathcal X_k$ is the independently enclosed fleet state sweep. On each
-common proof window, certified lower separations must exceed every target
-component clearance and the larger of physical body separation and the
-configured peer center threshold. Same-time relative-reference bounds may
-prove peer separation even when separate swept AABBs overlap; separation of
-entire hold unions is not required.
+common proof window, the certified lower distance from a chaser's center to every
+target component must exceed the chaser's body radius plus the clearance. The
+certified lower distance between two chaser centers must exceed the larger of two
+values: the sum of their body radii plus the clearance, and the configured minimum
+center distance. A performance hold is split where the segments of its flows end,
+and each part is checked on its own. Separation of entire hold unions is not
+required. For stored feedback plans, bounds on the difference of two references at
+the same time may prove peer separation even when the two separate swept boxes
+overlap.
 The sensed comparison, actual command-evaluation bound and certified nominal
 transfer also carry $\mathcal T_{k+1}$. Before motion, the candidate must satisfy
 hardware and physical force limits, and its hold fuel charge plus complete

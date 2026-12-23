@@ -1,9 +1,11 @@
 # `mission/approach/physical`
 
-Chaser attitude tracking during approach.
+Attitude of the chasers during the approach. See
+[chaser attitude](../../../../docs/chaser-attitude.md).
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `attitude.py` | Bounded free-flying bus attitude tracking during a saved approach. | `mission/attached/assembly`, `mission/contact`, `models/dynamics`, `models/geometry`, `numpy`, `scipy` | `mission/lifecycle`, `mission/lifecycle/configuration`, `studies` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `attitude.py` | Simulates, along a saved approach, how each chaser turns to its mounting attitude with limited nozzle torque; it does not change the translation. | `mission/attached/assembly`, `mission/contact`, `models/dynamics`, `models/geometry`, `numpy`, `scipy` | `mission/lifecycle`, `mission/lifecycle/configuration`, `studies` |

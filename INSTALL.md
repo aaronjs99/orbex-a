@@ -8,10 +8,11 @@ python -m pip install -e ".[certification,studio,video]"
 ```
 
 - **Base install:** NumPy, SciPy, GEKKO, Matplotlib and PyYAML.
-- **`certification`:** python-flint/Arb for the held-motion enclosures and zstandard for proof journals. Without them, certification refuses.
+- **`certification`:** python-flint/Arb for the held-motion enclosures and zstandard for the proof archive and the snapshots. A mission run needs both. Without python-flint every certified step refuses.
 - **`studio`:** the local theory renderer.
 - **`video`:** a packaged local video encoder for `orbexa-figures mission --animate`.
 - **`casadi`:** an optional proposal backend. GEKKO/IPOPT stays the reference.
+- **`all`:** the four extras above.
 
 ## Run a mission arm
 
@@ -21,6 +22,7 @@ python run.py --case central --adaptation adaptive --bandwidth dynamic
 
 The launcher supplies `config/envisat.yaml`, `config/spacecraft/envisat.json`
 and `config/nonlinear-study.json`. The installed command is `orbexa-run-nonlinear`.
+It has no default input files, so pass `--config`, `--spacecraft` and `--study`.
 
 Each run writes its records to a new
 `data/nonlinear/<case>/<adaptation>-<bandwidth>/<UTC run id>/` directory. The
@@ -38,7 +40,8 @@ python serve.py
 
 Open the printed Studio URL. Jobs go to `data/live-jobs/` and viewers to
 `results/studio/`. If the default ports are taken, run
-`python serve.py --ui-port 8893 --api-port 8894`.
+`python serve.py --ui-port 8893 --api-port 8894`. The installed command is
+`orbexa-serve-studio`; pass it `--config` and `--spacecraft`.
 
 ## Figures
 
@@ -48,11 +51,13 @@ orbexa-figures mission data/nonlinear/central/adaptive-dynamic/<run id>
 
 This writes plots for one recorded run to
 `results/missions/central/adaptive-dynamic/<run id>/plots/`. When the run
-recorded a completed lifecycle, lifecycle plots and replay data go to
-`lifecycle/` beside them, and `--animate` adds a GIF and an MP4 there. The MP4
-needs `ffmpeg` on the path or the `video` extra; without both it is reported as
-skipped. `orbexa-figures comparison NAME ARM...` renders a matched comparison of
-study arms into `results/comparisons/NAME/`. It refuses arms whose sources,
+recorded a successful attachment, the lifecycle plot and replay data go to
+`lifecycle/` beside them, also if a later stage failed. `--animate` adds a GIF
+and an MP4 there. The MP4 needs `ffmpeg` on the path or the `video` extra;
+without both it is reported as skipped.
+
+`orbexa-figures comparison NAME ARM...` renders a matched comparison of study
+arms into `results/comparisons/NAME/`. It refuses arms whose sources,
 declarations or grid do not match. Figures are always regenerated from recorded
 data and never committed.
 
@@ -70,7 +75,9 @@ ros2 run orbexa orbexa-run-nonlinear --help
 rosdep resolves NumPy, SciPy, Matplotlib and PyYAML. It has no key for GEKKO,
 python-flint or zstandard, and colcon installs without dependencies, so the
 `pip` line above is required before building. Without GEKKO the solver cannot
-load. Without python-flint and zstandard every certified step refuses. Add
-`mistune` for the theory renderer and `imageio-ffmpeg` for video.
+load. Without python-flint every certified step refuses. Without zstandard a run
+cannot write its proof archive. Add `mistune` for the theory renderer and
+`imageio-ffmpeg` for video.
+
 All package metadata is in `setup.py`, because colcon's build directory does
 not link `pyproject.toml`.

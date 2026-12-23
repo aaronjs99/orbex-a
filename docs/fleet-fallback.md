@@ -1,15 +1,25 @@
 # Finite nonlinear fleet feedback fallback
 
+The fallback is a stored plan for the whole fleet. The runtime uses it whenever
+no performance command is admitted. A performance command is a command that the
+optimizer proposes to continue the approach. Under the fallback, every chaser
+slows down, moves to its refuge and holds there for a finite time. A refuge is a
+region around one fixed holding point. File names in this guide are relative to
+`scripts/`, the folder of the `orbexa` package.
+
 `control/fallback/refuge.py` proves a sampled feedback tracking tube over a declared
-finite domain. `control/fallback/` admits complete fleet routes ending
-in a holding region and admits performance actions as one transaction.
-`mission/safety/` constructs exact C2 polynomial routes, bounds
-the actual nonlinear drift with Arb, and transforms complete component geometry.
-`mission/execution/blackout.py` propagates a bounded sensor blackout
-without a solver or flow service.
+finite domain. The tube is a region around the reference that the true state
+cannot leave while the stated bounds hold. The rest of `control/fallback/` admits
+complete fleet routes ending in a holding region. It also admits performance
+actions, as one transaction for the whole fleet.
+`mission/safety/` constructs exact C2 (twice continuously differentiable)
+polynomial routes, bounds the actual nonlinear drift with Arb interval arithmetic,
+and computes the space that each target component can occupy.
+`mission/execution/blackout.py` propagates the state bounds through a bounded
+sensor blackout without a solver or flow service.
 
 These modules provide a conditional finite safety contract. They do not make
-the old ordinary approach recursively feasible, replace a physical deadline
+the ordinary approach recursively feasible, replace a physical deadline
 scheduler, prove capture, or authorize stopping physical time after a failure.
 
 ## State, clock and reference
@@ -20,17 +30,18 @@ The supported actual transformed plant is
  p'=v,\qquad v'=F(q,p,v,\theta)+u+\epsilon_u.
 \]
 
-Here q is the immutable commanded reference clock, p is metres, v is metres per
-radian, and u is metres per radian squared. A different kinematic position row
-or input matrix requires a sound transformation or a different theorem.
+Here q is the fixed commanded reference clock in radians, p is in metres, v is in
+metres per radian, and u is in metres per radian squared. A different kinematic
+position row or input matrix requires a sound transformation or a different
+theorem.
 
-The reference has proved jets r, r', r'' and an acceleration Lipschitz bound J.
-`ReferenceBounds` encloses the true jets on the whole finite window. Declared
-reference evaluation errors cover the samples used by the controller.
-`C2RefugeReference` uses exact rational quintic Hermite coefficients, exact C2
-joins, and Bernstein convex-hull bounds for the complete jets. Its final piece
-is an exact constant common-frame point. This does not rigidly rotate a distant
-300 m point with the target.
+The reference has proved jets r, r', r'' (position, velocity and acceleration) and
+an acceleration Lipschitz bound J. `ReferenceBounds` encloses the true jets on the
+whole finite window. Declared reference evaluation errors cover the samples used
+by the controller. `C2RefugeReference` uses exact rational quintic Hermite
+coefficients, exact C2 joins, and Bernstein convex-hull bounds for the complete
+jets. Its final piece is one exact constant point in the common frame. A holding
+point 300 m away therefore does not rotate with the target.
 
 Define e=p-r, w=v-r', s=w+Lambda e and
 
@@ -47,10 +58,11 @@ At the actual sample, with bounded measured p_m,v_m, evaluate and hold
        -\beta\,\operatorname{sat}((v_m-r'_k+\Lambda(p_m-r_k))/\phi).
 \]
 
-Products above are componentwise. Every actual actuator value and binary64
-command conversion lies in the returned applied-input interval. Rounding and
-physical actuator errors have separate explicit budgets. Construction rederives
-the certificate; a stored success flag never grants execution permission.
+Products above are componentwise, and sat limits each component to [-1, 1]. Every
+actual actuator value and binary64 command conversion lies in the returned
+applied-input interval. Rounding and physical actuator errors have separate
+explicit budgets. Construction rederives the certificate; a stored success flag
+never grants execution permission.
 
 ## Exact sufficient inequalities
 
@@ -100,31 +112,38 @@ held reference acceleration. In
 the four terms are bounded respectively by \(E\),
 \(\delta_a+\tau J\), \(\Lambda(V_e+\epsilon_v+\delta_v)\), and
 \(\beta\). Both relative-acceleration bounds hold before the hypothetical
-first exit, so their componentwise minimum is valid. The separate absolute
+first exit, so their componentwise minimum is valid. The first bound,
+\(D_v+A_r\), applies where it is the tighter one. The separate absolute
 acceleration self-bound, hardware input bound and fuel debit still apply.
-The earlier sum \(D_v+A_r\) remains available when it is tighter.
 
 Before a hypothetical first exit, the acceleration self-bound controls sample
 displacement. Saturation is 1/phi-Lipschitz, giving the sliding-boundary inward
 inequality. Since e'=s-Lambda e, the position-boundary inequality is inward too.
 This first-exit argument proves invariance of T(q) through the finite scope.
-Positive margins are recorded; an unresolved or negative margin refuses entry.
+The certificate records the margin of each of the three inequalities on every
+axis. A negative margin refuses the certificate, and no controller is built from
+it. A missing reference or drift bound raises an error.
 
 `NonlinearZeroDriftBounds` provides a conservative executable construction:
 Fhat=0, so all nominal Jacobians and numerical errors are exactly zero, while W
-encloses the entire actual nonlinear drift. It evaluates the shared central/J2,
+encloses the entire actual nonlinear drift. A declared extra acceleration bound
+is added to W. The provider evaluates the shared central/J2,
 vector drag, rotating-frame and fixed-clock algebra with Arb on validated
 target ephemeris segments. It never uses sampled maxima or numerical target
 resets. More informative nominal drift bounds can use the same theorem.
 
 ## Whole fleet geometry
 
-`FleetGeometryOracle` checks every named component and every peer on the same
-exact hold clock. Missing components, changed body radii, partial continuous
-segments, changed source identities and negative clearances refuse admission.
-The chaser radius encloses its complete current physical configuration.
+`FleetGeometryOracle` checks every named component and every peer (another chaser)
+on the same exact hold clock. Missing components, partial continuous segments,
+changed source identities and negative clearances refuse admission. A successor
+plan or a prepared replacement is also refused if it changes a body radius or a
+component, or lowers a clearance. The chaser radius must enclose the complete
+current physical configuration of the chaser. The caller declares this radius;
+the oracle does not measure it.
 
-`OccupiedGeometryBounds` supplies component AABBs and optional
+`OccupiedGeometryBounds` supplies an axis-aligned bounding box (AABB) for each
+component and optional
 `OccupiedProjection(component_id,direction,projected_interval)` records.
 Directions are fixed nonzero rational vectors; exact unit normals are
 unnecessary. For a proved positive projected gap g along n,
@@ -133,27 +152,33 @@ unnecessary. For a proved positive projected gap g along n,
  \operatorname{distance}^2\ge g^2/(n^T n).
 \]
 
-The checker takes the strongest of this bound and exact AABB distance squared,
-and requires strict separation exceeding the physical radius plus clearance.
-This retains free space next to a tilted component face that an AABB fills.
+The checker first compares the exact AABB distance with the required separation,
+which is the physical radius plus clearance. It uses the projections of a
+component only when the AABB distance is not enough. It keeps the largest bound
+and stops at the first one that proves strict separation. The projections retain
+free space next to a tilted component face that an AABB fills.
 `CompositeOccupiedBoundsProvider` projects every exact expanded vertex, so
 declared component uncertainty is already included once.
 
 The pose source is injectable. `AnyProperTargetPose` analytically encloses
-arbitrary proper target rotations for distant refuges. For near-patch use,
-`AttitudePoseBoundsProvider` maps each queried validated swept-quaternion box
-through Arb quaternion normalization and C_ref(q)^T. The reference clock is an
-explicit constructor argument. It verifies complete attitude segment coverage
-and same target/model/clock identities. If an ambient quaternion interval
-contains zero, the conservative all-proper-rotation enclosure is retained.
+arbitrary proper target rotations for distant refuges. For use near the target,
+`AttitudePoseBoundsProvider` takes each queried validated swept-quaternion box,
+encloses its rotation matrix with Arb and multiplies it by C_ref(q)^T. The
+reference clock is an explicit constructor argument. The provider verifies
+complete attitude segment coverage and same target/model/clock identities.
+The maintained attitude flow keeps the true quaternion at unit length. Its box is
+therefore used without normalization, and every matrix entry is limited to
+[-1, 1]. A box from another declared flow is normalized first. If such a box can
+contain zero, the conservative all-proper-rotation enclosure is used instead.
 Future numerical attitude previews never supply occupied admission bounds.
 
-Repeated interval queries cache only continuous proof payloads. A certificate, plan,
-controller, oracle or reference route is written once: an assignment after its
-constructor raises an error (`common/immutability.py`), so its identity is computed
-once and no lookup hashes it again. The nested model and request dictionaries of a
-flow certificate must not change after construction, because its identity covers them.
-Cache entries and retained query windows are bounded.
+Repeated interval queries cache only continuous proof payloads. A plan, controller,
+oracle or reference route is written once: an assignment after its constructor raises
+an error (`common/immutability.py`). A certificate is a frozen dataclass, which refuses
+an assignment too. The identity of each is therefore computed once, and no lookup hashes
+it again. The nested model and request dictionaries of a flow certificate must not
+change after construction, because its identity covers them. Cache entries and retained
+query windows are bounded.
 
 `construct_patch_refuge_candidates` prepares a finite set of complete joint
 routes before installation. It accepts exact initial reference jets, complete
@@ -180,51 +205,72 @@ Its reference, tube, model and geometry remain unchanged, their original global
 proofs cover a superset, and the source plan identity is recorded. It does not
 grant state entry into a different reference.
 
-Each complete held command must fit one installed feedback segment. A scheduler
+Each complete held command must fit one installed feedback segment. It must not
+last longer than the maximum hold of any controller in that segment. A scheduler
 clips the next hold at `plan.segment_at(q).end`, or chooses reference proof
 windows aligned to its hold grid. Clipping preserves the original maximum-hold
 inequalities and still advances physical time to the exact requested endpoint.
 
-`FleetAdmissionRuntime` requires whole-box initial entry before motion. A ready
-`PerformanceProposal` binds its exact start/hold, current observation/context
-identities, applied-input boxes, actual attempt, and a complete successor plan.
-Every actual nonlinear flow must match the entire request and physical source
-identities. One shared geometry transaction proves all complete swept sets;
-every endpoint must belong to its successor feedback region. Only then may
-the whole fleet choose PERFORMANCE and atomically install the successor.
+`FleetAdmissionRuntime` requires whole-box initial entry before motion. For each
+hold it first computes the stored fallback command. It then checks the
+`PerformanceProposal`, if one is ready. The proposal binds its exact start/hold,
+current observation/context identities, applied-input boxes, actual attempt, and
+a complete successor plan. The successor is the fallback plan that starts at the
+end of the hold. Every actual nonlinear flow must match the entire request and
+physical source identities. One shared geometry transaction proves all complete
+swept sets. Every endpoint must belong to its successor feedback region, and the
+remaining fuel must cover the hold and the complete successor. Only then does the
+runtime choose PERFORMANCE for the whole fleet.
 
 On solver failure, unavailable performance flow service, stale proposal,
-missing proof or rejected successor, the runtime evaluates the previously
-installed feedback policy and returns FALLBACK_TRACK or FALLBACK_HOLD. The
-actual failed attempt remains in `HeldFleetDecision`. `commit` verifies the
-executed decision/clock and observation consistency before updating fuel and
-the active plan. Independent per-chaser acceptance is not supported.
+missing proof or rejected successor, the runtime returns the stored fallback
+command as FALLBACK_TRACK, or as FALLBACK_HOLD once the plan has reached its final
+holding piece. The actual failed attempt remains in `HeldFleetDecision`. After the
+hold, `commit` verifies the executed decision/clock and observation consistency.
+It then updates the fuel and installs the successor in one step. Independent
+per-chaser acceptance is not supported.
 
 ## Prospective performance successors
 
-`ProspectiveFleetEndpoint.from_flows` in `nonlinear_safety` carries all eight
-complete nonlinear held-flow certificates, the target hold and physical-time
-endpoint, exact shared clocks, applied-input requests and original
-observation/controller identities. It requires the full global 300 m per rad
-squared input uncertainty. Command-dependent navigation subsets cannot create
-a successor entry. The coordinator compares the installed plan, clock value, fuel,
-pending decision, disturbance and navigation estimate before and after each proof
-service call, and stops the preparation if one changed.
+`ProspectiveFleetEndpoint.from_flows` in `orbexa.mission.safety.planner` describes
+the proved end of one performance hold. It carries one complete nonlinear
+held-flow certificate for every chaser of the declared fleet (eight in the Envisat
+study), the target hold and physical-time endpoint, exact shared clocks,
+applied-input requests and original observation/controller identities. It requires
+the full global input uncertainty: every applied-input box must have a half-width
+of at least 300 m per rad squared on every axis. The narrower, command-dependent
+input sets of navigation cannot create a successor entry. The coordinator stores
+the installed plan, clock value, fuel, pending decision, disturbance and
+navigation estimate before its first proof call. It compares them after the flow
+proofs, after the fuel bounds and after the preparation of a new successor. If one
+changed, it raises an error and the run ends as an assumption failure.
 
 `NonlinearSafetyPlanner.prepare_successor(projection, sensing_prior=estimate,
 certificate_sink=sink)` returns a proved plan and compact witness linkage. It
 uses exact flow endpoint sets and their midpoints to choose reference jets.
 It does not create a future navigation estimate, assume a future sensor
 arrival, mutate the active runtime, or install the candidate. The entire
-endpoint set must fit the new entry, and the existing fleet transaction still
-checks the original performance sweep, hardware, complete successor and fuel.
+endpoint set must fit the new entry, and the fleet transaction described above
+still checks the original performance sweep, hardware, complete successor and fuel.
 
-Far candidates use the all-proper-attitude component enclosure. Near candidates
-continue the current observed pose/rate inclusion from its real observation
-clock across the proposed hold and the complete retreat/holding interval.
-Geometry queries the validated quaternion windows at the future times. The
-witness retains both the target tail initialized at the projected endpoint and
-the complete target forecast used by that attitude inclusion.
+The planner compares the estimated distance between each chaser's center of mass and
+the target's center of mass with a near radius. The near radius is the study option
+`near_target_radius_m` (30 m by default). It is larger if the target size, the
+chaser radius plus clearance (or the docking standoff, if that is larger) and the
+refuge position tube together need more.
+
+- If no chaser is inside the near radius, the geometry uses the
+  all-proper-attitude component enclosure.
+- If at least one chaser is inside, the geometry of the whole fleet uses the
+  observed target attitude. The planner continues the current observed pose/rate
+  inclusion from its real observation clock across the proposed hold and the
+  complete retreat/holding interval. Geometry queries the validated quaternion
+  windows at the future times. The witness retains both the target tail
+  initialized at the projected endpoint and the complete target forecast used by
+  that attitude inclusion.
+- If all chasers are inside, the planner searches the near-patch candidates.
+  Otherwise it searches the far candidates, even if some chasers are inside. Both
+  searches are described below.
 
 The full `fallback_successor` witness, including its projection, references,
 controllers and geometry proof, must be accepted by the supplied sink before
@@ -232,17 +278,22 @@ preparation returns. The caller owns durable acknowledgment or inclusion of
 the complete witness in its staged-before-motion envelope. Only a subsequent
 accepted performance transaction and `commit` install the successor. An
 unavailable or refused builder leaves the stored feedback policy available.
-Trying the old admitted suffix first avoids unnecessary preparation work;
-building a new reference always requires a fresh complete proof.
+Before it calls the builder, the coordinator tries the rest of the installed plan,
+which is its suffix from the end of the hold. It keeps the suffix if every
+predicted endpoint lies inside it and the fuel left after the hold covers it. This
+avoids unnecessary preparation work. Building a new reference always requires a
+fresh complete proof.
 
-The selected far study candidate uses lambda=200, omega=0.15 m exactly,
+The far profile `original-60k` uses lambda=200, omega=0.15 m exactly,
 phi=30 m per rad, beta=22000, Dv=120000 m per rad squared and a declared
-30 mm/6.5 m per rad sensing budget. Its common duration is rounded upward to
-64 feedback holds from max(0.05 q, 3 max(norm(v))/60000). The exact quintic
-starts with declared acceleration -3v/T and stops at p+Tv/4+2 outward, followed
-by a finite holding interval. Every actual case still needs all nonlinear,
-input, geometry, entry and resource inequalities. The larger sensing budget is
-a prospective declaration, rather than a value fitted from future truth.
+sensing budget of at least 30 mm/6.5 m per rad. All chasers share one duration T.
+T is the larger of 1600 feedback holds and 3 max(norm(v))/60000, rounded upward to a
+multiple of 64 feedback holds. (1600 holds are 0.05 q for the configured hold of
+1/32000 q.) The exact quintic starts with declared acceleration -3v/T and stops at
+p+Tv/4 plus 2 m outward, away from the target. A finite holding interval of at
+least 320 feedback holds follows. Every actual case still needs all nonlinear,
+input, geometry, entry and resource inequalities. The sensing budget is declared
+in advance. It is not fitted from future truth.
 
 ## Same-time peer geometry
 
@@ -256,19 +307,19 @@ Bernstein convex hull on every shared piece/window. With p_i=r_i+e_i and
 \]
 
 Its distance from zero is a valid whole-window peer lower bound. The checker
-takes the larger of this bound and the existing independent swept-box bound,
+takes the larger of this bound and the distance between the two swept boxes,
 then applies the same finite-body radii, clearance and minimum center distance.
 Every position error remains independent; there is no formation constraint or
-shared-disturbance assumption. Component geometry and performance-flow geometry
-retain their existing checks.
+shared-disturbance assumption. The peer bound is used only for fallback plans.
+Component checks and the geometry of performance flows do not use it.
 
 The full certificate stores all source polynomial coefficients, reference and
 controller identities, exact windows, frame/clock identities, and each actual
 omega. The coefficient digest must match the original analytic reference-bound
-proof. Partial, stale or uncovered sources refuse. Installed plans and their
-suffixes also guard the current provider, its methods and coefficient digest.
-This avoids counting shared motion at different times as relative closing
-motion while preserving both complete error tubes.
+proof. Partial, stale or uncovered sources refuse. A plan, its geometry oracle,
+its controllers and its reference routes are each written once, and a suffix
+reuses them. Subtracting at the same time avoids counting shared motion at
+different times as relative closing motion. It keeps both complete error tubes.
 
 `NonlinearSafetyPlanner.retain_runtime` can retain an already committed plan
 across an outer planning update. It checks the exact current clock, no pending
@@ -277,85 +328,129 @@ and unchanged fleet/model/frame/clock/sensor/actuator/hardware declarations.
 Current observations must still satisfy their original sensing budget and
 consistency checks. Whole navigation-rectangle entry is not required again:
 the runtime already owns the relational physical invariant. A separate
-`fallback_reuse` archive acknowledgement references the existing plan; it does
-not claim a new installation or a new full proof. Failure of this preflight
-requires fresh preparation or the existing explicit assumption-failure path.
+`fallback_reuse` archive acknowledgement references the installed plan; it does
+not claim a new installation or a new full proof. If the check fails, the mission
+runner records `REUSE_REFUSED` and prepares a fresh fallback. If that preparation
+fails too, the runner records `REPLACEMENT_REFUSED` and keeps the installed plan. At
+the start of a run there is no installed plan, so a failed first preparation stops
+the run with `INITIAL_REFUGE_REFUSED`.
 
-The far constructor first proposes coordinated common/relative braking with
-lambda=200, omega=0.15 and phi=30. The reference generator
-`mission/safety/braking.py` separates each initial velocity into the fleet
-mean and its difference from that mean. Shared velocity is eased to zero over
-a common duration; velocity differences are eased to zero over a shorter
-duration. A shared 2 m outward displacement cancels in every peer difference.
-The reference is piecewise polynomial with exact C2 joins and a finite
+The far constructor tries its candidates in this fixed order. It selects the first
+one that passes every check.
+
+1. `acceleration-prefix` is optional. It is tried only for a prospective successor,
+   and only when the study option `far_contingency` is set. Each reference first
+   keeps a constant acceleration for `coast_holds` feedback holds (16 by default).
+   This acceleration is the midpoint of the proved acceleration range in the last
+   segment of the performance flow. Each of its components is limited to
+   `acceleration_limit_m_per_rad2` (50000 by default) in both directions. The
+   acceleration then changes at a constant rate for `transition_holds` holds (64 by
+   default), and coordinated braking follows. This candidate can need a longer
+   target forecast than the others. If that longer forecast stays unresolved, the
+   search starts again without the candidate, and the record contains
+   `abandoned_optional_forecast`.
+2. `coordinated-50k-10k` brakes the shared motion and the relative motion of the
+   fleet separately, as described below.
+3. `coordinated-retimed-9of10`, `coordinated-retimed-4of5` and
+   `coordinated-retimed-2of3` repeat candidate 2 with its common duration multiplied
+   by 9/10, 4/5 and 2/3. A slow common stop can run into a target component, and a
+   shorter stop can avoid it. A scaled duration is rounded upward to a multiple of 64
+   feedback holds and is never shorter than 1600 holds. A duration that was already
+   tried is skipped.
+4. `original-60k`, `medium-60k` and `medium-63k` are the independent-braking
+   alternatives described below.
+
+The coordinated candidates use lambda=200, omega=0.15 and phi=30. The reference
+generator `mission/safety/braking.py` separates each initial velocity into the
+fleet mean and its difference from that mean. Shared velocity is eased to zero over
+a common duration; velocity differences are eased to zero over a relative duration
+that is shorter or equal. A shared 2 m outward displacement cancels in every peer
+difference. The reference is piecewise polynomial with exact C2 joins and a finite
 constant-reference hold. Allocation targets of 50000 for common braking and
-10000 for relative braking, in m per rad squared, choose durations rounded to
-the existing proof-window clock. They are proposals, never thrust ratings or
-force certificates. The target ephemeris covers the longest proposed route.
-An option exceeding the finite clock domain is refused.
+10000 for relative braking, in m per rad squared, choose the durations. Both are
+rounded upward to a multiple of 64 feedback holds, and the common duration is at
+least 1600 holds. The targets are proposals, never thrust ratings or force
+certificates. The target ephemeris covers the longest proposed route that fits the
+finite clock domain. A candidate that exceeds this domain is refused.
 
-Three independent-braking alternatives follow: omega=0.15, phi=30 with a
-60000 reference-duration target; omega=0.12, phi=24 with the same route; then
-that smaller domain with a 63000 duration target. Beta=22000, Dv=120000,
-global actuator error 300, sensing
-floors 0.03 m/6.5 m per rad, input limits, installed hardware and all geometry
-checks remain unchanged. Actual sensing budgets also cover the supplied current
-initial-set widths. The duration target determines a candidate C2 polynomial;
-exact polynomial bounds and all nonlinear/input/force/fuel inequalities still
-decide admission. It is not a new physical thrust rating.
+The three independent-braking alternatives stop every chaser on its own route.
+`original-60k` uses omega=0.15 and phi=30 with a 60000 reference-duration target,
+which is the divisor of 3 max(norm(v)) in the duration T above. `medium-60k` uses
+omega=0.12 and phi=24 with the same route. `medium-63k` uses that smaller tube with a
+63000 duration target. Every far candidate uses the same beta=22000, Dv=120000,
+global actuator error 300, sensing floors 0.03 m/6.5 m per rad, input limits,
+installed hardware and geometry checks. Actual sensing budgets also cover the
+supplied current initial-set widths. If the budget gives epsilon_v+200 epsilon_p>=30
+m per rad on any axis, the planner refuses before it tries a far candidate. The
+duration target determines a candidate C2 polynomial; exact polynomial bounds and all
+nonlinear/input/force/fuel inequalities still decide admission. It is not a physical
+thrust rating.
 
 The coordinated construction prevents shared approach speed from setting the
 time available for inter-chaser closing. For local clock offset tau, its
 braking primitive has derivative (1-tau/T)^3 until T and remains constant
 afterwards. Consequently, each peer reference difference depends only on the
-shorter relative duration. The exact same-time Bernstein peer bounds and the
-full independent Omega sum remain unchanged. No nominal-only clearance or
+relative duration. The exact same-time Bernstein peer bounds and the
+full independent Omega sum still apply. No nominal-only clearance or
 correlation between different chasers' errors is assumed.
 
-An outside replay used the exact archived fallback endpoint immediately after
-the old central adaptive/dynamic run's first recorded non-priming successor
-refusal. All three independent alternatives again refused chaser_2/chaser_3
-separation. Their instantaneous whole-box distances were already below the
-1.30 m requirement, so time-window refinement alone cannot fix this case.
-The coordinated candidate, with unchanged 0.15 m position and 30 m per rad
-sliding bounds, passed entry and all 97 nonlinear feedback segments, 11252
-target-component/peer geometry records, installed force, actuator, sensing
-and fuel constraints. Its least squared peer margin was 0.3750 m squared
-and its largest complete fuel bound was 2.142 kg per chaser. This is an
-adjacent-state component qualification: the original refused performance
-projection was not archived, and neither full mission completion nor a
+One replay outside the repository tested the coordinated candidate. It started from
+the exact archived fallback endpoint immediately after the first recorded
+non-priming successor refusal of a central adaptive/dynamic run. All three
+independent alternatives again refused chaser_2/chaser_3 separation. Their
+instantaneous whole-box distances were already below the 1.30 m requirement, so
+time-window refinement alone cannot fix this case. The coordinated candidate, with
+the same 0.15 m position and 30 m per rad sliding bounds, passed entry and all 97
+nonlinear feedback segments, 11252 target-component/peer geometry records,
+installed force, actuator, sensing and fuel constraints. Its least squared peer
+margin was 0.3750 m squared and its largest complete fuel bound was 2.142 kg per
+chaser. This is an adjacent-state component qualification: the original refused
+performance projection was not archived, and neither full mission completion nor a
 real-time deadline follows from this replay.
 
 Each candidate requires its own complete fleet certificate and whole initial-set
-entry before selection. Compact records preserve every attempted profile,
-reference identity and refusal. Full candidate witnesses also retain failed
-reference sources and any completed refused fleet certificate. If every choice
-refuses, no new installation or successor is acknowledged. Near-patch candidates
-retain their existing separate search.
+entry before selection. If the search has a fuel budget, the complete fuel bound
+of the candidate must fit it as well. Compact records preserve every attempted
+profile, reference identity and refusal. Full candidate witnesses also retain
+failed reference sources and any completed refused fleet certificate. If every
+choice refuses, no new installation or successor is acknowledged.
 
-The bounded 32-substep study covered 300 m and 150 m releases, common inward
-velocities 1500/2500/3125 m per rad, and initial velocity uncertainty 5/6.5 m per
-rad: twelve cases per alternative. The smaller 60000 route passed ten cases;
-both 150 m/3125 cases refused target geometry. The 63000 route passed all twelve
-and an authentic saved navigation case. Every passing case also completed six
-moving feedback blackout holds with a fixed nonzero bounded actuator realization
+Near-patch candidates have their own search with `construct_patch_refuge_candidates`.
+Each candidate moves every chaser 2 m outward along its docking normal and adds one
+tangent offset that is common to the fleet. The move takes 480, 642, 800 or 1024
+base feedback holds, and the chasers then stay at the refuge for 96 more. The search
+combines these durations with 13 tangent offsets and seven tracking profiles. If it
+refuses every candidate, it runs once more with the durations of the study option
+`near_refuge_extra_holds`, if that option is set. For these candidates, the study
+option `near_feedback_subdivisions` divides each base hold into shorter executed
+holds.
+
+A bounded study with `feedback_substeps` set to 32 covered 300 m and 150 m releases,
+common inward velocities 1500/2500/3125 m per rad, and initial velocity uncertainty
+5/6.5 m per rad: twelve cases per alternative. The smaller tube with the 60000 route
+passed ten cases; both 150 m/3125 cases refused target geometry. The 63000 route
+passed all twelve and one saved navigation case. Every passing case also completed
+six moving feedback blackout holds with a fixed nonzero bounded actuator realization
 and independent DOP853 containment checks. These are finite qualification cases;
-every actual current or prospective endpoint still needs its complete proof.
-Unchanged 8- and 16-substep alternatives failed their broader eligibility cases,
-so this evidence does not authorize changing the control sampling schedule.
+every actual current or prospective endpoint still needs its complete proof. The same
+alternatives with 8 and 16 substeps failed their broader eligibility cases, so this
+evidence does not authorize changing the control sampling schedule.
 
 ## Physical resources and sensor blackout
 
-`StudyPropulsionBounds` defaults to the existing prospective 130 kg, 100 N,
-300 s Isp design and an injectable 10 kg fallback budget. The nonlinear mission
-reserves six times the exact declared nozzle force for attitude fuel/force:
-all six signed channels can fire concurrently. This is 18 N for the default
-3 N nozzles; the earlier four-channel reserve was insufficient. For arbitrary
-proper body rotation C,
-|C u|_1 <= sqrt(3)|u|_2 <= 3 max|u_i|. Actual nu_ref squared converts anomaly
-command to physical acceleration; fuel per q includes dt/dq=1/nu_ref.
-Force authority and finite fuel are bounded with outward clock-rate intervals.
-These are declared study hardware bounds, not thruster acceptance evidence.
+`StudyPropulsionBounds` declares the propulsion limits. Its class defaults are 130 kg
+of mass, 100 N of installed force, 300 s of specific impulse (Isp), a 10 kg fallback
+fuel budget and no attitude reserve. The nonlinear mission passes the values of its
+vehicle design and the study option `fallback_fuel_reserve_kg` instead. It also
+reserves six times the exact declared nozzle force for attitude fuel/force, because
+all six signed channels can fire concurrently. This is 18 N for the default 3 N
+nozzles. For arbitrary proper body rotation C,
+|C u|_1 <= sqrt(3)|u|_2 <= 3 max|u_i|. The code takes each |u_i| at its largest value
+in the applied-input box and uses the smaller of the last two bounds, with the square
+root rounded upward. Actual nu_ref squared converts anomaly command to physical
+acceleration, where nu_ref is the rate of the reference clock; fuel per q includes
+dt/dq=1/nu_ref. Force authority and finite fuel are bounded with outward clock-rate
+intervals. These are declared study hardware bounds, not thruster acceptance evidence.
 
 Arbitrary performance inputs need their own `CommandResourceBound`, supplied
 by `performance_resource_bound(id,input_box,q,h)`. Without it, the proposal
@@ -364,17 +459,25 @@ high-thrust performance action at the smaller fallback fuel rate.
 
 `BlackoutObservationPropagator` advances a valid enclosure using known applied
 commands and the globally proved actual-drift envelope. It needs no fresh
-flow proof or optimizer. Its midpoint is a virtual measurement while both the
-installed sensing budget and explicit finite blackout-q horizon hold.
-Recovered observations must intersect the propagated enclosure. Performance
+flow proof or optimizer. The midpoint of the enclosure is a virtual measurement
+while both the installed sensing budget and the explicit finite blackout horizon
+hold. Recovered observations must intersect the propagated enclosure. Performance
 navigation uses its actual flow certificate, since performance can leave the
-old tracking tube.
+tracking tube of the installed fallback.
+
+In the mission, a blackout starts when the flow of the target or of a chaser cannot be
+proved for a fallback hold. Navigation needs these flows before it can use new sensor
+packets. The mission runner limits a blackout to 0.0005 q. It restores navigation only
+after the last hold of a planning update, which is 0.001 q long in the shipped
+configuration. A blackout that starts in the first half of an update therefore exceeds
+the limit and ends the run as an assumption failure.
 
 Exhausting sensing, fuel, model or clock assumptions is recorded as an
-assumption failure. Finite-window expiry is explicitly reported; it does not
-authorize an infinite safe physical pause. Extend a complete successor proof
-before expiry. The calling runner owns scheduling, physical propagation,
-drivers, source provenance, final capture, and the response to assumption failure.
+assumption failure. The end of the finite window is reported explicitly, with the
+status `FINITE_SAFE_WINDOW_ENDED`; it does not authorize an infinite safe physical
+pause. Extend a complete successor proof before the window ends. The calling runner
+owns scheduling, physical propagation, drivers, source provenance, final capture,
+and the response to assumption failure.
 
 ## Independent preparation and finite execution
 
@@ -383,9 +486,11 @@ serialized request/result. `mission/online/execution.py` owns execution of
 the installed feedback; it does not wait for that job. Late, stale, malformed
 or failed products cannot acquire command authority. Proof source, physical
 context, uncertainty supports, future segments and complete fuel reservation
-must remain valid at activation. The default mission runner is still offline.
+must remain valid at activation. The mission runner does not use these two modules.
+It is an offline simulation that prepares each plan between two holds.
 
-Prepared replacement preserves the relation between position error $e$ and
+`control/fallback/replacement.py` replaces the installed plan by a prepared one.
+The replacement preserves the relation between position error $e$ and
 sliding error $s$. If $\delta p=\bar p_{old}-\bar p_{new}$ and
 $\delta v=\bar v_{old}-\bar v_{new}$ shift the nominal reference, then
 
@@ -405,13 +510,14 @@ obligations; numerical concurrency alone does not establish flight timing.
 
 ## Evidence boundary
 
-Bounded mission operations belong outside the repository. The initial study
-qualification uses all Envisat components, eight 130 kg finite bodies at 300 m,
-real nonlinear interval drift, exact C2 reference bounds, 30 mm/6 m per rad
-sensing budgets and 300 m per rad squared actuator error. It distinguishes
-the continuous conditional certificate from sampled numerical propagation and
-from full mission or physical hardware completion. Near-patch refusal remains
-a refusal until a complete same-context route, holding interval and geometry
+The studies in this guide ran outside the repository, and their records are not part
+of it. The initial study qualification used all Envisat components, eight 130 kg
+finite bodies at 300 m, real nonlinear interval drift, exact C2 reference bounds,
+30 mm/6 m per rad sensing budgets and 300 m per rad squared actuator error. (The
+planner itself declares at least 30 mm/6.5 m per rad for every candidate.) The study
+distinguishes the continuous conditional certificate from sampled numerical
+propagation and from full mission or physical hardware completion. Near-patch refusal
+remains a refusal until a complete same-context route, holding interval and geometry
 certificate are actually admitted.
 
 A separate bounded eight-patch study prepared a 0.015 q retreat by 2 m outward

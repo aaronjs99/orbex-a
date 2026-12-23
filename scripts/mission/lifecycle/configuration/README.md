@@ -1,10 +1,12 @@
 # `mission/lifecycle/configuration`
 
-Prospective vehicle and completion profiles.
+The vehicle design and the settings of the stages after the approach. See
+[the configuration guide](../../../../docs/configuration.md).
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `design.py` | Injectable vehicle sizing for composite-target mission studies. | `mission/approach/physical`, `mission/attached`, `mission/attached/assembly`, `mission/attached/disposal`, `mission/contact`, `mission/lifecycle`, +4 more | `service/jobs`, `studies` |
-| `profile.py` | Explicit contact, detumbling and disposal settings for any target design. | `mission/attached`, `mission/attached/disposal`, `mission/contact` | `design`, `mission` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `design.py` | Vehicle design read from the spacecraft JSON file: target geometry, mass and inertia, and chaser hardware. | `mission/approach/physical`, `mission/attached`, `mission/attached/assembly`, `mission/attached/disposal`, `mission/contact`, `mission/lifecycle`, +4 more | `service/jobs`, `studies` |
+| `profile.py` | Settings of contact, detumbling and disposal. | `mission/attached`, `mission/attached/disposal`, `mission/contact` | `design`, `mission` |

@@ -1,10 +1,12 @@
 # Attached flight
 
-Attachment changes the plant. Free-flight ADTMPC brings each finite chaser
-into its contact entry set. A finite contact and lock model must then finish
-before the simulator admits a rigid assembly. Its state, uncertain geometry,
-remaining propellant and carried endpoint enclosure become the initial
-conditions for detumbling and disposal.
+Attachment changes the plant. Free-flight adaptive dynamic-tube MPC (ADTMPC)
+brings each finite chaser into its contact entry set. By default, a finite
+contact and lock model must then finish before the simulator admits a rigid
+assembly. Its state, uncertain geometry, remaining propellant and carried
+endpoint enclosure become the initial conditions for detumbling and disposal. An
+enclosure is a set that contains every state the declared model and its bounds
+allow.
 
 ## Preserve the common environmental acceleration
 
@@ -36,6 +38,10 @@ member's torque. Distinct drag laws and member velocities remain distinct;
 the reference does not replace them. Both each member and the virtual
 reference must satisfy the environment's declared domain.
 
+`AssemblyFlowEncloser` evaluates the assembly motion in this
+common-reference form. The attachment-load proof bounds the environmental
+force on each member directly.
+
 The identity uses the physical unit-rotation and mass-center graph, rather
 than unrelated corners of a rectangular enclosure. The maintained rigid
 model freezes mass during each integration segment and applies its declared
@@ -45,12 +51,14 @@ exact continuous propellant-slosh or flexible-body model.
 
 ## Prove the load for the command that will run
 
-Let $u_0$ be the bounded nozzle command from the allocator and
-$\gamma\in\{1,.75,.5,.25,.125,0\}$ a declared common scale. Before any
+Let $u_0$ be the bounded nozzle command from the allocator, after its fuel limit
+and its load scaling at the current state. Let
+$\gamma\in\{1,.75,.5,.25,.125,0\}$ be a declared common scale. Before any
 motion, the allocator tries $u_\gamma=\gamma u_0$ in order. A candidate can
-run only when a whole-held-flow enclosure proves every attachment's force
-and moment below the declared capacity fraction, with the same initial
-uncertainty, geometry, environment, tank and hardware limits.
+run only when an enclosure of the whole hold proves that every attachment's
+force and moment stay at or below the declared fraction of their capacity, 0.98
+by default. The proof uses the same initial uncertainty, geometry, environment,
+tank and hardware limits for every candidate.
 
 The proof is repeated for each scale. Smaller commands do not automatically
 imply smaller total loads: environmental and residual-motion loads remain.
@@ -58,8 +66,9 @@ The zero command also needs its own proof. If every candidate refuses,
 propagation refuses. Achieved wrench, residual and propellant flow are
 recomputed from the selected command, including any admitted zero command.
 The finite search is configurable through
-`ThrusterSystem.attachment_backoff_scales`; its first and last values must
-be one and zero, and intermediate values must decrease strictly.
+`ThrusterSystem.attachment_backoff_scales`. It takes two to sixteen values. The
+first must be one, the last must be zero, and every value must be smaller than
+the one before it.
 
 ## Finish detumbling with a whole-set dwell
 
@@ -78,13 +87,18 @@ intervals cover $T_{quiet}$ and the assembly carries their final enclosure.
 The descending entry interface likewise needs a whole-set event bracket;
 an osculating perigee estimate or a point trajectory crossing is insufficient.
 
+These rules apply to an assembly that carries an enclosure, as after every
+finite capture. The optional instantaneous latch gives one state without an
+enclosure. Its dwell then uses only the ends of each interval, and its entry
+uses an event root of one trajectory. Neither is a whole-set proof.
+
 ## Keep the orbital sweep directed
 
-Let $P_0,V_0$ be the initial inertial position and velocity boxes, $h$ the
-held duration, and $A$ a proved bound on continuous acceleration. Let $S$
-bound the total variation of the split-depletion COM position jumps, and
-$W$ bound angular speed across every previously proved substep and the
-current trial. COM velocity jumps total at most $WS$. Double integration
+Let $P_0,V_0$ be the initial inertial position and velocity boxes, $h$ the held
+duration, and $A$ a proved bound on continuous acceleration. Let $S$ bound the
+total variation of the split-depletion jumps of the center-of-mass (COM)
+position, and $W$ bound angular speed across every previously proved substep and
+the current trial. COM velocity jumps total at most $WS$. Double integration
 then gives the componentwise cover
 
 $$
@@ -92,20 +106,22 @@ P([0,h])\subseteq P_0+[0,h]V_0+[-d,d]^3,
 \qquad d=\frac{Ah^2}{2}+S+hWS.
 $$
 
-The existing radial and velocity bootstraps must still prove that $A$ and
-$W$ apply throughout the hold. With no propellant depletion, $S=0$.
-Retaining the velocity direction avoids treating a tangential coast as
-independent maximum-speed travel along every inertial axis. Member offsets,
-rotation, attachment loads and the original environment-domain checks
-remain active. An unresolved bootstrap or genuinely outside-domain state
-still refuses; this cover supplies no new physical operating domain.
+`AttachmentLoadEncloser` uses this cover to bound where each member can be
+during the hold. Its radial and velocity bootstraps, which first assume a bound
+and then prove it, must still show that $A$ and $W$ apply throughout the hold.
+With no propellant depletion, $S=0$. Retaining the velocity direction avoids
+treating a tangential coast as independent maximum-speed travel along every
+inertial axis. Member offsets, rotation, attachment loads and the
+environment-domain checks remain active. An unresolved bootstrap or a state
+outside the domain still refuses; this cover supplies no new physical operating
+domain.
 
 ## Evidence boundary
 
-Closed contact, lock, load-allocation and rigid-flow components qualify
-their exact sources and supplied initial sets. They do not establish that
-the 300 m mission reached those sets. Mission completion requires the
-source-bound approach, actual contact and lock, detumbling dwell and entry
+Separate runs of the contact, lock, load-allocation and rigid-flow parts support
+only their own source version and the initial sets supplied to them. They do not
+establish that the 300 m mission reached those sets. Mission completion requires
+the source-bound approach, actual contact and lock, detumbling dwell and entry
 event in one authenticated chain. Flexible appendages, plume interaction,
 physical adhesive and actuator qualification, and atmospheric demise remain
 outside the maintained model.

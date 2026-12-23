@@ -1,10 +1,12 @@
 # `mission/rendezvous`
 
-Rendezvous routes around the target.
+Which chaser goes to which attachment patch of the target, and on which route. See
+[deployment](../../../docs/deployment.md).
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `carrier.py` | A parallel carrier-centred transfer into rotating proximity references. | `numpy`, `routes` | `mission/approach/deployment` |
-| `routes.py` | Component-aware attachment assignment and finite-bus reference routes. | `models/geometry`, `numpy`, `scipy` | `carrier`, `mission/approach/deployment` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `carrier.py` | Transfer of the release cluster from the carrier position to the proximity references. | `numpy`, `routes` | `mission/approach/deployment` |
+| `routes.py` | Matches chasers to patches and searches a route around all target components for a chaser of finite size; it does not check dynamics. | `models/geometry`, `numpy`, `scipy` | `carrier`, `mission/approach/deployment` |

@@ -1,9 +1,10 @@
 # `mission/approach/references`
 
-Phase reference and horizon policies.
+Phase references and horizon lengths for the planner.
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `policy.py` | Configurable phase and tracking policy for the qualified mission model. | `control/mpc`, `mission/approach`, `models/configuration`, `models/dynamics`, `models/targets`, `numpy` | `mission/approach`, `mission/approach/deployment` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `policy.py` | Selects the phase and gives its reference states, horizon length and weights. | `control/mpc`, `mission/approach`, `models/configuration`, `models/dynamics`, `models/targets`, `numpy` | `mission/approach`, `mission/approach/deployment` |

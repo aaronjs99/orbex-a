@@ -1,13 +1,17 @@
 # `mission/lifecycle/nonlinear`
 
-Authenticated approach boundary and nonlinear lifecycle composition.
+Connects a saved approach to the later stages. The saved evidence is checked first. The
+later stages then start from the recorded end state. A hold is the interval in which
+every chaser keeps one command. See
+[the mission lifecycle](../../../../docs/mission-lifecycle.md).
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `boundary.py` | Authenticate arrival evidence and recover the retained Cartesian boundary. | `common`, `contracts`, `control/fallback`, `control/terminal`, `evidence/records`, `mission/contact`, +4 more | `coordinator`, `journal`, `mission` |
-| `contracts.py` | Shared exact-value contracts and implementation identity for completion. | `common`, `control/fallback` | `boundary`, `coordinator`, `journal`, `mission/lifecycle`, `mission/lifecycle/environment`, `observers` |
-| `coordinator.py` | Physical continuation of an authenticated sensed nonlinear approach. | `boundary`, `common`, `contracts`, `evidence/records`, `mission/contact`, `mission/lifecycle`, +3 more | `service/jobs`, `studies` |
-| `journal.py` | Bind and authenticate the complete saved nonlinear hold journal. | `boundary`, `common`, `contracts`, `control/fallback`, `evidence/records`, `models/dynamics`, +1 more | `mission/lifecycle` |
-| `observers.py` | Causal navigation prediction and declared synthetic contact observations. | `common`, `contracts`, `mission/contact`, `mission/contact/sensing`, `models/dynamics`, `numpy`, +1 more | `coordinator` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `boundary.py` | Checks the evidence of arrival and returns the recorded inertial state at the end of the approach. | `common`, `contracts`, `control/fallback`, `control/terminal`, `evidence/records`, `mission/contact`, +4 more | `coordinator`, `journal`, `mission` |
+| `contracts.py` | Shared checks and the source hash of the completion code. | `common`, `control/fallback` | `boundary`, `coordinator`, `journal`, `mission/lifecycle`, `mission/lifecycle/environment`, `observers` |
+| `coordinator.py` | Continues a verified approach with attitude replay, contact, detumbling and disposal. | `boundary`, `common`, `contracts`, `evidence/records`, `mission/contact`, `mission/lifecycle`, +3 more | `service/jobs`, `studies` |
+| `journal.py` | Checks the saved hold journal and yields one verified hold at a time. | `boundary`, `common`, `contracts`, `control/fallback`, `evidence/records`, `models/dynamics`, +1 more | `mission/lifecycle` |
+| `observers.py` | Attitude prediction from past navigation and simulated contact sensors with fixed bias. | `common`, `contracts`, `mission/contact`, `mission/contact/sensing`, `models/dynamics`, `numpy`, +1 more | `coordinator` |

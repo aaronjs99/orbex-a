@@ -156,12 +156,23 @@ $$
 \tag{6}
 $$
 
-The contractor retains all unresolved and unevaluated boxes when its work
-budget ends. Their outer hull, intersected with the prior box, narrows the
-$\alpha$ and $\beta$ intervals; $\epsilon$ is narrowed separately, from the $q=0$
-observations. Each point estimate is the midpoint of its retained interval.
-Consequently nested boxes preserve every parameter consistent with the declared
-nonlinear flow and measurement bounds, conditional on the enclosure
+The same rule compares the proven endpoint of the target's own orbit with the
+target's observation box. The contractor retains all unresolved and unevaluated
+boxes when its work budget ends. Their outer hull, intersected with the prior box,
+narrows the $\alpha$ and $\beta$ intervals; $\epsilon$ is narrowed separately, from
+the $q=0$ observations. Each point estimate is the midpoint of its retained
+interval.
+
+Equation (6) treats every hold alone. The shipped study profile selects the policy
+`linked-affine-window-v1` instead. It carries each proven endpoint into the next
+contiguous hold of a window of eight holds, and it assumes that the unknown actuator
+error of a chaser stays the same over the window. It may split the set of possible
+actuator errors into cells. A candidate is excluded only if, for one chaser, the
+target sequence or every cell is proven inconsistent with the observations; see
+[the nonlinear mission](nonlinear-mission.md).
+
+With either policy, nested boxes preserve every parameter consistent with the
+declared nonlinear flow and measurement bounds, conditional on the enclosure
 arithmetic. A retained parameter need not fit every observation: interval
 over-approximation can prevent exclusion. This guarantee concerns the declared
 nonlinear plant and its disturbance, input and timing bounds; it is not a theorem
@@ -222,6 +233,9 @@ Equation (9) alone does **not** justify holding equation (8) between samples.
 ## 5. Derived correction for held ancillary feedback
 
 This section gives the bounded-term correction used by the revised controller.
+It assumes that the feedback uses the exact state. The mission's feedback uses a
+bounded observation, which adds measurement terms to the reserve and the forcing;
+[the sensed tube](sensed-tube.md) derives them.
 The outer interval width is $h>0$ and the maximum feedback hold is $\tau>0$, both
 in radians. Bandwidth is constant on that outer interval. The candidate peak
 half-widths $\bar\Phi,\bar\Omega$ enclose the comparison over it. The matrices
@@ -241,10 +255,13 @@ R_u=(\bar A+\delta_A)E+\Lambda\bar V+\kappa\bar\Phi.
 \tag{10}
 $$
 
-The reserve includes nominal drift cancellation, sliding position feedback,
-the uncertain-error term, and bandwidth damping. Nominal controls must satisfy
-$u_{\min}+R_u\le u_{\rm nom}\le u_{\max}-R_u$. An empty interval is infeasible;
-saturating a controller that requires more reserve does not preserve its proof.
+The reserve includes nominal drift cancellation, the sliding-gain feedback
+$\Lambda e_v$, the uncertain-error term, and bandwidth damping. Nominal controls
+must satisfy $u_{\min}+R_u\le u_{\rm nom}\le u_{\max}-R_u$. An empty interval is
+infeasible; saturating a controller that requires more reserve does not preserve its
+proof. In the mission, $\eta$ is the declared actuator error, 300 m/rad² per axis,
+plus the configured numerical reserve. The planner also subtracts this actuator
+error from both input limits, so the delivered input stays inside them.
 
 Before a hypothetical first tube exit, define derivative bounds $D_v,D_e,D_s$
 for velocity error, complete error and sliding error:
@@ -305,36 +322,53 @@ comparisons is monotone, so endpoint peak constraints suffice for their stage
 peaks. The runtime reuses the **stored solved** forcing, peaks, hold width and
 reserve, with a preflight consistency check before applying any input.
 
-The original continuous-only formula has a concrete counterexample at the
-default hold: in the circular orbit-normal mode, choose position error 0.003 m,
-anomaly-velocity error −0.058 m/rad, layer width 0.002 m/rad, sliding gain 20/rad,
-bandwidth 80/rad and hold $\pi/(200\cdot32)$ rad. The initial sliding error is
-on its allowed boundary. Exact held motion exceeds the old next envelope by
-$8.8961\times10^{-7}$ m/rad. The corrected bound contains it. This disproves a
-general transfer from continuous feedback; it does not assert that a particular
-historical mission left its tube.
+The original continuous-only formula has a concrete counterexample. In the circular
+orbit-normal mode, choose position error 0.003 m, anomaly-velocity error
+−0.058 m/rad, layer width 0.002 m/rad, sliding gain 20/rad, bandwidth 80/rad,
+additional acceleration bound $\eta=10^{-5}$ m/rad² and hold $\pi/(200\cdot32)$ rad.
+The initial sliding error is on its allowed boundary. Even with no disturbance acting,
+the exact held motion exceeds the old next envelope, which includes $\eta$, by
+$8.8961\times10^{-7}$ m/rad. The corrected bound, with a position half-width of
+0.003 m, contains it. This disproves a general transfer from continuous feedback; it
+does not assert that a particular historical mission left its tube.
 
 ## 6. Discretization and numerical claims
 
-The optimizer shoots one outer RK4 step; the executor propagates smaller held
-RK4 steps. The actual center used for feedback remains the persistent runtime
-nominal center. A recorded six-component center defect compares it to the
-optimizer's next node; its position and velocity components have different
-units. The old mixed Euclidean norm is a legacy diagnostic, not a physical
-distance or an enclosure-transfer theorem.
+The optimizer shoots one RK4 step over each outer interval. The executor does not
+reuse that step. It keeps its own nominal center and advances it over every held
+input with a certified enclosure of the continuous nominal flow. The next center is
+the midpoint of the endpoint enclosure. The recorded six-component center defect is
+the componentwise radius of that enclosure about the new center, with position part
+$\delta_p$ and velocity part $\delta_v$. The executor adds $\delta_p$ to $\Omega$
+and $\delta_v+\Lambda\delta_p$ to $\Phi$. It refuses the performance command if the
+defect exceeds its declared budget, or if the widened tube exceeds the solved stage
+peaks. The planner has already charged this budget to its tube at every feedback
+hold; [the sensed tube](sensed-tube.md) derives that reset forcing. The defect does
+not measure the distance to the optimizer's next node. Its position and velocity
+components have different units, so its Euclidean norm is only a diagnostic. After a
+fallback hold the center restarts at the midpoint of the navigation box, with tube
+widths taken from that box.
 
 The held-input comparison in section 5 is a continuous ODE inclusion result.
-Finite RK4 and host floating-point arithmetic introduce additional gaps.
+Finite RK4 steps and host floating-point arithmetic introduce additional gaps.
 The configured numerical reserve is an **assumed extra acceleration allowance**,
-not a derived global integration remainder. Successful dense replay and outward
-endpoint rounding support numerical implementation checks without making a
-machine-verified interval ODE certificate. A stronger certificate requires a
+not a derived global integration remainder. The executor bounds the evaluation
+error of each held performance command and refuses the command if that error
+exceeds the reserve. The executed center does not rely on the reserve: its
+endpoint is certified, and the defect enters the tube. A numerical plant replay
+that stays inside the tube supports the implementation; it is not a
+machine-verified enclosure of the actual motion. Such an enclosure requires a
 validated integrator or a proved local defect and propagation bound.
 
-The optional [validated-flow layer](continuous-safety.md) supplies that continuous
-ODE enclosure independently of the optimizer and dense RK4 replay. It does not
-retroactively validate an ordinary run that omitted the guard, or prove that the
-analytical relative model includes every environmental force.
+The [validated-flow layer](continuous-safety.md) supplies that continuous ODE
+enclosure independently of the optimizer and of the numerical plant replay.
+`ValidatedFlowEncloser` encloses the analytical relative model. The mission uses it
+for the nominal center above, through the
+[orbital hold service](orbital-held-flow.md). `NonlinearFlowEncloser` encloses the
+declared [nonlinear plant](nonlinear-navigation.md). The mission uses it for the
+motion of the plant, and admits a performance hold only if both enclosures are
+proven. Neither class validates a run that did not use it, or proves that its model
+includes every environmental force.
 
 ## 7. Geometry, whole-tube accuracy and terminal cost
 
@@ -351,21 +385,30 @@ $$
 
 For a fixed assigned side approach, its outward body normal is fixed. For the
 general side-or-cap union a separating normal is an optimization variable.
+A composite target, such as Envisat, has one separating normal for each component
+box at each node. The solver option `composite_geometry_mode` sets these normals.
+With `free`, the default, they are optimization variables. With
+`reference_corridor`, which the Envisat profile uses, they are fixed from the
+initial iterate of the solve, so a safe path around another face may be excluded.
 Equation (14) uses exact box support; replacing it by $\|\Omega\|_2$ would
 enclose the box in a ball and add avoidable conservatism. The optimizer remains
 nonconvex and local solver success is not global optimality.
 
-For two different chasers, let their nominal centers be $z_i,z_j$, their
-position radii be $r_i=\|\Omega_i\|_2,r_j=\|\Omega_j\|_2$, and their required
-separation be $d_{ij}$. The implemented sufficient node condition is
-$\|z_{pi}-z_{pj}\|_2\ge d_{ij}+r_i+r_j$. Fleet plans are sequential and
-prioritized, then jointly checked against both new tubes; they are not one
-globally optimized fleet NLP. The previous plan of a peer ends one node before
-the new horizon; it is continued at constant velocity to that node. Node and
-dense endpoint checks alone do not exclude collisions between samples. The
-optional validated-flow execution guard instead checks an enclosure of every
-complete held interval, including finite bus volumes and target rotation; see
-[continuous-motion safety](continuous-safety.md).
+For two different chasers, let their nominal centers be $z_i,z_j$, their position
+radii be $r_i=\|\Omega_i\|_2,r_j=\|\Omega_j\|_2$, and their required separation be
+$d_{ij}$. The implemented sufficient node condition is
+$\|z_{pi}-z_{pj}\|_2\ge d_{ij}+r_i+r_j$. Fleet planning does not solve one global
+NLP. With more than one planning worker (the default is eight), the chasers are
+planned in parallel, each against the other chasers' previous plans. With one worker
+they are planned in order, and each later chaser sees the new plans before it. A
+previous plan ends one node before the new horizon; it is continued at constant
+velocity to that node. A chaser without a plan is extrapolated at constant velocity. In
+both cases the mission then checks all new tubes together at the shared nodes before it
+accepts any of them. Checks at nodes and at integrator samples alone do not exclude
+collisions between samples. The mission therefore admits a performance command only
+after it proves an enclosure of the complete held interval, including finite bus
+volumes and target rotation; see [continuous-motion safety](continuous-safety.md) and
+[fleet fallback](fleet-fallback.md).
 
 For terminal accuracy, let $a_p=z_p-p_g$ and $a_v=z_v-v_g$ be nominal goal
 errors. The requested position and anomaly-velocity tolerances are
@@ -383,11 +426,18 @@ $$
 Require those bounds to be at most $\varepsilon_p,\varepsilon_v$. This is
 tighter than adding two norms and requires the entire tube to reach the
 specified pose tolerance. No reference shift asks the actual vehicle to reach
-the inward edge of a displaced tube. The implemented dwell rule requires
-consecutive admissible outer endpoints together with successful sampled safety
-checks. It is an acceptance rule. Persistent tracking uses a separate
-reference-centered terminal controller and explicit admissible-set membership;
-see [terminal tracking](terminal-tracking.md) and the
+the inward edge of a displaced tube.
+
+At each outer endpoint the runner adds the error bound of the observed goal to both
+norms before it compares them with the tolerances. It also requires a valid
+navigation estimate and a contact speed of at most 0.01 m/s;
+[fixed-deadline arrival](arrival-policy.md) lists every condition. The dwell rule
+counts consecutive admissible endpoints while docking, and a refused endpoint resets
+the count. A mission result is successful only if every executed hold is also
+certified and the sampled containment, clearance and spacing checks pass. This is an
+acceptance rule, not a proof that the fleet can stay there. Persistent tracking uses
+a separate reference-centered terminal controller and explicit admissible-set
+membership; see [terminal tracking](terminal-tracking.md) and the
 [eccentric rigid-target bound construction](physical-terminal.md).
 
 A symmetric nonzero free-flight tube centered on a solid surface necessarily
@@ -399,8 +449,8 @@ The running quadratic cost uses the outer-step factor $h$. Let $Q,R$ be running
 state/input weights, $A_d,B_d$ a frozen discrete model, and $P$ its local Riccati
 tail. The consistent construction is $P=\operatorname{DARE}(A_d,B_d,hQ,hR)$.
 DARE homogeneity gives $P=h\operatorname{DARE}(A_d,B_d,Q,R)$. Omitting $h$
-overweights the tail by $1/h$, about 63.662 at the paper profile's step and
-1000 at the Envisat profile's 0.001 rad step. A stronger tail can be intentional
+overweights the tail by $1/h$: about 63.662 for a step of $\pi/200$ rad, and 1000
+for the Envisat profile's 0.001 rad step. A stronger tail can be intentional
 tuning, but should be an explicit multiplier. This local
 penalty supplies no terminal invariance theorem for the moving nonlinear task.
 
@@ -413,14 +463,14 @@ penalty supplies no terminal invariance theorem for the moving nonlinear task.
 | Contractor preserves consistent parameters | Conditional on the declared continuous nonlinear plant, its held-input flow enclosure, measurement boxes and enclosure arithmetic. |
 | Nodewise tube/target exclusion and pair separation | Sufficient geometry constraints at checked nodes, subject to feasible numerical solution. |
 | Whole-tube standoff tolerance at accepted endpoints | Direct component-box bound, conditional on error containment; consecutive endpoints are explicitly counted. |
-| Fixed-deadline whole-tube arrival | The runner anchors an immutable absolute deadline when every nominal centre comes within the activation distance; every later horizon carries whole-tube terminal constraints from that deadline on. Actual endpoint gates remain separate; this does not guarantee that a local NLP succeeds. |
+| Fixed-deadline whole-tube arrival | During docking, the runner anchors an immutable absolute deadline at the first update where every nominal center is within the activation distance of its previewed goal. Every plan from that update on carries whole-tube terminal constraints at its nodes at or after the deadline. Actual endpoint gates remain separate; this does not guarantee that a local NLP succeeds. |
 | Numerical mission completion | Evidence for each saved run and its exact source/configuration; not a universal theorem. |
 | Continuous held-input orbital flow and finite-body collision exclusion | Implemented Arb Picard enclosures and swept separating geometry. Conditional on the declared initial/model/input/clock/target-pose bounds; unresolved holds refuse execution. An RK4 trajectory is not substituted for this certificate. |
 | Admissible continuation on performance-solver failure | Implemented stored backup-chain supervisor. Admission requires swept safety and a successor enclosure inside the next certified entry set. Request/flow/geometry identities are bound together; stale or incomplete certificates refuse admission. |
 | Robust reference-centered terminal tracking | Exact rational sufficient conditions establish invariance over their declared scope. Eccentric-orbit and rigid-target coefficient bounds are derived continuously on a finite anomaly domain. Entry membership is mandatory; ordinary endpoint dwell does not imply it. |
-| Recursive feasibility of every nonlinear performance optimization | Not claimed. The continuation supervisor preserves an already certified backup; it does not prove that every GEKKO problem has a feasible solution or that the ordinary approach has such a backup. |
-| Preserved eight-agent joint tail and physical-terminal successor | A source-bound saved candidate passed a separate full-prior 352-hold swept-set proof and all eight complete endpoint boxes strictly enter the declared midpoint terminal region. This finite prospective post-hoc proof does not wire an operational fallback into the ordinary mission. |
-| Attachment, detumbling and orbital delivery | Implemented distinct physical stages with finite-bus/reach/attitude gates, inelastic momentum balance, external nozzle forces, propellant depletion and descending entry-event localization. Successful runs establish numerical evidence under the recorded representative assumptions. |
+| Recursive feasibility of every nonlinear performance optimization | Not claimed. The continuation supervisor preserves an already certified backup; it does not prove that every GEKKO problem has a feasible solution, or that a new backup can always be prepared before the stored one ends. |
+| Preserved eight-agent joint tail and physical-terminal successor | A source-bound saved candidate passed a separate full-prior 352-hold swept-set proof and all eight complete endpoint boxes strictly enter the declared midpoint terminal region. This finite prospective post-hoc proof is separate from the [operational fallback](fleet-fallback.md) that the mission stores. |
+| Attachment, detumbling and orbital delivery | Implemented distinct physical stages with finite-bus/reach/attitude gates, finite compliant contact, a finite load-bounded lock, external nozzle forces, propellant depletion and descending entry-event localization. Successful runs establish numerical evidence under the recorded representative assumptions. |
 | Real-time eight-agent execution, sensing accuracy, physical release/contact and atmospheric demise | Require separate engineering or experimental evidence. Offline simulation and interval arithmetic do not establish these properties. |
 
 ### How the proof and execution boundaries fit together
@@ -433,23 +483,30 @@ motion bound; a numerical quaternion integrator alone does not supply that proof
 
 The continuation layer is deliberately stricter than a collision check. Before
 admitting a performance command, it proves both the current swept interval and
-membership of its successor in a stored admissible continuation. A rejected,
-malformed or failed performance solve therefore selects the previously certified
-backup. This conditional recursive safety argument applies only after a valid
-backup chain has been admitted. `CompositeSweptCollisionGuard` on an ordinary approach
-does not manufacture that chain: a solver failure there preserves the last
-committed evidence and reports failure.
+membership of its endpoint in the entry region of a complete successor fallback. A
+rejected, malformed or failed performance solve therefore selects the fallback
+that is already admitted. This conditional recursive safety argument applies only
+after a valid fallback has been admitted; the mission refuses to move without one.
+It covers the finite window of that fallback. A swept collision guard alone does
+not supply a fallback. `PhysicalTerminalRunner` checks each terminal hold with
+such a guard, `CompositeSweptCollisionGuard` for a composite target. It stores no
+fallback: a refused hold ends that stage, keeps the last committed endpoint and
+reports the refusal. This runner serves the
+[optional analytical path](mission-lifecycle.md#optional-analytical-terminal-handoff);
+the nonlinear mission does not use it.
 
-The terminal layer measures error relative to the physical reference, rather
-than the last MPC shooting center. Its finite-domain construction bounds orbital
+The terminal layer measures error relative to the physical reference, rather than
+the last MPC shooting center. Its finite-domain construction bounds orbital
 coefficients and their derivatives with Arb and uses rotation-invariant port
 distances. Cylinder terminal bounds retain the scalar first-exit spin comparison.
 Composite terminal bounds select the tighter of an energy comparison and an
-independently validated scalar first-exit bound; the composite approach rotation
-rate uses the energy and orbital-clock certificate. It checks
-held-feedback forcing, input authority, whole-box pose tolerance and finite-body
-geometry together. Membership of the real endpoint enclosure is checked against
-the declared reference-evaluation box; the implementation never projects a
+independently validated scalar first-exit bound. The swept collision check of a
+terminal hold takes its target rotation rate from the same certificate. That rate is
+$1+\bar\omega/\nu_{\min}$ rad per radian of anomaly, where $\bar\omega$ is the spin
+bound in rad/s and $\nu_{\min}$ the smallest orbital anomaly rate. The terminal
+layer checks held-feedback forcing, input authority, whole-box pose tolerance and
+finite-body geometry together. Membership of the real endpoint enclosure is checked
+against the declared reference-evaluation box; the implementation never projects a
 refused endpoint into the set.
 
 The componentwise composite construction additionally uses full-inertia
@@ -461,11 +518,13 @@ See [physical terminal bounds](physical-terminal.md),
 [authenticated orbital endpoints](orbital-held-flow.md). The saved joint-tail
 proof transports the original spin enclosure to its successor without a future
 spin measurement. It does not retroactively establish that a backup was available
-when the original mission executed, or prove general recursive feasibility.
+when the original mission executed, or prove general recursive feasibility. No run
+name is recorded for that proof, and the repository does not contain its files.
 
-The matched empirical study uses an independently fixed prior, compact physical
-deployment and the same truth/reference for adaptive, genuinely frozen-belief,
-and fixed-bandwidth cases. Numerical failures and measured offline deadline
-misses remain outcomes. A separate source cohort is required after a backend
-repair, so an improved solver is not confused with an adaptation benefit. See
-[the research review](research-review.md) and the saved source-qualified report.
+The matched empirical study has four arms: adaptive or frozen belief, each with
+dynamic or fixed bandwidth. All arms of one case use the same declared prior,
+payload deployment, simulated truth and reference orbit. A frozen arm keeps its
+prior drag intervals. Numerical failures and measured offline deadline misses
+remain outcomes. A separate source cohort is required after a backend repair, so
+an improved solver is not confused with an adaptation benefit. See
+[the research review](research-review.md) for the recorded comparisons.

@@ -3,19 +3,35 @@
 ## Verdict
 
 **Pass with stated conditions for the continuous affine model and a supplied
-held candidate.** `proofs/reachability.py` provides a validated flow bridge,
-including numerical rounding and the complete intersample motion. A successful
-flow certificate is independent of the executor's RK4 approximation. A
+held candidate.** A hold is an interval in which the commanded acceleration stays
+constant. `proofs/reachability.py` encloses the complete motion during one hold,
+between the samples as well, and includes numerical rounding. A successful flow
+certificate is independent of the executor's numerical plant integration. A
 successful collision certificate separates that whole flow from declared
 occupied geometry. The guard establishes admissibility of a particular hold;
 existence of an admissible backup and recursive feasibility require additional
-conditions described below.
+conditions described below. File names in this guide are relative to `scripts/`,
+the folder of the `orbexa` package.
 
-The optional dependency is `python-flint` (the bounded examples used version
-0.8.0 on CPython 3.11, Windows x64). Imports remain lazy. Missing arithmetic
-returns `UNAVAILABLE`; exhausted resources, unresolved domains and failed
-separation return `UNRESOLVED`. Neither permits execution. Unexpected program
-exceptions propagate. No failure is converted to a positive certificate.
+The terminal runner in `mission/approach/terminal/execution.py` encloses every hold
+with `ValidatedFlowEncloser.enclose_orbital` and checks the result with a collision
+guard before it moves the chasers. `SweptCollisionGuard`, described here, separates the
+chasers from a cylinder. For a target made of several solids, such as Envisat, the
+runner uses `CompositeSweptCollisionGuard` from `proofs/geometry.py`. The guide
+`composite-continuous-safety.md` describes that guard. The nonlinear mission uses the
+same flow enclosure for the nominal centers of its tubes, through `proofs/orbital.py`.
+The chasers of that mission have a separate nonlinear enclosure in
+`proofs/nonlinear.py`.
+
+A flow certificate has the status `PROVEN`, `UNRESOLVED` or `UNAVAILABLE`. A
+collision certificate has the status `PROVEN_SAFE`, `UNRESOLVED` or `UNAVAILABLE`.
+Only `PROVEN` and `PROVEN_SAFE` permit the checked hold. The Arb interval arithmetic
+comes from the optional package `python-flint`, which the `certification` extra
+installs. The code imports it only when a proof starts. (The bounded examples below
+used version 0.8.0 on CPython 3.11, Windows x64.) A missing package gives
+`UNAVAILABLE`; exhausted resources, unresolved domains and failed separation give
+`UNRESOLVED`. Unexpected program exceptions propagate. No failure is converted to a
+positive certificate.
 
 ## Conventions and assumptions
 
@@ -46,11 +62,11 @@ The certificate is conditional on all of the following premises:
 
 For a trajectory spanning several holds, initialize each successor from its
 predecessor's **certified endpoint box**, or intersect that box with a new
-measurement box known to contain the true state. Resetting to an RK4 point at
-every hold establishes isolated statements about different initial states; it
-does not establish one continuous trajectory. A numerical parameter contractor
-for an RK4 map cannot establish the continuous-model parameter premise without
-a separately valid model-mismatch bound.
+measurement box known to contain the true state. Resetting to a numerically
+integrated point at every hold establishes isolated statements about different
+initial states; it does not establish one continuous trajectory. A method that
+narrows the parameter box with a discrete numerical map cannot establish the
+continuous-model parameter premise without a separately valid model-mismatch bound.
 
 ## Symbol, shape, unit, and frame table
 
@@ -78,9 +94,9 @@ a separately valid model-mismatch bound.
 
 | Location | Claimed step | Status | Issue or required condition | Correction |
 |---|---|---|---|---|
-| `_exact`, `_ArbArithmetic.scalar` | Interpret supplied floating values | Valid | Float means its exact binary rational value, not an intended decimal | Strings or `Fraction` express exact decimal/rational bounds |
-| `_ArbArithmetic.interval` | Enclose all parameter/clock values | Valid under condition | Arb's ball operations obey containment semantics | Midpoint/radius rounding is included by Arb |
-| `enclose_orbital` | Enclose every orbital coefficient | Valid under condition | Positive denominator and h² over the complete domain | Evaluate sin, cos, exp and nonlinear parameter products as balls |
+| `_exact`, `_ArbArithmetic.scalar` in `common/intervals.py` | Interpret supplied floating values | Valid | Float means its exact binary rational value, not an intended decimal | Strings or `Fraction` express exact decimal/rational bounds |
+| `_ArbArithmetic.interval` in `common/intervals.py` | Enclose all parameter/clock values | Valid under condition | Arb's ball operations obey containment semantics | Midpoint/radius rounding is included by Arb |
+| `_orbital_coefficients`, called by `enclose_orbital` | Enclose every orbital coefficient | Valid under condition | Positive denominator and h² over the complete domain | Evaluate sin, cos, exp and nonlinear parameter products as balls |
 | `_picard` | Prove continuous swept containment | Valid under condition | Strict componentwise self-inclusion | Check `contains_interior`, not agreement between sample values |
 | `_integrate` | Compose continuous endpoint boxes | Valid under condition | Complete finite partition, no unproved gap | Exact rational durations and finite adaptive subdivision |
 | `_target_segment` | Separate the rotating finite target | Valid under condition | Declared pose/rate/geometry bounds | Include matrix error, complete rotation reserve and translation reserve |
@@ -89,8 +105,8 @@ a separately valid model-mismatch bound.
 
 ## First consequential error addressed
 
-A sampled RK4 trajectory, even one with small steps and safe endpoints, has an
-unproved integration remainder and can miss an intersample collision. Bounds
+A sampled numerical trajectory, even one with small steps and safe endpoints, has an
+unproved integration remainder and can miss a collision between two samples. Bounds
 on its difference from another sampled trajectory do not repair that gap.
 This module uses a continuous integral inclusion instead. It changes neither
 the optimizer nor the executor's numerical integrator; their outputs may
@@ -107,7 +123,7 @@ gamma the drag difference and d the relative damping coefficient. Their
 definitions, including the eccentricity dependence of h, are
 
 ```math
-h^2 = mu a (1-e^2),\qquad
+h^2=\mu a(1-e^2),\qquad
 E=\exp(2\alpha q),\qquad D=E+e\cos(q-q_0),
 ```
 
@@ -168,13 +184,16 @@ X_{next}=X+\delta F(Y).
 ```
 
 This includes all local integration error without estimating an RK4 or Taylor
-remainder. It is conservative first-order interval integration. Failed
-self-inclusion triggers exact halving; a successful step may grow again, up
-to `max_step`. The remaining exact duration is evenly partitioned to avoid a
-spurious sub-machine-size final tail. `min_step`, `max_substeps` and a finite
-Picard iteration limit bound the work. Exhaustion returns no usable endpoint.
-Strict padding and inflation only propose a candidate Y; they are never
-substitutes for the inclusion predicate.
+remainder. It is conservative first-order interval integration. If self-inclusion
+fails, or if the orbital denominator is not proved positive, the code divides the
+substep by two in exact arithmetic. After a successful step, the width may grow again,
+up to `max_step`. The remaining exact duration is divided into equal parts. Otherwise
+a last part shorter than `min_step` could remain. `min_step`, `max_substeps` and a
+finite Picard iteration limit bound the work. Exhaustion returns no usable endpoint.
+`ReachabilityConfig` holds these settings. By default, a substep lies between 1e-12 and
+0.002 rad, a hold takes at most 4096 substeps, one attempt takes at most 16 Picard
+iterations, and Arb computes with 128 bits. Strict padding and inflation only propose a
+candidate Y; they are never substitutes for the inclusion predicate.
 
 When the actual stop time is uncertain, the terminal box is the union of
 validated partial-step integral boxes over all elapsed times in H. The swept
@@ -183,7 +202,7 @@ the supplied initial box.
 
 Let nu denote the positive anomaly rate and v_t the LVLH coordinate derivative
 with respect to seconds. The optional physical-velocity and elapsed-time
-enclosures use
+enclosures, `swept_physical_velocity` and `elapsed_seconds`, use
 
 ```math
 \nu=\frac{h\exp(-\alpha q)}{r_o^2},\qquad
@@ -191,7 +210,9 @@ v_t=\nu v,\qquad dt/dq=1/\nu.
 ```
 
 The reported physical velocity is a coordinate derivative in LVLH. It is not
-an inertial relative velocity without the frame-rotation term.
+an inertial relative velocity without the frame-rotation term. When `enclose_orbital`
+reports `elapsed_seconds`, the lower end is always 0, so only the upper end bounds the
+hold in seconds.
 
 ### Swept target separation
 
