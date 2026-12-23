@@ -13,11 +13,11 @@ every export.
 | `image-viewer.js` | Dialog that enlarges a figure. | none | `app.js`, `theory.js` |
 | `index.html` | Markup of the Studio page. | `app.js`, `studio.css`, `theory-figures.css`, `vendor/` | `cli`, `figures/publishing` |
 | `lifecycle-scene.js` | 3D contact and attached-flight view from saved poses. | `mission-timeline.js`, `spacecraft.js`, `vendor/` | `app.js`, `lifecycle.js` |
-| `lifecycle.html` | Markup of the attached-flight page. | `lifecycle.js`, `studio.css`, `vendor/` | `app.js` |
+| `lifecycle.html` | Markup of the attached-flight page; the Studio shows it in a frame when a lifecycle record has no finite-contact data. | `lifecycle.js`, `studio.css`, `vendor/` | `app.js` |
 | `lifecycle.js` | Attached-flight page logic: assembly and orbit views of one saved record. | `lifecycle-scene.js`, `mission-timeline.js`, `recorder.js`, `spacecraft.js`, `vendor/` | `lifecycle.html` |
-| `live-client.js` | Connection and controls for the loopback live service. | `service` | `app.js` |
+| `live-client.js` | Connection to the live service on this computer, and its controls. | `service` | `app.js` |
 | `mission-timeline.js` | Approach, contact and attached-flight samples on one clock. | none | `app.js`, `lifecycle-scene.js`, `lifecycle.js`, `scene.js` |
-| `recorder.js` | Scene video recording with source provenance, and its local download. | none | `app.js`, `lifecycle.js` |
+| `recorder.js` | Records a scene as a captioned video that the browser downloads, and describes it: the frames drawn, the SHA-256 of the video, and the source digests that the page supplies. | none | `app.js`, `lifecycle.js` |
 | `scene.js` | 3D approach view: target, chasers, paths, tubes and cameras. | `mission-timeline.js`, `spacecraft.js`, `vendor/` | `app.js` |
 | `spacecraft.js` | Target models and the star background. | `vendor/` | `lifecycle-scene.js`, `lifecycle.js`, `scene.js` |
 | `studio.css` | Styles of the Studio, attached-flight and theory pages. | none | `figures/publishing`, `index.html`, `lifecycle.html` |

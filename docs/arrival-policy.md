@@ -7,11 +7,14 @@ every plan. A fixed deadline cannot.
 
 ## Anchoring
 
-The runner anchors the deadline at the first docking update where every
-chaser's nominal centre is within the declared activation distance
-(`options.terminal_activation_distance_m` in the study JSON) of its previewed
-docking position. Let $q_a$ be the observed exact anomaly at that update, $N$ the
-number of docking horizon nodes and $h$ the outer step `anom_step`. The deadline is
+The mission changes from rendezvous to docking when the staged routes have ended
+and every chaser passes the staging checks
+(`CompositeDeploymentPolicy.select_phase`). The runner anchors the deadline at the
+first docking update where every chaser's nominal centre is close enough to its
+previewed docking position. The limit is the declared activation distance,
+`options.terminal_activation_distance_m` in the study JSON. Let $q_a$ be the observed
+exact anomaly at that update, $N$ the number of docking horizon nodes and $h$ the
+outer step `anom_step`. The deadline is
 
 $$q_D=q_a+(N-1)h.$$
 
@@ -55,13 +58,15 @@ After each committed update, the runner evaluates $D_p$ and $D_v$ at the endpoin
 against the observed goal and adds that goal's error bounds. The endpoint is
 admissible when the deadline is anchored, the navigation estimate is valid, both
 sums are within the docking tolerances, the anomaly-rate bound times their total
-is at most 0.01 m/s, and the contact-speed check passes.
+is at most 0.01 m/s, and the contact-speed and reach checks pass.
 
 The first admissible endpoint is the whole-set entry, which must come by $q_D$.
 The approach completes after `terminal_dwell_updates` consecutive admissible
-endpoints, which can be before the deadline. An endpoint lost before $q_D$ only
-restarts that count. A late entry, or an inadmissible endpoint at or after $q_D$,
-records `ARRIVAL_DEADLINE_MISSED` and ends the run as a failure.
+endpoints. This can be before the deadline when that count is smaller than $N-1$.
+The shipped study uses $N=6$ and a count of 5, so its earliest completion is at
+$q_D$ itself. An endpoint lost before $q_D$ only restarts the count. A late entry,
+or an inadmissible endpoint at or after $q_D$, records `ARRIVAL_DEADLINE_MISSED`
+and ends the run as a failure.
 
 ## Records and limits
 

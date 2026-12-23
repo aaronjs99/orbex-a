@@ -1,16 +1,21 @@
 # `estimation/navigation`
 
-Sensor sampling, delivered packets and bounded navigation filtering.
+Simulated sensors, their packets and the filter that keeps a box around each state. A
+packet is one measurement with its error bound and the times at which it was taken and
+delivered. The boxes contain the true state while the declared noise and motion bounds
+are valid. A hold is the interval in which a chaser keeps one command. See
+[nonlinear navigation](../../../docs/nonlinear-navigation.md).
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `boxes.py` | Exact navigation box intersection and numerical representatives. | `common` | `estimation/adaptation`, `estimation/membership`, `filter`, `mission/execution`, `mission/online`, `records` |
-| `filter.py` | Bounded navigation consuming declared priors, proved flow and packets. | `boxes`, `common`, `control/fallback`, `models/dynamics`, `moments`, `proofs`, +2 more | `mission` |
-| `moments.py` | Exact acceleration-history moment indexing for navigation queries. | `common`, `proofs` | `filter` |
-| `noise.py` | Versioned physical-time common random field for synthetic sensor studies. | `numpy` | `records`, `sensors` |
-| `records.py` | Immutable processed sensor declarations, packets and navigation products. | `boxes`, `common`, `models/dynamics`, `noise`, `proofs` | `cli`, `filter`, `mission`, `mission/online`, `mission/safety`, `sensors`, +1 more |
-| `sensors.py` | Truth-side bounded sensor sampling with versioned draw ordering. | `common`, `models/dynamics`, `noise`, `numpy`, `proofs`, `records`, +1 more | `mission` |
-| `target_pose.py` | Source-bound target ephemeris inference and delayed pose propagation. | `common`, `models/dynamics`, `numpy`, `proofs`, `python-flint`, `scipy` | `estimation/adaptation`, `filter` |
-| `visibility.py` | Line-of-sight and field-of-view gating of target observations. | `models/geometry`, `numpy` | `mission`, `sensors` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `boxes.py` | Exact intersection of two interval boxes, and the midpoint of a box as floats. | `common` | `estimation/adaptation`, `estimation/membership`, `filter`, `mission/execution`, `mission/online`, `records` |
+| `filter.py` | Keeps a box around every relative state and around the target state. Proved bounds on the motion in a hold move the boxes, and packets narrow them. | `boxes`, `common`, `control/fallback`, `models/dynamics`, `moments`, `proofs`, +2 more | `mission` |
+| `moments.py` | Running sums of the acceleration bounds of past holds, for velocity bounds between two position fixes. | `common`, `proofs` | `filter` |
+| `noise.py` | Random draws fixed by seed, physical time bin, spacecraft and channel, so that paired runs see the same noise; the sensor profile selects them with the policy `physical-slot-keyed-v1`. | `numpy` | `records`, `sensors` |
+| `records.py` | Immutable sensor profile, sensor packet and navigation estimate. | `boxes`, `common`, `models/dynamics`, `noise`, `proofs` | `cli`, `filter`, `mission`, `mission/online`, `mission/safety`, `sensors`, +1 more |
+| `sensors.py` | Simulated satellite navigation (GNSS), range and bearing, and target pose packets, made from truth with bounded noise, delay and dropouts. | `common`, `models/dynamics`, `noise`, `numpy`, `proofs`, `records`, +1 more | `mission` |
+| `target_pose.py` | Target state box from a chaser's GNSS packet and its relative state box, and target attitude carried from acquisition to a later time. | `common`, `models/dynamics`, `numpy`, `proofs`, `python-flint`, `scipy` | `estimation/adaptation`, `filter` |
+| `visibility.py` | Decides from line of sight and field of view whether a chaser sees the target, and records the gaps. | `models/geometry`, `numpy` | `mission`, `sensors` |

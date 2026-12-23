@@ -1,21 +1,25 @@
 # `mission`
 
-Mission stages and their orchestration: approach, contact, attached flight and lifecycle.
+Runs the mission. `runner.py` runs the approach of all chasers. `lifecycle/` continues a
+successful approach through contact, attached flight and disposal to the entry
+interface, the declared altitude at which the simulation stops. See
+[the nonlinear mission guide](../../docs/nonlinear-mission.md).
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `approach/` | Approach-stage models, deployment, references, attitude and terminal handoff. | `common`, `control/mpc`, `control/terminal`, `control/tubes`, `estimation/adaptation`, `evidence/records`, +11 more | `mission`, `mission/contact`, `mission/execution`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/records`, +1 more |
-| `attached/` | Assembled-spacecraft flight after attachment. | `common`, `mission/contact`, `mission/contact/dynamics`, `mission/lifecycle/environment`, `models/dynamics`, `numpy`, +3 more | `mission/approach/physical`, `mission/contact`, `mission/contact/dynamics`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/lifecycle/environment` |
-| `contact/` | Finite contact, capture and lock. | `common`, `mission/approach/terminal`, `mission/attached/assembly`, `mission/lifecycle/environment`, `models/dynamics`, `models/geometry`, +4 more | `mission/approach/physical`, `mission/approach/terminal`, `mission/attached/assembly`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/lifecycle/environment`, +1 more |
-| `coordination/` | Multi-chaser coordination. | `common/geometry`, `matplotlib`, `numpy`, `scipy` | none |
-| `execution/` | Held-command admission, physical commit and sensing delivery for each hold. | `common`, `control`, `control/fallback`, `control/tubes`, `estimation/membership`, `estimation/navigation`, +7 more | `mission` |
-| `lifecycle/` | Mission lifecycle from approach boundary to entry interface. | `common`, `common/io`, `control/fallback`, `control/terminal`, `evidence/records`, `mission/approach/physical`, +14 more | `mission`, `mission/attached`, `mission/attached/assembly`, `mission/contact`, `mission/contact/lock`, `service/jobs`, +1 more |
-| `online/` | Independent online execution: clocks, worker planning and observation. | `common`, `control/fallback`, `estimation/navigation`, `mission/safety`, `proofs` | none |
-| `records/` | Mission records collected during execution: per-chaser arrays and the nonlinear recorder. | `control/fallback`, `control/tubes`, `estimation/adaptation`, `evidence/projections`, `evidence/records`, `mission/approach`, +2 more | `mission` |
-| `rendezvous/` | Rendezvous routes around the target. | `models/geometry`, `numpy`, `scipy` | `mission/approach/deployment` |
-| `safety/` | Finite fallback refuges, candidates and backup planning for the fleet. | `common`, `control/fallback`, `estimation/navigation`, `models/dynamics`, `models/geometry`, `numpy`, +3 more | `mission`, `mission/execution`, `mission/lifecycle/nonlinear`, `mission/online` |
-| `planning.py` | GEKKO ADTMPC adapter with explicit nonlinear regional residuals and sensing. | `common`, `control/tubes`, `mission/approach`, `models/dynamics`, `numpy`, `proofs` | `runner` |
-| `profile.py` | Explicit prospective cases for sensed, nonlinear multi-spacecraft missions. | `common`, `estimation/adaptation`, `estimation/navigation`, `mission/approach`, `mission/approach/deployment`, `mission/lifecycle/configuration`, +3 more | `cli`, `runner`, `service/jobs`, `studies` |
-| `runner.py` | Observation-driven nonlinear ADTMPC mission orchestration. | `common`, `control/fallback`, `control/terminal`, `control/tubes`, `estimation/adaptation`, `estimation/navigation`, +12 more | `service/jobs`, `studies` |
+| `approach/` | Approach stage: chaser and phase records, deployment, references, planning, safety margins, attitude replay and terminal handoff. | `common`, `control/mpc`, `control/terminal`, `control/tubes`, `estimation/adaptation`, `evidence/records`, +11 more | `mission`, `mission/contact`, `mission/execution`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/records`, +1 more |
+| `attached/` | Flight of the rigid assembly after attachment: detumbling, thruster allocation, attachment loads and disposal. | `common`, `mission/contact`, `mission/contact/dynamics`, `mission/lifecycle/environment`, `models/dynamics`, `numpy`, +3 more | `mission/approach/physical`, `mission/contact`, `mission/contact/dynamics`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/lifecycle/environment` |
+| `contact/` | Compliant contact, capture and the lock that makes fleet and target one rigid body. | `common`, `mission/approach/terminal`, `mission/attached/assembly`, `mission/lifecycle/environment`, `models/dynamics`, `models/geometry`, +4 more | `mission/approach/physical`, `mission/approach/terminal`, `mission/attached/assembly`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/lifecycle/environment`, +1 more |
+| `coordination/` | Task-allocation demonstration that the mission does not use. | `common/geometry`, `matplotlib`, `numpy`, `scipy` | none |
+| `execution/` | Executes each hold, the interval in which every chaser keeps one command: admission, truth motion, sensing and records. | `common`, `control`, `control/fallback`, `control/tubes`, `estimation/membership`, `estimation/navigation`, +7 more | `mission` |
+| `lifecycle/` | Continues a recorded approach through attitude replay, contact, detumbling and disposal to the entry interface. | `common`, `common/io`, `control/fallback`, `control/terminal`, `evidence/records`, `mission/approach/physical`, +14 more | `mission`, `mission/attached`, `mission/attached/assembly`, `mission/contact`, `mission/contact/lock`, `service/jobs`, +1 more |
+| `online/` | Optional online execution: clocks, a separate planning process and an observer; the mission runner does not use it. | `common`, `control/fallback`, `estimation/navigation`, `mission/safety`, `proofs` | none |
+| `records/` | Records collected during a run: per-chaser arrays and the mission recorder. | `control/fallback`, `control/tubes`, `estimation/adaptation`, `evidence/projections`, `evidence/records`, `mission/approach`, +2 more | `mission` |
+| `rendezvous/` | Matching of chasers to attachment patches, routes around the target's components and the carrier transfer. | `models/geometry`, `numpy`, `scipy` | `mission/approach/deployment` |
+| `safety/` | Builds the fleet's fallback plan: candidate routes to a refuge, force and fuel limits, and their proofs. | `common`, `control/fallback`, `estimation/navigation`, `models/dynamics`, `models/geometry`, `numpy`, +3 more | `mission`, `mission/execution`, `mission/lifecycle/nonlinear`, `mission/online` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `planning.py` | Planner of the mission: bounds the model error over the region of each chaser for its MPC problem, and can solve up to eight chasers at the same time. | `common`, `control/tubes`, `mission/approach`, `models/dynamics`, `numpy`, `proofs` | `runner` |
+| `profile.py` | Declared study options and truth cases, and the functions that build the clock, prior and deployment from them. | `common`, `estimation/adaptation`, `estimation/navigation`, `mission/approach`, `mission/approach/deployment`, `mission/lifecycle/configuration`, +3 more | `cli`, `runner`, `service/jobs`, `studies` |
+| `runner.py` | Runs the approach for one truth case and one arm (adaptive or frozen estimation, dynamic or fixed bandwidth): it builds every part and repeats planning, execution, sensing and recording until the approach ends. | `common`, `control/fallback`, `control/terminal`, `control/tubes`, `estimation/adaptation`, `estimation/navigation`, +12 more | `service/jobs`, `studies` |

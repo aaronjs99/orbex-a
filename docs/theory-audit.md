@@ -30,9 +30,11 @@ this document does not turn its sample counts into universal reliability.
   too. The supported interval model uses fixed semi-major-axis context.
 - For the hold-inclusion proof, the exact continuous ODE, coefficient/nominal
   enclosures, initial error containment and a valid disturbance bound are assumed.
-- Exact state/target observations, ideal full-axis actuation and one shared
-  anomaly clock are simulation assumptions. Solver computation does not advance
-  the simulated plant clock.
+- The same proof assumes exact state observations and ideal full-axis actuation.
+  The nonlinear mission simulates bounded sensor errors and bounded actuator gain,
+  tilt and bias errors, and its proofs carry the declared bounds.
+- All chasers and the target share one anomaly clock. In the offline mission
+  runner, solver computation does not advance the simulated plant clock.
 - A numerical residual tolerance is a consistency rule, not an interval proof.
 
 ## 3. Symbol, Shape, Unit, and Frame Table
@@ -67,28 +69,28 @@ and raw probes remain separate immutable work records.
 | `solvers/gekko/tube.py: stage tube equations` | Joint forcing, peak and reserve optimization | Valid under condition | Numerically feasible coupled equalities and inequalities. | Use the same solved stage vectors in every expression, retain initialization diagnostics and reject inconsistent outputs. |
 | `estimation/membership/nonlinear.py` | Budget exhaustion preserves consistent parameters | Valid under condition | Proven continuous held-input nonlinear flow enclosure, declared observation boxes, all unevaluated or unresolved candidates retained. | Preserve budget/hull logic and distinguish retained from uniquely identified. |
 | `estimation/adaptation/nonlinear.py` | Point estimate stays inside its membership interval | Valid | Each estimate is the midpoint of its retained interval; no point fit is performed. | None. |
-| `models/geometry/constraints.py: CylinderConstraint.margins` | Physical clearance units | Valid | Radial and axial margins now both lengths; their maximum is a conservative exclusion margin near a rim, not exact outside-rim Euclidean distance. | Replaced squared radial margin; independent geometric SDF remains separately reported. |
+| `models/geometry/constraints.py: CylinderConstraint.margins` | Physical clearance units | Valid | Radial and axial margins are both lengths; their maximum is a conservative exclusion margin near a rim, not exact outside-rim Euclidean distance. | Replaced squared radial margin. A composite target uses its own signed distance in `models/geometry/composite.py`. |
 | `solvers/gekko/tube.py: cylinder support` | Position box lies outside target at a node | Valid under condition | Proper rotation and unit separating normal; inflation/reserve consistent. | Use exact rotated-box support instead of a ball radius. |
 | `control/mpc/cost.py: local_terminal_cost` | Frozen discrete Riccati tail matches stage weights | Valid | Frozen local model; no invariant-set theorem. | Scale both DARE weights by the outer interval. State running cost ends before the terminal node; endpoint tube regularization remains explicit. |
 | `solvers/gekko/tube.py: terminal inequality` | Small physical tolerance is enforced meaningfully | Valid under condition | Dimensionless post-solve residual consistent with optimizer settings. | Normalize squared norm by squared tolerance; do not compare a square-meter residual to a generic length tolerance. |
-| `simulation/deployment*.py` | Compact launch reference avoids geometric conflict | Valid under condition | Finite initial pitch, cyclic order, shared proper rotation and safe radius. | Arc-gap proof plus current-state/tube corridor gate. This proves reference geometry, not actual trajectory feasibility. |
+| `mission/approach/deployment/component.py` and `mission/rendezvous/routes.py` | Compact release reference avoids geometric conflict | Valid under condition | Every close-route segment clears each inflated component. One chaser's reference moves at a time and keeps the declared pair distance plus both reference-tube radii. All routes share one proper rotation. The carrier transfer is screened against the target only at its start and end. | Numerical segment and stationary-peer screens, plus the current-state/tube staging gate in `component_policy.py`. This checks reference geometry, not actual trajectory feasibility. |
 | Dense/node obstacle and dwell checks | Continuous physical safety and future feasibility | Insufficient alone | Samples do not cover the complete hold or supply a safe successor. | Use the separate admitted certificate layers; do not infer them from sample density. |
-| `proofs/reachability.py` and `control/fallback/runtime.py` | Continuous orbital flow and swept finite-body exclusion | Valid under condition | Arb Picard enclosure, original prior, input/measurement/process/pose bounds and complete hold coverage. | Fail closed on unresolved or malformed certificates; bind flow/geometry/request identities and exact clock. |
-| `control/fallback/plan.py` | Solver-failure admissible continuation | Valid under condition | A complete backup chain is admitted before performance control; each successor lies in the next certified entry set. | Retain the stored command on failure/rejection. An ordinary approach stop or checkpoint restart is not this theorem. |
+| `proofs/reachability.py`, `proofs/nonlinear.py` and `control/fallback/runtime.py` | Continuous orbital flow and swept finite-body exclusion | Valid under condition | Arb Picard enclosure, original prior, input/measurement/process/pose bounds and complete hold coverage. | Fail closed on unresolved or malformed certificates; bind flow/geometry/request identities and exact clock. |
+| `control/fallback/plan.py` | Solver-failure admissible continuation | Valid under condition | A complete backup chain is admitted before performance control; each successor lies in the next certified entry set. | Retain the stored command on failure/rejection. The chain covers a finite anomaly window. A stopped approach or a checkpoint restart is not this theorem. |
 | `control/terminal/physical.py` and `mission/approach/terminal/execution.py` | Finite-domain reference-centered invariance | Valid under condition | Derived eccentric-orbit/rigid-target bounds, actuator/sensing assumptions and real entry-box membership. | Refuse nonmembers without state projection; certify held flow and whole-fleet swept geometry. |
-| `mission/contact/capture.py` and physical lifecycle | Attachment and subsequent disposal dynamics | Numerical model | Finite bus/reach/attitude/speed gates, known mass/inertia/nozzles and ideal inelastic latch. | Preserve actual physical states and failed stages; audit momentum, force/fuel and descending entry events. |
+| `mission/contact/capture.py` and physical lifecycle | Attachment and subsequent disposal dynamics | Numerical model | Finite bus/reach/attitude/speed gates, known mass/inertia/nozzles, finite compliant contact and a finite load-bounded lock. The ideal inelastic latch applies only when `CaptureOptions.idealized_instantaneous` is set. | Preserve actual physical states and failed stages; audit momentum, force/fuel and descending entry events. |
 
 ## 5. First Consequential Error
 
 The original comparison assumed cancellation updated continuously while the
 simulator held the computed feedback. Smaller holds reduce the error but do not
 make that substitution exact. A no-uncertainty example violated the original
-next sliding envelope even at the default hold width.
+next sliding envelope even at a hold of $\pi/(200\cdot32)$ rad.
 
-The subsequent implementation review exposed two numerical boundaries: a finite
-seed iteration could stop before a feasible NLP was attempted, and a squared
-terminal residual could accept a physical error larger than its millimeter
-tolerance. Seed failure now changes initialization only; normalized constraints
+The subsequent implementation review exposed two numerical boundaries: a finite seed
+iteration could stop before a feasible NLP was attempted, and a squared terminal
+residual could accept a physical error larger than its millimeter tolerance. In the
+repaired source, a seed failure changes initialization only; normalized constraints
 and stricter consistency checks preserve a meaningful acceptance scale.
 
 ## 6. Corrected Derivation
@@ -144,7 +146,7 @@ Independent bounded examples, executed outside the checkout, include:
 | Box support and terminal norm | Matched exhaustive corner calculations under a nontrivial rotation. |
 | DARE homogeneity | Scaling both weights scales the tail; floating discrepancy about $4\times10^{-14}$ in the bounded example. |
 | Slow seed witness | A positive fixed-point map with spectral radius 0.9886 has a finite solution despite 200-iteration nonconvergence; a forced finite initializer still allowed a fully constrained actual nonlinear solve. |
-| Compact deployment reference | Finite-separated 8-agent geometry retained 0.45 m minimum reference spacing; independent derivative checks covered transition knots and interiors. |
+| Compact deployment reference | The earlier arc reference, which is not in the current source, kept 0.45 m minimum spacing for eight finite agents; independent derivative checks covered transition knots and interiors. |
 
 Actual full mission results have their own saved source/configuration, outcomes
 and raw histories. Failed and interrupted qualification attempts are retained;
@@ -155,9 +157,10 @@ they are not relabeled as completed demonstrations.
 The physical-terminal bound construction received a separate ten-part review:
 orbital coefficients and derivatives, rigid-spin first exit, reference derivatives,
 held forcing, input reserve, tolerance, geometry, runtime enclosure and entry
-membership. A source-qualified initialized eight-port window exercised 204 held
-intervals and 1,632 continuously enclosed orbital flows. Initialization inside
-that set does not establish admission of a different approach endpoint.
+membership. An eight-port window with recorded source hashes started inside the
+terminal set. It exercised 204 held intervals and 1,632 continuously enclosed
+orbital flows. Initialization inside that set does not establish admission of a
+different approach endpoint.
 
 A separate actual Envisat approach subsequently reached five accepted terminal
 endpoints. Its literal final fleet passed fresh full-inertia midpoint admission
@@ -173,10 +176,17 @@ midpoint region after transporting the original spin enclosure. This is a
 prospective post-hoc proof, with no execution of that full stored tail and no
 retroactive or runtime fallback availability claim.
 
-The ordinary guarded approach still needs an already admissible backup before
-claiming continued physical safety after an NLP failure. Numerical checkpoint
-restart preserves evidence and state; it does not supply that control proof.
+No run name is recorded for the three results above, and the repository does not
+contain their files.
+
+The nonlinear mission does not move without an admitted finite fallback, and a
+failed performance solve selects that fallback. The fallback covers a finite
+anomaly window. It does not establish physical safety after that window ends.
+Numerical checkpoint restart preserves evidence and state; it does not supply
+that control proof.
+
 Sensed target bounds and disturbance reserves remain caller declarations, not
 measured properties. Solver-delay plant evolution, valve/pressure dynamics,
-uncertain release, latch loads and atmospheric demise require additional models
-or experiments. Arbitrary reserves and denser plots cannot replace them.
+uncertain release, the loads of a real latch and atmospheric demise require
+additional models or experiments. Arbitrary reserves and denser plots cannot
+replace them.

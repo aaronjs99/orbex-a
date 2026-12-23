@@ -1,13 +1,16 @@
 # `studies`
 
-Study arms: requests, execution, telemetry and metrics.
+Runs one arm (variant) of a declared study from a frozen copy of the source, and resumes
+it after an interruption. See
+[the nonlinear mission guide](../../docs/nonlinear-mission.md).
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `api.py` | Freeze and execute, or resume, one explicit prospective nonlinear study arm. | `common`, `evidence`, `execution`, `request` | `cli` |
-| `execution.py` | Execution lifecycle for one already frozen nonlinear study arm. | `common`, `estimation/navigation`, `evidence`, `evidence/records`, `metrics`, `mission`, +8 more | `api` |
-| `metrics.py` | Study metrics from recorded physical prefixes, sampled histories and refusals. | `common`, `evidence/records`, `numpy` | `execution` |
-| `records.py` | Atomic study records and acknowledged execution progress. | `evidence`, `numpy` | `execution` |
-| `request.py` | Explicit, prospective inputs for one nonlinear study arm. | `common` | `api`, `execution` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `api.py` | Copies the source into the run folder and runs one arm from that copy, or resumes an interrupted arm from the copy in its run folder; a process serves one arm. | `common`, `evidence`, `execution`, `request` | `cli` |
+| `execution.py` | Runs the approach of one arm and then the stages after it, saves a snapshot every five planning updates and after the last one, and records a failure together with the approach flown so far. | `common`, `estimation/navigation`, `evidence`, `evidence/records`, `metrics`, `mission`, +8 more | `api` |
+| `metrics.py` | Metrics of one arm: status, safety, tubes, effort, fuel and every refusal, also when the arm failed. | `common`, `evidence/records`, `numpy` | `execution` |
+| `records.py` | Writes JSON records atomically, and publishes progress only after the proof archive is flushed to disk. | `evidence`, `numpy` | `execution` |
+| `request.py` | Inputs of one arm, checked before any numerical module is loaded. | `common` | `api`, `execution` |

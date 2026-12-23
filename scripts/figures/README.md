@@ -1,14 +1,16 @@
 # `figures`
 
-Figures, renderers and Studio export from recorded mission data.
+Makes figures, replay data and the Studio from recorded missions. No module here runs a
+mission. Generated images belong in `results/`.
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `data/` | Projections of recorded data for figures and the Studio. | `common`, `figures`, `figures/plots`, `matplotlib`, `numpy` | `cli` |
-| `plots/` | Static mission figures. | `common`, `evidence/records`, `figures`, `matplotlib`, `models/dynamics`, `numpy` | `cli`, `figures/data` |
-| `publishing/` | Studio export and publishing. | `common`, `evidence/projections`, `evidence/records`, `mistune` | `cli` |
-| `renderers/` | Lifecycle and replay renderers. | `common`, `common/io`, `evidence/records`, `imageio-ffmpeg`, `matplotlib`, `numpy`, +1 more | `cli`, `service/jobs` |
-| `studio/` | Browser front end of the Studio: pages, scripts, styles and vendored Three.js and KaTeX. | `service` | `figures/publishing`, `setup.py` |
-| `style.py` | Lightweight, consistent identity and plot styles; no Matplotlib setup. | none | `figures/data`, `figures/plots` |
+| `data/` | Check, report and plots of the four arms of a 2-by-2 study. | `common`, `figures`, `figures/plots`, `matplotlib`, `numpy` | `cli` |
+| `plots/` | Static figures of one recorded mission. | `common`, `evidence/records`, `figures`, `matplotlib`, `models/dynamics`, `numpy` | `cli`, `figures/data` |
+| `publishing/` | Exports the Mission Studio as a local folder of web pages and data. | `common`, `evidence/projections`, `evidence/records`, `mistune` | `cli` |
+| `renderers/` | Plots, replay data and an optional animation of a recorded lifecycle. | `common`, `common/io`, `evidence/records`, `imageio-ffmpeg`, `matplotlib`, `numpy`, +1 more | `cli`, `service/jobs` |
+| `studio/` | Browser front end of the Studio: pages, scripts, styles and local copies of Three.js and KaTeX. | `service` | `figures/publishing`, `setup.py` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `style.py` | Shared chaser colors and plot styles as plain values; it does not import Matplotlib. | none | `figures/data`, `figures/plots` |

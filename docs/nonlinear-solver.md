@@ -1,10 +1,17 @@
 # Nonlinear solver acceptance and failure handling
 
-The coupled ADTMPC formulation remains a nonlinear GEKKO/IPOPT problem. A
-backend success flag is necessary but insufficient: every retained physical,
-tube, epigraph and terminal constraint is independently evaluated on the returned
-candidate. A residual above `1e-8` is rejected. The largest named residuals and
-their stage/component context are saved in `solver_info`.
+Adaptive dynamic-tube model predictive control (ADTMPC) optimizes the nominal path
+of a chaser, its tube and its feedback bandwidth together in one nonlinear
+program. GEKKO builds the program and IPOPT solves it. A success flag from this
+backend is necessary but insufficient. Every equation and inequality of the model
+(dynamics, tube, epigraph, geometry, input, state and terminal constraints) is
+recorded by name, and its residual is read back for the returned candidate. An
+epigraph constraint keeps an auxiliary variable above an absolute value or a norm.
+Python then recomputes the composite support margins, the terminal suffix, the
+tube and bandwidth bounds and, for docking, the exact contact speed and reach
+limits. A violation above `1e-8` is rejected. The contact limits get no tolerance.
+The eight largest named residuals and their stage/component context are saved in
+`solver_info` as `largest_constraint_residuals`.
 
 ## Hard bounds and fixed bandwidth
 
@@ -17,14 +24,16 @@ See the [official IPOPT option definition](https://coin-or.github.io/Ipopt/OPTIO
 
 Every attempt also sets `mu_max 1e3`, which caps IPOPT's barrier parameter.
 Without it the parameter could rise to about 1e12 in the first iterations and
-throw a nearly feasible seed across a neighbouring chaser. The solve then ended
-at a locally infeasible point of the pair-spacing row although a valid plan
-existed. The cap changes the path to the optimum, not the problem or its
-tolerances. In a replay of 12 saved failures it solved all 12, and on 22 problems
-that already solved it gave the same objective within 3e-9 relative.
+throw a nearly feasible initial iterate across a neighbouring chaser. The solve
+then ended at a point where the spacing constraint between the two chasers was
+locally infeasible, although a valid plan existed. The cap changes the path to the
+optimum, not the problem or its tolerances. All 12 failed solves of the 140-update
+central adaptive/dynamic run recorded on 10 December 2026 had this cause. In a replay
+with the cap, all 12 solved. On 22 problems that already solved, it gave the same
+objective within 3e-9 relative.
 
 In one chaser MPC subproblem reconstructed from an eight-chaser sequential run,
-the earlier backend returned success
+a backend without `bound_relax_factor 0` returned success
 while the normalized terminal-velocity constraint had residual approximately
 `5.22233e-6`. Tightening only the outer GEKKO convergence settings did not repair
 it. Disabling native bound relaxation solved the same problem with maximum
@@ -43,22 +52,23 @@ initial state-box bounds are validated before construction. Future states,
 tubes and adaptive bandwidths remain decisions with the same objective and
 hard constraints. This removes redundant initial equalities and the artificial
 optimization direction through the norm of a fixed zero position box. In an
-exact reconstructed Envisat problem, the earlier representation exhausted
-1200 iterations despite a numerically feasible initial physical iterate. The
-parameter representation passed the same retained residual gate on its first
-attempt, with maximum residual approximately `1.52e-12`. This qualifies that
-numerical problem; it does not establish a complete Envisat mission or universal
-solver convergence.
+exact reconstructed Envisat problem, a representation with decision variables and
+initial equalities exhausted 1200 iterations despite a numerically feasible
+initial physical iterate. The parameter representation passed the same retained
+residual gate on its first attempt, with maximum residual approximately
+`1.52e-12`. This qualifies that numerical problem; it does not establish a
+complete Envisat mission or universal solver convergence.
 
 For composite spacecraft, `solver.composite_geometry_mode` defaults to `free`.
-The explicit `reference_corridor` option fixes one initial-iterate support witness per
-component and node. It keeps every component, the original finite-body/tube and
-uncertainty supports, the normalized component-margin postcheck and the
-continuous-flow guard. It removes free normal/absolute-value decision variables
-and retains their restricted objective constants. It is a stricter feasible
-set, so a safe detour using another component face may be rejected. Invalid
-modes or nonseparating initial-iterate witnesses refuse; there is no automatic mode
-fallback. See the [support equations, trapping example and same-problem timing
+`config/envisat.yaml` selects the other mode, `reference_corridor`. It fixes one
+initial-iterate support witness (a supporting plane) per component and node. It
+keeps every component, the original finite-body/tube and uncertainty supports,
+the normalized component-margin postcheck and the continuous-flow guard. It
+removes free normal/absolute-value decision variables and retains their
+restricted objective constants. It is a stricter feasible set, so a safe detour
+using another component face may be rejected. Invalid modes or nonseparating
+initial-iterate witnesses are refused; there is no automatic mode fallback. See the
+[support equations, trapping example and same-problem timing
 evidence](composite-approach.md#optional-reference-support-corridor).
 
 This corridor is constructed from a nominal RK4 rollout of the guessed held
@@ -66,63 +76,73 @@ controls, starting at the prescribed current state. A supplied state hint is
 validated but does not replace that rollout in this mode. A previous optimized
 trajectory may not have been executed: the independent admission guard can
 select a stored fallback instead. The initialization diagnostic records the
-projection policy and the maximum displacement from the supplied state hint.
-Free-normal initialization is unchanged.
+rollout policy and the maximum displacement from the supplied state hint. In the
+`free` mode a supplied state hint is the initial iterate, and each normal starts
+from the reference position at its node.
 
-Selecting planes around the moving goal previously imposed incompatible
-constant constraints on a current state on another side of the spacecraft.
-In one retained native attempt, ten of eleven node-zero component inequalities
+Planes chosen around the moving goal can impose incompatible constant
+constraints on a current state on another side of the spacecraft. In one retained
+native attempt with such planes, ten of eleven node-zero component inequalities
 were negative; the worst was approximately −18.224 m. IPOPT could not alter the
 prescribed initial state to repair those inequalities. This diagnoses the
-selected numerical corridor, rather than physical unreachability. The corrected
+selected numerical corridor, rather than physical unreachability. The rollout
 seed prevents that goal/current-state mismatch; its geometry check still does
 not establish feasibility of the complete horizon. All original support,
 dynamics, input, terminal and independent execution gates remain active.
 
 Solver diagnostics record the selected mode, including failed numerical
-attempts. Checkpoint restarts may explicitly change solver settings and record
-their source/options as a new numerical segment. Such a restart is not a matched
-comparison cohort and cannot replace the original failed result.
+attempts. A resumed study (`python run.py --resume`) keeps the source, inputs and
+solver settings frozen in its run directory. A run with other solver settings is a
+new run. It is not part of a matched comparison and cannot replace the original
+failed result.
 
-A separate retained fixed-bandwidth problem previously failed warm and cold
-attempts. The corrected parameter representation and hard-bound policy solved
-that identical problem with residual below `1e-14`. A full mission comparison
-after a backend repair must use a separate matched source cohort. Replacing a
-failed baseline with one successful re-solve would confound the scientific study.
+A separate retained fixed-bandwidth problem failed its warm and cold attempts
+without the parameter representation and the hard-bound option. With both, that
+identical problem solved with residual below `1e-14`. A full mission comparison
+after a backend repair must use a separate matched source cohort, which is a set of
+runs with the same frozen source. Replacing a failed baseline with one successful
+re-solve would confound the scientific study.
 
 ## Bounded attempts and cleanup
 
-APMonitor's `MAX_MEMORY` option is a base-ten exponent for the sparsity storage
-available per equation. It is **not a number of megabytes**: the maintained
-default `4` means `10**4` sparsity elements. Every public setting accepts an
-integer from `2` through `10`, rejecting booleans, floats and values such as the
-former `512`. See the [official APMonitor option definition](https://apmonitor.com/wiki/index.php/Main/OptionApmMaxMemory).
+APMonitor is the program through which GEKKO calls IPOPT. Its `MAX_MEMORY` option
+is a base-ten exponent for the sparsity storage available per equation. It is
+**not a number of megabytes**: the maintained default `4` means `10**4` sparsity
+elements. Every public setting accepts an integer from `2` through `10`, rejecting
+booleans, floats and values such as `512`. See the [official APMonitor option definition](https://apmonitor.com/wiki/index.php/Main/OptionApmMaxMemory).
 
 A retained Envisat study failed during model allocation with `MAX_MEMORY=1024`,
-before any fleet update or safety admission. A memory-only replay at the former
-default `512` reproduced the allocation failure before writing a result.
-Replaying that exact archived
-nonlinear model with only this setting changed to `4` reached native IPOPT
+before any fleet update or safety admission. A memory-only replay with `512`
+reproduced the allocation failure before writing a result. Replaying that exact
+archived nonlinear model with only this setting changed to `4` reached native IPOPT
 success with an unscaled constraint residual of `1.46e-11`. The other model
 input bytes were identical. This isolates the allocation failure for that
 problem; numerical solution and subsequent mission admission are separate
 checks. Historical raw inputs retain the invalid setting, and follow-up runs
 use a separately frozen source cohort.
 
-The backend first uses its supplied warm start, then a cold retry on failure.
-If a numerical solution fails independent residual acceptance, a bounded stricter
-refinement may use the candidate with tighter convergence settings and scaling
-disabled. Physical constraints, tolerance, uncertainty and actuator limits remain
-unchanged. Ordinary direct backend calls clean their temporary local models
-after success or failure. The instrumented nonlinear study and live-service
-controller deliberately retain actual native attempt directories under the
-run's `native/` archive, including failures and cold retries, with the attempt
-journal and frozen source/input identities. This changes cleanup policy, not
-the equations or acceptance gates.
+One solve makes at most three attempts. The first uses the supplied warm start, or
+a rollout of the nominal dynamics when there is none. If an attempt with a warm
+start fails, one cold retry drops the supplied guesses. If the last attempt
+returned a candidate that failed the acceptance checks, one refinement takes that
+candidate as its warm start, with convergence tolerances of `1e-12` and scaling
+disabled. Physical constraints, the acceptance tolerance, uncertainty and
+actuator limits remain unchanged. `solver_info["attempts"]` lists every attempt.
+
+Ordinary direct backend calls clean their temporary local models after success or
+failure. The instrumented nonlinear study and live-service controller deliberately
+retain actual native attempt directories under the run's `native/` archive,
+including failures and cold retries. The attempt journal `native-attempts.jsonl`
+records the outcome of each attempt and the SHA-256 digest of every file in its
+directory. The source and input digests of the run are in `source-manifest.json`
+for a study and in `source-inputs.json` for a live job. This changes cleanup
+policy, not the equations or acceptance gates.
 
 An optimization failure is an **unknown numerical outcome**, not a proof that
-the requested motion is impossible. The ordinary mission preserves the last
-committed fleet state and failed solve diagnostics. It does not apply an
-unverified zero input, arbitrary brake or fabricated trajectory. The separate
-[continuation supervisor](terminal-tracking.md) can execute an already admitted
-backup when its explicit chain and terminal conditions are available.
+the requested motion is impossible. The mission keeps the failed solve's
+diagnostics. It does not apply an unverified zero input, arbitrary brake or
+fabricated trajectory. Physical time continues, and the fleet follows the
+fallback feedback that was admitted before the attempt. If no admitted hold
+remains, the run stops and records the failure. See
+[terminal tracking and admissible continuation](terminal-tracking.md) for the
+conditions under which such a stored backup chain stays admissible.

@@ -37,7 +37,7 @@ largest gap any two candidates can have.
 
 `K_r` uses `2 mu / r^3` for central gravity, `102 J2 mu R^2 / r^5` for the J2
 gradient, and the drag terms from the density gradient and the air rotation.
-`K_v` is `sigma rho |v_air|`. All are evaluated in Arb at the worst point of the
+`K_v` is `sigma rho |v_air|`. All are evaluated in Arb at the worst ends of the
 declared radius interval and rounded outward.
 
 ## Ambiguity
@@ -82,8 +82,9 @@ The whole-prior drag acceleration gap is at most `1.09e-7 m/s^2`.
 The four closed comparison arms span 21 s near 300 m, inside the 135.6 s
 horizon. The retained candidates there are a property of the declared sensors
 and arc, not of the estimator. The 66 s history is inside the horizon only if
-it stayed beyond about 17 m, where range noise binds; its closest range was not
-checked here. A guaranteed contraction
+it stayed beyond about 4 m: the computed horizon is 66 s at a closest range of
+3.94 m. Its closest range was not checked here. Beyond about 17 m the range noise
+binds, and the horizon has its full 135.6 s. A guaranteed contraction
 needs an arc longer than the horizon at the range flown. The attached-flight
 and coast arcs last thousands of seconds; the bound does not hide the prior
 there (`resolvable_gap_m_s2` is `5.2e-9` after 600 s at long range, for the
@@ -113,3 +114,8 @@ identification should be scheduled.
 ```bash
 orbexa-identifiability --config config/envisat.yaml --study config/nonlinear-study.json
 ```
+
+The command prints the record. By default it also writes the record to
+`results/identifiability/<study_id>/drag-distinguishability.json`; `--output-dir`
+selects another folder. `--ranges-m` and `--durations-s` replace the default closest
+ranges (300, 30, 3 and 0.3 m) and arc durations (30, 60, 120, 600 and 6000 s).

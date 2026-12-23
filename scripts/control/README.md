@@ -1,13 +1,18 @@
 # `control`
 
-Tubes, MPC formulation, finite fallback, terminal control and proof services.
+The control law and its guarantees: the tube around the nominal path, the model
+predictive control (MPC) problem, the fallback plan and the terminal bounds. Each
+guarantee is valid for a finite time and under declared bounds. A hold in the table is
+the interval in which every chaser keeps one command. See
+[control foundations](../../docs/control-foundations.md).
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `fallback/` | Finite feedback fallback: refuges, fleet plans, admission and fuel accounting. | `common`, `models/dynamics`, `proofs` | `control/tubes`, `estimation/navigation`, `evidence/records`, `mission`, `mission/execution`, `mission/lifecycle/nonlinear`, +3 more |
-| `mpc/` | control.mpc package. | `common`, `numpy`, `scipy` | `mission/approach`, `mission/approach/deployment`, `mission/approach/references`, `solvers` |
-| `terminal/` | control.terminal package. | `common`, `models/dynamics`, `proofs`, `python-flint` | `control/tubes`, `mission`, `mission/approach/terminal`, `mission/lifecycle`, `mission/lifecycle/nonlinear`, `solvers/gekko` |
-| `tubes/` | control.tubes package. | `common`, `control/fallback`, `control/terminal`, `models/dynamics`, `numpy`, `python-flint` | `mission`, `mission/approach`, `mission/execution`, `mission/records`, `solvers/gekko` |
-| `actuation.py` | Declared command support and independent numerical actuator realizations. | `common`, `models/dynamics`, `numpy`, `proofs` | `estimation/membership`, `mission/execution` |
+| `fallback/` | Fallback plan of the whole fleet, valid for a finite time: refuges (regions around fixed holding points), plans, admission of each hold and fuel accounting. | `common`, `models/dynamics`, `proofs` | `control/tubes`, `estimation/navigation`, `evidence/records`, `mission`, `mission/execution`, `mission/lifecycle/nonlinear`, +3 more |
+| `mpc/` | Builds the MPC problem, its terminal cost and its moving references. | `common`, `numpy`, `scipy` | `mission/approach`, `mission/approach/deployment`, `mission/approach/references`, `solvers` |
+| `terminal/` | Bounds and controller for the final approach to a docking port, and contact-speed limits. | `common`, `models/dynamics`, `proofs`, `python-flint` | `control/tubes`, `mission`, `mission/approach/terminal`, `mission/lifecycle`, `mission/lifecycle/nonlinear`, `solvers/gekko` |
+| `tubes/` | Dynamic tube: growth, sample-and-hold bounds, checks with sensed states and the data passed to the solver. | `common`, `control/fallback`, `control/terminal`, `models/dynamics`, `numpy`, `python-flint` | `mission`, `mission/approach`, `mission/execution`, `mission/records`, `solvers/gekko` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `actuation.py` | Bounds on how far the applied input may differ from the command, and the fixed affine map (gain, axis and bias) from command to applied input that the simulation uses. | `common`, `models/dynamics`, `numpy`, `proofs` | `estimation/membership`, `mission/execution` |

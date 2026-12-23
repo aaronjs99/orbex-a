@@ -1,79 +1,112 @@
 # Mission readiness
 
-One complete sensed nonlinear mission from the 300 m payload release through
-all attachments, detumbling and disposal is still under verification. A safe
-prefix, a local contact fixture or a successful coast does not complete it.
-The [Mission Studio](https://orbex-a.aaronjs.me/studio/)
-keeps recorded outcomes separate from explanatory figures.
+No complete sensed nonlinear mission, from the 300 m payload release through all
+attachments, detumbling and disposal, has been recorded yet. This is the main open
+item. A safe first part of a mission, a local contact check or a successful coast does
+not complete it. The [Mission Studio](https://orbex-a.aaronjs.me/studio/) keeps
+recorded outcomes separate from explanatory figures.
 
 ## What now works, and what the evidence means
 
+The middle column says what the code does. The right column names the recorded checks
+and says what they do not show. A fallback plan (also called a backup) is a stored plan
+for the whole fleet; the fleet follows it when no new command is admitted. A closed
+record is complete: its counts and its digest are saved with it. This repository
+contains neither the code of these checks nor their records.
+
 | Part | Implemented behavior | Verified scope |
 |---|---|---|
-| Independent feedback | A separate process prepares an extended finite backup; the executor owns the current sensing, clock, commands and fuel. Late/stale proposals refuse. | A closed sensed run executes 2,200 fleet holds over 66.09 s, crossing the original policy's expiry with an independently rebuilt extension. It still misses the physical 30 ms timing budget. |
-| Bounded navigation | Multiple exact position baselines constrain velocity using the admitted acceleration history; contradictions latch. | Analytic histories, eviction, cache mutation and unsupported-history cases pass. Physical sensor supports and timestamps remain unchanged. |
-| Near-target fallback | Held reference-acceleration cancellation reduces a valid error bound; actual near feedback uses the declared shorter hold. Optional longer stopping maneuvers follow the complete original search. | Complete staging/terminal backups and a declared near-target 0.5 m/s closing-speed case pass component, peer, input, entry and fuel gates. These are installations, not executed docking trajectories. |
-| Control cadence | Shorter backup holds use proportionally smaller certified nominal-transfer budgets. | Actual nominal flows pass quarter, half and irregular holds; the full-width transfer is unchanged. Invalid widths, negative decay rates, excess defects and excess tube peaks still refuse. This removes one deterministic performance refusal, not every progress obstruction. |
-| Mixed fleets | Any close member triggers whole-fleet pose-conditioned geometry, while far/high-speed tracking retains its own law. | A declared mixed case passes where the all-rotation envelope refused. All-far, staging and terminal plan/witness hashes remain unchanged. |
-| Contact and lock | Terminal sets enter a target-relative contact chart. Measured adhesive wrench and strain remain correlated through each held prediction. Trial search preserves inherited uncertainty while enclosing new motion. A finite lock carries residual motion before rigid attachment is counted. | Frame, momentum/work, interior-overload, wrench-state, trial-containment and finite-lock component checks pass. Previously refused contact boundaries now prove with the same load limits. Complete attachment and the production handoff remain under investigation. |
-| Attached flight | State, geometry, inertia and load enclosures continue between holds. Chaser-carried sensors observe the assembly. | Controlled/coast continuation and whole-set rate/dwell fixtures pass under the declared mechanism and sensor model. |
-| Entry crossing | A descending whole-set above-to-below coast bracket is required. A numerical point root is insufficient. | A near-interface uncertain coast qualifies; a full mission's burn, coast and final event still need one closed record. |
+| Independent feedback | The optional classes in `scripts/mission/online/` separate planning from control. A separate process prepares an extended fallback plan. The executor alone controls the current sensing, clock, commands and fuel. It refuses a late or stale proposal and keeps the stored plan. The mission runner does not use these classes; it plans and simulates in turn, without a deadline. | One closed sensed run executes 2,200 fleet holds over 66.09 s. It continues past the expiry of the original plan with an independently rebuilt extension. It still misses the physical time limit of 30 ms per hold. |
+| Bounded navigation | The filter bounds the velocity with several earlier positions and the history of admitted accelerations. A measurement that contradicts the bounds marks the filter `INCONSISTENT` permanently. | Checks pass for analytic histories, dropped history, changed caches and unsupported histories. The physical bounds on the sensor errors and the time stamps stay as declared. |
+| Near-target fallback | The held command already contains the reference acceleration, so the two largely cancel in the tracking error. The error bound uses this; it is smaller and still valid. Near the target, the feedback uses the declared shorter hold. Optional longer stopping maneuvers are tried only after the complete first search has found no plan. | Complete fallback plans pass the component, peer, input, entry and fuel checks at staging, at the terminal set and in a declared case that closes at 0.5 m/s near the target. These plans were installed. They are not docking trajectories that were flown. |
+| Control cadence | When an executed hold is shorter than the planned hold, the certified error budget for the nominal endpoint shrinks in the same proportion. | Nominal motions pass for a quarter, a half and irregular parts of the hold; the transfer over the full hold is unchanged. Invalid widths, negative decay rates, excess defects and excess tube peaks are refused. This removes one known cause of refused performance commands, not every obstacle to progress. |
+| Mixed fleets | As soon as one chaser is close to the target, the geometry checks of the whole fleet use the observed target attitude. The far tracking law stays in use until all chasers are close. | A declared mixed case passes that the envelope over all target rotations refused. The hashes of the plans and witnesses for all-far, staging and terminal cases are unchanged. |
+| Contact and lock | The terminal set enters contact in coordinates relative to the target. The measured adhesive force, moment and strain stay correlated through each held prediction. The search for an enclosure keeps the uncertainty that it starts with and grows only to cover new motion. A finite lock brakes the remaining motion before a rigid attachment is counted. | Component checks pass for the change of frame, momentum and work, an overload inside a hold, the force-and-moment state, containment of the trial set and the finite lock. Contact boundaries that earlier checks refused are proved with the same load limits. A complete attachment and the handoff from the approach to contact in a mission remain under investigation. |
+| Attached flight | The enclosures of state, geometry, inertia and load continue from one hold to the next. Sensors on the chasers observe the assembly. | Component checks pass for controlled and coasting continuation and for the test of rate and dwell on the whole set, under the declared mechanism and sensor model. |
+| Entry crossing | The whole set of possible states must pass from above to below the entry altitude while the assembly descends in a coast. A crossing found numerically for one trajectory is not enough. | An uncertain coast close to the entry altitude passes. The burn, coast and final crossing of a full mission still need one closed record. |
 
-Generated scientific artifacts stay in the gitignored `data/` and `results/` folders. Each qualification
-retains its exact source/input hashes, outcomes and limits. Source changes do
-not retroactively upgrade an older run.
+Generated records stay in the gitignored `data/` and `results/` folders. Each record
+keeps the exact hashes of its source and inputs, its outcomes and its limits. A later
+change of the source does not upgrade an older run.
 
 ## Identification and timing remain measurable obligations
 
-The linked estimator keeps one persistent affine actuator hypothesis per
-chaser, rather than assigning unrelated errors to each hold. Its existing
-short mission window still retains every physical drag candidate.
+The adaptive estimator starts with a set of drag candidates and removes a candidate
+only when it proves that the observations exclude it. The linked estimator assumes one
+fixed affine actuator error for each chaser (a constant matrix and a constant bias
+applied to the command) instead of an unrelated error in each hold. In the recorded
+comparison below, its short observation window removes no drag candidate.
 
-The integral membership estimator (`estimation/membership/integral.py`) is kept
-for later identification work; no mission option selects it. It uses streamed
-three-position integral constraints and shared drag/gain/bias parameters. Exact
-dual-residual certificates authenticate any proposed support contraction or
-exclusion. Physical coefficient enclosures must come from an explicit provider.
-On the closed 66 s history, five longer arcs still give no certified
-parameter-support contraction: all drag-prior corners remain feasible in that
-affine outer set. This is not a proof of full nonlinear indistinguishability.
-Manufactured informative cases qualify the estimator's arithmetic, not useful
-learning on the mission or adaptive superiority.
+The integral membership estimator (`scripts/estimation/membership/integral.py`) is kept
+for later identification work; no mission option selects it. It turns three positions
+of one chaser into constraints on the drag, gain and bias parameters, which are the
+same for the whole history. A numerical optimizer may propose a smaller parameter range
+or the exclusion of a whole parameter set. The estimator accepts the proposal only after
+it has recomputed the bound in exact arithmetic. The caller must supply the bounds on
+the physical coefficients.
 
-The [drag identifiability bound](drag-identifiability.md) proves that this
-retention is not an estimator defect. For the declared sensors and arc the whole
-drag prior is worst-case indistinguishable for 135.6 s at ranges of 30 m or more,
-and the 21 s comparison arms are shorter. No estimator can guarantee a
-contraction on them. L9 therefore closes as Bounded for the approach; the long attached
-and coast arcs are outside the bound and remain the place to identify drag.
+On the closed 66 s history, five longer arcs still give no certified contraction. The
+estimator cannot remove any part of the drag range, because all its corners stay
+feasible in this affine outer set. This does not prove that the full nonlinear model
+cannot tell the candidates apart. Constructed cases with enough information confirm the
+estimator's arithmetic. They show neither useful learning in the mission nor an
+advantage of adaptation.
 
-Online timing includes current observations, source checks, feedback,
-admission, dispatch and resource commitment. Numerical plant integration and
-synthetic packet generation are measured separately; durable evidence I/O is
-also reported. A faster message transfer, solver or median is insufficient
-to establish the complete physical deadline.
+The [drag identifiability bound](drag-identifiability.md) shows that a better estimator
+could not have guaranteed more in the comparison. For the declared sensors and arc, the
+whole drag prior is worst-case indistinguishable for 135.6 s at ranges of 30 m or more:
+for any two candidates, an admissible measurement record exists that fits both. The
+comparison arms last 21 s near 300 m, so no estimator can guarantee a contraction on
+them. The 66 s history is covered only if it stayed more than about 4 m from the target;
+its closest range was not checked.
+
+The [completion plan](superpowers/plans/2026-11-24-completion.md) therefore lists drag
+identification on the approach (its item L9) as Bounded: a proved limit exists instead
+of a demonstrated result. The bound covers only arcs of at most 135.6 s. It says nothing
+about a longer part of the approach; the carrier transfer of the shipped study alone
+takes about 520 s. The long attached and coast arcs are also outside the bound, and they
+remain the place to identify drag.
+
+An online deadline must cover the complete command cycle: current observations, source
+checks, feedback, admission, dispatch and resource commitment. `OnlineFiniteExecutor`
+(`scripts/mission/online/execution.py`) records the release, decision, dispatch and
+acknowledgement time of every hold. It stops with a failure when a hold misses its
+dispatch or acknowledgement deadline.
+
+The offline mission runner has no such deadline. For every update it records the wall
+time of planning, of the execution and of the full update. Both parts contain proofs:
+planning proves its forecasts and fallback plans, and the execution proves the motion
+of the holds. The execution time also includes the numerical motion, the synthetic
+measurements and the storage of evidence. An update counts as a miss when it takes
+longer than the physical time that it covers. A faster message transfer, solver or
+median is not enough to establish the complete physical deadline.
 
 ## Comparisons and generalization
 
-The closed v6 development comparison has four adaptive/frozen × dynamic/fixed
-22-update arms. Each has 704 acknowledged fleet holds and 21.1496 simulated
-seconds. All 88 outer updates miss their physical timing budget, and all four
-drag candidates remain. Source/native outputs, complete archives, measured
-packets, certificate links and exact fuel/effort ledgers are authenticated;
-that audit does not rerun every interval differential proof. These cases
-informed development and are not held out.
+The closed v6 development comparison (study `nonlinear-envisat-2026-10-19-v6`) has four
+arms of 22 updates each. The parameter estimate is adaptive or frozen, and the tube
+bandwidth is dynamic or fixed. Each arm has 704 acknowledged fleet holds and 21.1496
+simulated seconds. All 88 updates take longer than the physical time that they cover,
+and all four drag candidates remain. An audit authenticated the source and native
+outputs, the complete archives, the measured packets, the links between certificates and
+the exact fuel and effort ledgers. It did not rerun every interval differential proof.
+These cases informed development and are not held out.
 
-Two distinct synthetic spacecraft with two and three chasers install initial
-nonlinear finite backups using their own mass, inertia and propulsion.
-Their complete missions remain unverified. [Mission configuration](configuration.md)
-describes the explicit geometry, hardware, sensing, deployment and completion
-inputs. The near regime now covers the target's complete expanded geometry,
-finite chaser and attachment offset; a configurable minimum radius preserves
-the Envisat default. Large-target and long-gripper geometry fixtures qualify
-that selection, while existing complete Envisat backup certificates stay
-identical. They do not establish a different spacecraft's complete mission.
-Flexible appendages, physical adhesive/servo qualification and
-atmospheric demise are outside the maintained rigid/mechanism model.
+Two different synthetic spacecraft, with two and three chasers, install a first complete
+fallback plan with their own mass, inertia and propulsion. Their declarations are not
+part of this repository, and their complete missions remain unverified.
+[Mission configuration](configuration.md) describes the geometry, hardware, sensing,
+deployment and completion inputs.
+
+The near-target region covers the complete expanded target geometry, the size of the
+chaser and the offset of its attachment point. Its radius is `near_target_radius_m`
+(30 m by default), or more when the geometry needs it. For Envisat, 30 m is enough.
+Geometry checks with a large target and with a long gripper support this rule, and the
+complete fallback certificates for Envisat stay identical. These checks do not establish
+a complete mission for another spacecraft.
+
+Flexible appendages, the physical qualification of adhesive and servos, and atmospheric
+demise are outside the model of rigid bodies and declared mechanisms.
 
 See [nonlinear mission theory](nonlinear-mission.md),
 [navigation](nonlinear-navigation.md), [finite fallback](fleet-fallback.md),

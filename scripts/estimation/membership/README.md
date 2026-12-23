@@ -1,12 +1,19 @@
 # `estimation/membership`
 
-estimation.membership package.
+Set membership keeps every parameter value that the observed motion cannot exclude. A
+hold is the interval in which a chaser keeps one command. An arc is a stretch of flight.
+
+The study option `membership_policy` selects the test. The default
+`independent-holds-v1` uses `nonlinear.py`. `linked-affine-window-v1` uses `linked.py`,
+and the study in `config/nonlinear-study.json` declares it. See
+[drag identifiability](../../../docs/drag-identifiability.md).
 
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `distinguishability.py` | Certified limit on separating drag candidates from an arc. | `common`, `models/dynamics`, `python-flint` | `cli` |
-| `integral.py` | Bounded-error identification from three positions and fixed actuator cells. | `common`, `models/dynamics` | none |
-| `linked.py` | Bounded nonlinear set membership with shared affine-actuator hypotheses. | `common`, `control`, `estimation/navigation`, `models/dynamics`, `nonlinear`, `proofs` | `estimation/adaptation` |
-| `nonlinear.py` | Conservative candidate-box membership for the declared nonlinear model. | `common`, `control`, `models/dynamics`, `proofs` | `estimation/adaptation`, `linked`, `mission/execution` |
+| `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `distinguishability.py` | Certified time span over which no estimator can guarantee to separate drag candidates. | `common`, `models/dynamics`, `python-flint` | `cli` |
+| `integral.py` | Bounds on drag and actuator parameters from three positions along an arc; no mission option selects it. | `common`, `models/dynamics` | none |
+| `linked.py` | Candidate test over a window of holds with one fixed unknown actuator matrix and bias per chaser. | `common`, `control`, `estimation/navigation`, `models/dynamics`, `nonlinear`, `proofs` | `estimation/adaptation` |
+| `nonlinear.py` | Candidate test over single holds; it removes a candidate only when predicted and observed boxes are proved disjoint. | `common`, `control`, `models/dynamics`, `proofs` | `estimation/adaptation`, `linked`, `mission/execution` |
