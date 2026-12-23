@@ -261,7 +261,6 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
             )
             worker.install_context(self.context)
             worker.absolute_deadline_q = self.absolute_deadline_q
-            worker.effort_equity = self.effort_equity
             try:
                 result = worker.plan(state, belief, phase, [chaser], previous_plans)
             except (ValueError, ArithmeticError, TimeoutError) as error:

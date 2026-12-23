@@ -76,8 +76,6 @@ class CoupledMissionPlanner:
         self.scenario = scenario
         self.config = scenario.config
         self.controller = controller
-        # Optional EffortEquityPolicy; None keeps the configured input cost.
-        self.effort_equity = None
 
     def tube_spec(
         self,
@@ -228,14 +226,9 @@ class CoupledMissionPlanner:
                         "min_separation": scenario.safety.min_chaser_separation,
                     }
                 )
-            input_cost = (
-                cfg.mpc.R
-                if self.effort_equity is None
-                else cfg.mpc.R * self.effort_equity.weight(key)
-            )
             kwargs = {
                 "state_cost_matrix": scenario.reference.phase_state_weights(phase),
-                "input_cost_matrix": input_cost,
+                "input_cost_matrix": cfg.mpc.R,
                 "dynamic_tube": spec.to_extra_params(),
                 "target_params": target,
                 "pairwise_constraints": pairwise,

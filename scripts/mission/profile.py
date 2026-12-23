@@ -23,7 +23,6 @@ from orbexa.mission.approach.deployment.component import (
     CompositePatchDeployment,
 )
 from orbexa.mission.approach.safety import MissionSafety
-from orbexa.mission.coordination.equity import EffortEquityOptions
 from orbexa.mission.lifecycle.configuration.profile import MissionCompletionProfile
 from orbexa.mission.safety.contingency import (
     AccelerationContingencyOptions,
@@ -71,8 +70,6 @@ class NonlinearStudyOptions:
     sensor: StudySensorProfile = field(default_factory=StudySensorProfile)
     # None keeps every in-range sample visible; a declaration gates range/bearing.
     sensor_visibility: VisibilityOptions | None = None
-    # None keeps the configured input cost for every chaser.
-    effort_equity: EffortEquityOptions | None = None
     # Legacy keeps saved adaptive/frozen declarations unchanged. Enabled lets
     # both arms share initial orbit conditioning before online membership.
     initial_orbit_conditioning: str = "legacy"
@@ -127,7 +124,6 @@ class NonlinearStudyOptions:
                 "nominal_body_spin_rad_s",
                 "deployment",
                 "sensor_visibility",
-                "effort_equity",
                 "completion",
                 "far_contingency",
                 "carrier_transfer_duration_rad",
@@ -259,15 +255,6 @@ class NonlinearStudyOptions:
                     "Sensor visibility must declare VisibilityOptions or its named fields"
                 )
             object.__setattr__(self, "sensor_visibility", visibility)
-        if self.effort_equity is not None:
-            equity = self.effort_equity
-            if hasattr(equity, "items"):
-                equity = EffortEquityOptions(**dict(equity))
-            if not isinstance(equity, EffortEquityOptions):
-                raise TypeError(
-                    "Effort equity must declare EffortEquityOptions or its named fields"
-                )
-            object.__setattr__(self, "effort_equity", equity)
         if self.deployment is not None:
             declared = self.deployment
             if hasattr(declared, "items"):
@@ -327,8 +314,6 @@ class NonlinearStudyOptions:
             result.pop("far_contingency")
         if self.sensor_visibility is None:
             result.pop("sensor_visibility")
-        if self.effort_equity is None:
-            result.pop("effort_equity")
         if self.carrier_transfer_duration_rad is None:
             result.pop("carrier_transfer_duration_rad")
         if not self.near_refuge_extra_holds:
