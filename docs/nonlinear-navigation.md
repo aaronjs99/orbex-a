@@ -28,7 +28,7 @@ Public core operations are:
 - `clock.interval_bounds(q_interval)`: exact outward boxes for nine rotation entries, rate and rate derivative.
 - `clock.elapsed_bounds(q_start,q_end, max_step=..., max_segments=...)`: finite-budget interval quadrature of physical duration.
 - `clock.to_reference(cartesian_states,q,target_state)` and `to_inertial(relative_states,q,target_state)`: numerical frame transforms.
-- `NonlinearRelativeDynamics(model,clock).target_rhs(q,target)`, `.relative_rhs(q,relative,target,u)`, and `.fleet_rhs(q,target,relative_states,commands)`: numerical q derivatives; the last returns target derivatives, relative derivatives and `dt/dq`.
+- `NonlinearRelativeDynamics(model,clock).target_rhs(q,target)` and `.relative_rhs(window,relative,u)`: numerical q derivatives. `window` is `.window(q,target)`, a `RelativeFieldWindow` that evaluates the frame rotation, its rate and the target-dependent factors of the gravity, J2 and drag differences once. Every chaser at the same anomaly shares it. The Arb enclosures use the same class with interval arithmetic.
 
 ## Interval propagation and regional residuals
 
@@ -147,7 +147,7 @@ For a body-fixed docking point `b`, a numerical preview matrix/rate `Rbar,omegab
 
 The evaluation defects enclose the actual numerical `docking_state` output against exact declared matrix/rate/clock arithmetic. In the rate term, `(Ractual-Rbar)*omegabar + Ractual*(omegaactual-omegabar)` uses the physical `||Ractual||op=1`. The minimum of this bound and each independent quaternion-point bound is valid for the same source-bound physical support. `proper_rotation_comparison=False` retains the quaternion-based alternative. None of these pointwise bounds narrows whole-window geometry sweeps.
 
-Before a planning context is returned, a supplied certificate sink acknowledges one `kind='moving_goal_forecast'` event containing the complete target and attitude certificates, exact rate/clock comparison trace, node supports, numerical preview values and source identities. The retained streamed context contains the charged scalar bounds and forecast/comparison IDs; it drops full trace/point/segment payloads. Without a sink, the context explicitly retains that full witness in memory. A failed archive acknowledgment prevents planning-context return. This is prospective bounded attitude/goal prediction under the declared model, not a docking or full-mission completion claim.
+Before a planning context is returned, a supplied certificate sink acknowledges one `kind='moving_goal_forecast'` event containing the complete target and attitude certificates, exact rate/clock comparison trace, node supports, numerical preview values and source identities. The retained streamed context contains the charged scalar bounds and forecast/comparison IDs; it drops full trace/point/segment payloads. Without a sink, the context explicitly retains that full witness in memory. An event given to a sink holds certificate objects; `common/serialization.canonical_json` writes it. A failed archive acknowledgment prevents planning-context return. This is prospective bounded attitude/goal prediction under the declared model, not a docking or full-mission completion claim.
 
 ## Sensed dense execution and proof blackout
 

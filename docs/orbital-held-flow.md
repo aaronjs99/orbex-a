@@ -57,6 +57,10 @@ Let $q$ denote anomaly, $h>0$ the exact hold width, and $x$ the six-state positi
 x'=F(q,\theta)x+b(q,\theta)+Bu_c+Be_v(q)+w(q).
 \]
 
+The coefficients, the frozen system and its matrix exponentials depend on the start
+anomaly and the width, not on the agent. The service keeps those of its latest hold, so
+the other agents of a fleet hold reuse them. Saved service state leaves them out.
+
 The authentic Picard certificate supplies a whole-hold swept box $Y$ and a Picard endpoint $P$. The same private coefficient evaluator supplies both proofs; no input-dependent model or alternate nominal point is substituted.
 
 Choose any exact constant matrix $F_0$ and exact vector $b_0$. The implementation uses exact rational midpoints of the start coefficient enclosures under the full prior. Let $r_{\max}$ bound the componentwise magnitude of

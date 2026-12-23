@@ -16,8 +16,7 @@ from orbexa.control.fallback.refuge import (
     exact_record,
     fingerprint,
 )
-from orbexa.mission.safety.cache import _FrozenProofIdentityCache
-from orbexa.models.dynamics.relative import parameters, relative_field
+from orbexa.models.dynamics.relative import RelativeFieldWindow, parameters
 from orbexa.proofs.nonlinear import TargetEphemerisCertificate, _region, _target_box
 
 ZERO_NOMINAL_ID = "exact-zero-drift-refuge-v1"
@@ -57,7 +56,6 @@ class NonlinearZeroDriftBounds:
         self.extra_acceleration_abs = _vec(
             extra_acceleration_abs, 3, "extra acceleration", nonnegative=True
         )
-        self._identities = _FrozenProofIdentityCache()
         self._target_boxes = OrderedDict()
         if self.maximum_width <= 0 or maximum_pieces < 1 or precision_bits < 64:
             raise ValueError("Finite nonlinear bound budgets are required")
@@ -120,7 +118,7 @@ class NonlinearZeroDriftBounds:
             )
         source = fingerprint(
             {
-                "target": self._identities.identity(target),
+                "target": target.fingerprint,
                 "model": self.model.fingerprint,
                 "clock": self.clock.fingerprint,
                 "region": exact_record(certificate.state_box),
@@ -177,7 +175,7 @@ class NonlinearZeroDriftBounds:
             or target.model_bounds.get("clock_fingerprint") != clock.fingerprint
         ):
             raise ValueError("A proved same-model/clock target ephemeris is required")
-        target_id = self._identities.identity(target)
+        target_id = target.fingerprint
         ratio = (spec.end - spec.start) / self.maximum_width
         count = max(1, (ratio.numerator + ratio.denominator - 1) // ratio.denominator)
         if count > self.maximum_pieces:
@@ -199,17 +197,10 @@ class NonlinearZeroDriftBounds:
                     self._target_boxes[cache_key] = target_box
                     while len(self._target_boxes) > 1024:
                         self._target_boxes.popitem(last=False)
-                value = relative_field(
-                    ar.interval(interval),
-                    state,
-                    ar.vector(target_box),
-                    zero,
-                    model,
-                    clock,
-                    ar,
-                    par,
-                )[3:]
-                local = ar.box(value)
+                window = RelativeFieldWindow(
+                    ar.interval(interval), ar.vector(target_box), model, clock, ar, par
+                )
+                local = ar.box(window(state, zero)[3:])
                 result = local if result is None else result.hull(local)
         mismatch = tuple(
             v + e for v, e in zip(_absbox(result), self.extra_acceleration_abs)

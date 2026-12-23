@@ -140,7 +140,6 @@ class FleetAdmissionRuntime:
             )
         if not callable(flow_provider):
             raise TypeError("An actual nonlinear flow proof provider is required")
-        active_fallback.verify_integrity()
         q = active_fallback.certificate.start
         if set(initial_observations) != set(active_fallback.ids):
             raise ValueError(
@@ -199,7 +198,6 @@ class FleetAdmissionRuntime:
         remaining route fuel exceeds the reserve. Does not mutate the runtime.
         """
         plan = self.active_fallback
-        plan.verify_integrity()
         if set(observations) != set(plan.ids):
             raise ValueError("Observed fleet changed")
         segment = plan.segment_at(q, h)
@@ -415,7 +413,6 @@ class FleetAdmissionRuntime:
             )
         _identity(target_flow_id, "current trusted target-flow fingerprint")
         current, successor = self.active_fallback, proposal.successor
-        successor.verify_integrity()
         if (
             not successor.certificate.admissible
             or successor.ids != current.ids
@@ -613,7 +610,6 @@ class FleetAdmissionRuntime:
         q = _exact(q)
         if decision != expected or q != decision.start + decision.hold_width:
             raise ValueError("Execution decision/clock differs from the pending proof")
-        successor.verify_integrity()
         if set(observations) != set(successor.ids):
             raise ValueError("Endpoint observation fleet changed")
         contracted = {}

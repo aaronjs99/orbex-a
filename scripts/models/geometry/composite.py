@@ -16,6 +16,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
+from functools import cached_property
 from numbers import Real
 from pathlib import Path
 from types import MappingProxyType
@@ -210,12 +211,12 @@ class OBBComponent:
             for sign in itertools.product((-1, 1), repeat=3)
         )
 
-    @property
+    @cached_property
     def vertices_body_m(self):
         """Eight conservative occupied vertices, as tuples of exact Fractions."""
         return self._vertices(True)
 
-    @property
+    @cached_property
     def nominal_vertices_body_m(self):
         """Return the eight nominal box corners, without padding, as floats in m."""
         return tuple(tuple(float(v) for v in row) for row in self._vertices(False))
@@ -576,9 +577,9 @@ class SpacecraftGeometry:
             "metadata": _plain(self.metadata),
         }
 
-    @property
+    @cached_property
     def fingerprint(self):
-        """Return the SHA-256 hex digest of the canonical JSON encoding of the payload.
+        """Return the cached SHA-256 digest of the payload's canonical JSON encoding.
 
         The encoding uses sorted keys, compact separators and rejects NaN and
         infinity.

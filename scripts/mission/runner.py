@@ -545,8 +545,8 @@ class NonlinearMissionRunner:
         forecast_witness = {
             "kind": "moving_goal_forecast",
             "exact_q": str(q),
-            "target_flow": future.as_dict(),
-            "attitude_flow": attitude.as_dict(),
+            "target_flow": future,
+            "attitude_flow": attitude,
             "preview_error": serialized_bounds,
         }
         forecast_witness["identity"] = fingerprint(forecast_witness)
@@ -782,7 +782,13 @@ class NonlinearMissionRunner:
             **(
                 {}
                 if forecast_sink is not None
-                else {"moving_goal_forecast_witness": forecast_witness}
+                else {
+                    "moving_goal_forecast_witness": dict(
+                        forecast_witness,
+                        target_flow=future.as_dict(),
+                        attitude_flow=attitude.as_dict(),
+                    )
+                }
             ),
             angular_acceleration_check=acceleration,
         )

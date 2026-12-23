@@ -10,15 +10,15 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, fields, is_dataclass
 from fractions import Fraction
 from functools import cached_property
 from typing import Any, Protocol
 
+from orbexa.common.immutability import WriteOnce
 from orbexa.common.intervals import IntervalBox, _exact
+from orbexa.common.serialization import canonical_json, text_digest
 
 REFUGE_METHOD = "exact-sampled-reference-refuge-v1"
 
@@ -109,11 +109,7 @@ def fingerprint(value):
 
     The JSON uses sorted keys and compact separators and rejects NaN.
     """
-    return hashlib.sha256(
-        json.dumps(
-            exact_record(value), sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode("utf-8")
-    ).hexdigest()
+    return text_digest(canonical_json(exact_record(value)))
 
 
 @dataclass(frozen=True)
@@ -489,7 +485,7 @@ def _expanded(box, radius):
     )
 
 
-class RefugeBoundsBuilder:
+class RefugeBoundsBuilder(WriteOnce):
     """Derive reference/drift bounds and verify exact first-exit inequalities.
 
     drift_bounds_provider(spec, reference_bounds, state_box, sensing_box) must
@@ -771,7 +767,7 @@ class CertifiedFeedbackCommand:
         return exact_record(self)
 
 
-class RefugeController:
+class RefugeController(WriteOnce):
     """Rebuild global bounds once, then evaluate the held law without an NLP."""
 
     def __init__(self, builder: RefugeBoundsBuilder):
@@ -786,6 +782,22 @@ class RefugeController:
         if not result.admissible:
             raise ValueError("Refuge certificate refused: " + "; ".join(result.reasons))
         self.builder, self.certificate = builder, result
+
+    @cached_property
+    def _reference_domain(self):
+        """Return the certified jet box widened by reference_error_abs.
+
+        The nine components are position, velocity and acceleration.
+        """
+        r = self.certificate.reference_bounds
+        jets = r.position, r.velocity, r.acceleration
+        return _expanded(
+            IntervalBox(
+                sum((box.lower for box in jets), ()),
+                sum((box.upper for box in jets), ()),
+            ),
+            self.certificate.spec.reference_error_abs,
+        )
 
     def reference_at(self, q):
         """Return the reference jet at clock value q after consistency checks.
@@ -809,14 +821,16 @@ class RefugeController:
             raise ValueError(
                 "Reference sample clock/identity differs from the proved reference"
             )
-        r = self.certificate.reference_bounds
-        for jet, domain, errors in (
-            (value.position, r.position, b.reference_error_abs[:3]),
-            (value.velocity, r.velocity, b.reference_error_abs[3:6]),
-            (value.acceleration, r.acceleration, b.reference_error_abs[6:]),
+        domain = self._reference_domain
+        if any(
+            not lower <= jet <= upper
+            for lower, jet, upper in zip(
+                domain.lower,
+                value.position + value.velocity + value.acceleration,
+                domain.upper,
+            )
         ):
-            if not _expanded(domain, errors).contains(IntervalBox.point(jet)):
-                raise ValueError("Reference sample contradicts the global jet bounds")
+            raise ValueError("Reference sample contradicts the global jet bounds")
         return value
 
     def contains(self, state_box, q, hold_width=0):

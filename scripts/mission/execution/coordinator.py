@@ -592,7 +592,7 @@ class NonlinearDenseExecutor:
             """
             if not isinstance(value, dict):
                 raise TypeError("Successor witness must be a full record")
-            witness = copy.deepcopy(value)
+            witness = dict(value)
             identity = witness.get("identity")
             if (
                 witness.get("kind") != "fallback_successor"
@@ -620,7 +620,6 @@ class NonlinearDenseExecutor:
             candidate, summary = self.successor_preparer(
                 projection, sensing_prior=estimate, certificate_sink=archive_witness
             )
-            projection.verify_integrity()
             if not isinstance(candidate, FleetFallbackPlan) or not isinstance(
                 summary, dict
             ):
@@ -630,7 +629,6 @@ class NonlinearDenseExecutor:
             fingerprint(
                 summary
             )  # Compact metadata must be canonical JSON before final admission.
-            candidate.verify_integrity()
             candidate_id = candidate.fingerprint
             if (
                 not candidate.certificate.admissible
@@ -1133,12 +1131,10 @@ class NonlinearDenseExecutor:
             "archive_event_kind": "ADMITTED_BEFORE_MOTION",
             "staged_identity": record["staged_identity"],
             "record": record,
-            "target": None if tf is None else tf.as_dict(),
-            "flows": {key: value.as_dict() for key, value in flows.items()},
-            "navigation_flows": {
-                key: value.as_dict() for key, value in navigation_flows.items()
-            },
-            "nominal": {key: value[3].as_dict() for key, value in nominal.items()}
+            "target": tf,
+            "flows": flows,
+            "navigation_flows": navigation_flows,
+            "nominal": {key: value[3] for key, value in nominal.items()}
             if decision.source == "PERFORMANCE"
             else {},
             "successor_witnesses": {}

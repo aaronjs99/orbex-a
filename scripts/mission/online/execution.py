@@ -266,7 +266,6 @@ class OnlineFiniteExecutor:
         apply_hold,
         event_sink=None,
         maximum_retained_commits=1,
-        prepare_decisions=False,
     ):
         """Validate and store the runtime, worker and observation/actuation callbacks.
 
@@ -293,12 +292,9 @@ class OnlineFiniteExecutor:
             or maximum_retained_commits < 0
         ):
             raise ValueError("Declare a nonnegative bounded retained-commit count")
-        if not isinstance(prepare_decisions, bool):
-            raise TypeError("Prepared decision records require an explicit boolean")
         self.runtime, self.worker, self.source_id = runtime, worker, source_id
         self.observe, self.apply_hold, self.event_sink = observe, apply_hold, event_sink
         self.maximum_retained_commits = maximum_retained_commits
-        self.prepare_decisions = prepare_decisions
         self._ready, self._failed, self.sequence = None, None, 0
 
     def _emit(self, record):
@@ -473,10 +469,6 @@ class OnlineFiniteExecutor:
                     ),
                     refine_fallback_resources=False,
                 )
-            if self.prepare_decisions:
-                from orbexa.mission.online.decision import prepare_pending_decision
-
-                decision = prepare_pending_decision(self.runtime, decision)
             record["decision_id"], record["command_source"] = (
                 decision.fingerprint,
                 decision.source,

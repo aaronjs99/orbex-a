@@ -8,13 +8,11 @@ from __future__ import annotations
 from collections import OrderedDict
 from dataclasses import dataclass
 from fractions import Fraction
-from math import gcd
 from typing import Any
 
 from orbexa.common.intervals import _ARB_LOCK, IntervalBox, _Arithmetic, _exact
 from orbexa.control.fallback.geometry import OccupiedGeometryBounds, OccupiedProjection
 from orbexa.control.fallback.refuge import _identity, _scope, fingerprint
-from orbexa.mission.safety.cache import _FrozenProofIdentityCache
 from orbexa.proofs.rotation import all_rotation_component_bounds
 
 
@@ -102,56 +100,42 @@ class AnyProperTargetPose:
         )
 
 
-_ANY_PROPER_POSE_METHOD = AnyProperTargetPose.__call__
-
-
 class CompositeOccupiedBoundsProvider:
     """Transform every exact expanded component vertex by a proved pose box."""
 
     def __init__(self, geometry, pose_provider):
-        """Store the geometry and pose provider; the numeric cache starts empty."""
+        """Store the geometry and pose provider and an empty last-pose result."""
         self.geometry, self.pose_provider = geometry, pose_provider
-        self._numeric_payload = None
+        self._pose, self._occupied = None, None
 
-    @staticmethod
-    def _box_payload(box):
-        """Copy immutable primitive values, including forced-mutation guards."""
-        rows = []
-        for row in (box.lower, box.upper):
-            if type(row) is not tuple:
-                return None
-            values = []
-            for value in row:
-                if (
-                    type(value) is not Fraction
-                    or type(value.numerator) is not int
-                    or type(value.denominator) is not int
-                    or value.denominator <= 0
-                    or gcd(value.numerator, value.denominator) != 1
-                ):
-                    return None
-                values.append((value.numerator, value.denominator))
-            rows.append(tuple(values))
-        return tuple(rows)
+    def __call__(self, start, end):
+        """Return occupied-geometry bounds over [start, end] from the pose enclosure.
 
-    @staticmethod
-    def _payload_box(payload):
-        """Rebuild a new IntervalBox of Fractions from (numerator, denominator) rows."""
-        # Fresh boxes/Fractions prevent a caller's forced output mutation from
-        # changing the privately retained numeric payload.
-        return IntervalBox(*(tuple(Fraction(n, d) for n, d in row) for row in payload))
-
-    @staticmethod
-    def _bounds(start, end, pose, components, projections):
-        """Wrap component boxes and support projections as OccupiedGeometryBounds.
-
-        The proof reference is derived from the fingerprint of pose, and its assumptions
-        are extended with the vertex-enclosure statements.
+        The pose provider must return a TargetPoseEnclosure covering the window for the
+        same geometry. The component boxes and projections of the last pose boxes are
+        reused while those boxes stay equal. The proof reference is derived from the
+        fingerprint of the pose, and its assumptions are extended with the
+        vertex-enclosure statements. Raises ValueError if the pose does not cover the
+        window or belongs to another geometry.
         """
+        pose = self.pose_provider(start, end)
+        if (
+            not isinstance(pose, TargetPoseEnclosure)
+            or pose.start > start
+            or pose.end < end
+            or pose.geometry_id != self.geometry.fingerprint
+        ):
+            raise ValueError(
+                "Complete same-geometry whole-window pose enclosure is required"
+            )
+        boxes = pose.rotation_entries, pose.center
+        if boxes != self._pose:
+            self._pose, self._occupied = boxes, self._transform(*boxes)
+        components, projections = self._occupied
         return OccupiedGeometryBounds(
             start,
             end,
-            tuple(components),
+            components,
             pose.geometry_id,
             pose.target_model_id,
             pose.frame,
@@ -162,71 +146,28 @@ class CompositeOccupiedBoundsProvider:
                 "Every declared solid component is enclosed by its exact uncertainty-expanded vertices",
                 "Fixed nonzero support directions enclose n^T R(q) of every expanded vertex",
             ),
-            support_projections=tuple(projections),
+            support_projections=projections,
         )
 
-    def __call__(self, start, end):
-        """Return occupied-geometry bounds over [start, end] from the pose enclosure.
+    def _transform(self, rotation, center):
+        """Return the component boxes and support projections for one pose box.
 
-        The pose provider must return a TargetPoseEnclosure covering the window for the
-        same geometry. Each component's uncertainty-expanded vertices are transformed by
-        the rotation-entry and center boxes into an enclosing box, and fixed direction
-        projections are enclosed the same way. With an unmodified AnyProperTargetPose,
-        all_rotation_component_bounds is used instead. The last numeric result is reused
-        when geometry, pose boxes and provider kind agree exactly. Raises ValueError if
-        the pose does not cover the window or belongs to another geometry.
+        Each component's uncertainty-expanded vertices are transformed by the
+        rotation-entry and center boxes into an enclosing box, and fixed direction
+        projections are enclosed the same way. With an AnyProperTargetPose,
+        all_rotation_component_bounds is used instead.
+
+        Inputs: rotation and center, the nine rotation-entry and three center (m)
+            boxes. Outputs: a tuple of (component id, IntervalBox) pairs and a tuple of
+            OccupiedProjection.
         """
-        pose = self.pose_provider(start, end)
-        geometry_id = self.geometry.fingerprint
-        if (
-            not isinstance(pose, TargetPoseEnclosure)
-            or pose.start > start
-            or pose.end < end
-            or pose.geometry_id != geometry_id
-        ):
-            raise ValueError(
-                "Complete same-geometry whole-window pose enclosure is required"
-            )
-        rotation, center = (
-            self._box_payload(pose.rotation_entries),
-            self._box_payload(pose.center),
-        )
-        proper = (
-            type(self.pose_provider) is AnyProperTargetPose
-            and type(self.pose_provider).__call__ is _ANY_PROPER_POSE_METHOD
-        )
-        key = (
-            None
-            if rotation is None or center is None
-            else (geometry_id, rotation, center, proper)
-        )
-        if (
-            key is not None
-            and self._numeric_payload is not None
-            and self._numeric_payload[0] == key
-        ):
-            component_payload, projection_payload = self._numeric_payload[1]
-            components = tuple(
-                (name, self._payload_box(box)) for name, box in component_payload
-            )
-            projections = tuple(
-                OccupiedProjection(
-                    name,
-                    tuple(Fraction(n, d) for n, d in direction),
-                    self._payload_box(box),
-                )
-                for name, direction, box in projection_payload
-            )
-            return self._bounds(start, end, pose, components, projections)
+        proper = type(self.pose_provider) is AnyProperTargetPose
         components, projections = [], []
-        midpoint = tuple(
-            (a + b) / 2
-            for a, b in zip(pose.rotation_entries.lower, pose.rotation_entries.upper)
-        )
+        midpoint = tuple((a + b) / 2 for a, b in zip(rotation.lower, rotation.upper))
         for component in self.geometry.components:
             if proper:
                 box, supports = all_rotation_component_bounds(
-                    component.vertices_body_m, pose.center
+                    component.vertices_body_m, center
                 )
                 components.append((component.id, box))
                 projections.extend(
@@ -238,11 +179,11 @@ class CompositeOccupiedBoundsProvider:
             for vertex in component.vertices_body_m:
                 lower, upper = [], []
                 for i in range(3):
-                    lo, hi = pose.center.lower[i], pose.center.upper[i]
+                    lo, hi = center.lower[i], center.upper[i]
                     for j, value in enumerate(vertex):
                         a, b = (
-                            pose.rotation_entries.lower[3 * i + j] * value,
-                            pose.rotation_entries.upper[3 * i + j] * value,
+                            rotation.lower[3 * i + j] * value,
+                            rotation.upper[3 * i + j] * value,
                         )
                         lo, hi = lo + min(a, b), hi + max(a, b)
                     lower.append(lo)
@@ -278,8 +219,8 @@ class CompositeOccupiedBoundsProvider:
                 for j in range(3):
                     products = tuple(
                         (
-                            direction[i] * pose.rotation_entries.lower[3 * i + j],
-                            direction[i] * pose.rotation_entries.upper[3 * i + j],
+                            direction[i] * rotation.lower[3 * i + j],
+                            direction[i] * rotation.upper[3 * i + j],
                         )
                         for i in range(3)
                     )
@@ -287,9 +228,7 @@ class CompositeOccupiedBoundsProvider:
                     coeff_hi.append(sum(max(a, b) for a, b in products))
                 center_products = tuple(
                     (d * lo, d * hi)
-                    for d, lo, hi in zip(
-                        direction, pose.center.lower, pose.center.upper
-                    )
+                    for d, lo, hi in zip(direction, center.lower, center.upper)
                 )
                 center_lo, center_hi = (
                     sum(min(a, b) for a, b in center_products),
@@ -313,20 +252,7 @@ class CompositeOccupiedBoundsProvider:
                 projections.append(
                     OccupiedProjection(component.id, direction, projected)
                 )
-        if key is not None:
-            payload = (
-                tuple((name, self._box_payload(box)) for name, box in components),
-                tuple(
-                    (
-                        value.component_id,
-                        tuple((v.numerator, v.denominator) for v in value.direction),
-                        self._box_payload(value.projected_interval),
-                    )
-                    for value in projections
-                ),
-            )
-            self._numeric_payload = (key, payload)
-        return self._bounds(start, end, pose, components, projections)
+        return tuple(components), tuple(projections)
 
 
 class AttitudePoseBoundsProvider:
@@ -360,7 +286,6 @@ class AttitudePoseBoundsProvider:
             clock_id,
         )
         self.clock, self.precision_bits = clock, precision_bits
-        self._identities = _FrozenProofIdentityCache()
         self._verified_attitudes = OrderedDict()
         self._pose_boxes = OrderedDict()
         if clock.fingerprint != clock_id or precision_bits < 64:
@@ -399,7 +324,7 @@ class AttitudePoseBoundsProvider:
             or value.context.get("frame") != self.frame
         ):
             raise ValueError("A same-model/clock proved attitude flow is required")
-        attitude_id = self._identities.identity(value)
+        attitude_id = value.fingerprint
         q = tuple(map(_exact, value.context["start_q"]))
         width = tuple(map(_exact, value.context["width_q"]))
         if (

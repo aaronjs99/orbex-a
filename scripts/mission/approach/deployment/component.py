@@ -273,28 +273,15 @@ class CompositePatchDeployment:
     def rotation_kinematics(self, anomaly):
         """Return the target body-to-LVLH rotation and two anomaly derivatives.
 
-        Built from the target's docking state and acceleration of the three body unit
-        axes at anomaly (rad). Outputs: three 3x3 arrays. Raises ValueError if the
+        Inputs: anomaly in rad. Outputs: three 3x3 arrays. Raises ValueError if the
         kinematics are not finite or have the wrong shape.
         """
-        states = np.array(
-            [self.target.docking_state(axis, anomaly) for axis in np.eye(3)],
-            dtype=float,
-        )
-        acceleration = np.array(
-            [self.target.docking_acceleration(axis, anomaly) for axis in np.eye(3)],
-            dtype=float,
-        )
-        if (
-            states.shape != (3, 6)
-            or acceleration.shape != (3, 3)
-            or not np.all(np.isfinite(states))
-            or not np.all(np.isfinite(acceleration))
-        ):
+        matrices = np.array(self.target.rotation_matrices(anomaly), dtype=float)
+        if matrices.shape != (3, 3, 3) or not np.all(np.isfinite(matrices)):
             raise ValueError(
                 "Composite reference needs finite rigid target-point kinematics"
             )
-        return states[:, :3].T, states[:, 3:].T, acceleration.T
+        return tuple(matrices)
 
     def body_kinematics(self, index, anomaly):
         """Return one chaser's scheduled body-frame position, velocity and acceleration.

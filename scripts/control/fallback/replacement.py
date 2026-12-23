@@ -10,12 +10,14 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property
 
 from orbexa.common.intervals import IntervalBox, _exact
 from orbexa.control.fallback.common import _same_plant
 from orbexa.control.fallback.plan import FleetFallbackPlan
+from orbexa.control.fallback.records import _freeze
 from orbexa.control.fallback.refuge import exact_record, fingerprint
 from orbexa.control.fallback.runtime import (
     FleetAdmissionRuntime,
@@ -38,10 +40,9 @@ class PreparedFleetReplacement:
     successor: FleetFallbackPlan
     entry_proof: tuple
     required_fuel: tuple
-    proof_identity: str
 
     def _record(self):
-        """Return the dict of fields that proof_identity is computed over."""
+        """Return the dict of fields that the fingerprint is computed over."""
         return {
             "start": self.start,
             "hold_width": self.hold_width,
@@ -52,28 +53,16 @@ class PreparedFleetReplacement:
             "required_fuel": self.required_fuel,
         }
 
-    def verify_integrity(self):
-        """Raise ValueError if the record digest differs from proof_identity."""
-        if fingerprint(self._record()) != self.proof_identity:
-            raise ValueError(
-                "Prepared feedback replacement changed after its entry proof"
-            )
-
-    @property
+    @cached_property
     def fingerprint(self):
-        """Return proof_identity after verifying integrity."""
-        self.verify_integrity()
-        return self.proof_identity
+        """Return the cached digest of the replacement record."""
+        return fingerprint(self._record())
 
     def as_dict(self):
-        """Return the exact replacement record with schema, identity and scope text.
-
-        Raises ValueError if integrity verification fails.
-        """
-        self.verify_integrity()
+        """Return the exact replacement record with schema, identity and scope text."""
         return dict(
             schema="orbexa.prepared-fleet-replacement.v1",
-            identity=self.proof_identity,
+            identity=self.fingerprint,
             **exact_record(self._record()),
             scope="Complete old relational tube enters a complete proved finite feedback policy at a future exact clock",
         )
@@ -100,8 +89,6 @@ def prepare_fleet_replacement(runtime, candidate, *, hold_width):
             "Prepare from an idle detached runtime and a complete proved feedback policy"
         )
     old = runtime.active_fallback
-    old.verify_integrity()
-    candidate.verify_integrity()
     q, h = candidate.certificate.start, _exact(hold_width)
     if h <= 0 or not runtime.q <= q <= old.certificate.end or candidate.ids != old.ids:
         raise ValueError(
@@ -182,9 +169,7 @@ def prepare_fleet_replacement(runtime, candidate, *, hold_width):
             "Preparation snapshot cannot cover the complete replacement fuel reserve"
         )
     # Freeze nested proof records into immutable tuples before publication.
-    from orbexa.control.fallback.records import _freeze
-
-    value = PreparedFleetReplacement(
+    return PreparedFleetReplacement(
         q,
         h,
         old.fingerprint,
@@ -192,9 +177,7 @@ def prepare_fleet_replacement(runtime, candidate, *, hold_width):
         candidate,
         tuple((key, _freeze(record)) for key, record in entry),
         required,
-        "",
     )
-    return replace(value, proof_identity=fingerprint(value._record()))
 
 
 def activate_fleet_replacement(runtime, prepared, observations, *, q, hold_width):
@@ -232,7 +215,6 @@ def activate_fleet_replacement(runtime, prepared, observations, *, q, hold_width
 
     original = state()
     try:
-        prepared.verify_integrity()
         if (
             old.fingerprint != prepared.parent_fallback_id
             or runtime.acceleration_disturbance != prepared.acceleration_disturbance

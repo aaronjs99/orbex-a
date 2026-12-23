@@ -148,11 +148,12 @@ and same target/model/clock identities. If an ambient quaternion interval
 contains zero, the conservative all-proper-rotation enclosure is retained.
 Future numerical attitude previews never supply occupied admission bounds.
 
-Repeated interval queries cache only immutable continuous proof payloads. Every
-lookup freshly hashes mutable proof contexts (including nested model/request
-metadata); changing those contexts invalidates target/attitude identities and
-the local box cache. Certificate identities on fully immutable fleet proof
-records are computed once. Cache entries and retained query windows are bounded.
+Repeated interval queries cache only continuous proof payloads. A certificate, plan,
+controller, oracle or reference route is written once: an assignment after its
+constructor raises an error (`common/immutability.py`), so its identity is computed
+once and no lookup hashes it again. The nested model and request dictionaries of a
+flow certificate must not change after construction, because its identity covers them.
+Cache entries and retained query windows are bounded.
 
 `construct_patch_refuge_candidates` prepares a finite set of complete joint
 routes before installation. It accepts exact initial reference jets, complete
@@ -206,8 +207,9 @@ complete nonlinear held-flow certificates, the target hold and physical-time
 endpoint, exact shared clocks, applied-input requests and original
 observation/controller identities. It requires the full global 300 m per rad
 squared input uncertainty. Command-dependent navigation subsets cannot create
-a successor entry. Fresh fingerprints reject a changed request or proof
-context before and after the potentially long preparation.
+a successor entry. The coordinator compares the installed plan, clock value, fuel,
+pending decision, disturbance and navigation estimate before and after each proof
+service call, and stops the preparation if one changed.
 
 `NonlinearSafetyPlanner.prepare_successor(projection, sensing_prior=estimate,
 certificate_sink=sink)` returns a proved plan and compact witness linkage. It

@@ -9,8 +9,10 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import hashlib
+from collections import OrderedDict
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property
 from pathlib import Path
 
 from orbexa.common.intervals import (
@@ -21,12 +23,8 @@ from orbexa.common.intervals import (
 )
 from orbexa.models.dynamics.reference_frame import bounds, fingerprint
 from orbexa.models.dynamics.relative import (
-    differential_acceleration,
-    matvec,
-    parameters,
-    relative_field,
+    RelativeFieldWindow,
     target_field,
-    transpose,
     z,
 )
 from orbexa.proofs.reachability import (
@@ -100,9 +98,9 @@ class NominalCoefficientBounds:
             "role": "Nominal CH surrogate coefficients; no nonlinear physical-frame admission",
         }
 
-    @property
+    @cached_property
     def fingerprint(self):
-        """Return the fingerprint of the as_dict() record."""
+        """Return the cached fingerprint of the as_dict() record."""
         return fingerprint(self.as_dict())
 
 
@@ -178,7 +176,11 @@ class TargetEphemerisCertificate(FlowCertificate):
 
 @dataclass(frozen=True)
 class RegionalResidualCertificate:
-    """Status and Arb component box of the regional nonlinear-minus-CH residual."""
+    """Status and Arb component box of the regional nonlinear-minus-CH residual.
+
+    ``context`` must not change after construction, because the fingerprint is
+    computed once.
+    """
 
     status: EnclosureStatus
     reason: str
@@ -208,9 +210,9 @@ class RegionalResidualCertificate:
             for lo, hi in zip(self.component_bounds.lower, self.component_bounds.upper)
         )
 
-    @property
+    @cached_property
     def fingerprint(self):
-        """Return the fingerprint of the as_dict() record."""
+        """Return the cached fingerprint of the as_dict() record."""
         return fingerprint(self.as_dict())
 
     def as_dict(self):
@@ -278,11 +280,51 @@ def _target_box(flow, interval):
 
 
 class NonlinearFlowEncloser:
-    """Compute Arb Picard inclusions for the target ephemeris and the relative plant."""
+    """Compute Arb Picard inclusions for the target ephemeris and the relative plant.
+
+    The recent relative-field windows are kept, because every chaser of a hold and
+    every Picard iteration query the same target motion.
+    """
+
+    _retained_windows = 8
 
     def __init__(self, config=None):
         """Store the reachability config, defaulting to ReachabilityConfig()."""
         self.config = config or ReachabilityConfig()
+        self._windows = OrderedDict()
+
+    def __getstate__(self):
+        """Return the config alone, because Arb balls cannot be saved."""
+        return {"config": self.config}
+
+    def __setstate__(self, state):
+        """Restore an encloser without windows."""
+        self.__init__(state["config"])
+
+    def _window(self, q_bounds, target_flow, model, clock, ar):
+        """Return the relative field around the target flow on an anomaly interval.
+
+        Raises ValueError if the interval leaves the coverage of the target flow or
+        the target radius leaves the model domain. The caller holds the Arb lock.
+        """
+        key = (
+            q_bounds,
+            target_flow.fingerprint,
+            model.fingerprint,
+            clock.fingerprint,
+        )
+        window = self._windows.get(key)
+        if window is None:
+            window = self._windows[key] = RelativeFieldWindow(
+                ar.interval(q_bounds),
+                ar.vector(_target_box(target_flow, q_bounds)),
+                model,
+                clock,
+                ar,
+            )
+            if len(self._windows) > self._retained_windows:
+                self._windows.popitem(last=False)
+        return window
 
     @staticmethod
     def identity(flow):
@@ -413,16 +455,8 @@ class NonlinearFlowEncloser:
                 != clock.fingerprint
             ):
                 raise ValueError("Target ephemeris model or clock identity changed")
-            target = ar.vector(_target_box(target_flow, q_bounds))
-            rhs = relative_field(
-                ar.interval(q_bounds),
-                state,
-                target,
-                ar.vector(request.held_input),
-                model,
-                clock,
-                ar,
-            )
+            window = self._window(q_bounds, target_flow, model, clock, ar)
+            rhs = window(state, ar.vector(request.held_input))
             disturbance = ar.vector(request.acceleration_disturbance)
             return rhs[:3] + tuple(a + b for a, b in zip(rhs[3:], disturbance))
 
@@ -713,20 +747,11 @@ class NonlinearFlowEncloser:
                 state, q = ar.vector(regional_state_box), ar.interval(interval)
                 # Cancel common commanded input, Coriolis and centrifugal
                 # terms algebraically before interval evaluation.
-                rotation, rate, kappa = clock.evaluate(q, ar)
+                window = self._window(interval, target_flow, model, clock, ar)
+                rate, kappa = window.rate, window.kappa
                 p, w = state[:3], state[3:]
                 zp = z(p)
-                delta_r = matvec(rotation, p)
-                delta_v = matvec(rotation, tuple(rate * (a + b) for a, b in zip(w, zp)))
-                delta_a = differential_acceleration(
-                    ar.vector(_target_box(target_flow, interval)),
-                    delta_r,
-                    delta_v,
-                    model,
-                    parameters(model, ar),
-                    ar,
-                )
-                normalized = matvec(transpose(rotation), delta_a)
+                normalized = window.normalized_difference(p, w)
                 matrix, drift, _ = _orbital_coefficients(q, nominal, ar)
                 curvature, damping = -matrix[5][2], matrix[5][5]
                 gravity_linear = (

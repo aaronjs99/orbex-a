@@ -11,6 +11,7 @@ from functools import cached_property
 from itertools import combinations, pairwise
 from typing import Any
 
+from orbexa.common.immutability import WriteOnce
 from orbexa.common.intervals import IntervalBox, _exact
 from orbexa.control.fallback.common import _pairs
 from orbexa.control.fallback.polynomial import (
@@ -177,7 +178,7 @@ class FleetGeometryCertificate:
     reference_sources: tuple[tuple[str, PolynomialReferenceSource], ...] = ()
     peer_relative_bounds: tuple[PolynomialPeerBounds, ...] = ()
 
-    @property
+    @cached_property
     def admissible(self):
         """Return True when the method matches, there are no reasons and records pass.
 
@@ -210,7 +211,7 @@ class FleetGeometryCertificate:
         )
 
 
-class FleetGeometryOracle:
+class FleetGeometryOracle(WriteOnce):
     """Exact conservative component/finite-body separation checker.
 
     occupied_provider(start,end), or its bounds method, supplies actual global
@@ -272,10 +273,10 @@ class FleetGeometryOracle:
         """Return the spacecraft identities in declaration order."""
         return tuple(key for key, _ in self.body_radii)
 
-    @property
+    @cached_property
     def fingerprint(self):
-        """Return the fingerprint of the declared components, radii, identities and
-        clearances."""
+        """Return the cached fingerprint of the declared components, radii, identities
+        and clearances."""
         return fingerprint(
             {
                 "component_ids": self.component_ids,

@@ -46,7 +46,7 @@ and the 21 s comparison arms are shorter. No estimator can guarantee a
 contraction on them. L9 therefore closes as Bounded for the approach; the long attached
 and coast arcs are outside the bound and remain the place to identify drag.
 
-Online timing includes current observations, integrity checks, feedback,
+Online timing includes current observations, source checks, feedback,
 admission, dispatch and resource commitment. Numerical plant integration and
 synthetic packet generation are measured separately; durable evidence I/O is
 also reported. A faster message transfer, solver or median is insufficient
