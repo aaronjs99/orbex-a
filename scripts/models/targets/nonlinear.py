@@ -138,10 +138,8 @@ class _NonlinearTargetQueries:
             "rendezvous_radius",
             "shape",
             "approach_azimuth",
-            "approach_position_body",
             "approach_axial_coordinate",
             "side_docking_geometry",
-            "docking_points_body",
         }
         if name not in allowed:
             raise AttributeError(name)

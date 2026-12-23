@@ -158,10 +158,6 @@ class RigidBodyCylinderTarget(RigidBodyMotion):
         """
         return self._geometry.approach_azimuth(initial_state)
 
-    def approach_position_body(self, initial_state: np.ndarray) -> np.ndarray:
-        """Return the chaser's initial position in the target body frame, in m."""
-        return self._geometry.approach_position_body(initial_state)
-
     def approach_axial_coordinate(self, initial_state: np.ndarray) -> float:
         """Return the chaser's initial axial body coordinate, in m, clipped.
 
@@ -178,15 +174,6 @@ class RigidBodyCylinderTarget(RigidBodyMotion):
         along it.
         """
         return self._geometry.side_docking_geometry(azimuth, axial)
-
-    def docking_points_body(
-        self, count: int, start_azimuth: float = 0.0
-    ) -> list[np.ndarray]:
-        """Return count evenly spaced side docking points in the body frame, in m.
-
-        start_azimuth in rad sets the first point's azimuth.
-        """
-        return self._geometry.docking_points_body(count, start_azimuth)
 
     def assign_docking_targets(
         self, initial_states: Sequence[np.ndarray]

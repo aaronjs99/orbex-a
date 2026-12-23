@@ -1,4 +1,4 @@
-"""region.py: Declared reference-centered region shared by arrival planning and entry screens.
+"""region.py: Declared reference-centered region for optional terminal tube constraints.
 
 This object is not a terminal-controller certificate. Its error bounds and
 finite reference domain need their own source; an independently qualified

@@ -10,7 +10,7 @@
 # *                                                         *
 # ***********************************************************/
 
-"""algebra.py: Array geometry, attitude algebra and observed target coordinates.
+"""algebra.py: Point distance, skew-symmetric matrix and Tait-Bryan rotation matrix.
 
 Copyright: Aaron John Sabu
 """

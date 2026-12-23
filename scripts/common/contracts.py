@@ -1,4 +1,4 @@
-"""contracts.py: Backend-neutral optimization records and maintained mission identities.
+"""contracts.py: Backend-neutral optimization records and the mission result schema name.
 
 Copyright: Aaron John Sabu
 """
@@ -8,8 +8,6 @@ from typing import Any
 
 import numpy as np
 
-PHYSICAL_MODEL_ID = "physical-lvlh-v1"
-COUPLED_CONTROLLER_ID = "coupled-adaptive-dynamic-tube"
 MISSION_RESULT_SCHEMA = "orbexa.adtmpc_mission.v1"
 
 

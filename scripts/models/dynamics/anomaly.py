@@ -10,7 +10,7 @@
 # *                                                         *
 # ***********************************************************/
 
-"""anomaly.py: Keplerian true-anomaly helpers: orbital radius terms, anomaly-to-time conversion and the anomaly rate dq/dt with its reciprocal.
+"""anomaly.py: Keplerian true-anomaly helpers: orbital radius terms and the anomaly rate dq/dt with its reciprocal.
 
 Copyright: Aaron John Sabu
 """
@@ -18,9 +18,6 @@ Copyright: Aaron John Sabu
 from typing import Any
 
 import numpy as np
-
-# Constants
-TWO_PI = 2.0 * np.pi
 
 
 def orbital_radius_terms(
@@ -92,81 +89,20 @@ def orbital_radius_terms(
     return radius, radius_prime, h
 
 
-def true_anomaly_to_time(
-    q: float,
-    *,
-    eccentricity: float = 0.0,
-    mean_motion: float = 0.001,
-    t_periapsis: float = 0.0,
-    return_m: bool = False,
-    return_e: bool = False,
-    solver=None,
-) -> float:
-    """
-    Convert unwrapped Keplerian true anomaly to elapsed time in seconds.
-
-    Every revolution is retained, including negative orbital angles. This
-    fixed Keplerian clock excludes drag.
-
-    Args:
-        q: True anomaly (radians).
-        eccentricity: Orbital eccentricity.
-        mean_motion: Mean motion (rad/s).
-        t_periapsis: Time of periapsis passage (seconds).
-        return_m: Whether to return mean anomaly.
-        return_e: Whether to return eccentric anomaly.
-        m: Modeling object (e.g., GEKKO) for symbolic math.
-
-    Returns:
-        Time (seconds) or tuple (time, mean_anomaly, eccentric_anomaly).
-    """
-    backend = np if solver is None else solver
-    if not np.isfinite(mean_motion) or mean_motion <= 0.0:
-        raise ValueError("mean_motion must be positive")
-    if backend is np and np.any(
-        ~np.isfinite(np.asarray(eccentricity))
-        | (np.asarray(eccentricity) < 0.0)
-        | (np.asarray(eccentricity) >= 1.0)
-    ):
-        raise ValueError("elliptical eccentricity must satisfy 0 <= e < 1")
-    # E-q is a bounded periodic correction. Its denominator stays positive
-    # for e<1, avoiding both tangent singularities and revolution wrapping.
-    ratio = eccentricity / (1.0 + backend.sqrt(1.0 - eccentricity**2))
-    arctangent = backend.arctan if backend is np else backend.atan
-    eccentric_anomaly = q - 2.0 * arctangent(
-        ratio * backend.sin(q) / (1.0 + ratio * backend.cos(q))
-    )
-    mean_anomaly = eccentric_anomaly - eccentricity * backend.sin(eccentric_anomaly)
-
-    time = t_periapsis + mean_anomaly / mean_motion
-
-    outputs = [time]
-    if return_m:
-        outputs.append(mean_anomaly)
-    if return_e:
-        outputs.append(eccentric_anomaly)
-
-    if len(outputs) == 1:
-        return time
-    return tuple(outputs)
-
-
 def dq_dt(
     q: float,
     *,
     eccentricity: float = 0.0,
     mean_motion: float = 0.001,
-    t_periapsis: float = 0.0,
     solver=None,
 ) -> float:
     """
-    Calculate the time derivative of true anomaly (anom_step/dt).
+    Return the true anomaly rate dq/dt in rad/s.
 
     Args:
         q: True anomaly (radians).
         eccentricity: Orbital eccentricity.
         mean_motion: Mean motion (rad/s).
-        t_periapsis: Time of periapsis passage (seconds).
         solver: Modeling object for symbolic math.
     """
     backend = np if solver is None else solver
@@ -192,52 +128,12 @@ def dt_dq(
     *,
     eccentricity: float = 0.0,
     mean_motion: float = 0.001,
-    t_periapsis: float = 0.0,
     solver=None,
 ) -> float:
-    """Calculate the true anomaly derivative of time (dt/anom_step)."""
+    """Return dt/dq in s/rad, the reciprocal of dq_dt."""
     return 1.0 / dq_dt(
         q,
         eccentricity=eccentricity,
         mean_motion=mean_motion,
-        t_periapsis=t_periapsis,
         solver=solver,
     )
-
-
-if __name__ == "__main__":
-    import matplotlib.pyplot as plt
-
-    q_start = -1.5 * TWO_PI
-    q_end = 1.5 * TWO_PI
-    num_samples = 2000
-    test_eccentricity = 0.1
-
-    q_grid = np.linspace(q_start, q_end, num_samples)
-    time_grid = np.array(
-        [true_anomaly_to_time(th, eccentricity=test_eccentricity) for th in q_grid]
-    )
-    q_dot_grid = np.array([dq_dt(th, eccentricity=test_eccentricity) for th in q_grid])
-    dt_dq_grid = np.array([dt_dq(th, eccentricity=test_eccentricity) for th in q_grid])
-
-    plt.figure(figsize=(10, 8))
-
-    plt.subplot(3, 1, 1)
-    plt.plot(q_grid / TWO_PI, time_grid)
-    plt.ylabel("Time (s)")
-    plt.title("True Anomaly vs Time")
-    plt.grid(True)
-
-    plt.subplot(3, 1, 2)
-    plt.plot(q_grid / TWO_PI, q_dot_grid)
-    plt.ylabel("anom_step/dt (rad/s)")
-    plt.grid(True)
-
-    plt.subplot(3, 1, 3)
-    plt.plot(q_grid / TWO_PI, dt_dq_grid)
-    plt.xlabel("Revolutions")
-    plt.ylabel("dt/anom_step (s/rad)")
-    plt.grid(True)
-
-    plt.tight_layout()
-    plt.show()

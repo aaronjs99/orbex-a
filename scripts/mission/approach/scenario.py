@@ -81,8 +81,6 @@ class MissionScenario:
         safety: MissionSafety | None = None,
         controller_factory: ControllerFactory | None = None,
         initial_belief: ParameterBelief | None = None,
-        execution_guard=None,
-        arrival_policy=None,
         progress_sink: Callable[[dict[str, Any]], None] | None = None,
         vehicle_design: dict[str, Any] | None = None,
         adaptation_mode: str = "adaptive",
@@ -97,12 +95,12 @@ class MissionScenario:
         tumbling cylinder target, FleetInitializer, MissionReferencePolicy,
         MissionSafety and default_controller_factory.
         Raises ValueError if both reference and horizon_steps are given, if
-        adaptation_mode is not "adaptive" or "frozen", if arrival_policy is set
-        without an execution_guard, if a reference-orbit target lacks a matching
-        reference clock, if a physical target clock disagrees with the plant truth or
-        the zero anomaly origin, or if actuation_steps is not the integer one.
-        Raises TypeError if initial_belief, progress_sink, arrival_policy or
-        vehicle_design have the wrong type.
+        adaptation_mode is not "adaptive" or "frozen", if a reference-orbit target
+        lacks a matching reference clock or the plant's time_periapsis is not zero, if
+        a physical target clock disagrees with the plant truth or the zero anomaly
+        origin, or if actuation_steps is not the integer one.
+        Raises TypeError if initial_belief, progress_sink or vehicle_design have the
+        wrong type.
         """
         self.config = config if config is not None else SimulationConfig.load()
         if reference is not None and horizon_steps is not None:
@@ -122,22 +120,11 @@ class MissionScenario:
         if adaptation_mode not in ("adaptive", "frozen"):
             raise ValueError("adaptation_mode must be 'adaptive' or 'frozen'")
         self.adaptation_mode = adaptation_mode
-        self.execution_guard = execution_guard
         if progress_sink is not None and not callable(progress_sink):
             raise TypeError("progress_sink must be callable")
         # Observation happens only at shared committed endpoints. It cannot
         # replace a controller, alter a proposed input or admit an interval.
         self.progress_sink = progress_sink
-        if arrival_policy is not None:
-            from orbexa.mission.approach.arrival.policy import ArrivalPolicyConfig
-
-            if not isinstance(arrival_policy, ArrivalPolicyConfig):
-                raise TypeError("Inject a typed ArrivalPolicyConfig")
-            if execution_guard is None:
-                raise ValueError(
-                    "Arrival policy requires a continuous execution guard and its exact inherited clock"
-                )
-        self.arrival_policy = arrival_policy
         self.target = (
             target
             if target is not None
@@ -154,6 +141,10 @@ class MissionScenario:
             ):
                 raise ValueError(
                     "A nonlinear target preview requires its immutable scheduled reference clock"
+                )
+            if self.truth.time_periapsis != 0.0:
+                raise ValueError(
+                    "The reference clock requires orbit.time_periapsis = 0 (perigee at q = 0)"
                 )
         elif callable(getattr(self.target, "anomaly_clock", None)):
             for name in ("eccentricity", "alpha", "mu", "semi_major_axis"):
@@ -210,8 +201,6 @@ class MissionScenario:
         }
         if self.vehicle_design is not None:
             metadata["vehicle_design"] = copy.deepcopy(self.vehicle_design)
-        if self.arrival_policy is not None:
-            metadata["arrival_policy"] = self.arrival_policy.as_dict()
         return metadata
 
     def require_coupled_execution(self) -> None:

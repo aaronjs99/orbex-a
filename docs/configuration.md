@@ -12,7 +12,7 @@ python run.py --config my-orbit.yaml --spacecraft my-spacecraft.json --study my-
 
 | Input | Declare |
 |---|---|
-| Orbit/controller YAML | Fleet count, reference orbit, MPC input limits, chaser separation, target clearance and solver settings. Use `target.shape: composite_spacecraft`. |
+| Orbit/controller YAML | Fleet count, reference orbit, MPC input limits, chaser separation, target clearance and solver settings. Use `target.shape: composite_spacecraft`. Every input limit must be finite. `orbit.time_periapsis` must be 0, because the reference clock starts at perigee. |
 | Spacecraft JSON | Oriented box enclosures for every occupied component, their uncertainties, attachment patches, target mass/inertia and chaser hardware. Include solar arrays and appendages. |
 | Study JSON | Deployment, tube gains/bandwidth, horizons, parameter priors, sensing, actuator uncertainty, observation windows, contact/disposal settings, update cap and independently selected physical cases. |
 
@@ -77,6 +77,15 @@ this object is present it controls deployment; the short-form distance and
 pitch are unused. If the short-form duration is also supplied, it must match
 the duration in that object. Reference speed, acceleration and tube settings schedule a
 route whose feasibility still requires the controller and admission checks.
+
+Docking starts once every chaser passes the deployment's staging checks. Their
+tolerances are `staging_position_tolerance_m` and
+`staging_velocity_tolerance_m_per_rad` in `options.deployment`, 0.15 m and
+0.2 m/rad when omitted there; the short form uses 0.2 m and 15 m/rad. The
+orbit/controller YAML keys `mission.rendezvous_standoff`,
+`mission.rendezvous_capture_radius`, `mission.rendezvous_position_tolerance` and
+`mission.rendezvous_velocity_tolerance` do not affect these missions. Only the
+generic `MissionReferencePolicy`, which no mission command uses, reads them.
 
 `options.near_refuge_extra_holds` can declare additional stopping durations,
 for example `[1536, 2048]`. Values are distinct increasing integers above

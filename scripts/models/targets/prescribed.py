@@ -245,21 +245,6 @@ class TumblingCylinderTarget:
         )
         return point, normal
 
-    def docking_points_body(
-        self, count: int, start_azimuth: float = 0.0
-    ) -> list[np.ndarray]:
-        """Return ``count`` side docking points evenly spaced in azimuth.
-
-        Points lie at zero axial position in the body frame, m; the first is at
-        ``start_azimuth`` (rad).
-        """
-        points = []
-        for idx in range(count):
-            angle = start_azimuth + 2.0 * np.pi * idx / max(count, 1)
-            point, _ = self.side_docking_geometry(angle)
-            points.append(point)
-        return points
-
     def assign_docking_targets(
         self, initial_states: Sequence[np.ndarray]
     ) -> list[dict[str, Any]]:

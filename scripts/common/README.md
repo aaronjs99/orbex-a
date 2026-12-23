@@ -6,9 +6,9 @@ Shared paths, exact intervals, serialization, IO and geometry helpers.
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `geometry/` | Shared geometric algebra and visibility helpers. | `numpy` | `evidence/projections`, `mission/coordination/allocation/policies`, `models/dynamics`, `models/geometry`, `models/targets`, `solvers/gekko` |
+| `geometry/` | Shared distance, skew-matrix and rotation-matrix helpers. | `numpy` | `evidence/projections`, `mission/coordination/allocation/policies`, `models/dynamics`, `models/geometry`, `models/targets`, `solvers/gekko` |
 | `io/` | Explicit configuration and data file IO. | `common`, `numpy`, `pyyaml` | `evidence/records`, `figures/renderers`, `mission/lifecycle`, `models/configuration`, `solvers` |
-| `contracts.py` | Backend-neutral optimization records and maintained mission identities. | `numpy` | `control/mpc`, `evidence/records`, `mission`, `mission/approach`, `solvers` |
+| `contracts.py` | Backend-neutral optimization records and the mission result schema name. | `numpy` | `control/mpc`, `evidence/records`, `mission`, `mission/approach`, `solvers` |
 | `encoding.py` | Exact-record encoding of rationals, records and containers for certificate dictionaries. | none | `control/terminal`, `mission/approach/terminal` |
 | `equity.py` | Measures of how evenly a burden is shared among agents. | `numpy` | `mission/rendezvous`, `studies` |
 | `host.py` | Tell a failure of the computer from an outcome of the mission. | none | `mission`, `studies` |

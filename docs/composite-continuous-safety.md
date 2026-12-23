@@ -70,9 +70,13 @@ Exact accumulated clock corrections are included in pose/center uncertainty.
 ### Rotation rate
 
 `RotatingCompositeBounds` takes the whole-hold relative angular rate as a
-declared input. The nonlinear mission derives it from the Arb attitude flow
-(`AttitudeFlowCertificate.occupied_bounds`), which supplies the matrix-error
-budget and the rate over the exact hold. The earlier energy-based analytical
+declared input. `PhysicalTerminalRunner` supplies the largest rotation-rate
+bound of its terminal controllers and a declared matrix error. The nonlinear
+mission does not build `RotatingCompositeBounds`. Its
+`CompositeOccupiedBoundsProvider` encloses every component vertex with
+rotation-entry boxes from the Arb attitude flow (`AttitudePoseBoundsProvider`)
+or, for distant refuges, over all proper rotations
+(`AnyProperTargetPose`). The earlier energy-based analytical
 bound, which derived a finite-domain rate from a fixed inertia and an initial
 spin box, is retired together with the analytical pipeline that consumed it.
 A declared rate is an assumption of the caller, and a derived rate does not

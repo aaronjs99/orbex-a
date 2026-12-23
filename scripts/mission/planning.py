@@ -229,22 +229,17 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
         self.absolute_deadline_q = None
         self.operation = None
 
-    def plan(self, state, belief, phase, chasers, previous_plans, **kwargs):
+    def plan(self, state, belief, phase, chasers, previous_plans):
         """Plan the given chasers for the phase and record its operation.
 
         Runs the parent planner when one worker is configured or at most one chaser is
         given. Otherwise each chaser is solved by a single-worker planner on a thread
         pool against the same prior plans, and the results are merged; planned
         separations are then checked and any messages make the step unsuccessful.
-        Raises ValueError when keyword arguments are passed to the parallel path.
         """
         self.operation = phase.operation
         if self.planning_workers == 1 or len(chasers) <= 1:
-            return super().plan(state, belief, phase, chasers, previous_plans, **kwargs)
-        if kwargs:
-            raise ValueError(
-                "Parallel nonlinear planning uses its explicitly anchored deadline"
-            )
+            return super().plan(state, belief, phase, chasers, previous_plans)
 
         # Jacobi candidates share only the preceding accepted planning snapshot.
         # All pair constraints remain in each NLP. A simultaneous tube check

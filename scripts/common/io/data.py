@@ -10,7 +10,7 @@
 # *                                                         *
 # ***********************************************************/
 
-"""data.py: Atomic JSON persistence, data conversion and result-folder naming.
+"""data.py: Atomic JSON persistence and NumPy data conversion.
 
 Copyright: Aaron John Sabu
 """

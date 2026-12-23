@@ -26,9 +26,8 @@ import numpy as np
 from orbexa.common.contracts import SolverResult
 from orbexa.control.mpc.cost import local_terminal_cost
 from orbexa.control.tubes.model import TubeProfile
-from orbexa.control.tubes.sample_hold import TUBE_ASSUMPTIONS, TUBE_MODEL_VERSION
+from orbexa.control.tubes.sample_hold import TUBE_MODEL_VERSION
 from orbexa.control.tubes.specification import DynamicTubeSpec
-from orbexa.control.tubes.uncertainty import coefficient_intervals, uncertainty_envelope
 from orbexa.models.dynamics.orbital import orbital_ellp_drag
 
 if TYPE_CHECKING:
@@ -46,7 +45,6 @@ class ChaserPlan:
     profile: TubeProfile
     spec: DynamicTubeSpec
     tube: dict[str, Any]
-    arrival_context: dict[str, Any] | None = None
 
 
 @dataclass
@@ -66,7 +64,11 @@ class PlanningStep:
 
 
 class CoupledMissionPlanner:
-    """Form one shared update; preserve sequential warm starts and joint checks."""
+    """Form one shared update; preserve sequential warm starts and joint checks.
+
+    A subclass supplies the tube specification, bounds and other plant-specific hooks.
+    Here they raise NotImplementedError.
+    """
 
     def __init__(self, scenario: MissionScenario, controller: CoupledController):
         """Store the scenario, its config and the controller that solves each step."""
@@ -91,81 +93,29 @@ class CoupledMissionPlanner:
     ) -> DynamicTubeSpec:
         """Return the DynamicTubeSpec for count nodes starting at anomaly (rad).
 
-        For each of the count - 1 outer intervals, bounds the dynamics uncertainty
-        and the coefficient magnitudes and variation from the belief's feasible sets
-        and params. Initial phi, omega and bandwidth are the current tube state; the
-        terminal set is not enforced. chaser_id and center are not used here.
+        A subclass supplies it from the belief, params and initial tube state.
         """
-        tube = self.config.tube
-        semi_major_axis, mu = params["semi_major_axis"], params["mu"]
-        delta_a, delta_d, a_abs, a_variation, d_abs = [], [], [], [], []
-        for stage in range(count - 1):
-            lo, hi = (
-                anomaly + stage * self.config.anom_step,
-                anomaly + (stage + 1) * self.config.anom_step,
-            )
-            da, dd = uncertainty_envelope(
-                lo,
-                hi,
-                params,
-                belief.feasible_sets["eccentricity"],
-                belief.feasible_sets["alpha"],
-                belief.feasible_sets["beta"],
-                semi_major_axis,
-                mu,
-            )
-            delta_a.append(da)
-            delta_d.append(dd)
-            al, ah, dl, dh = coefficient_intervals(lo, hi, params, semi_major_axis)
-            a_abs.append(np.maximum(np.abs(al), np.abs(ah)))
-            # The outer-interval width encloses any change during one inner
-            # hold. It is a coefficient change, so is not multiplied by tau.
-            a_variation.append(np.nextafter(ah - al, np.inf))
-            d_abs.append(np.maximum(np.abs(dl), np.abs(dh)))
-        return DynamicTubeSpec(
-            phi_initial=phi,
-            omega_initial=omega,
-            lambda_gain=tube.sliding_gains,
-            alpha_initial=bandwidth,
-            alpha_bounds=(tube.bandwidth_range["lower"], tube.bandwidth_range["upper"]),
-            alpha_rate_limit=tube.bandwidth_rate_limit,
-            delta_A=np.asarray(delta_a),
-            delta_d=np.asarray(delta_d),
-            A_abs=np.asarray(a_abs),
-            A_variation=np.asarray(a_variation),
-            d_abs=np.asarray(d_abs),
-            hold_width=self.config.anom_step / tube.feedback_substeps,
-            eta=np.full(3, tube.numerical_reserve),
-            bandwidth_weight=tube.bandwidth_weight,
-            tube_weight=tube.tube_weight,
-            terminal_position_tolerance=self.config.mpc.docking_position_tolerance,
-            terminal_velocity_tolerance=self.config.mpc.docking_velocity_tolerance,
-            enforce_terminal=False,
-        )
+        raise NotImplementedError
 
     def problem_bounds(self, chaser, state, spec):
-        """Allow an explicit plant adapter to restrict its regional model domain."""
-        return self.config.mpc.bounds()
+        """Return one chaser's state and input bounds; a subclass supplies them."""
+        raise NotImplementedError
 
     def geometry_reserve(self, anomaly: float, count: int) -> float:
-        """Additional length reserve for a separately bounded target preview."""
-        return 0.0
+        """Return the target preview's length reserve (m); a subclass supplies it."""
+        raise NotImplementedError
 
     def tube_profile_assumptions(self, spec):
-        """Return the sample-hold tube assumptions; spec is not used."""
-        return TUBE_ASSUMPTIONS
+        """Return a tube profile's assumptions; a subclass supplies them."""
+        raise NotImplementedError
 
     def configure_terminal(self, spec, phase, state, goal, key):
-        """Default local activation; explicit deadline adapters override this."""
-        spec.enforce_terminal = bool(
-            phase.operation == "docking"
-            and np.linalg.norm(state.centers[key][:3] - goal[:3])
-            < self.config.mission.terminal_activation_distance
-        )
+        """Set whether spec enforces its terminal constraints; a subclass decides."""
+        raise NotImplementedError
 
     def planning_peer_ids(self, chasers, state):
-        """Return the IDs of all chasers in order; state is not used."""
-        return [chaser.chaser_id for chaser in chasers]
+        """Return the fleet's chaser IDs for pair checks; a subclass supplies them."""
+        raise NotImplementedError
 
     def plan(
         self,
@@ -174,8 +124,6 @@ class CoupledMissionPlanner:
         phase: MissionPhase,
         chasers: Sequence[ChaserConfig],
         previous_plans: dict[str, ChaserPlan],
-        *,
-        arrival_step=None,
     ) -> PlanningStep:
         """Solve one coupled update, planning chasers in order with shared peer paths.
 
@@ -188,42 +136,11 @@ class CoupledMissionPlanner:
         chaser's tube specification, bounds, references or costs propagate, and the
         attempts already made in this call are lost. After all plans succeed, the
         planned tube separation check may add messages and clear success.
-        Inputs: state, belief, phase, chasers; previous_plans by chaser ID;
-        arrival_step, required for docking under an arrival policy and refused
-        otherwise.
-        Raises ValueError if arrival_step is missing, mismatched or given without a
-        docking arrival policy, or if the required terminal region cannot answer the
-        suffix queries.
+        Inputs: state, belief, phase, chasers; previous_plans by chaser ID.
         """
         scenario, cfg = self.scenario, self.config
         q = state.anomaly
         count = scenario.reference.horizon_steps_for_phase(phase)
-        arrival_policy = scenario.arrival_policy
-        if arrival_policy is not None and phase.operation == "docking":
-            from orbexa.mission.approach.arrival.policy import ArrivalPlanningStep
-
-            if (
-                not isinstance(arrival_step, ArrivalPlanningStep)
-                or arrival_step.policy.fingerprint != arrival_policy.fingerprint
-            ):
-                raise ValueError(
-                    "Docking with an arrival policy requires its inherited exact deadline context"
-                )
-            region = arrival_policy.required_terminal_region
-            if region is not None and any(
-                not region.supports_query(
-                    arrival_step.exact_anomaly + k * arrival_step.exact_outer_step,
-                    q + k * cfg.anom_step,
-                )
-                for k in range(arrival_step.terminal_start_index, count)
-            ):
-                raise ValueError(
-                    "Arrival suffix queries exceed the finite reference-error clock/domain declaration"
-                )
-        elif arrival_step is not None:
-            raise ValueError(
-                "An arrival deadline context applies only to its enabled docking policy"
-            )
         params = belief.dynamics_params(scenario.truth)
         matrices = orbital_ellp_drag(anom_step=cfg.anom_step, **params)[0]
         outcome = PlanningStep(matrices=matrices, parameters=params)
@@ -279,14 +196,6 @@ class CoupledMissionPlanner:
             # Arm an explicit terminal set only near the final approach.
             # Completion always checks that set, including the current tube.
             self.configure_terminal(spec, phase, state, goal, key)
-            if arrival_step is not None:
-                # The absolute deadline does not recede when a new horizon is
-                # solved. A stricter planning subset leaves the outer gate intact.
-                spec.enforce_terminal = True
-                spec.terminal_start_index = arrival_step.terminal_start_index
-                spec.terminal_planning_fraction = arrival_policy.planning_fraction
-                if arrival_policy.required_terminal_region is not None:
-                    spec.terminal_region = arrival_policy.required_terminal_region
             pairwise = []
             for other in ids:
                 if other == key:
@@ -361,7 +270,6 @@ class CoupledMissionPlanner:
                     bounds=problem_bounds,
                     time_periapsis=params["time_periapsis"],
                     eccentricity=params["eccentricity"],
-                    use_anomaly_scaling=False,
                     **kwargs,
                 )
             except (ValueError, FloatingPointError, OverflowError) as error:
@@ -419,27 +327,11 @@ class CoupledMissionPlanner:
                     else {}
                 ),
             )
-            arrival_context = None
-            if arrival_step is not None:
-                arrival_context = {
-                    "reference_states": references,
-                    "reference_inputs": feedforward,
-                    "target_params": target,
-                    "pairwise_constraints": pairwise,
-                    "bounds": problem_bounds,
-                    "state_cost_matrix": kwargs["state_cost_matrix"],
-                    "input_cost_matrix": input_cost,
-                    "terminal_cost_matrix": kwargs.get("terminal_cost_matrix"),
-                    "solver_options": cfg.solver.options(),
-                    "start_anomaly": q,
-                    "anomaly_step": cfg.anom_step,
-                }
             outcome.plans[key] = ChaserPlan(
                 result=result,
                 profile=profile,
                 spec=spec,
                 tube=tube,
-                arrival_context=arrival_context,
             )
         if outcome.success:
             outcome.messages.extend(

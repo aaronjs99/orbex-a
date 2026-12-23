@@ -15,13 +15,6 @@ import numpy as np
 
 TUBE_MODEL_VERSION = "held-ancillary-bounded-v1"
 SENSED_TUBE_MODEL_VERSION = "held-ancillary-observation-bounded-v2"
-TUBE_ASSUMPTIONS = (
-    "Shared exact anomaly/phase, input matrix and fixed semi-major axis; actual parameters stay in the supplied box during a hold",
-    "Exact continuous model with held ancillary input, nonnegative stage peaks and the configured maximum feedback hold width",
-    "Extra acceleration reserve is an assumed disturbance bound; no derived RK4 or floating-point remainder is supplied",
-    "Nominal continuous intersample enclosure starts at the shooting node; dense/outer nominal-center defect is reported separately",
-    "This tube model alone supplies sampled geometry and endpoint acceptance; swept safety, invariant terminal tracking and stored continuation require their separately admitted certificate layers",
-)
 
 
 def _nonnegative(value, shape, name):
