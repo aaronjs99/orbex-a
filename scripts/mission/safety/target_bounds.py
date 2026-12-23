@@ -195,8 +195,12 @@ def preview_error_bounds(
                     for value, center in zip(row, centers)
                 )
             )
-            turned = ar.box((2 * ar.sin(ar.scalar(segment.angle) / 2),))
-            gamma = turned.upper[0] + _norm_box(difference)
+            # Two rotations are at most 2 apart. The sine rises only up to an angle of pi,
+            # and the proved angle can be larger.
+            turned = Fraction(2)
+            if segment.angle < 3:
+                turned = ar.box((2 * ar.sin(ar.scalar(segment.angle) / 2),)).upper[0]
+            gamma = turned + _norm_box(difference)
             rate = ar.box(
                 tuple(
                     value + ar.arb(0, ar.scalar(error))

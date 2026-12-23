@@ -135,7 +135,7 @@ The returned `AttitudeFlowCertificate` retains the polynomials, the bounds of ev
 
 Navigation can accept an explicit `initial_target_rate_box` instead of a zero-centered cube. `verify_angular_acceleration_bound(attitude_certificate)` requires the certificate to start from the retained same-model observed rotation/error and to cover the rate prior, compares its largest angular acceleration, and refuses/marks the navigation inconsistent if its declared acceleration support is insufficient. A successful short numerical attitude replay is not that gate.
 
-`orbexa.mission.safety.target_bounds.preview_error_bounds(attitude,preview,clock,chasers,query_anomalies)` bounds moving docking goals at the declared planning nodes. The physical attitude differs from the nominal one by at most the proved angle `phi`, which is `2*sin(phi/2)` in the operator norm. The distance between the nominal matrix and the numerical preview matrix is added:
+`orbexa.mission.safety.target_bounds.preview_error_bounds(attitude,preview,clock,chasers,query_anomalies)` bounds moving docking goals at the declared planning nodes. The physical attitude differs from the nominal one by at most the proved angle `phi`, which is `2*sin(phi/2)` in the operator norm, or 2 when `phi` reaches 3 rad. The distance between the nominal matrix and the numerical preview matrix is added:
 
     Gamma(q) = 2*sin(phi/2) + ||Rnominal(q) - Rpreview_float(q)||F.
 
