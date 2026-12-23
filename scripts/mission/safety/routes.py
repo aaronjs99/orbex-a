@@ -46,19 +46,30 @@ class FleetRoute:
 
     @cached_property
     def _samples(self):
-        """Return the sampled positions and accelerations of every chaser."""
+        """Return the sampled positions and accelerations, one row per chaser."""
         rows = [reference.samples() for reference in self.references.values()]
-        return tuple(np.concatenate(values) for values in zip(*rows))
+        return tuple(np.stack(values) for values in zip(*rows))
 
     @property
     def peak_acceleration(self):
         """Return the largest sampled acceleration per axis (m/rad^2)."""
-        return np.abs(self._samples[1]).max(axis=0)
+        return np.abs(self._samples[1]).max(axis=(0, 1))
 
     @property
     def nearest_distance(self):
         """Return the smallest sampled distance to the target's center of mass (m)."""
-        return float(np.linalg.norm(self._samples[0], axis=1).min())
+        return float(np.linalg.norm(self._samples[0], axis=-1).min())
+
+    def peer_distance(self, half_widths):
+        """Return the smallest sampled distance between the tubes of two chasers (m).
+
+        Inputs: ``half_widths`` of one tube cross-section per axis (m). The proof of a
+        window covers its samples, so it cannot show a larger distance than this.
+        """
+        first, second = np.triu_indices(len(self.references), k=1)
+        apart = np.abs(self._samples[0][first] - self._samples[0][second])
+        gap = np.maximum(apart - 2 * np.asarray(half_widths, dtype=float), 0)
+        return float(np.linalg.norm(gap, axis=-1).min(initial=np.inf))
 
     def as_dict(self):
         """Return the exact route data that a record keeps."""
@@ -154,21 +165,7 @@ class NearRoutes(RouteFamily):
     piece = 48
     stopping = 336
     outward_m = 2.0
-    offsets = (
-        (0.5, 0.0),
-        (1.0, 0.0),
-        (0.0, 0.0),
-        (-0.5, 0.0),
-        (-1.0, 0.0),
-        (0.0, 0.5),
-        (0.0, 1.0),
-        (0.0, -0.5),
-        (0.0, -1.0),
-        (0.5, 0.5),
-        (0.5, -0.5),
-        (-0.5, 0.5),
-        (-0.5, -0.5),
-    )
+    offsets = (0.0, 0.0), (0.5, 0.0), (-0.5, 0.0), (0.0, 0.5), (0.0, -0.5)
 
     def __init__(self, setting, initial, estimate, path=None):
         """Store the initial set and predict the turning from the current estimate."""

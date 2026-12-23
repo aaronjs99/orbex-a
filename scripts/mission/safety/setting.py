@@ -59,6 +59,16 @@ class SafetySetting:
         return self.dense_hold, self.dense_hold / self.near_feedback_subdivisions
 
     @cached_property
+    def peer_distance_m(self):
+        """Return the distance that two chaser centers must exceed (m)."""
+        config = self.scenario.config
+        return max(
+            2 * self.design.chaser.body_radius_m
+            + config.mission.target_barrier_clearance,
+            config.mpc.min_chaser_separation,
+        )
+
+    @cached_property
     def input_limits(self):
         """Return the hardware input box (m/rad^2)."""
         bounds = self.scenario.config.mpc.input_bounds
