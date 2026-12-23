@@ -5,7 +5,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import copy
 import math
 import multiprocessing as mp
 import queue
@@ -17,6 +16,7 @@ from pathlib import Path
 from orbexa.evidence.artifacts import _write_json
 from orbexa.service.contracts import LiveParameters, LiveServiceSettings
 from orbexa.service.process import _run_job, _WorkerTree
+from orbexa.service.records import LiveRecords
 from orbexa.service.snapshot import _freeze_job
 
 
@@ -38,15 +38,15 @@ class LiveSimulationService:
         settings.output_dir.mkdir(parents=True, exist_ok=True)
         self._condition = threading.Condition(threading.RLock())
         self._operation = threading.Lock()
-        self._process = self._tree = self._messages = self._run_event = None
+        self._process = self._tree = self._messages = None
+        self._run_event = self._launch_event = None
+        self._records = LiveRecords()
         self._state = {
             "revision": 0,
             "session_id": uuid.uuid4().hex,
             "job_id": None,
             "status": "idle",
             "parameters": None,
-            "projection": None,
-            "lifecycle": None,
             "progress": {},
             "message": "Ready for a new bounded simulation",
             "paused": False,
@@ -60,11 +60,16 @@ class LiveSimulationService:
         return self._process is not None and self._process.is_alive()
 
     def state(self, *, after=None, timeout=0.0):
-        """Return a deep copy of the current state, optionally long-polling.
+        """Return the state and the records that a client lacks, optionally waiting.
 
         Inputs:
-            after: revision integer in [0, 2**63); waits until the revision exceeds it.
+            after: revision integer in [0, 2**63) that the client holds; waits until
+                the revision exceeds it. None asks for both whole records at once.
             timeout: wait limit in s, in [0, 20].
+
+        Outputs:
+            A new dict with the small state values and the ``projection``,
+            ``projection_rows`` and ``lifecycle`` fields of ``LiveRecords.since``.
 
         Raises:
             ValueError: after or timeout is invalid.
@@ -80,52 +85,54 @@ class LiveSimulationService:
             or not math.isfinite(timeout)
             or not 0 <= timeout <= 20
         ):
-            raise ValueError("Long-poll timeout must be between zero and20 seconds")
+            raise ValueError("Long-poll timeout must be between zero and 20 seconds")
         with self._condition:
             self._condition.wait_for(
                 lambda: after is None or self._state["revision"] > after,
                 timeout=timeout,
             )
-            return copy.deepcopy(self._state)
+            return self._state | self._records.since(after)
 
     def _publish(self, **changes):
         """Merge changes into the state, bump the revision and wake waiters.
 
-        When the state has an output_dir, writes job-status.json there without the
-        projection and lifecycle.
-
-        Outputs:
-            A deep copy of the new state.
+        When the state has an output_dir, writes job-status.json there with every
+        state value except the records. When the job failed or was cancelled, also
+        writes the samples received so far to committed-projection.json, because a
+        killed worker cannot.
         """
         with self._condition:
-            self._state.update(changes)
-            self._state["revision"] += 1
-            snapshot = copy.deepcopy(self._state)
-            if snapshot.get("output_dir"):
-                _write_json(
-                    Path(snapshot["output_dir"]) / "job-status.json",
-                    {
-                        key: value
-                        for key, value in snapshot.items()
-                        if key not in ("projection", "lifecycle")
-                    },
-                )
+            revision = self._state["revision"] + 1
+            self._records.update(changes, revision)
+            self._state.update(changes, revision=revision)
+            if self._state.get("output_dir"):
+                directory = Path(self._state["output_dir"])
+                _write_json(directory / "job-status.json", self._state)
+                if (
+                    changes.get("status") in ("failed", "cancelled")
+                    and self._records.projection is not None
+                ):
+                    _write_json(
+                        directory / "committed-projection.json",
+                        self._records.projection,
+                    )
             self._condition.notify_all()
-        return snapshot
 
     def _stop(self, message):
         """Close the current worker tree and clear the worker references.
 
-        Cancels a live worker; if the job was not in a terminal status, publishes
-        "cancelled" with the given message.
+        Cancels a live worker and then publishes "cancelled" with the given message,
+        unless the closed result of the job has arrived by that time.
         """
         if self._tree is not None:
             alive = self.worker_alive
-            terminal = self._state["status"] in ("completed", "stopped", "failed")
             self._tree.close(cancel=alive)
-            if alive and not terminal:
-                self._publish(status="cancelled", message=message, paused=False)
-        self._tree = self._process = self._run_event = None
+            with self._condition:
+                # Only a closed result sets success. A "failed" without one can come
+                # from this very close and gives way to "cancelled".
+                if alive and self._state["success"] is None:
+                    self._publish(status="cancelled", message=message, paused=False)
+        self._tree = self._process = self._run_event = self._launch_event = None
         # The per-job collector owns and closes its queue after process exit.
         self._messages = None
 
@@ -206,6 +213,7 @@ class LiveSimulationService:
                 progress={},
                 paused=False,
                 success=None,
+                native=None,
                 execution_model="sensed_nonlinear",
                 message="Constructing the declared physical model, sensor prior and finite safety policy",
             )
@@ -221,12 +229,10 @@ class LiveSimulationService:
                     message="Worker process isolation failed before solver launch",
                 )
                 raise
-            self._process, self._tree, self._messages, self._run_event = (
-                process,
-                tree,
-                messages,
-                run_event,
-            )
+            self._process, self._tree, self._messages = process, tree, messages
+            # Outside Windows the starting worker opens these events by name, and
+            # the name is removed when this process drops its own copy.
+            self._run_event, self._launch_event = run_event, launch_event
             self._publish(origin="fresh_nonlinear_parameters")
             threading.Thread(
                 target=self._collect, args=(job_id, process, messages), daemon=True
@@ -251,99 +257,114 @@ class LiveSimulationService:
                     if not process.is_alive():
                         break
                     continue
+                # Checking and publishing under one lock keeps this event out of a job
+                # that starts, or a reset that happens, in between.
                 with self._condition:
                     if self._state["job_id"] != job_id or self._state["status"] in (
                         "cancelled",
                         "idle",
                     ):
                         return
-                    paused = self._state["paused"]
-                kind = event.get("kind")
-                changes = {}
-                if "projection" in event:
-                    changes["projection"] = event["projection"]
-                if "lifecycle" in event:
-                    changes["lifecycle"] = event["lifecycle"]
-                if kind in ("ready", "committed", "running"):
-                    changes.update(
-                        status="pausing" if paused else "running",
-                        message=event.get(
-                            "message", "Actual committed simulation states"
-                        ),
-                    )
-                elif kind == "paused":
-                    changes.update(
-                        status="paused", message="Paused at a committed outer boundary"
-                    )
-                elif kind == "stage":
-                    changes.update(
-                        status="completing",
-                        message=event.get(
-                            "message", "Running bounded physical completion"
-                        ),
-                    )
-                elif kind == "native":
-                    changes.update(
-                        native=event.get("native", {}),
-                        message=event.get("message", "Native nonlinear solve"),
-                    )
-                elif kind in ("finished", "error"):
-                    terminal = True
-                    changes.update(
-                        status="completed"
-                        if event.get("success")
-                        else "stopped"
-                        if kind == "finished"
-                        else "failed",
-                        success=bool(event.get("success")),
-                        message=event.get("message", "Worker stopped"),
-                        paused=False,
-                    )
-                if "update" in event or "anomaly" in event:
-                    changes["progress"] = {
+                    kind = event.get("kind")
+                    changes = {
                         name: event[name]
-                        for name in ("update", "anomaly", "phase")
+                        for name in ("projection", "projection_rows", "lifecycle")
                         if name in event
                     }
-                if changes:
-                    self._publish(**changes)
+                    if kind in ("ready", "committed", "running"):
+                        changes.update(
+                            status="pausing" if self._state["paused"] else "running",
+                            message=event.get(
+                                "message", "Actual committed simulation states"
+                            ),
+                        )
+                    elif kind == "paused":
+                        changes.update(
+                            status="paused",
+                            message="Paused at a committed outer boundary",
+                        )
+                    elif kind == "stage":
+                        changes.update(
+                            status="completing",
+                            message=event.get(
+                                "message", "Running bounded physical completion"
+                            ),
+                            paused=False,
+                        )
+                    elif kind == "native":
+                        changes.update(
+                            native=event.get("native", {}),
+                            message=event.get("message", "Native nonlinear solve"),
+                        )
+                    elif kind in ("finished", "error"):
+                        terminal = True
+                        changes.update(
+                            status="completed"
+                            if event.get("success")
+                            else "stopped"
+                            if kind == "finished"
+                            else "failed",
+                            success=bool(event.get("success")),
+                            message=event.get("message", "Worker stopped"),
+                            paused=False,
+                        )
+                    if "update" in event or "anomaly" in event:
+                        changes["progress"] = {
+                            name: event[name]
+                            for name in ("update", "anomaly", "phase")
+                            if name in event
+                        }
+                    if changes:
+                        self._publish(**changes)
         finally:
             with self._condition:
-                current = self._state["job_id"] == job_id
-                status = self._state["status"]
-            if current and not terminal and status not in ("cancelled", "idle"):
-                self._publish(
-                    status="failed",
-                    paused=False,
-                    message=f"Worker exited without a closed completion result (exit {process.exitcode}); committed output retained",
-                )
+                if (
+                    self._state["job_id"] == job_id
+                    and not terminal
+                    and self._state["status"] not in ("cancelled", "idle")
+                ):
+                    self._publish(
+                        status="failed",
+                        paused=False,
+                        message=f"Worker exited without a closed completion result (exit {process.exitcode}); committed output retained",
+                    )
             messages.close()
 
     def pause(self, paused=None):
         """Pause or resume the running worker at its next outer boundary.
 
+        A repeated request changes nothing, so a paused job keeps that status.
+
         Inputs:
             paused: True, False, or None to toggle.
 
         Raises:
-            RuntimeError: no worker is running.
+            RuntimeError: no worker is running, or its approach has ended, after which
+                nothing reads the pause request.
             ValueError: paused is not a bool or None.
         """
-        with self._operation:
-            if not self.worker_alive or self._run_event is None:
+        with self._operation, self._condition:
+            if (
+                not self.worker_alive
+                or self._run_event is None
+                or self._state["status"]
+                in ("completing", "completed", "stopped", "failed")
+            ):
                 raise RuntimeError("There is no running job to pause")
             if paused is None:
                 paused = not self._state["paused"]
             if not isinstance(paused, bool):
                 raise ValueError("paused must be a boolean")
-            self._run_event.clear() if paused else self._run_event.set()
-            return self._publish(
-                paused=paused,
-                status="pausing" if paused else "running",
-                message="Pause requested at next safe outer boundary"
-                if paused
-                else "Resumed actual simulation",
-            )
+            if paused != self._state["paused"]:
+                self._run_event.clear() if paused else self._run_event.set()
+                self._publish(
+                    paused=paused,
+                    status="pausing" if paused else "running",
+                    message="Pause requested at next safe outer boundary"
+                    if paused
+                    else "Resumed actual simulation",
+                )
+            return self.state()
 
     def reset(self):
         """Stop the current worker and return the state to idle.
@@ -357,7 +378,7 @@ class LiveSimulationService:
             self._stop(
                 "Reset requested; worker/solver descendants terminated and outputs retained"
             )
-            return self._publish(
+            self._publish(
                 job_id=None,
                 output_dir=None,
                 status="idle",
@@ -367,8 +388,11 @@ class LiveSimulationService:
                 progress={},
                 paused=False,
                 success=None,
+                native=None,
+                origin=None,
                 message="Reset; retained job directories are unchanged",
             )
+            return self.state()
 
     def close(self):
         """Stop the current worker; outputs are preserved."""

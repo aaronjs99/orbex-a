@@ -20,7 +20,7 @@ const style = `
 @media(max-width:600px){.figure-viewer{width:98vw;max-width:98vw;border-radius:7px}.figure-viewer .figure-viewer-header{padding:9px 11px}}
 `;
 
-export function installImageViewer(root = document, { onOpen, onClose } = {}) {
+export function installImageViewer(root = document, { onOpen } = {}) {
   const doc = root.nodeType === 9 ? root : root.ownerDocument, win = doc.defaultView;
   if (installations.has(doc)) { const installed = installations.get(doc); installed.attach(root); return installed; }
   let dialog, image, title, error, closeButton, trigger, lockedOverflow, opened = false;
@@ -32,7 +32,6 @@ export function installImageViewer(root = document, { onOpen, onClose } = {}) {
     doc.documentElement.style.overflow = lockedOverflow;
     const previous = trigger; trigger = null;
     if (restore) restoreFocus(previous);
-    onClose?.();
   }
   function close({ restoreFocus: restore = true } = {}) {
     if (!opened) return;
@@ -114,12 +113,7 @@ export function installImageViewer(root = document, { onOpen, onClose } = {}) {
     }
   }
   const api = { open, close, isOpen: () => opened,
-    attach(target) { if (!roots.has(target)) { roots.add(target); enhance(target); target.addEventListener('click', clicked); } },
-    destroy() {
-      close(); for (const target of roots) target.removeEventListener('click', clicked);
-      roots.clear(); win.removeEventListener('message', message); doc.removeEventListener('keydown', keydown, true);
-      dialog?.remove(); doc.documentElement.removeAttribute('data-orbexa-image-viewer'); installations.delete(doc);
-    } };
+    attach(target) { if (!roots.has(target)) { roots.add(target); enhance(target); target.addEventListener('click', clicked); } } };
   installations.set(doc, api); doc.documentElement.dataset.orbexaImageViewer = 'ready';
   api.attach(root); win.addEventListener('message', message); doc.addEventListener('keydown', keydown, true);
   return api;

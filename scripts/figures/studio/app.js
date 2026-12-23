@@ -13,14 +13,17 @@ const $ = id => document.getElementById(id);
 const state = { index: 0, selected: 0, playing: false, tab: 'mission', generation: 0 };
 const fmtDistance = value => value === null || !Number.isFinite(value) ? 'Not recorded' : value < 0.01 ? `${(value * 1000).toFixed(2)} mm` : `${value.toFixed(3)} m`;
 const fmtRatio = value => value === null || !Number.isFinite(value) ? 'Not recorded' : value.toFixed(3);
-let catalog, dataset, currentEntry, scene, timeline, lifecycleData, lifecycleScene;
+let catalog, catalogText, dataset, currentEntry, scene, timeline, lifecycleData, lifecycleScene;
 let exportAbort, recordingDataUrl;
 let lifecycleReady = false, waitingForLifecycle = false;
 let liveJobId = null, followLive = false, liveSnapshot, renderedLiveSignature;
 let studioHistory, loadedTheory = '';
 const theoryScroll = new Map();
 const imageViewer = installImageViewer(document, { onOpen() { stop(); studioHistory?.save(); } });
-const timeLabel = seconds => seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, '0')}`;
+const timeLabel = value => {
+  const seconds = Number(value.toFixed(1));
+  return seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, '0')}`;
+};
 const currentSample = () => timeline?.samples[state.index];
 const approachIndex = () => currentSample()?.kind === 'approach' ? currentSample().index : dataset.q.length - 1;
 const hasRelease = () => { const value = dataset?.deployment?.carrier_center_lvlh_m; return Array.isArray(value) && value.length === 3 && value.every(Number.isFinite); };
@@ -39,10 +42,6 @@ window.addEventListener('message', event => {
   if (!dataset || event.data?.session !== String(state.generation)) return;
   if (event.data?.type === 'orbexa.lifecycle.request' && lifecycleData) {
     $('lifecycle-frame').contentWindow.postMessage({ type: 'orbexa.lifecycle.load', session: String(state.generation), data: lifecycleData }, location.origin);
-  }
-  if (event.data?.type === 'orbexa.video.export') {
-    try { downloadVideo(event.data.blob, event.data.filename); }
-    catch (error) { $('error').hidden = false; $('error').textContent = error.message; }
   }
   if (event.data?.type === 'orbexa.lifecycle.ready') {
     if (!lifecycleData || event.data.count !== lifecycleData.time_s.length || event.data.firstTime !== lifecycleData.time_s[0] || event.data.lastTime !== lifecycleData.time_s.at(-1)) return;
@@ -122,7 +121,7 @@ function renderFigures(container, figures = []) {
     if (typeof figure?.href !== 'string' || seen.has(figure.href)) return false;
     seen.add(figure.href); return true;
   }).map(figure => {
-    const title = figure.label || ({
+    const title = ({
       'nonlinear_navigation.png': 'Navigation error',
       'nonlinear_tubes_bandwidth.png': 'Tubes & bandwidth',
       'nonlinear_physical_set_widths.png': 'Parameter bounds',
@@ -136,12 +135,6 @@ function renderFigures(container, figures = []) {
     caption.className = 'figure-caption'; caption.textContent = title;
     link.append(image, caption); return link;
   }));
-}
-
-function renderComponentFigures() {
-  const figures = Array.isArray(catalog?.component_figures) ? catalog.component_figures : [];
-  renderFigures($('component-plot-gallery'), figures);
-  $('component-checks').hidden = !$('component-plot-gallery').children.length;
 }
 
 function stop() {
@@ -182,7 +175,6 @@ function play() {
 
 function paint() {
   if (!dataset || !timeline) return;
-  $('frame-label').textContent = dataset.state_frame === 'reference-orbit-frame-v1' ? 'Reference orbit frame · meters' : dataset.state_frame === 'physical-lvlh-v1' ? 'Physical LVLH · meters' : 'Recorded frame · meters';
   const sample = currentSample(), i = approachIndex();
   const physical = sample.kind !== 'approach' && Boolean(lifecycleScene);
   const track = dataset.tracks[state.selected];
@@ -225,7 +217,8 @@ function paint() {
   } else scene?.update(i, state.selected, options);
   ids.forEach((id, number) => { $(id).previousElementSibling.textContent = labels[number]; });
   paintFrameNote(physical ? 'Capture frame · target-relative meters' :
-    dataset.state_frame === 'reference-orbit-frame-v1' ? 'Reference orbit frame · meters' : 'Physical LVLH · meters',
+    dataset.state_frame === 'reference-orbit-frame-v1' ? 'Reference orbit frame · meters' :
+      dataset.state_frame === 'physical-lvlh-v1' ? 'Physical LVLH · meters' : 'Recorded frame · meters',
     physical ? 'Fixed axes from the recorded capture epoch' : 'X −transverse · Y radial · Z orbit normal');
   document.querySelectorAll('.viewport-key > span').forEach((item, number) => {
     item.hidden = physical && number === 1;
@@ -346,8 +339,6 @@ async function loadScenario(key) {
     if (attachedData && attachedData.schema !== 'orbexa.lifecycle.studio.v1') throw new Error('Unsupported saved attached-flight record');
     const mission = missionTimeline(data, attachedData);
     dataset = data;
-    paintFrameNote(data.state_frame === 'reference-orbit-frame-v1' ? 'Reference orbit frame · meters' : 'Physical LVLH · meters',
-      'X −transverse · Y radial · Z orbit normal');
     timeline = mission;
     lifecycleData = attachedData;
     currentEntry = entry;
@@ -369,14 +360,12 @@ async function loadScenario(key) {
     $('timeline-start').textContent = timeLabel(timeline.start);
     $('timeline-end').textContent = timeLabel(timeline.end);
     paintPhases();
-    $('speed').title = data.elapsed_s ? 'Multiplier of recorded physical elapsed time' : 'Multiplier of a normalized 30 second presentation; elapsed physical time was not recorded';
+    $('speed').title = data.elapsed_s ? 'Multiplier of recorded physical elapsed time' : 'Relative speed: 30× plays the whole record in 30 seconds; elapsed physical time was not recorded';
     setLink('download', entry.data_href);
-    $('download').textContent = entry.data_kind === 'projection' ? 'Projection JSON' : 'Data';
-    setLink('raw-evidence', entry.raw_href ?? (entry.data_kind === 'projection' ? null : entry.data_href));
+    setLink('raw-evidence', entry.data_href);
     setLink('family-evidence', entry.evidence_href);
     setLink('video-download', entry.video_href);
     renderFigures($('plot-gallery'), entry.figures || []);
-    renderComponentFigures();
     $('lifecycle-frame').dataset.source = entry.lifecycle_href ? `lifecycle.html?v=${encodeURIComponent(catalog.asset_version || '')}&data=${encodeURIComponent(entry.lifecycle_href)}&controlled=1&session=${generation}` : '';
     if (entry.lifecycle_href && !attachedData?.finite_contact) $('lifecycle-frame').src = $('lifecycle-frame').dataset.source;
     else $('lifecycle-frame').removeAttribute('src');
@@ -385,7 +374,6 @@ async function loadScenario(key) {
     else { $('mission-video').removeAttribute('src'); $('mission-video').load(); }
     $('mission-video').hidden = !entry.video_href;
     $('videos').hidden = !entry.video_href;
-    $('video-unavailable').hidden = Boolean(entry.video_href);
     $('scope-text').textContent = data.scope;
     $('provenance').replaceChildren(...[['Model', data.model], ['Dynamics scope', data.dynamics_scope], ['Controller', data.controller], ['Raw data SHA-256', entry.raw_sha256], ['Outcome', data.outcome.message]].map(([title, value]) => {
       const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
@@ -441,7 +429,6 @@ function clearMission() {
   $('mission-phases').replaceChildren();
   $('tube-detail').hidden = true;
   $('lifecycle-unavailable').hidden = false;
-  $('video-unavailable').hidden = false;
   for (const id of ['download', 'raw-evidence', 'family-evidence', 'video-download']) setLink(id, null);
   for (const chart of charts) { chart.container.replaceChildren(); chart.svg = null; chart.data = null; }
   for (const id of ['metric-goal', 'metric-tube', 'metric-occupancy', 'metric-sliding', 'metric-reserve', 'metric-phase', 'node-label', 'elapsed-label', 'count-label', 'anomaly']) $(id).textContent = '—';
@@ -449,7 +436,6 @@ function clearMission() {
   $('provenance').replaceChildren();
   $('dataset-notes').replaceChildren();
   $('plot-gallery').replaceChildren();
-  renderComponentFigures();
   $('mission-subtitle').textContent = 'No recorded dataset selected';
   $('footer-outcome').textContent = 'No recorded dataset selected';
   $('footer-clock').textContent = 'No recorded node selected';
@@ -482,6 +468,11 @@ function applyLiveSnapshot(snapshot) {
       liveJobId = snapshot.job_id; renderedLiveSignature = null;
       state.index = state.selected = 0;
       $('mission-title').textContent = 'Envisat'; $('outcome').textContent = 'Starting…';
+      $('outcome').classList.remove('failed'); $('error').hidden = true;
+    }
+    if (snapshot.status === 'failed') {
+      $('outcome').textContent = 'Mission unfinished'; $('outcome').classList.add('failed');
+      $('error').hidden = false; $('error').textContent = snapshot.message;
     }
     return;
   }
@@ -501,13 +492,11 @@ function applyLiveSnapshot(snapshot) {
   const selectedId = dataset?.tracks[state.selected]?.id;
   const addingLifecycle = !newJob && !lifecycleData && Boolean(attached);
   const continueJourney = addingLifecycle && followLive;
-  const camera = !newJob && scene?.camera ? { position: scene.camera.position.clone(), target: scene.controls.target.clone(), mode: scene.mode, key: scene.frameKey } : null;
+  const camera = !newJob && dataset && scene?.camera ? { position: scene.camera.position.clone(), target: scene.controls.target.clone(), mode: scene.mode, key: scene.frameKey } : null;
   if (newJob) { ++state.generation; clearMission(); }
   liveJobId = snapshot.job_id;
   renderedLiveSignature = signature;
   dataset = data;
-  paintFrameNote(data.state_frame === 'reference-orbit-frame-v1' ? 'Reference orbit frame · meters' : 'Physical LVLH · meters',
-    'X −transverse · Y radial · Z orbit normal');
   timeline = mission;
   const changedLifecycle = Boolean(attached) && (!lifecycleData || lifecycleData.time_s.length !== attached.time_s.length || lifecycleData.time_s.at(-1) !== attached.time_s.at(-1) || lifecycleData.finite_contact?.source_history_sha256 !== attached.finite_contact?.source_history_sha256);
   lifecycleData = attached;
@@ -540,7 +529,7 @@ function applyLiveSnapshot(snapshot) {
   scene?.load(data);
   if (camera) {
     scene.camera.position.copy(camera.position); scene.controls.target.copy(camera.target); scene.mode = camera.mode; scene.frameKey = camera.key;
-  } else { $('camera').value = 'mission'; scene?.setCamera('mission'); }
+  } else scene?.setCamera($('camera').value);
   if (scene && attached?.finite_contact) { lifecycleScene = new LifecycleScene(scene, attached, data); lifecycleReady = true; }
   $('export-scene').textContent = lifecycleScene ? 'Export mission video' : 'Export approach video';
   charts.forEach(chart => chart.load(data));
@@ -564,7 +553,8 @@ function showTheory() {
   if (loadedTheory === key) return;
   try { if (loadedTheory) theoryScroll.set(loadedTheory, frame.contentWindow.scrollY); } catch { /* Cross-origin documents retain browser scrolling. */ }
   loadedTheory = key;
-  frame.src = topic.href;
+  // The page's own history already holds the chosen document.
+  frame.contentWindow.location.replace(new URL(topic.href, window.location.href));
   renderTheoryFigure($('theory-diagram'), topic.title || '');
 }
 
@@ -618,7 +608,7 @@ $('export-scene').addEventListener('click', async () => {
     const catalogResponse = await fetch('catalog.json', { cache: 'no-cache', signal: exportAbort.signal });
     if (!catalogResponse.ok) throw new Error('Cannot bind the recording to its saved catalog.');
     const catalogBytes = await catalogResponse.arrayBuffer();
-    if (JSON.stringify(JSON.parse(new TextDecoder().decode(catalogBytes))) !== JSON.stringify(catalog)) {
+    if (JSON.stringify(JSON.parse(new TextDecoder().decode(catalogBytes))) !== catalogText) {
       throw new Error('The mission catalog changed. Reload it before exporting.');
     }
     const sourceBinding = { entry_key: currentEntry.key, catalog_sha256: await sha256Bytes(catalogBytes),
@@ -687,13 +677,13 @@ requestAnimationFrame(tick);
 
 try {
   catalog = await readJSON('catalog.json');
+  catalogText = JSON.stringify(catalog);
   if (catalog.schema !== 'orbexa.mission.studio.catalog.v1' || !Array.isArray(catalog.entries) || !catalog.entries.length && catalog.live !== true) throw new Error('No recorded mission catalog is available');
   catalog.entries = catalog.entries.slice(0, 1);
   catalog.theory = Array.isArray(catalog.theory) ? catalog.theory : [];
   $('scenario').replaceChildren(...catalog.entries.map(entry => option(entry.key, entry.title)));
   $('scenario').hidden = true;
   $('theory-select').replaceChildren(...catalog.theory.map((document, index) => option(String(index), document.title)));
-  renderComponentFigures();
   studioHistory = new StudioHistory({ window, limits: viewLimits, capture: captureView, apply: restoreView });
   studioHistory.restore();
   if (!catalog.entries.length) { resetLiveView({ keepTab: true }); studioHistory.restore(); }

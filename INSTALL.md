@@ -10,7 +10,7 @@ python -m pip install -e ".[certification,studio,video]"
 - **Base install:** NumPy, SciPy, GEKKO, Matplotlib and PyYAML.
 - **`certification`:** python-flint/Arb for the held-motion enclosures and zstandard for proof journals. Without them, certification refuses.
 - **`studio`:** the local theory renderer.
-- **`video`:** a packaged local video encoder.
+- **`video`:** a packaged local video encoder for `orbexa-figures mission --animate`.
 - **`casadi`:** an optional proposal backend. GEKKO/IPOPT stays the reference.
 
 ## Run a mission arm
@@ -49,10 +49,12 @@ orbexa-figures mission data/nonlinear/central/adaptive-dynamic/<run id>
 This writes plots for one recorded run to
 `results/missions/central/adaptive-dynamic/<run id>/plots/`. When the run
 recorded a completed lifecycle, lifecycle plots and replay data go to
-`lifecycle/` beside them. `orbexa-figures comparison NAME ARM...` renders a
-matched comparison of study arms into `results/comparisons/NAME/`. It refuses
-arms whose sources, declarations or grid do not match. Figures are always
-regenerated from recorded data and never committed.
+`lifecycle/` beside them, and `--animate` adds a GIF and an MP4 there. The MP4
+needs `ffmpeg` on the path or the `video` extra; without both it is reported as
+skipped. `orbexa-figures comparison NAME ARM...` renders a matched comparison of
+study arms into `results/comparisons/NAME/`. It refuses arms whose sources,
+declarations or grid do not match. Figures are always regenerated from recorded
+data and never committed.
 
 ## ROS 2
 

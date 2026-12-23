@@ -352,9 +352,12 @@ class MatchedNonlinearComparison:
             exceptional_missing_modes = (
                 modes == (None, None) and metrics.get("error") is not None
             )
+            case = next(row for row in declaration["cases"] if row["case_id"] == key[0])
+            # A saved case holds None for a body spin that was not declared. The first
+            # studies had no such option and saved the case as declared.
             if (modes != key[1:] and not exceptional_missing_modes) or metadata.get(
                 "independent_case"
-            ) != next(row for row in declaration["cases"] if row["case_id"] == key[0]):
+            ) not in (case, {"body_spin_rad_s": None} | case):
                 raise ValueError(
                     "Saved actual approach differs from the explicitly selected case/arm"
                 )

@@ -281,9 +281,11 @@ sensed nonlinear full mission. See
 records. `MissionStudio` exports their shared local browser assets and verifies
 raw-result/lifecycle linkage. Static replay, plots and browser video use recorded
 samples; the browser does not run a solver or plant. Live operation feeds the
-same projection contract from acknowledged worker commits. Approach and
-lifecycle clocks remain explicitly labeled, and absent histories are not
-invented to complete a scene.
+same projection contract from acknowledged worker commits. Between the first and the
+last one, a commit carries only its new samples; the service adds them to the
+projection that it holds, and a reply to a page carries only what changed since the
+revision that the page last received. Approach and lifecycle clocks remain
+explicitly labeled, and absent histories are not invented to complete a scene.
 
 Saved results, full proof archives, source/configuration snapshots, case/arm
 declarations and lifecycle records have different responsibilities. A controller

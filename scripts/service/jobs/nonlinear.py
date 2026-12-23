@@ -19,7 +19,6 @@ def _execute_nonlinear_job(settings, parameters, directory, messages, run_event)
 
     import numpy as np
     from orbexa.common.intervals import IntervalBox
-    from orbexa.evidence.projections.studio import StudioDataset
     from orbexa.evidence.records.archive import NonlinearProofArchive
     from orbexa.evidence.records.results import MissionResultStore
     from orbexa.mission.lifecycle.configuration.design import (
@@ -99,34 +98,23 @@ def _execute_nonlinear_job(settings, parameters, directory, messages, run_event)
     ) as archive:
 
         def progress(event):
-            """Commit one runner progress event as the live projection.
+            """Queue one runner progress event for the live session.
 
-            Writes committed-projection.json, flushes the proof archive and
-            queues a "ready" message for a start event or "committed"
-            otherwise. When run_event is cleared it queues "paused", blocks
-            until it is set, then queues "running".
-
-            Raises:
-                ValueError: the event has neither a projection nor a result.
+            Writes committed-projection.json when the event holds the whole
+            projection, flushes the proof archive and queues a "ready" message
+            for a start event or "committed" otherwise. When run_event is
+            cleared it queues "paused", blocks until it is set, then queues
+            "running".
             """
-            projection = event.get("projection")
-            if projection is None and event.get("result") is not None:
-                projection = StudioDataset(event["result"]).to_dict()
-            if projection is None:
-                raise ValueError(
-                    "Nonlinear runner must provide an actual committed projection"
+            if "projection" in event:
+                _write_json(
+                    directory / "committed-projection.json", event["projection"]
                 )
-            _write_json(directory / "committed-projection.json", projection)
             archive.flush()
             messages.put(
-                {
-                    "kind": "ready" if event.get("kind") == "start" else "committed",
-                    "projection": projection,
-                    "update": event.get(
-                        "update", max(0, len(projection.get("q", [])) - 1)
-                    ),
-                    "anomaly": projection["q"][-1],
-                    "phase": projection.get("phases", ["unknown"])[-1],
+                event
+                | {
+                    "kind": "ready" if event["kind"] == "start" else "committed",
                     "message": "Actual sensed nonlinear mission states",
                 }
             )
@@ -198,17 +186,6 @@ def _execute_nonlinear_job(settings, parameters, directory, messages, run_event)
         "scope": "Closed archive receipt and immutable job source/input manifests; recorded after production to avoid self-reference",
     }
     MissionResultStore.save(approach, directory / "approach")
-    projection = StudioDataset(approach).to_dict()
-    _write_json(directory / "committed-projection.json", projection)
-    messages.put(
-        {
-            "kind": "committed",
-            "projection": projection,
-            "update": len(approach.anom_history) - 1,
-            "anomaly": approach.anom_history[-1],
-            "phase": approach.sample_phase_history[-1],
-        }
-    )
     store = CompleteMissionStore(directory / "completion")
 
     def stage_sink(stage, result):
@@ -231,19 +208,17 @@ def _execute_nonlinear_job(settings, parameters, directory, messages, run_event)
         "kind": "finished",
         "success": bool(completion.success),
         "message": completion.message,
-        "projection": projection,
     }
-    if completion.lifecycle is not None:
+    if (
+        completion.lifecycle is not None
+        and completion.lifecycle.capture.state is not None
+    ):
         from orbexa.figures.renderers.lifecycle import LifecycleDataset
 
         payload["lifecycle"] = LifecycleDataset(completion.lifecycle).to_dict()
         _write_json(directory / "lifecycle-projection.json", payload["lifecycle"])
     _write_json(
         directory / "worker-result.json",
-        {
-            key: value
-            for key, value in payload.items()
-            if key not in ("projection", "lifecycle")
-        },
+        {key: value for key, value in payload.items() if key != "lifecycle"},
     )
     messages.put(payload)

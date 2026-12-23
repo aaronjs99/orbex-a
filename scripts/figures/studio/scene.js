@@ -110,8 +110,10 @@ export class MissionScene {
         for (const vertex of vertices) targetBounds.expandByPoint(new THREE.Vector3(...vertex).applyMatrix3(matrix));
       }
     } else {
-      targetBounds.expandByPoint(new THREE.Vector3(-1, -1, -1));
-      targetBounds.expandByPoint(new THREE.Vector3(1, 1, 1));
+      const { radius: hullRadius, height, half_length: halfLength } = data.collision_envelope ?? data.target;
+      const reach = Math.max(1, Math.hypot(hullRadius, height / 2 || halfLength) || 0);
+      targetBounds.expandByPoint(new THREE.Vector3(-reach, -reach, -reach));
+      targetBounds.expandByPoint(new THREE.Vector3(reach, reach, reach));
     }
     this.targetBounds = targetBounds;
     bounds.union(targetBounds);
@@ -157,11 +159,6 @@ export class MissionScene {
       edges.material.opacity = 0.18;
       this.envelopeEdges = edges;
       this.target.add(representativeSpacecraft(radius, height));
-      for (const sign of [-1, 1]) {
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, radius * 0.015, 6, 64), new THREE.MeshStandardMaterial({ color: '#c4d4df', metalness: 0.5, roughness: 0.45 }));
-        rim.position.z = sign * height / 2;
-        rim.visible = false;
-      }
     }
     this.vehicles = [];
     this.traces = [];
@@ -302,5 +299,4 @@ export class MissionScene {
   }
 
   render() { this.controls.update(); this.renderer.render(this.scene, this.camera); }
-  dispose() { this.resizeObserver.disconnect(); this.clear(); this.controls.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); }
 }
