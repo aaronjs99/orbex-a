@@ -45,6 +45,10 @@ class MissionStudio:
         """Store the resolved export root."""
         self.output_dir = Path(output_dir).resolve()
 
+    def _target(self, href):
+        """Return the resolved path of a link, also before ``studio`` exists."""
+        return (self.output_dir / "studio" / href).resolve()
+
     def _link(self, value):
         """Return a local relative media link after checking it names an existing file.
 
@@ -57,7 +61,7 @@ class MissionStudio:
             return None
         if ":" in value or "\\" in value or value.startswith("/"):
             raise ValueError("Studio media links must be local relative paths")
-        path = (self.output_dir / "studio" / value).resolve()
+        path = self._target(value)
         if not path.is_relative_to(self.output_dir) or not path.is_file():
             raise ValueError(
                 f"Studio link must resolve to an existing file inside the output root: {value}"
@@ -121,9 +125,7 @@ class MissionStudio:
         }
         lifecycle_outcomes = {}
         for entry, dataset, raw, _, _, lifecycle in projected:
-            payload = json.loads(
-                (self.output_dir / "studio" / raw).read_text(encoding="utf-8")
-            )
+            payload = json.loads(self._target(raw).read_text(encoding="utf-8"))
             recorded = ADTMPCMissionResult.from_dict(
                 payload.get("result", payload)
             ).to_dict()
@@ -135,7 +137,7 @@ class MissionStudio:
                 )
             if lifecycle is not None:
                 physical = json.loads(
-                    (self.output_dir / "studio" / lifecycle).read_text(encoding="utf-8")
+                    self._target(lifecycle).read_text(encoding="utf-8")
                 )
                 expected = hashlib.sha256(
                     json.dumps(

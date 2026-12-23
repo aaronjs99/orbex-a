@@ -6,6 +6,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -17,6 +18,16 @@ from orbexa.service.contracts import (
     LiveParameters,
 )
 from orbexa.service.session import LiveSimulationService
+
+
+class LoopbackHTTPServer(ThreadingHTTPServer):
+    """Threading HTTP server that never shares a port with a running server.
+
+    POSIX refuses a second listener even with address reuse, which lets a restarted
+    service take its port back at once. Windows would accept it.
+    """
+
+    allow_reuse_address = os.name != "nt"
 
 
 class _LiveHandler(BaseHTTPRequestHandler):
@@ -89,6 +100,8 @@ class _LiveHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         if raw:
             self.wfile.write(raw)
@@ -239,11 +252,15 @@ class _LiveHandler(BaseHTTPRequestHandler):
         payload, matching LIVE_PROTOCOL_VERSION and the current session. Replies 202
         for /run, 200 for /pause and /reset, 404 for another path, 403 on
         PermissionError, 400 on ValueError, TypeError or OSError, and 409 when the
-        envelope does not match the session or the service raises RuntimeError.
+        envelope does not match the session or the service raises RuntimeError. Closes
+        the connection when the body was refused.
         """
+        # An unread body would be parsed as the next request on this connection.
+        closing, self.close_connection = self.close_connection, True
         try:
             self._origin()
             envelope = self._body()
+            self.close_connection = closing
             if (
                 set(envelope) != {"protocol_version", "session_id", "payload"}
                 or type(envelope.get("protocol_version")) is not int
@@ -292,7 +309,7 @@ def make_server(service, *, port=8882, viewer_port=None):
         or not 1 <= viewer_port <= 65535
     ):
         raise ValueError("Invalid loopback viewer port")
-    server = ThreadingHTTPServer(("127.0.0.1", port), _LiveHandler)
+    server = LoopbackHTTPServer(("127.0.0.1", port), _LiveHandler)
     server.daemon_threads = True
     server.service = service
     server.allowed_origins = ALLOWED_ORIGINS | (

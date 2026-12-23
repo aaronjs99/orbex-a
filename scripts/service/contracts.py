@@ -5,7 +5,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -14,7 +13,7 @@ from orbexa.common.layout import ProjectLayout
 LIVE_SERVICE = "orbexa-live-v2"
 
 
-LIVE_PROTOCOL_VERSION = 2
+LIVE_PROTOCOL_VERSION = 3
 
 
 ALLOWED_ORIGINS = frozenset(
@@ -55,7 +54,6 @@ class LiveParameters:
             if (
                 isinstance(value, bool)
                 or not isinstance(value, (int, float))
-                or not math.isfinite(value)
                 or not lower <= value <= upper
             ):
                 raise ValueError(

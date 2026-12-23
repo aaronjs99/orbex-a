@@ -36,7 +36,7 @@ export function finiteContactRecord(lifecycle, approach = null) {
     if (pad.activation.some(value => value < 0 || value > 1)) throw new Error('Finite-contact activation is outside its declared interval.');
     if (!vector(pad.mount_body_m, 3) || !vector(pad.latched_tip_body_m, 3)) throw new Error('Finite contact lacks recorded mount/latch tip offsets.');
   }
-  if (!lifecycle.time_s?.length || !sameTime(times.at(-1), lifecycle.time_s[0])) throw new Error('Finite contact does not end at the actual rigid assembly epoch.');
+  if (!lifecycle.time_s?.length || !sameTime(contact.latch_time_s, lifecycle.time_s[0]) || times.at(-1) > contact.latch_time_s) throw new Error('The finite-contact lock does not end at the actual rigid assembly epoch.');
   if (approach) {
     const binding = contact.approach_binding, expected = approach.tracks.map(track => track.id).sort();
     if (Boolean(lifecycle.synthetic) !== Boolean(approach.synthetic) || !binding ||

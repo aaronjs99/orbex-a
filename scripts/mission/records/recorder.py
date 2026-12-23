@@ -6,6 +6,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 
 import numpy as np
 from orbexa.control.fallback.refuge import fingerprint
@@ -65,6 +66,7 @@ class NonlinearMissionRecorder:
         self._complete_outer_holds = 0
         self._complete_outer_end = exact(self.arrays.q_history[0])
         self._held_input_effort = {key: exact(0) for key in self.arrays.ids}
+        self._progress = None
 
     def record_navigation(self, estimate):
         """Append one navigation record built from a navigation estimate.
@@ -334,27 +336,81 @@ class NonlinearMissionRecorder:
         )
 
     def emit_progress(self, kind, result=None):
-        """Send a progress projection to the scenario's progress sink, if any.
+        """Send one progress event to the scenario's progress sink, if any.
 
-        Without a result an in-progress record is projected and its outcome label is
-        set to 'Computing nonlinear mission'.
+        The first event, and an event with a result, hold the whole ``projection``.
+        Every other event holds ``projection_rows``, a ``StudioRows`` record of the
+        samples added since the previous event and the one before them. It holds the
+        whole projection again when the new samples change anything else in it, such
+        as a note. The outcome label is 'Computing nonlinear mission' until there is
+        a result.
         """
         sink = self.scenario.progress_sink
         if sink is None:
             return
-        from orbexa.evidence.projections.studio import StudioDataset
+        from orbexa.evidence.projections.studio import StudioDataset, StudioRows
 
-        record = result if result is not None else self._record(False, False, [], None)
-        projection = StudioDataset(record).to_dict()
-        if result is None:
-            projection["outcome"]["label"] = "Computing nonlinear mission"
-        sink(
-            {
-                "kind": kind,
-                "update": len(self.arrays.q_history) - 1,
-                "anomaly": self.arrays.q_history[-1],
-                "projection": projection,
-            }
+        def project(record):
+            """Return the Studio projection of a record with its outcome label."""
+            projection = StudioDataset(record).to_dict()
+            if result is None:
+                projection["outcome"]["label"] = "Computing nonlinear mission"
+            return projection
+
+        a = self.arrays
+        event = {
+            "kind": kind,
+            "update": len(a.q_history) - 1,
+            "anomaly": a.q_history[-1],
+            "phase": a.sample_phases[-1],
+        }
+        if result is None and self._progress is not None:
+            record, header, sent = self._progress
+            # The last sent sample is sent again: its target pose came from the end of
+            # an integrated hold and now comes from the start of the next one, which
+            # can differ in the last digit. Interval values need the node before it.
+            start = sent - 1
+            origin = max(0, start - 1)
+            window = project(self._window(record, origin))
+            if StudioRows.header(window) == header:
+                target = {"current_q": str(self.truth_target.current_q)}
+                event["projection_rows"] = StudioRows.cut(
+                    window, start, target, origin=origin
+                )
+        if "projection_rows" not in event:
+            record = self._record(False, False, [], None) if result is None else result
+            event["projection"] = project(record)
+            header = StudioRows.header(event["projection"])
+        self._progress = record, header, len(a.q_history)
+        sink(event)
+
+    def _window(self, record, first):
+        """Return a mission record that holds only the samples from ``first`` on.
+
+        ``record`` supplies everything else that the Studio projection reads. These
+        are declarations, which do not change during a run.
+        """
+        a = self.arrays
+        q = a.q_history[first:]
+        kinematics = self.truth_target.recorded_kinematics(q)
+        return replace(
+            record,
+            anom_history=q,
+            sample_phase_history=a.sample_phases[first:],
+            actual_trajectories={key: a.actual[key][first:] for key in a.actual},
+            target_attitude_history=a.attitudes[first:],
+            target_angular_velocity_history=np.asarray(
+                kinematics["body_angular_velocity"]
+            ).tolist(),
+            tube_diagnostics={
+                key: {name: values[first:] for name, values in data.items()}
+                for key, data in a.diagnostics.items()
+            },
+            metadata=record.metadata
+            | {
+                "elapsed_time_seconds": a.elapsed[first:],
+                "target_kinematics": kinematics,
+            },
         )
 
     def _record(self, valid, completed, messages, adaptation):

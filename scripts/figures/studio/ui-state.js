@@ -70,11 +70,9 @@ export class StudioHistory {
   constructor({ window, limits, capture, apply }) {
     this.window = window; this.limits = limits; this.capture = capture; this.apply = apply;
     this.restoring = false; this.timer = null;
-    this.onNavigation = () => this.restore();
-    this.onLeave = () => this.save();
-    window.addEventListener('popstate', this.onNavigation);
-    window.addEventListener('hashchange', this.onNavigation);
-    window.addEventListener('pagehide', this.onLeave);
+    window.addEventListener('popstate', () => this.restore());
+    window.addEventListener('hashchange', () => this.restore());
+    window.addEventListener('pagehide', () => this.save());
   }
   restore() {
     this.cancel(); this.restoring = true;
@@ -97,11 +95,5 @@ export class StudioHistory {
   schedule() {
     if (this.restoring || this.timer !== null) return;
     this.timer = this.window.setTimeout(() => { this.timer = null; this.save(); }, 750);
-  }
-  destroy() {
-    this.cancel();
-    this.window.removeEventListener('popstate', this.onNavigation);
-    this.window.removeEventListener('hashchange', this.onNavigation);
-    this.window.removeEventListener('pagehide', this.onLeave);
   }
 }

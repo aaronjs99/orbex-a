@@ -842,7 +842,7 @@ class NonlinearMissionPlots:
         figure, axes = artifact_subplots(4, 2, figsize=(13, 14), sharex=True)
         figure.suptitle(
             "Actual saved finite contact — "
-            + ("latched" if contact.get("success") else "not latched"),
+            + ("latched" if _get(capture, "success") else "not latched"),
             fontsize=14,
         )
         for number, key in enumerate(self.ids):

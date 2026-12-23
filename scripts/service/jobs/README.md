@@ -6,4 +6,4 @@ Nonlinear live-job execution in an isolated worker process.
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `nonlinear.py` | Sensed nonlinear mission composition and committed live projections. | `common`, `evidence`, `evidence/projections`, `evidence/records`, `figures/renderers`, `mission`, +5 more | `service` |
+| `nonlinear.py` | Sensed nonlinear mission composition and committed live projections. | `common`, `evidence`, `evidence/records`, `figures/renderers`, `mission`, `mission/lifecycle`, +4 more | `service` |

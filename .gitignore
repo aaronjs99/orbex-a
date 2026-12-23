@@ -83,7 +83,7 @@ logs/
 *.json
 !config/nonlinear-study.json
 !config/spacecraft/*.json
-!scripts/visualization/studio/vendor/manifest.json
+!scripts/figures/studio/vendor/manifest.json
 
 # Temporary editor backup files
 *~

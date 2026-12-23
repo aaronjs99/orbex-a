@@ -12,12 +12,12 @@ import shutil
 import sys
 import threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 
 from orbexa.common.layout import ProjectLayout
 from orbexa.service.contracts import LIVE_SERVICE, LiveServiceSettings
-from orbexa.service.http import make_server
+from orbexa.service.http import LoopbackHTTPServer, make_server
 from orbexa.service.session import LiveSimulationService
 
 THEORY_DOCUMENTS = (
@@ -27,7 +27,6 @@ THEORY_DOCUMENTS = (
     ("Safe fleet fallback", "fleet-fallback.md"),
     ("Finite contact and attachment", "finite-contact.md"),
     ("Envisat geometry", "envisat.md"),
-    ("Matched comparison results", "nonlinear-study-results.md"),
 )
 
 
@@ -46,12 +45,9 @@ def _export_live_viewer(settings, root):
     # Source Markdown links to published generated figures. Prefer local copies
     # when available, so a local export does not depend on the hosted release.
     public = "https://orbex-a.aaronjs.me/theory/figures/"
-    previous_public = (
-        "https://orbex-a-mission-studio.aaronjs99.chatgpt.site/theory/figures/"
-    )
     folder = (docs / "figures").resolve()
     for document in (root / "studio").glob("theory-*.html"):
-        text = document.read_text(encoding="utf-8").replace(previous_public, public)
+        text = document.read_text(encoding="utf-8")
         for name in set(
             re.findall(
                 re.escape(public) + r"([A-Za-z0-9_.-]+\.(?:svg|png|json|jpg|webp))",
@@ -78,7 +74,7 @@ def _viewer_server(root, *, port=8881):
     """Reserve only loopback; an occupied port never displaces its owner."""
     # Bind first. The handler is not started until its owned export is ready.
     try:
-        server = ThreadingHTTPServer(
+        server = LoopbackHTTPServer(
             ("127.0.0.1", port), partial(SimpleHTTPRequestHandler, directory=str(root))
         )
     except OSError as error:

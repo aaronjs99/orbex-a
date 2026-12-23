@@ -103,7 +103,6 @@ function paint(){
   $('life-altitude').textContent=((Math.hypot(...position)-data.earth_radius_m)/1000).toFixed(2)+' km';
   $('life-perigee').textContent=contact?'Not recorded during contact':(data.perigee_altitude_m[node]/1000).toFixed(2)+' km';
   $('life-contact-count').textContent=contact?`${Object.keys(data.finite_contact.chasers).length} buses + target · finite contact`:data.attachment_success?`${Object.keys(data.surface_contacts??{}).length} attachments · ${data.finite_contact?'finite latch':'idealized contact'}`:'Attachment incomplete';
-  if(window.parent!==window)window.parent.postMessage({type:'orbexa.lifecycle.clock',session,time:sample.time,elapsed:sample.time-samples[0].time,index,count:samples.length},location.origin);
 }
 function stop(){playing=false;$('life-play').textContent='Play';}
 function seek(i){if(exporting)return;stop();index=Math.max(0,Math.min(samples.length-1,Number(i)));paint();}

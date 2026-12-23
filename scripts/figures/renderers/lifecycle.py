@@ -36,7 +36,23 @@ def _rotation(quaternion):
 
 
 def _contact_projection(attachment, approach, approach_digest, assembly, first_state):
-    """Retain actual SI poses; validate the two literal coordinate handoffs."""
+    """Return the recorded finite-contact replay of a capture, or None without one.
+
+    Every pose is a recorded SI sample. The finite positioner lock separates the
+    last contact sample from the first rigid assembly state.
+
+    Inputs:
+        attachment: capture record with its audit.
+        approach: source approach record.
+        approach_digest: SHA-256 of ``approach``.
+        assembly: rigid assembly record.
+        first_state: first recorded assembly state, at the end of the lock.
+
+    Outputs:
+        Raises ValueError if a history is malformed, the contact does not start at
+        the end of the approach, or the first assembly state is not the recorded
+        end of the lock that follows this contact.
+    """
     contact = attachment.get("audit", {}).get("finite_contact")
     if contact is None:
         return None
@@ -56,8 +72,7 @@ def _contact_projection(attachment, approach, approach_digest, assembly, first_s
             "Finite-contact physical samples must have increasing finite times"
         )
     ids = tuple(approach["actual_trajectories"])
-    elements = {row["name"]: row for row in assembly["elements"]}
-    if set(elements) != {"target", *ids}:
+    if {row["name"] for row in assembly["elements"]} != {"target", *ids}:
         raise ValueError(
             "Finite-contact/assembled histories must name the exact source fleet"
         )
@@ -191,32 +206,21 @@ def _contact_projection(attachment, approach, approach_digest, assembly, first_s
                 "Finite-contact initial body positions differ from their actual source approach"
             )
         endpoint[key] = point.tolist()
-    if abs(times[-1] - float(first_state["time_s"])) > 1e-8:
+    latch_time_s = float(first_state["time_s"])
+    lock_duration_s = float(attachment["audit"]["finite_lock"]["accepted_elapsed_s"])
+    if abs(times[-1] + lock_duration_s - latch_time_s) > 1e-8:
         raise ValueError(
-            "Finite-contact final epoch must equal the first recorded rigid assembly epoch"
+            "The first recorded rigid assembly epoch must equal the finite-contact final epoch plus the accepted lock duration"
         )
-    assembly_rotation = _rotation(first_state["quaternion_body_to_eci"])
-    center = np.asarray(first_state["center_of_mass_body_m"], dtype=float)
-    origin = np.asarray(first_state["position_eci_m"], dtype=float)
-    for name, body in dict(target=target, **bodies).items():
-        element = elements[name]
-        position = origin + assembly_rotation @ (
-            np.asarray(element["position_body_m"]) - center
+    locked = attachment["final_state"]
+    if (
+        first_state != locked | {"phase": "attachment"}
+        or locked["enclosure"]["source"]["contact_proof_chain_sha256"]
+        != contact["audit"]["continuous_enclosure"]["proof_chain_sha256"]
+    ):
+        raise ValueError(
+            "The first recorded rigid assembly state must be the locked end state of this finite contact"
         )
-        rotation = assembly_rotation @ np.asarray(
-            element["rotation_element_to_assembly"]
-        )
-        if (
-            np.linalg.norm(position - body["position_eci_m"][-1]) > 5e-7
-            or np.linalg.norm(
-                rotation - _rotation(body["quaternion_body_to_eci"][-1]), ord=2
-            )
-            > 1e-8
-        ):
-            raise ValueError(
-                "Rigid coordinate handoff changes an actual finite-contact body pose: "
-                + name
-            )
     pads = {}
     for key in ids:
         values = [row["pads"][key] for row in history]
@@ -285,7 +289,7 @@ def _contact_projection(attachment, approach, approach_digest, assembly, first_s
         },
         "frame": "Recorded ECI SI poses; display uses capture-fixed reference axes and the current target center as origin",
         "interpolation": "None; every displayed body and tip pose is a retained physical sample",
-        "latch_time_s": float(times[-1]),
+        "latch_time_s": latch_time_s,
         "success": True,
     }
 

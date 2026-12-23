@@ -22,6 +22,22 @@ COLORS = (
     "#63d5e6",
     "#e3d77e",
 )
+# Every field of the projection, and of its tracks, with one value per sample. If
+# one is missing here, every live update carries the whole projection again.
+SAMPLE_FIELDS = ("q", "elapsed_s", "phases", "rotations")
+TRACK_SAMPLE_FIELDS = (
+    "states",
+    "center",
+    "omega",
+    "phi",
+    "goal_distance_m",
+    "tube_radius_m",
+    "position_occupancy",
+    "sliding_occupancy",
+    "input_reserve_ratio",
+    "clearance_m",
+    "terminal_position_bound_m",
+)
 
 
 def _history(entry, key, count, *, interval=False):
@@ -257,3 +273,80 @@ class StudioDataset:
                 "surface_points": "Derived selected hull points from recorded COM standoff assignments; planning coordinates, not target docking hardware",
             },
         }
+
+
+class StudioRows:
+    """The last samples of a projection, sent to a holder of the earlier ones.
+
+    A rows record is a dictionary: ``start`` is the mission index of its first sample,
+    ``samples`` and the entries of ``tracks`` hold the per-sample values from there
+    to the newest sample, and ``target`` holds the target values that changed. Fields
+    that the projection gives as None are absent.
+    ``figures/studio/live-client.js`` puts the same record in place in the browser.
+    """
+
+    @staticmethod
+    def cut(projection, start, target, *, origin=0):
+        """Return the rows of a projection from one sample on.
+
+        Inputs:
+            projection: ``StudioDataset.to_dict`` record of consecutive samples.
+            start: mission index of the first returned sample.
+            target: target values that changed since the receiver's projection.
+            origin: mission index of the first sample of ``projection``.
+        """
+
+        def values(record, fields):
+            """Return new lists with the wanted samples of the available fields."""
+            return {
+                name: record[name][start - origin :]
+                for name in fields
+                if record[name] is not None
+            }
+
+        return {
+            "start": start,
+            "samples": values(projection, SAMPLE_FIELDS),
+            "tracks": [
+                values(track, TRACK_SAMPLE_FIELDS) for track in projection["tracks"]
+            ],
+            "target": target,
+        }
+
+    @staticmethod
+    def header(projection):
+        """Return the projection without the values that ``cut`` can send."""
+
+        def rest(record, fields):
+            """Return the record without its available per-sample fields."""
+            return {
+                name: value
+                for name, value in record.items()
+                if name not in fields or value is None
+            }
+
+        return rest(projection, SAMPLE_FIELDS) | {
+            "tracks": [
+                rest(track, TRACK_SAMPLE_FIELDS) for track in projection["tracks"]
+            ]
+        }
+
+    @staticmethod
+    def put(projection, rows):
+        """Replace the samples of ``projection`` from the start of the rows on.
+
+        Outputs:
+            Extends the per-sample lists of ``projection`` in place and gives it a new
+            target dictionary. Raises ValueError when samples are missing between the
+            projection and the rows.
+        """
+        start = rows["start"]
+        if start > len(projection["q"]):
+            raise ValueError("Samples are missing before the added projection rows")
+        for record, fields in (
+            (projection, rows["samples"]),
+            *zip(projection["tracks"], rows["tracks"]),
+        ):
+            for name, values in fields.items():
+                record[name][start:] = values
+        projection["target"] = projection["target"] | rows["target"]

@@ -1,10 +1,6 @@
 /** Capture the numerical WebGL view into a local, captioned video. No upload. */
 export function downloadVideo(blob, filename) {
   if (!(blob instanceof Blob) || !/^ORBEX-A-[A-Za-z0-9_-]+\.(webm|mp4)$/.test(filename)) throw new Error('Invalid local video export.');
-  if (window.parent !== window) {
-    window.parent.postMessage({ type: 'orbexa.video.export', blob, filename }, location.origin);
-    return;
-  }
   const url = URL.createObjectURL(blob), anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = filename;
