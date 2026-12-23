@@ -223,6 +223,32 @@ class ReferenceClockFrame:
         )
         return rotation, rate, -alpha - 2 * k
 
+    def duration_series(self, q, terms, arithmetic):
+        """Return the first Taylor coefficients of dt/dq about ``q``, in s/rad^(k + 1).
+
+        A ball ``q`` (rad) gives balls that enclose the coefficients about every point
+        in it. The caller holds the Arb lock. Raises ValueError when the rate dq/dt is
+        not proved positive."""
+        import flint
+
+        s, cap = arithmetic.scalar, flint.ctx.cap
+        eccentricity, alpha = s(self.eccentricity), s(self.alpha)
+        flint.ctx.cap = max(cap, terms)
+        try:
+            line = flint.arb_series([q, 1], prec=terms)
+            denominator = (2 * alpha * line).exp() + eccentricity * (
+                line - s(self.phase)
+            ).cos()
+            if not denominator[0] > 0:
+                raise ValueError("Reference orbital denominator is not proved positive")
+            h2 = s(self.mu_m3_s2 * self.semi_major_axis_m * (1 - self.eccentricity**2))
+            scale = h2 * s(1 + 4 * self.alpha**2) / s(self.mu_m3_s2)
+            series = (alpha * line).exp() / (denominator * denominator)
+            factor = scale * scale / arithmetic.sqrt(h2)
+            return tuple(factor * series[power] for power in range(terms))
+        finally:
+            flint.ctx.cap = cap
+
     def point(self, q):
         """Evaluate the reference frame at a single q in binary64.
 

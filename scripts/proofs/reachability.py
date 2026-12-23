@@ -13,10 +13,13 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+import itertools
+from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from fractions import Fraction
+from functools import cached_property
 from numbers import Integral
 from typing import Any
 
@@ -212,6 +215,32 @@ class SweptSegment:
         }
 
 
+class SegmentIndex:
+    """Find the segments of one flow that meet an anomaly interval (rad)."""
+
+    def __init__(self, segments):
+        """Store the segments and the two ends of their anomaly ranges.
+
+        Raises ValueError unless both ends increase from each segment to the next.
+        """
+        self.segments = segments
+        self._starts, self._ends = (
+            [segment.anomaly[side] for segment in segments] for side in (0, 1)
+        )
+        if any(
+            later <= earlier
+            for ends in (self._starts, self._ends)
+            for earlier, later in itertools.pairwise(ends)
+        ):
+            raise ValueError("Flow segments do not advance in anomaly")
+
+    def __call__(self, lower, upper):
+        """Return the segments whose anomaly range meets [lower, upper], in order."""
+        return self.segments[
+            bisect_left(self._ends, lower) : bisect_right(self._starts, upper)
+        ]
+
+
 @dataclass(frozen=True)
 class FlowCertificate(CanonicalRecord):
     """Result of enclosing a held-input flow, with its request and backend metadata.
@@ -245,6 +274,11 @@ class FlowCertificate(CanonicalRecord):
     def proven(self) -> bool:
         """Return True when the status is PROVEN."""
         return self.status == EnclosureStatus.PROVEN
+
+    @cached_property
+    def segments_meeting(self) -> SegmentIndex:
+        """Return the callable (lower, upper) that selects segments by anomaly."""
+        return SegmentIndex(self.segments)
 
     def as_dict(self, *, include_segments: bool = True) -> dict:
         """Return the certificate as strings and nested dicts, optionally with segments.

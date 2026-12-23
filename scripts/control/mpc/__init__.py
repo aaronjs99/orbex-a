@@ -1,4 +1,4 @@
-"""control/mpc/__init__.py: control.mpc package.
+"""control/mpc/__init__.py: Mission-level MPC problem and constraint formulation.
 
 Copyright: Aaron John Sabu
 """

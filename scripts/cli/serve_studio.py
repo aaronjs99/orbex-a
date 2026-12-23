@@ -1,4 +1,4 @@
-"""serve_studio.py: Serve the local Studio at127.0.0.1:8881/studio/ and real API at127.0.0.1:8882.
+"""serve_studio.py: Serve the local Studio at 127.0.0.1:8881/studio/ and real API at 127.0.0.1:8882.
 
 Copyright: Aaron John Sabu
 """
@@ -79,7 +79,7 @@ def _viewer_server(root, *, port=8881):
         )
     except OSError as error:
         raise OSError(
-            f"Cannot start local Studio on127.0.0.1:{port}: {error}; an existing server was not replaced"
+            f"Cannot start local Studio on 127.0.0.1:{port}: {error}; an existing server was not replaced"
         ) from error
     server.daemon_threads = True
     return server
@@ -99,7 +99,7 @@ def main(argv=None):
         ValueError, TypeError or ImportError (including equal UI and API ports).
     """
     parser = argparse.ArgumentParser(
-        description="Serve the local Studio at127.0.0.1:8881/studio/ and real API at127.0.0.1:8882."
+        description="Serve the local Studio at 127.0.0.1:8881/studio/ and real API at 127.0.0.1:8882."
     )
     parser.add_argument(
         "--config", type=Path, required=True, help="Explicit Envisat scenario YAML"
@@ -125,13 +125,13 @@ def main(argv=None):
         "--ui-port",
         type=int,
         default=8881,
-        help="Loopback Studio port; use8893 to coexist with an older running service",
+        help="Loopback Studio port; use 8893 to coexist with an older running service",
     )
     parser.add_argument(
         "--api-port",
         type=int,
         default=8882,
-        help="Loopback simulator API port; the hosted viewer also checks8894",
+        help="Loopback simulator API port; the hosted viewer also checks 8894",
     )
     parser.add_argument(
         "--proof-deps",
@@ -148,7 +148,7 @@ def main(argv=None):
             and args.ui_port != 0
         ):
             raise ValueError(
-                "Declare distinct UI/API loopback ports in[0,65535]; zero requests an available port"
+                "Declare distinct UI/API loopback ports in [0,65535]; zero requests an available port"
             )
         if args.proof_deps is not None:
             dependency = args.proof_deps.expanduser().resolve()

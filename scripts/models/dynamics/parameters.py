@@ -37,7 +37,7 @@ def specific_angular_momentum(
 
 @dataclass(frozen=True)
 class OrbitalPlantTruth:
-    """Fixed orbital/density parameters used only by truth propagation."""
+    """Fixed orbital/density parameters of truth propagation and the nominal clock."""
 
     eccentricity: float
     alpha: float

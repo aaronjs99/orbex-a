@@ -10,10 +10,9 @@ from fractions import Fraction
 from functools import partial
 from typing import Any
 
-from orbexa.common.intervals import _exact
+from orbexa.common.intervals import _exact, _sqrt_upper
 from orbexa.control.fallback.records import CommandResourceBound
 from orbexa.control.fallback.refuge import _absbox, _identity, fingerprint
-from orbexa.proofs.attitude import _sqrt_upper
 
 
 @dataclass(frozen=True)

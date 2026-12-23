@@ -1,4 +1,4 @@
-"""blackout.py: Finite causal observation propagation during declared sensor blackouts.
+"""blackout.py: Finite causal observation propagation while the motion of the fleet cannot be proved.
 
 Copyright: Aaron John Sabu
 """

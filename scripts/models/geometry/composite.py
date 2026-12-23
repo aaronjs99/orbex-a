@@ -13,7 +13,7 @@ import itertools
 import json
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from fractions import Fraction
 from functools import cached_property
 from numbers import Real
@@ -97,6 +97,18 @@ def _plain(value):
     if isinstance(value, tuple):
         return [_plain(item) for item in value]
     return value
+
+
+def _declaration(cls, value, derived=frozenset()):
+    """Return the fields of a serialized declaration without its derived entries.
+
+    Raises ValueError naming every other key, so that a misspelled margin cannot fall
+    back to its default.
+    """
+    unknown = set(value) - {field.name for field in fields(cls)} - derived
+    if unknown:
+        raise ValueError(f"Unknown {cls.__name__} entries: {sorted(unknown)}")
+    return {key: entry for key, entry in value.items() if key not in derived}
 
 
 @dataclass(frozen=True)
@@ -303,24 +315,14 @@ class OBBComponent:
     def from_dict(cls, value):
         """Build a component from a dict from as_dict or an equivalent declaration.
 
-        Only declaration keys present in value are used. Serialized exact and nominal
-        vertices, when present, must equal the vertices computed from the declaration;
-        otherwise ValueError is raised.
+        Serialized exact and nominal vertices, when present, must equal the vertices
+        computed from the declaration. Raises ValueError if they do not, or for a key
+        that is no field.
         """
         self = cls(
-            **{
-                key: value[key]
-                for key in (
-                    "id",
-                    "center_m",
-                    "half_extents_m",
-                    "rotation_component_to_body",
-                    "uncertainty_m",
-                    "role",
-                    "provenance",
-                )
-                if key in value
-            }
+            **_declaration(
+                cls, value, {"exact_vertices_body_m", "nominal_vertices_body_m"}
+            )
         )
         if "exact_vertices_body_m" in value:
             claimed = tuple(
@@ -421,24 +423,8 @@ class AttachmentPatch:
 
     @classmethod
     def from_dict(cls, value):
-        """Build a patch from a dict, using only the declaration keys in value."""
-        return cls(
-            **{
-                key: value[key]
-                for key in (
-                    "id",
-                    "component_id",
-                    "point_body_m",
-                    "normal_body",
-                    "tangent_u_body",
-                    "tangent_v_body",
-                    "half_extents_m",
-                    "margin_m",
-                    "provenance",
-                )
-                if key in value
-            }
-        )
+        """Build a patch from a dict; raise ValueError for a key that is no field."""
+        return cls(**_declaration(cls, value))
 
 
 @dataclass(frozen=True)

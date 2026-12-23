@@ -52,8 +52,8 @@ class GekkoDynamicTube:
             config: Solver options (remote, max_memory, composite_geometry_mode,
                 terminal_solve_reserve, ...).
         Outputs:
-            Raises ValueError for an invalid terminal policy, reserve, planning
-            fraction, suffix index or region, or contact evidence that does not match
+            Raises ValueError for an invalid terminal policy, reserve or suffix
+            index, or contact evidence that does not match
             the problem clock grid. The GEKKO model is cleaned up if _build fails.
         """
         self.problem = problem
@@ -844,8 +844,8 @@ class GekkoDynamicTube:
 
         Covers state bounds enlarged by the tube envelope, the target exclusion
         (composite geometry, rendezvous sphere or docking cylinder), pairwise
-        separation, affine constraints, and, when enabled, the terminal tolerance,
-        terminal region and prospective contact constraints.
+        separation, affine constraints, and, when enabled, the terminal tolerance
+        and prospective contact constraints.
         Inputs:
             contact_seeds: (state, phi, omega) initial iterates; required for the
                 reference-corridor geometry mode and the contact terminal.

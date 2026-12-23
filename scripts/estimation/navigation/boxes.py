@@ -30,6 +30,11 @@ def midpoint(box):
     return tuple(float((a + b) / 2) for a, b in zip(box.lower, box.upper))
 
 
+def half_widths(box):
+    """Return the float half-width (upper - lower) / 2 of each box component."""
+    return tuple(float((b - a) / 2) for a, b in zip(box.lower, box.upper))
+
+
 def _product(a, b):
     """Return (min, max) of the four endpoint products of two (low, high) pairs."""
     values = (a[0] * b[0], a[0] * b[1], a[1] * b[0], a[1] * b[1])

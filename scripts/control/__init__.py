@@ -10,7 +10,7 @@
 # *                                                         *
 # ***********************************************************/
 
-"""control/__init__.py: Tubes, MPC formulation, finite fallback, terminal control and proof services.
+"""control/__init__.py: Tubes, MPC formulation, finite fallback, terminal control and actuation.
 
 Copyright: Aaron John Sabu
 """

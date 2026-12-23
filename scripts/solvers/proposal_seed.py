@@ -14,7 +14,7 @@ from orbexa.solvers.proposals import AffinePrediction, input_limits
 
 
 class ProposalSeededSolver(SolverBase):
-    """Supply a hint to GEKKO, never replace its formulation or applied action.
+    """Supply a hint to a solver, never replace its formulation or applied action.
 
     Existing caller guesses win by default. Invalid numerical hints are recorded
     and discarded, after which the original solver setup still runs unchanged.

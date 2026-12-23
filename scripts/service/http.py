@@ -130,7 +130,7 @@ class _LiveHandler(BaseHTTPRequestHandler):
         except ValueError as error:
             raise ValueError("A valid Content-Length is required") from error
         if not 0 < size <= 16384 or self.headers.get("Transfer-Encoding"):
-            raise ValueError("JSON request size must be between1 and16384 bytes")
+            raise ValueError("JSON request size must be between 1 and 16384 bytes")
         self.connection.settimeout(5)
 
         def pairs(rows):
@@ -298,7 +298,7 @@ class _LiveHandler(BaseHTTPRequestHandler):
 
 
 def make_server(service, *, port=8882, viewer_port=None):
-    """Bind only IPv4 loopback; port0 is useful for isolated caller probes."""
+    """Bind only IPv4 loopback; port 0 is useful for isolated caller probes."""
     if not isinstance(service, LiveSimulationService):
         raise TypeError("Inject LiveSimulationService")
     if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:

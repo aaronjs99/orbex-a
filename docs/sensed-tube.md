@@ -126,52 +126,52 @@ For each performance hold the executor computes a new nominal center for the end
 hold (`scripts/mission/execution/nominal.py`). It encloses the nominal endpoint in a
 small certified box and takes the midpoint of the box as the new center. The endpoint
 defect is the largest distance, in each component, from this midpoint to the edge of
-the box. It bounds the numerical error of the new center. Let \(\delta_p\) and
-\(\delta_v\) be its position and velocity parts, \(\lambda\) a component of `Lambda`
-and \(\alpha\) a component of `alpha`. The executor adds the defect to the tube:
-`Omega` grows by \(\delta_p\) and `Phi` by \(\delta_v+\lambda\delta_p\). This step is
+the box. It bounds the numerical error of the new center. Let $\delta_p$ and
+$\delta_v$ be its position and velocity parts, $\lambda$ a component of `Lambda`
+and $\alpha$ a component of `alpha`. The executor adds the defect to the tube:
+`Omega` grows by $\delta_p$ and `Phi` by $\delta_v+\lambda\delta_p$. This step is
 the center transfer.
 
 The planner reserves this numerical error in advance. It assumes the hold width
-\(H>0\), which is one controller update (`anom_step`) divided by `feedback_substeps`;
-both values are in the mission YAML. Let \(\epsilon_p\) and \(\epsilon_v\) be the
+$H>0$, which is one controller update (`anom_step`) divided by `feedback_substeps`;
+both values are in the mission YAML. Let $\epsilon_p$ and $\epsilon_v$ be the
 componentwise position and velocity error budgets of one transfer. They are numerical
 enclosure allowances, separate from physical disturbance and sensing bounds. The study
 options `nominal_position_transfer_budget_m` (1e-9 m by default) and
 `nominal_velocity_transfer_budget_m_per_rad` (1e-8 m/rad) set them.
 
-The actual hold \(h\), with \(0<h\le H\), can be shorter. A segment of the installed
+The actual hold $h$, with $0<h\le H$, can be shorter. A segment of the installed
 fallback plan may end earlier, or its controllers may allow only shorter holds. Shorter
 holds mean more center transfers in the same time. With the full budget at every
-transfer, the plan would understate the accumulated error. Requiring \(h=H\) would
+transfer, the plan would understate the accumulated error. Requiring $h=H$ would
 reject every shortened hold, even one that is otherwise admissible.
 
-For a nonnegative decay rate \(a\), define its positive comparison weight
+For a nonnegative decay rate $a$, define its positive comparison weight
 
-\[
+$$
 w_a(t)=\begin{cases}(1-e^{-at})/a,&a>0,\\t,&a=0.\end{cases}
-\]
+$$
 
 It is the value that a constant unit forcing builds up from zero over a hold of width
-\(t\) in a system with decay rate \(a\). The planner treats each center transfer as a
+$t$ in a system with decay rate $a$. The planner treats each center transfer as a
 constant forcing over the hold and adds it to the two positive systems above. Component
-by component, this reset forcing is \(\epsilon_p/w_\lambda(H)\) for `Omega` and
-\((\epsilon_v+\lambda\epsilon_p)/w_\alpha(H)\) for `Phi`. The weight is concave and
-\(w_a(0)=0\), so \(w_a(h)/w_a(H)\ge h/H\). The executor therefore requires its
+by component, this reset forcing is $\epsilon_p/w_\lambda(H)$ for `Omega` and
+$(\epsilon_v+\lambda\epsilon_p)/w_\alpha(H)$ for `Phi`. The weight is concave and
+$w_a(0)=0$, so $w_a(h)/w_a(H)\ge h/H$. The executor therefore requires its
 independently certified endpoint defects to satisfy the stricter rational budgets
 
-\[
+$$
 \delta_p\le\frac hH\epsilon_p,\qquad
 \delta_v\le\frac hH\epsilon_v.
-\]
+$$
 
 With these budgets both resets stay within the value that the planned forcing builds up
-over the actual hold. This includes the coupled jump \(\delta_v+\lambda\delta_p\) of the
+over the actual hold. This includes the coupled jump $\delta_v+\lambda\delta_p$ of the
 sliding error. The executor refuses a hold that is not positive or is longer than
-\(H\). It also refuses a certified defect above its budget. The transfer record contains
+$H$. It also refuses a certified defect above its budget. The transfer record contains
 the budget that was used. For a shortened hold, its entry
-`nominal_endpoint_budget_origin` adds the planned budget and the exact scale \(h/H\).
-At \(h=H\) the full budget applies and the record has no such entry. Stage peaks,
+`nominal_endpoint_budget_origin` adds the planned budget and the exact scale $h/H$.
+At $h=H$ the full budget applies and the record has no such entry. Stage peaks,
 observation coverage, physical flow, geometry, continuation and resource admission are
 still checked independently. The scaling lets a shortened hold be admitted. It does not
 establish mission convergence.

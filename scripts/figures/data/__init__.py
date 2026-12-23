@@ -1,4 +1,4 @@
-"""figures/data/__init__.py: Projections of recorded data for figures and the Studio.
+"""figures/data/__init__.py: Comparison data of recorded study arms.
 
 Copyright: Aaron John Sabu
 """

@@ -10,10 +10,18 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
 
-from orbexa.common.intervals import _ARB_LOCK, IntervalBox, _Arithmetic, _exact
+from orbexa.common.intervals import (
+    _ARB_LOCK,
+    IntervalBox,
+    _Arithmetic,
+    _exact,
+    _over_common_denominator,
+)
 from orbexa.control.fallback.geometry import OccupiedGeometryBounds, OccupiedProjection
 from orbexa.control.fallback.refuge import _identity, _scope, fingerprint
 from orbexa.proofs.rotation import all_rotation_component_bounds
+
+_AXES = tuple(tuple(Fraction(int(i == j)) for j in range(3)) for i in range(3))
 
 
 @dataclass(frozen=True)
@@ -100,6 +108,129 @@ class AnyProperTargetPose:
         )
 
 
+class _ComponentVertices:
+    """Exact component vertices as integers, split into positive and negative parts.
+
+    Each vertex is held as max(v, 0) and max(-v, 0) over one common denominator, so
+    the image of an interval row needs two integer products per coordinate.
+    """
+
+    def __init__(self, component):
+        """Store the component id, rotation and split vertices of one component."""
+        self.id = component.id
+        self.rotation = tuple(
+            tuple(map(_exact, row)) for row in component.rotation_component_to_body
+        )
+        values, self.denominator = _over_common_denominator(
+            [value for vertex in component.vertices_body_m for value in vertex]
+        )
+        self.vertices = tuple(
+            tuple(max(value, 0) for value in values[i : i + 3])
+            + tuple(max(-value, 0) for value in values[i : i + 3])
+            for i in range(0, len(values), 3)
+        )
+
+    def image(self, lower, upper):
+        """Return the least and greatest exact row-vertex product.
+
+        Inputs: three integer lower and upper bounds of the row entries. Outputs: two
+        integers over the row's denominator times this component's denominator.
+        """
+        (a, b, c), (d, e, f) = lower, upper
+        return (
+            min(
+                a * x + b * y + c * z - d * u - e * v - f * w
+                for x, y, z, u, v, w in self.vertices
+            ),
+            max(
+                d * x + e * y + f * z - a * u - b * v - c * w
+                for x, y, z, u, v, w in self.vertices
+            ),
+        )
+
+
+class _PoseRow:
+    """Exact range of n^T (C + R v) for one direction n over a pose box."""
+
+    def __init__(self, center, lower, upper, denominator):
+        """Store the exact center range (m) and the integer range of n^T R."""
+        self.center, self.lower, self.upper = center, lower, upper
+        self.denominator = denominator
+
+    def bounds(self, component):
+        """Return the exact least and greatest value over a component's vertices (m)."""
+        low, high = component.image(self.lower, self.upper)
+        scale = self.denominator * component.denominator
+        return self.center[0] + Fraction(low, scale), self.center[1] + Fraction(
+            high, scale
+        )
+
+
+class _PoseRows:
+    """Rows n^T R(q) of one pose box, with the rotation entries as integers."""
+
+    def __init__(self, rotation, center):
+        """Store the pose box and its three axis rows."""
+        self.center = center
+        values, self.denominator = _over_common_denominator(
+            rotation.lower + rotation.upper
+        )
+        self.lower, self.upper = values[:9], values[9:]
+        self.axes = tuple(
+            _PoseRow(
+                (center.lower[i], center.upper[i]),
+                self.lower[3 * i : 3 * i + 3],
+                self.upper[3 * i : 3 * i + 3],
+                self.denominator,
+            )
+            for i in range(3)
+        )
+
+    def supports(self, component_rotation):
+        """Return the component's face directions at the middle pose, and their rows.
+
+        A direction that repeats an earlier one, equals an axis or is zero is left out.
+        """
+        scaled, scale = _over_common_denominator(sum(component_rotation, ()))
+        middle = [a + b for a, b in zip(self.lower, self.upper)]
+        directions = {}
+        for j in range(3):
+            row = tuple(
+                sum(middle[3 * i + k] * scaled[3 * k + j] for k in range(3))
+                for i in range(3)
+            )
+            direction = tuple(
+                Fraction(value, 2 * self.denominator * scale) for value in row
+            )
+            if any(row) and direction not in _AXES:
+                directions.setdefault(direction, row)
+        return tuple(
+            (direction, self._row(direction, row, 2 * self.denominator * scale))
+            for direction, row in directions.items()
+        )
+
+    def _row(self, direction, values, scale):
+        """Return the _PoseRow of one direction given as integers over scale."""
+        lower, upper = [], []
+        for j in range(3):
+            products = [
+                sorted((d * self.lower[3 * i + j], d * self.upper[3 * i + j]))
+                for i, d in enumerate(values)
+            ]
+            lower.append(sum(low for low, _ in products))
+            upper.append(sum(high for _, high in products))
+        products = [
+            sorted((d * low, d * high))
+            for d, low, high in zip(direction, self.center.lower, self.center.upper)
+        ]
+        return _PoseRow(
+            (sum(low for low, _ in products), sum(high for _, high in products)),
+            lower,
+            upper,
+            self.denominator * scale,
+        )
+
+
 class CompositeOccupiedBoundsProvider:
     """Transform every exact expanded component vertex by a proved pose box."""
 
@@ -107,6 +238,7 @@ class CompositeOccupiedBoundsProvider:
         """Store the geometry and pose provider and an empty last-pose result."""
         self.geometry, self.pose_provider = geometry, pose_provider
         self._pose, self._occupied = None, None
+        self._vertices = tuple(map(_ComponentVertices, geometry.components))
 
     def __call__(self, start, end):
         """Return occupied-geometry bounds over [start, end] from the pose enclosure.
@@ -161,106 +293,56 @@ class CompositeOccupiedBoundsProvider:
             boxes. Outputs: a tuple of (component id, IntervalBox) pairs and a tuple of
             OccupiedProjection.
         """
-        proper = type(self.pose_provider) is AnyProperTargetPose
-        components, projections = [], []
-        midpoint = tuple((a + b) / 2 for a, b in zip(rotation.lower, rotation.upper))
-        for component in self.geometry.components:
-            if proper:
-                box, supports = all_rotation_component_bounds(
-                    component.vertices_body_m, center
-                )
-                components.append((component.id, box))
-                projections.extend(
-                    OccupiedProjection(component.id, direction, projected)
-                    for direction, projected in supports
-                )
-                continue
-            points = []
-            for vertex in component.vertices_body_m:
-                lower, upper = [], []
-                for i in range(3):
-                    lo, hi = center.lower[i], center.upper[i]
-                    for j, value in enumerate(vertex):
-                        a, b = (
-                            rotation.lower[3 * i + j] * value,
-                            rotation.upper[3 * i + j] * value,
-                        )
-                        lo, hi = lo + min(a, b), hi + max(a, b)
-                    lower.append(lo)
-                    upper.append(hi)
-                points.append(IntervalBox(tuple(lower), tuple(upper)))
-            box = points[0]
-            for point in points[1:]:
-                box = box.hull(point)
+        if type(self.pose_provider) is AnyProperTargetPose:
+            return self._any_rotation(center)
+        components, projections, supports = [], [], {}
+        rows = _PoseRows(rotation, center)
+        for component in self._vertices:
+            box = IntervalBox(*zip(*(row.bounds(component) for row in rows.axes)))
             components.append((component.id, box))
+            projections.extend(
+                OccupiedProjection(
+                    component.id, axis, IntervalBox((box.lower[i],), (box.upper[i],))
+                )
+                for i, axis in enumerate(_AXES)
+            )
             # Fixed exact directions need not be exact unit normals. Query-local
             # projected OBB axes are useful candidates; validity comes entirely
             # from enclosing n^T R(q) vertices, not from the direction's name.
-            component_rotation = component.rotation_component_to_body
-            directions = [
-                (Fraction(1), Fraction(0), Fraction(0)),
-                (Fraction(0), Fraction(1), Fraction(0)),
-                (Fraction(0), Fraction(0), Fraction(1)),
-            ]
-            directions.extend(
-                tuple(
-                    sum(
-                        midpoint[3 * i + k] * _exact(component_rotation[k][j])
-                        for k in range(3)
-                    )
-                    for i in range(3)
+            if component.rotation not in supports:
+                supports[component.rotation] = rows.supports(component.rotation)
+            projections.extend(
+                OccupiedProjection(
+                    component.id, direction, IntervalBox(*zip(row.bounds(component)))
                 )
-                for j in range(3)
+                for direction, row in supports[component.rotation]
             )
-            for direction in dict.fromkeys(directions):
-                if not any(direction):
-                    continue
-                coeff_lo, coeff_hi = [], []
-                for j in range(3):
-                    products = tuple(
-                        (
-                            direction[i] * rotation.lower[3 * i + j],
-                            direction[i] * rotation.upper[3 * i + j],
-                        )
-                        for i in range(3)
-                    )
-                    coeff_lo.append(sum(min(a, b) for a, b in products))
-                    coeff_hi.append(sum(max(a, b) for a, b in products))
-                center_products = tuple(
-                    (d * lo, d * hi)
-                    for d, lo, hi in zip(direction, center.lower, center.upper)
-                )
-                center_lo, center_hi = (
-                    sum(min(a, b) for a, b in center_products),
-                    sum(max(a, b) for a, b in center_products),
-                )
-                vertex_ranges = []
-                for vertex in component.vertices_body_m:
-                    products = tuple(
-                        (a * v, b * v) for a, b, v in zip(coeff_lo, coeff_hi, vertex)
-                    )
-                    vertex_ranges.append(
-                        (
-                            center_lo + sum(min(a, b) for a, b in products),
-                            center_hi + sum(max(a, b) for a, b in products),
-                        )
-                    )
-                projected = IntervalBox(
-                    (min(lo for lo, _ in vertex_ranges),),
-                    (max(hi for _, hi in vertex_ranges),),
-                )
-                projections.append(
-                    OccupiedProjection(component.id, direction, projected)
-                )
+        return tuple(components), tuple(projections)
+
+    def _any_rotation(self, center):
+        """Return boxes and projections that hold for every proper target rotation.
+
+        Input: center (m). Outputs: as for _transform.
+        """
+        components, projections = [], []
+        for component in self.geometry.components:
+            box, supports = all_rotation_component_bounds(
+                component.vertices_body_m, center
+            )
+            components.append((component.id, box))
+            projections.extend(
+                OccupiedProjection(component.id, direction, projected)
+                for direction, projected in supports
+            )
         return tuple(components), tuple(projections)
 
 
 class AttitudePoseBoundsProvider:
-    """Adapt a proved quaternion/Euler flow to complete rotation-entry bounds.
+    """Return target pose enclosures from proved attitude flows.
 
-    attitude_provider(start,end) returns a same-context AttitudeFlowCertificate
-    whose proved segments cover the requested window. The pose bounds come from
-    their swept quaternion boxes, never from sampled rotations.
+    ``attitude_provider(start, end)`` returns an AttitudeFlowCertificate that covers the
+    requested window. The rotation bounds are its nominal motion widened by its proved
+    error angle.
     """
 
     def __init__(
@@ -271,189 +353,44 @@ class AttitudePoseBoundsProvider:
         target_model_id,
         frame,
         clock_id,
-        clock,
         precision_bits=128,
     ):
-        """Store the attitude provider, identities, clock and bounded caches.
+        """Store the provider, the identities and an empty cache of recent windows.
 
-        Raises ValueError unless clock.fingerprint equals clock_id and precision_bits is
-        at least 64.
+        Raises ValueError when precision_bits is below 64.
         """
-        self.attitude_provider, self.geometry_id = attitude_provider, geometry_id
-        self.target_model_id, self.frame, self.clock_id = (
-            target_model_id,
-            frame,
-            clock_id,
-        )
-        self.clock, self.precision_bits = clock, precision_bits
-        self._verified_attitudes = OrderedDict()
-        self._pose_boxes = OrderedDict()
-        if clock.fingerprint != clock_id or precision_bits < 64:
-            raise ValueError(
-                "A same-identity actual reference clock and bounded Arb precision are required"
-            )
+        if precision_bits < 64:
+            raise ValueError("Pose bounds require at least 64 bits of Arb precision")
+        self.attitude_provider, self.precision_bits = attitude_provider, precision_bits
+        self.geometry_id, self.target_model_id = geometry_id, target_model_id
+        self.frame, self.clock_id = frame, clock_id
+        self._poses = OrderedDict()
 
     def __call__(self, start, end):
-        """Return a TargetPoseEnclosure over [start, end] from a proved attitude flow.
+        """Return a TargetPoseEnclosure over [start, end] with the center at the origin.
 
-        The flow must be an AttitudeFlowCertificate that is proven, matches the target
-        model, clock and frame, and covers the window. Its segment chain is checked once
-        per attitude identity. Each swept quaternion box overlapping the window is
-        turned into rotation entries with the reference-clock rotation using Arb, and
-        the boxes are hulled. The center is fixed at the origin. For flows other than
-        the maintained unit-quaternion model, a quaternion box that may contain zero
-        gives the all-proper-rotation box. Raises ValueError for a mismatched, unproven
-        or non-covering flow, a broken segment chain or domain coverage, a maintained
-        flow with no unit initial quaternion, or no segment in the window.
+        Raises ValueError unless the flow is proved, belongs to the target model, clock
+        and frame of this provider and covers the window (rad).
         """
-        from orbexa.proofs.attitude import (
-            _SOURCE_SHA256 as attitude_source,
-        )
-        from orbexa.proofs.attitude import (
-            AttitudeFlowCertificate,
-            AttitudeSegment,
-            _matrix,
-        )
+        import flint
+        from orbexa.proofs.attitude import AttitudeFlowCertificate
 
         value = self.attitude_provider(start, end)
         if (
             not isinstance(value, AttitudeFlowCertificate)
             or not value.proven
-            or value.context.get("target_model_fingerprint") != self.target_model_id
-            or value.context.get("clock_fingerprint") != self.clock_id
-            or value.context.get("frame") != self.frame
+            or value.context["target_model_fingerprint"] != self.target_model_id
+            or value.context["clock_fingerprint"] != self.clock_id
+            or value.context["frame"] != self.frame
         ):
             raise ValueError("A same-model/clock proved attitude flow is required")
-        attitude_id = value.fingerprint
-        q = tuple(map(_exact, value.context["start_q"]))
-        width = tuple(map(_exact, value.context["width_q"]))
-        if (
-            q[0] != q[1]
-            or width[0] != width[1]
-            or q[0] > start
-            or q[0] + width[0] < end
-        ):
-            raise ValueError(
-                "Attitude flow does not cover the complete occupied window"
-            )
-        cache_key = (
-            attitude_id,
-            start,
-            end,
-            self.geometry_id,
-            self.target_model_id,
-            self.frame,
-            self.clock_id,
-        )
-        if cache_key in self._pose_boxes:
-            self._pose_boxes.move_to_end(cache_key)
-            return self._pose_boxes[cache_key]
-        offset, previous = Fraction(0), value.initial_state
-        for segment in (
-            () if attitude_id in self._verified_attitudes else value.segments
-        ):
-            if (
-                not isinstance(segment, AttitudeSegment)
-                or segment.offset[0] != offset
-                or segment.offset[1] <= offset
-                or segment.anomaly[0] > q[0] + segment.offset[0]
-                or segment.anomaly[1] < q[0] + segment.offset[1]
-                or any(
-                    not isinstance(box, IntervalBox) or box.dimension != 7
-                    for box in (
-                        segment.initial_state,
-                        segment.swept_state,
-                        segment.endpoint,
-                        segment.picard_image,
-                        segment.derivative,
-                    )
-                )
-                or not segment.initial_state.contains(previous)
-                or not segment.swept_state.contains(segment.initial_state)
-                or not segment.swept_state.contains(segment.endpoint)
-            ):
-                raise ValueError(
-                    "Incomplete continuous attitude segment coverage or state chain"
-                )
-            offset, previous = segment.offset[1], segment.endpoint
-        if attitude_id not in self._verified_attitudes and (
-            offset != width[0] or value.endpoint != previous
-        ):
-            raise ValueError(
-                "Attitude certificate omits part of its full finite clock domain"
-            )
-        # The maintained quaternion ODE preserves unit norm of the physical
-        # state. Its Picard boxes contain additional off-sphere points, which
-        # only widen the polynomial image. Interval-normalizing that ambient
-        # box reintroduces dependencies without covering any extra physical
-        # attitude. Keep the generic normalization for other declared flows.
-        physical_unit = (
-            value.context.get("model") == "nonlinear-ephemeris-quaternion-euler-v1"
-            and value.context.get("source_sha256") == attitude_source
-            and value.context.get("quaternion_order") == "xyzw"
-            and "Initial box contains a unit physical quaternion"
-            in value.context.get("assumptions", ())
-        )
-        if physical_unit:
-            initial = value.initial_state.slice(0, 4)
-            norm_lower = sum(
-                0 if lo <= 0 <= hi else min(lo * lo, hi * hi)
-                for lo, hi in zip(initial.lower, initial.upper)
-            )
-            norm_upper = sum(
-                max(lo * lo, hi * hi) for lo, hi in zip(initial.lower, initial.upper)
-            )
-            if not norm_lower <= 1 <= norm_upper:
-                raise ValueError(
-                    "Maintained attitude flow has no admissible unit initial quaternion"
-                )
-        self._verified_attitudes[attitude_id] = True
-        self._verified_attitudes.move_to_end(attitude_id)
-        while len(self._verified_attitudes) > 4:
-            self._verified_attitudes.popitem(last=False)
-        import flint
-
-        rotation = None
+        key = value.fingerprint, start, end
+        if key in self._poses:
+            self._poses.move_to_end(key)
+            return self._poses[key]
         with _ARB_LOCK, flint.ctx.workprec(self.precision_bits):
-            ar = _Arithmetic(flint)
-            for segment in value.segments:
-                lower, upper = (
-                    max(start, segment.anomaly[0]),
-                    min(end, segment.anomaly[1]),
-                )
-                if lower > upper:
-                    continue
-                quat = ar.vector(segment.swept_state.slice(0, 4))
-                norm = (
-                    None if physical_unit else ar.sqrt(sum(ar.square(x) for x in quat))
-                )
-                if physical_unit or norm > 0:
-                    body = _matrix(
-                        quat if physical_unit else tuple(x / norm for x in quat), ar
-                    )
-                    reference = self.clock.evaluate(ar.interval((lower, upper)), ar)[0]
-                    local = ar.box(
-                        tuple(
-                            sum(reference[k][i] * body[k][j] for k in range(3))
-                            for i in range(3)
-                            for j in range(3)
-                        )
-                    )
-                    local = IntervalBox(
-                        tuple(max(Fraction(-1), x) for x in local.lower),
-                        tuple(min(Fraction(1), x) for x in local.upper),
-                    )
-                else:
-                    # A wide interval may contain the zero vector even though
-                    # the certified physical quaternion is unit. The exact
-                    # all-proper-rotation envelope remains valid and may refuse.
-                    local = IntervalBox((-1,) * 9, (1,) * 9)
-                rotation = local if rotation is None else rotation.hull(local)
-        if rotation is None:
-            raise ValueError(
-                "No continuous attitude segment covers the requested occupied window"
-            )
-        result = TargetPoseEnclosure(
+            rotation = value.rotation_box(start, end, _Arithmetic(flint))
+        result = self._poses[key] = TargetPoseEnclosure(
             start,
             end,
             rotation,
@@ -462,24 +399,13 @@ class AttitudePoseBoundsProvider:
             self.target_model_id,
             self.frame,
             self.clock_id,
+            "nominal-rotation-and-error-angle:" + value.fingerprint,
             (
-                "unit-quaternion-polynomial-sweeps:"
-                if physical_unit
-                else "local-quaternion-Euler-sweeps-Arb-reference-rotation:"
-            )
-            + attitude_id,
-            (
-                "Proved quaternion/Euler continuous flow on the nonlinear ephemeris",
-                (
-                    "Unit physical quaternion polynomial image of each complete swept box; no ambient normalization"
-                    if physical_unit
-                    else "Every queried swept quaternion box is normalized with Arb"
-                ),
-                "Every image is transformed by the complete interval C_ref(q)^T",
-                "Unit true quaternion invariance; all proper rotations retained if a wide interval includes zero",
+                "The physical attitude stays a proper rotation within the proved angle of the nominal attitude",
+                "Each rotation entry is the cosine of an angle that changes by at most this angle",
+                "Actual target-centered reference coordinates place its COM at zero",
             ),
         )
-        self._pose_boxes[cache_key] = result
-        while len(self._pose_boxes) > 4096:
-            self._pose_boxes.popitem(last=False)
+        while len(self._poses) > 4096:
+            self._poses.popitem(last=False)
         return result

@@ -1,7 +1,7 @@
 """figures.py: command line that renders figures from recorded runs into results/.
 
-``orbexa-figures mission RUN`` renders one run's mission plots and, when a
-completed lifecycle was recorded, its lifecycle plots and replay data; with
+``orbexa-figures mission RUN`` renders one run's mission plots and, when states of
+the attached assembly were recorded, its lifecycle plots and replay data; with
 ``--animate`` also the lifecycle GIF and MP4.
 ``orbexa-figures comparison NAME ARM...`` renders a matched comparison of study
 arms. Outputs default to ``results/missions/...`` and ``results/comparisons/NAME``.

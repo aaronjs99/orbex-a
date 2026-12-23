@@ -1,17 +1,21 @@
-"""attitude.py: Conditional quaternion/Euler inclusions driven by nonlinear ephemeris.
+"""attitude.py: Enclose the target attitude around a polynomial nominal motion.
 
-The initial quaternion box must contain a unit physical quaternion. Unit norm
-is preserved by the exact ODE; ambient interval candidates need not be unit.
-Only central spherical gravity-gradient torque (or zero torque) is declared.
+The nominal quaternion and body rate are Taylor polynomials of the declared motion. The
+proof bounds the difference between the physical and the nominal body rate, and the angle
+of the rotation between the two attitudes. This angle grows at most as fast as the body
+rates differ. Its bound therefore does not widen with the turning itself, as a box around
+the quaternion components does.
 
 Copyright: Aaron John Sabu
 """
 
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import cached_property
 
 from orbexa.common.intervals import (
     _ARB_LOCK,
@@ -23,23 +27,31 @@ from orbexa.common.serialization import CanonicalRecord, file_digest
 from orbexa.models.dynamics.reference_frame import exact
 from orbexa.models.dynamics.relative import cross, matvec, radial, transpose
 from orbexa.proofs.nonlinear import FRAME, TargetEphemerisCertificate, _target_box
-from orbexa.proofs.reachability import EnclosureStatus, ReachabilityConfig
+from orbexa.proofs.reachability import (
+    EnclosureStatus,
+    ReachabilityConfig,
+    SegmentIndex,
+)
 
 _SOURCE_SHA256 = file_digest(__file__)
+MODEL = "nominal-attitude-error-angle-v1"
+# Terms of the nominal polynomials. A piece of 0.001 rad needs no more at the rates of
+# a tumbling spacecraft: the rest is below the rounding of the coefficients.
+_TERMS = 9
 
 
-def _matrix(quaternion, arithmetic):
-    """Return the 3x3 rotation polynomial of a scalar-last quaternion (x, y, z, w).
+def _matrix(quaternion):
+    """Return |p|^2 times the rotation matrix of a scalar-last quaternion p.
 
-    No normalization is applied, so the result is a rotation matrix only for unit
-    quaternions. Squares use ``arithmetic.square``; entries are in the operand type.
+    The components may be numbers, balls or polynomials.
     """
     x, y, z, w = quaternion
-    square = arithmetic.square
+    xx, yy, zz, ww = x * x, y * y, z * z, w * w
+    xy, xz, yz, xw, yw, zw = x * y, x * z, y * z, x * w, y * w, z * w
     return (
-        (1 - 2 * (square(y) + square(z)), 2 * (x * y - z * w), 2 * (x * z + y * w)),
-        (2 * (x * y + z * w), 1 - 2 * (square(x) + square(z)), 2 * (y * z - x * w)),
-        (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (square(x) + square(y))),
+        (ww + xx - yy - zz, 2 * (xy - zw), 2 * (xz + yw)),
+        (2 * (xy + zw), ww - xx + yy - zz, 2 * (yz - xw)),
+        (2 * (xz - yw), 2 * (yz + xw), ww - xx - yy + zz),
     )
 
 
@@ -70,86 +82,117 @@ def _inertia(value):
     return matrix, tuple(tuple(x / determinant for x in row) for row in inverse)
 
 
-def _sqrt_upper(value):
-    """Return a rational upper bound of the square root of a nonnegative value.
+def _outward(ball):
+    """Return an exact binary64 number that is at least the upper end of a ball."""
+    return Fraction(math.nextafter(float(ball.upper()), math.inf))
 
-    The root is rounded up on a grid of 1e-15. Raises ValueError for a negative
-    value.
+
+def _norm(balls):
+    """Return an upper bound, as an exact ball, of the length of a vector of balls."""
+    return sum(value.abs_upper() ** 2 for value in balls).sqrt().upper()
+
+
+def _operator_norm(matrix):
+    """Return an upper bound, as an exact ball, of the operator norm of a 3x3 matrix.
+
+    The largest eigenvalue of the Gram matrix is at most its largest absolute row sum.
     """
-    value = exact(value)
-    if value < 0:
-        raise ValueError("Nonnegative square root required")
-    scale = 10**15
-    root = math.isqrt(value.numerator * scale * scale // value.denominator)
-    if root * root * value.denominator < value.numerator * scale * scale:
-        root += 1
-    return Fraction(root, scale)
+    columns = tuple(zip(*matrix))
+    gram = tuple(
+        tuple(sum(a * b for a, b in zip(left, right)) for right in columns)
+        for left in columns
+    )
+    return max(sum(v.abs_upper() for v in row).upper() for row in gram).sqrt().upper()
+
+
+def _spread(polynomial, half):
+    """Return an upper bound of |polynomial(t)| for |t| <= half from its coefficients."""
+    bound = 0 * half
+    for coefficient in reversed(polynomial.coeffs()):
+        bound = coefficient.abs_upper() + half * bound
+    return bound.upper()
 
 
 @dataclass(frozen=True)
 class AttitudeSegment:
-    """One Picard-certified segment of the attitude flow, in anomaly offsets.
+    """One piece of the nominal attitude and the proved distance from it.
 
-    ``offset`` and ``anomaly`` are the (lower, upper) segment bounds relative to the
-    hold start and in absolute anomaly. The boxes are seven-dimensional (scalar-last
-    quaternion then body rate): ``initial_state`` at the segment start,
-    ``swept_state`` the Picard candidate enclosing the whole segment, ``endpoint``
-    the enclosure at the segment end, ``picard_image`` the image that lies strictly
-    inside the candidate, and ``derivative`` the field over the candidate.
+    ``quaternion`` (scalar last, body to reference frame, nearly unit) and ``body_rate``
+    (rad/s) hold the coefficients of polynomials in q - ``middle``, lowest power first.
+    Over the whole piece, ``angle`` bounds the rotation angle between the physical and
+    the nominal attitude (rad) and ``rate_error`` bounds each component of the
+    physical minus the nominal body rate (rad/s).
     """
 
-    offset: tuple
     anomaly: tuple
-    initial_state: IntervalBox
-    swept_state: IntervalBox
-    endpoint: IntervalBox
-    picard_image: IntervalBox
-    derivative: IntervalBox
-    iterations: int
+    quaternion: tuple
+    body_rate: tuple
+    angle: Fraction
+    rate_error: tuple
+
+    @property
+    def middle(self):
+        """Return the anomaly (rad) about which the polynomials are expanded."""
+        return (self.anomaly[0] + self.anomaly[1]) / 2
+
+    def _about(self, coefficients, start, end, arithmetic):
+        """Return polynomials about the middle of [start, end], and its half width."""
+        poly = arithmetic.arb_poly
+        shift = poly([arithmetic.scalar((start + end) / 2 - self.middle), 1])
+        return (
+            tuple(
+                poly(list(map(arithmetic.scalar, row)))(shift) for row in coefficients
+            ),
+            arithmetic.scalar((end - start) / 2),
+        )
+
+    def nominal_rotation(self, start, end, arithmetic):
+        """Return balls that enclose the nominal body-to-reference rotation.
+
+        Inputs: ``start`` and ``end`` are anomalies (rad) inside the piece.
+        """
+        quaternion, half = self._about(self.quaternion, start, end, arithmetic)
+        offset = arithmetic.arb(0, half)
+        norm = sum(value * value for value in quaternion)(offset)
+        return tuple(
+            tuple(value(offset) / norm for value in row) for row in _matrix(quaternion)
+        )
+
+    def nominal_rate(self, start, end, arithmetic):
+        """Return balls that enclose the nominal body rate (rad/s) over [start, end]."""
+        rate, half = self._about(self.body_rate, start, end, arithmetic)
+        return tuple(value(arithmetic.arb(0, half)) for value in rate)
 
     def as_dict(self):
-        """Return the segment as a dictionary with bounds as strings and boxes via
-        ``IntervalBox.as_dict``.
-        """
-        return dict(
-            offset=tuple(map(str, self.offset)),
-            anomaly=tuple(map(str, self.anomaly)),
-            **{
-                key: getattr(self, key).as_dict()
-                for key in (
-                    "initial_state",
-                    "swept_state",
-                    "endpoint",
-                    "picard_image",
-                    "derivative",
-                )
-            },
-            iterations=self.iterations,
-        )
+        """Return the piece as a dictionary with exact numbers as strings."""
+        return {
+            "anomaly": tuple(map(str, self.anomaly)),
+            "quaternion": tuple(tuple(map(str, row)) for row in self.quaternion),
+            "body_rate": tuple(tuple(map(str, row)) for row in self.body_rate),
+            "angle": str(self.angle),
+            "rate_error": tuple(map(str, self.rate_error)),
+        }
 
 
 @dataclass(frozen=True)
 class AttitudeFlowCertificate(CanonicalRecord):
-    """Outcome of an attitude inclusion over one exact-width target hold.
+    """Outcome of an attitude enclosure over one exact-width target flow.
 
-    ``status`` and ``reason`` state whether the enclosure was proven. When proven,
-    ``endpoint``, ``swept_state`` and ``segments`` enclose the seven-dimensional
-    state (scalar-last quaternion, body rate) and the reference rotation fields
-    bound the start orientation, its operator error and the relative angular rate
-    per anomaly. ``context`` records the model, fingerprints, inertia and
-    assumptions the claim is conditional on. It must not change after construction,
-    because the fingerprint is computed once.
+    ``observed_rotation`` (3x3, body to reference frame) and ``observed_error`` (operator
+    norm) are the attitude support at the start, and ``initial_body_rate`` is the
+    body-rate box there (rad/s). When proven, ``segments`` cover the flow without gaps
+    and ``angular_acceleration`` bounds the length of dw/dt over it (rad/s^2).
+    ``context`` records the model, fingerprints, inertia and assumptions of the claim.
+    It must not change after construction, because the fingerprint is computed once.
     """
 
     status: EnclosureStatus
     reason: str
-    initial_state: IntervalBox
-    endpoint: IntervalBox | None
-    swept_state: IntervalBox | None
+    observed_rotation: tuple
+    observed_error: Fraction
+    initial_body_rate: IntervalBox
     segments: tuple
-    reference_rotation_at_start: tuple | None
-    initial_rotation_operator_error: object | None
-    relative_angular_rate_per_anomaly: object | None
+    angular_acceleration: Fraction | None
     context: dict
 
     @property
@@ -157,166 +200,395 @@ class AttitudeFlowCertificate(CanonicalRecord):
         """Return True when ``status`` is ``EnclosureStatus.PROVEN``."""
         return self.status == EnclosureStatus.PROVEN
 
-    def state_at(self, query):
-        """Point inclusion from the certified segment integral, not its sweep.
+    @cached_property
+    def segments_meeting(self):
+        """Return the callable (lower, upper) that selects segments by anomaly."""
+        return SegmentIndex(self.segments)
 
-        Each exact trajectory satisfies ``x(q)=x(a)+(q-a) f(Y)`` inside a
-        proved Picard segment. Intersecting this image with its swept box
-        retains that trajectory. Exact endpoints use the endpoint witness.
-        This does not narrow any whole-window occupied-geometry enclosure.
+    def segment_at(self, query):
+        """Return the segment that contains an anomaly (rad), the earlier one of two.
+
+        Raises ValueError outside the proved flow.
         """
-        if not self.proven:
-            raise ValueError("An unresolved attitude has no point inclusion")
-        q = exact(query)
-        start = tuple(map(exact, self.context["start_q"]))
-        width = tuple(map(exact, self.context["width_q"]))
+        found = self.segments_meeting(query, query) if self.proven else ()
+        if not found:
+            raise ValueError("The proved attitude does not cover the requested anomaly")
+        return found[0]
+
+    def rotation_box(self, start, end, arithmetic):
+        """Return the nine entries of the body-to-reference rotation over [start, end].
+
+        The angle between a row direction and a turned column direction changes by at
+        most the error angle a. An entry c is the cosine of such an angle, so it changes
+        by at most a sqrt(1 - c^2) + a^2 / 2. Raises ValueError when the proved flow does
+        not cover the window (rad).
+        """
+        segments = self.segments_meeting(start, end) if self.proven else ()
         if (
-            start[0] != start[1]
-            or width[0] != width[1]
-            or not start[0] <= q <= start[0] + width[0]
+            not segments
+            or start < segments[0].anomaly[0]
+            or end > segments[-1].anomaly[1]
         ):
-            raise ValueError("Attitude point query requires exact covered clock scope")
-        previous = self.initial_state
-        cursor = start[0]
-        result = self.initial_state if q == start[0] else None
-        for segment in self.segments:
-            lo, hi = segment.anomaly
-            if (
-                lo != cursor
-                or hi <= lo
-                or not segment.initial_state.contains(previous)
-                or segment.initial_state.dimension != 7
-                or segment.derivative.dimension != 7
-            ):
-                raise ValueError(
-                    "Attitude point query found an incomplete segment chain"
-                )
-            if lo <= q <= hi:
-                if q == lo:
-                    box = segment.initial_state
-                elif q == hi:
-                    box = segment.endpoint
-                else:
-                    h = q - lo
-                    image = IntervalBox(
-                        tuple(
-                            x + h * f
-                            for x, f in zip(
-                                segment.initial_state.lower, segment.derivative.lower
-                            )
-                        ),
-                        tuple(
-                            x + h * f
-                            for x, f in zip(
-                                segment.initial_state.upper, segment.derivative.upper
-                            )
-                        ),
-                    )
-                    box = IntervalBox(
-                        tuple(
-                            max(a, b)
-                            for a, b in zip(image.lower, segment.swept_state.lower)
-                        ),
-                        tuple(
-                            min(a, b)
-                            for a, b in zip(image.upper, segment.swept_state.upper)
-                        ),
-                    )
-                result = (
-                    box
-                    if result is None
-                    else IntervalBox(
-                        tuple(max(a, b) for a, b in zip(result.lower, box.lower)),
-                        tuple(min(a, b) for a, b in zip(result.upper, box.upper)),
-                    )
-                )
-            previous, cursor = segment.endpoint, hi
-        if cursor != start[0] + width[0] or (width[0] and previous != self.endpoint):
-            raise ValueError("Attitude point query found incomplete endpoint coverage")
-        if not width[0]:
-            result = self.initial_state
-        if result is None:
-            raise ValueError("No certified attitude segment covers the point")
+            raise ValueError("The proved attitude does not cover the requested window")
+        result = None
+        for segment in segments:
+            rotation = segment.nominal_rotation(
+                max(start, segment.anomaly[0]), min(end, segment.anomaly[1]), arithmetic
+            )
+            angle = arithmetic.scalar(segment.angle)
+            entries = []
+            for value in (value for row in rotation for value in row):
+                lateral = (1 - value.abs_lower() ** 2).abs_upper().sqrt()
+                change = angle * lateral + angle * angle / 2
+                entries.append(value + arithmetic.arb(0, change.upper()))
+            box = arithmetic.box(entries)
+            box = IntervalBox(
+                tuple(max(Fraction(-1), value) for value in box.lower),
+                tuple(min(Fraction(1), value) for value in box.upper),
+            )
+            result = box if result is None else result.hull(box)
         return result
 
     def as_dict(self):
-        """Return the certificate as a dictionary.
-
-        Boxes use ``as_dict``, exact values are strings and absent fields are None.
-        """
+        """Return the certificate as a dictionary with exact numbers as strings."""
         return {
             "status": self.status.value,
             "reason": self.reason,
-            "initial_state": self.initial_state.as_dict(),
-            "endpoint": None if self.endpoint is None else self.endpoint.as_dict(),
-            "swept_state": None
-            if self.swept_state is None
-            else self.swept_state.as_dict(),
-            "segments": tuple(segment.as_dict() for segment in self.segments),
-            "reference_rotation_at_start": None
-            if self.reference_rotation_at_start is None
-            else tuple(
-                tuple(map(str, row)) for row in self.reference_rotation_at_start
+            "observed_rotation": tuple(
+                tuple(map(str, row)) for row in self.observed_rotation
             ),
-            "initial_rotation_operator_error": None
-            if self.initial_rotation_operator_error is None
-            else str(self.initial_rotation_operator_error),
-            "relative_angular_rate_per_anomaly": None
-            if self.relative_angular_rate_per_anomaly is None
-            else str(self.relative_angular_rate_per_anomaly),
+            "observed_error": str(self.observed_error),
+            "initial_body_rate": self.initial_body_rate.as_dict(),
+            "segments": tuple(segment.as_dict() for segment in self.segments),
+            "angular_acceleration": None
+            if self.angular_acceleration is None
+            else str(self.angular_acceleration),
             "context": self.context,
         }
 
 
-class AttitudeFlowEncloser:
-    """Enclose quaternion and body-rate trajectories over a target ephemeris hold.
+class _EulerTerms:
+    """Torque-free Euler's equation as dw/dt = A(w) w / 2, with A linear in w (rad/s).
 
-    Each segment is certified by Arb Picard self-inclusion of the quaternion/Euler
-    field with the independent variable the target-flow anomaly.
+    The derivatives at w and w + d differ by exactly A(w + d / 2) d. ``growth`` bounds
+    |A(u) v| / (|u| |v|).
     """
 
+    def __init__(self, inertia, inverse, arithmetic):
+        """Collect the coefficients of A from the exact inertia and its inverse."""
+        # gyroscopic[a][b][c] is the factor of w[b] w[c] in component a of w x J w.
+        gyroscopic = [[[Fraction(0)] * 3 for _ in range(3)] for _ in range(3)]
+        for a in range(3):
+            b, c = (a + 1) % 3, (a + 2) % 3
+            gyroscopic[a][b] = list(inertia[c])
+            gyroscopic[a][c] = [-value for value in inertia[b]]
+        rows = [
+            [
+                [
+                    -sum(
+                        inverse[i][a] * (gyroscopic[a][j][k] + gyroscopic[a][k][j])
+                        for a in range(3)
+                    )
+                    for k in range(3)
+                ]
+                for j in range(3)
+            ]
+            for i in range(3)
+        ]
+        self._terms = tuple(
+            tuple(
+                tuple((k, arithmetic.scalar(v)) for k, v in enumerate(row) if v)
+                for row in matrix
+            )
+            for matrix in rows
+        )
+        self.growth = _norm(
+            tuple(
+                _operator_norm(tuple(tuple(map(arithmetic.scalar, row)) for row in m))
+                for m in rows
+            )
+        )
+
+    def matrix(self, rate):
+        """Return the 3x3 matrix A of a body rate given as balls or polynomials."""
+        zero = 0 * rate[0]
+        return tuple(
+            tuple(sum((c * rate[k] for k, c in terms), zero) for terms in row)
+            for row in self._terms
+        )
+
+    def __call__(self, rate):
+        """Return the torque-free angular acceleration (rad/s^2) of a body rate."""
+        return tuple(0.5 * value for value in matvec(self.matrix(rate), rate))
+
+
+class _GravityGradient:
+    """Body-frame angular acceleration by the central spherical gravity gradient."""
+
+    def __init__(self, target_flow, inertia, inverse, model, clock, arithmetic):
+        """Store the target flow, model and clock and the inertia terms as balls."""
+        self.target_flow, self.model, self.clock = target_flow, model, clock
+        self.arithmetic = arithmetic
+        self._inertia, self._inverse = (
+            tuple(tuple(map(arithmetic.scalar, row)) for row in rows)
+            for rows in (inertia, inverse)
+        )
+
+    def field(self, start, end):
+        """Return the radial direction in the reference frame, and 3 mu / r^3 (1/s^2).
+
+        Both enclose the target over the anomalies [start, end] (rad). Raises ValueError
+        when the target leaves the model domain or its flow does not cover them.
+        """
+        ar, interval = self.arithmetic, (start, end)
+        position = ar.vector(
+            _target_box(self.target_flow, interval, shared_start=True)
+        )[:3]
+        radius = radial(position, self.model, ar)
+        frame = self.clock.evaluate(ar.interval(interval), ar)[0]
+        return (
+            tuple(value / radius for value in matvec(transpose(frame), position)),
+            3 * ar.interval(self.model.mu_m3_s2) / radius**3,
+        )
+
+    def __call__(self, field, rotation, angle):
+        """Return the acceleration (rad/s^2) near a nominal rotation.
+
+        Inputs: ``field`` from ``field``, the nominal body-to-reference rotation, and the
+        largest angle (rad) between it and the physical one, as an exact ball.
+        """
+        direction, strength = field
+        body = tuple(
+            value + self.arithmetic.arb(0, angle)
+            for value in matvec(transpose(rotation), direction)
+        )
+        torque = cross(body, matvec(self._inertia, body))
+        return tuple(strength * value for value in matvec(self._inverse, torque))
+
+
+class _RateError:
+    """Bounds on the physical minus the nominal motion, advanced piece by piece.
+
+    The body-rate error is d = P (d0 + e). P is a polynomial approximation of the
+    transition matrix of the linearised equation, and d0 lies in the box given at the
+    start. ``rest`` bounds |e| (rad/s). It grows by what the linear equation leaves out
+    and not by the size of P. The turn caused by P d0 is convex in d0, so its largest
+    value occurs at a corner, and each corner keeps its own sum in ``turns``. ``shared``
+    holds the initial angle and every other turn (rad).
+    """
+
+    def __init__(self, radii, angle, euler, arithmetic, config):
+        """Start from the half widths of the body-rate box (rad/s) and the angle (rad)."""
+        ar = self.arithmetic = arithmetic
+        self.euler, self.config = euler, config
+        self.radii = tuple(map(ar.scalar, radii))
+        first, second, third = self.radii
+        # Opposite corners turn by the same angle.
+        self.corners = tuple(
+            (first, i * second, j * third) for i in (1, -1) for j in (1, -1)
+        )
+        self.reach = _norm(self.radii)
+        self.transition = tuple(
+            tuple(ar.scalar(int(i == j)) for j in range(3)) for i in range(3)
+        )
+        self.turns = [ar.arb(0)] * len(self.corners)
+        self.rest, self.shared = ar.arb(0), angle
+
+    @property
+    def angle(self):
+        """Return the bound on the angle between the two attitudes (rad)."""
+        return (max(self.turns) + self.shared).upper()
+
+    def advance(self, rate, seconds, half, jumps, defects, disturbance):
+        """Move the bounds to the end of a piece.
+
+        Inputs: ``rate`` and ``seconds`` are the polynomials of the nominal body rate and
+        of dt/dq about the middle of the piece, and ``half`` its half width (rad).
+        ``jumps`` holds the distances between the nominal attitudes (rad) and body rates
+        (rad/s) of this and the previous piece where they meet, ``defects`` the
+        residuals of the nominal attitude (rad per rad) and body rate (rad/s per rad),
+        and ``disturbance`` the function that bounds the acceleration left out of the
+        nominal motion (rad/s^2) for a given angle.
+        Outputs: the bounds of the three rate-error components (rad/s) and of the
+        acceleration caused by the error (rad/s^2), both over the whole piece.
+        Raises _ProofUnresolved when the bounds do not close.
+        """
+        ar, width = self.arithmetic, 2 * half
+        offset, limit = ar.arb(0, half), _spread(seconds, half)
+        linear = tuple(
+            tuple(seconds * value for value in row) for row in self.euler.matrix(rate)
+        )
+        transition, mismatch = self._propagate(linear, half)
+        inverse = self._inverse(transition, half)
+        spans = tuple(
+            tuple(value(offset).abs_upper() for value in row) for row in transition
+        )
+        change = _operator_norm(
+            tuple(
+                tuple(before - after(-half) for before, after in zip(*rows))
+                for rows in zip(self.transition, transition)
+            )
+        )
+        begun = self.rest + inverse * (change * (self.reach + self.rest) + jumps[1])
+        linear_error = tuple(
+            sum(value * radius for value, radius in zip(row, self.radii)).upper()
+            for row in spans
+        )
+        size = _norm(linear_error)
+        gain = _operator_norm(
+            tuple(tuple(value(offset) for value in row) for row in transition)
+        )
+        turns = []
+        for corner, turned in zip(self.corners, self.turns):
+            square = sum(
+                value * value for value in matvec(transition, corner)
+            ).integral()
+            mean = (width * (square(half) - square(-half))).abs_upper().sqrt()
+            turns.append((turned + limit * mean).upper())
+        # The remaining terms depend on the bounds that they produce. The bounds hold on
+        # the whole piece once a candidate maps strictly inside itself, because the
+        # physical motion is continuous and starts inside.
+        inflation = 1 + ar.scalar(self.config.inflation_fraction)
+        padding = ar.scalar(self.config.absolute_padding)
+        begun, base = begun.upper(), (self.shared + jumps[0]).upper()
+        rest, angle = begun, (max(turns) + base).upper()
+        for _ in range(self.config.max_picard_iterations):
+            rest, angle = (
+                (rest * inflation + padding).upper(),
+                (angle * inflation + padding).upper(),
+            )
+            excess = (
+                self.euler.growth * (size + gain * rest) ** 2 / 2 + disturbance(angle)
+            ).upper()
+            reached = (
+                begun
+                + width
+                * inverse
+                * (mismatch * (self.reach + rest) + limit * excess + defects[1])
+            ).upper()
+            shared = (base + width * (limit * gain * rest + defects[0])).upper()
+            if reached < rest and (max(turns) + shared).upper() < angle:
+                break
+            rest, angle = max(rest, reached), max(angle, (max(turns) + shared).upper())
+        else:
+            raise _ProofUnresolved("Attitude error bounds do not close on a piece")
+        self.transition = tuple(
+            tuple(value(half) for value in row) for row in transition
+        )
+        self.turns, self.rest, self.shared = turns, reached, shared
+        matrix = self.euler.matrix(tuple(value(offset) for value in rate))
+        return (
+            tuple(
+                (value + _norm(row) * rest).upper()
+                for value, row in zip(linear_error, spans)
+            ),
+            (_operator_norm(matrix) * (size + gain * rest) + excess).upper(),
+        )
+
+    def _propagate(self, linear, half):
+        """Return P over a piece, with exact coefficients, and a bound of its residual.
+
+        ``linear`` is the polynomial matrix L of the equation dP/dq = L P.
+        """
+        ar = self.arithmetic
+        short = tuple(tuple(value.truncate(_TERMS) for value in row) for row in linear)
+        value = tuple(tuple(ar.arb_poly([v]) for v in row) for row in self.transition)
+        for power in range(1, _TERMS):
+            integrals = tuple(
+                tuple(entry.truncate(power).integral() for entry in row)
+                for row in self._product(short, value)
+            )
+            value = tuple(
+                tuple(entry + (start - entry(-half)) for entry, start in zip(*rows))
+                for rows in zip(integrals, self.transition)
+            )
+        value = tuple(
+            tuple(
+                ar.arb_poly([float(v.mid()) for v in entry.coeffs()]) for entry in row
+            )
+            for row in value
+        )
+        residual = tuple(
+            tuple(_spread(a - b.derivative(), half) for a, b in zip(*rows))
+            for rows in zip(self._product(linear, value), value)
+        )
+        return value, _operator_norm(residual)
+
+    def _inverse(self, transition, half):
+        """Return a bound of the norm of the inverse of P over a piece."""
+        import numpy as np
+
+        ar = self.arithmetic
+        middle = np.array([[float(v[0].mid()) for v in row] for row in transition])
+        approximate = tuple(
+            tuple(ar.scalar(float(v)) for v in row) for row in np.linalg.inv(middle)
+        )
+        rest = _operator_norm(
+            tuple(
+                tuple(_spread(v - int(i == j), half) for j, v in enumerate(row))
+                for i, row in enumerate(self._product(approximate, transition))
+            )
+        )
+        if not rest < 1:
+            raise _ProofUnresolved("The attitude transition is not proved invertible")
+        return (_operator_norm(approximate) / (1 - rest)).upper()
+
+    @staticmethod
+    def _product(left, right):
+        """Return the product of two 3x3 matrices of balls or polynomials."""
+        return tuple(
+            tuple(sum(row[k] * right[k][j] for k in range(3)) for j in range(3))
+            for row in left
+        )
+
+
+class AttitudeFlowEncloser:
+    """Enclose the target attitude and body rate along a proved target ephemeris."""
+
     def __init__(self, config=None):
-        """Store ``config``, or a default ``ReachabilityConfig`` when None."""
+        """Store the numerical settings.
+
+        Inputs: ``config`` is a ``ReachabilityConfig``. Its ``max_step`` is the widest
+        piece (rad), and its Picard settings steer the closing of the error bounds.
+        """
         self.config = config or ReachabilityConfig()
 
     def enclose(
         self,
-        initial_quaternion_box,
-        initial_body_rate_box,
+        rotation_reference,
+        operator_error,
+        body_rate_box,
         target_flow,
         inertia,
         model,
         clock,
-        gravity_gradient=True,
     ):
-        """Return an ``AttitudeFlowCertificate`` for an initial quaternion/rate box.
+        """Return an ``AttitudeFlowCertificate`` from an attitude and rate support.
 
-        Inputs: ``initial_quaternion_box`` (4 scalar-last components) and
-        ``initial_body_rate_box`` (3 components) are interval boxes; ``target_flow`` is
-        a proven, exact-width ``TargetEphemerisCertificate`` whose target and clock
-        fingerprints match ``model`` and ``clock``; ``inertia`` is a 3x3 exact matrix;
-        ``gravity_gradient`` selects central spherical gravity-gradient torque or zero
-        torque.
-        Outputs: PROVEN only if every substep passes strict Picard self-inclusion and
-        the quaternion box contains unit norm. UNAVAILABLE is returned without
-        python-flint. Mismatched flows, a non-unit domain, an exhausted substep budget
-        or an unresolved step return UNRESOLVED. Wrong box dimensions or an invalid
-        inertia raise ValueError.
+        Inputs: ``rotation_reference`` is a 3x3 body-to-reference matrix that need not be
+        exactly orthogonal. The physical rotation differs from it by at most
+        ``operator_error`` in the operator norm. ``body_rate_box`` contains the body rate
+        (rad/s), both at the start of ``target_flow``, a proven
+        ``TargetEphemerisCertificate`` with exact start and width whose fingerprints
+        match ``model`` and ``clock``. ``inertia`` is a 3x3 exact matrix (kg m^2).
+        Outputs: PROVEN when every piece closes, UNAVAILABLE without python-flint and
+        UNRESOLVED otherwise. Wrong dimensions, a negative error or an invalid inertia
+        raise ValueError.
         """
+        observed = tuple(tuple(map(exact, row)) for row in rotation_reference)
+        error = exact(operator_error)
         if (
-            initial_quaternion_box.dimension != 4
-            or initial_body_rate_box.dimension != 3
+            len(observed) != 3
+            or any(len(row) != 3 for row in observed)
+            or body_rate_box.dimension != 3
+            or error < 0
         ):
             raise ValueError(
-                "Attitude uses four scalar-last quaternion and three body-rate states"
+                "Attitude enclosure needs a 3x3 rotation, a nonnegative error and three body rates"
             )
         matrix, inverse = _inertia(inertia)
-        initial = IntervalBox(
-            initial_quaternion_box.lower + initial_body_rate_box.lower,
-            initial_quaternion_box.upper + initial_body_rate_box.upper,
-        )
         context = {
-            "model": "nonlinear-ephemeris-quaternion-euler-v1",
+            "model": MODEL,
             "frame": FRAME,
             "source_sha256": _SOURCE_SHA256,
             "plant_fingerprint": model.fingerprint,
@@ -324,26 +596,32 @@ class AttitudeFlowEncloser:
             "clock_fingerprint": clock.fingerprint,
             "target_flow_fingerprint": target_flow.fingerprint,
             "inertia": tuple(tuple(map(str, row)) for row in matrix),
-            "gravity_gradient": bool(gravity_gradient),
             "quaternion_order": "xyzw",
             "start_q": tuple(map(str, target_flow.start_anomaly)),
             "width_q": tuple(map(str, target_flow.hold_width)),
             "assumptions": [
-                "Initial box contains a unit physical quaternion",
+                "The physical attitude is a proper rotation inside the observed support",
                 "Constant inertia and central spherical gravity-gradient torque only",
             ],
         }
 
-        def failure(status, reason):
-            """Return a certificate with ``status`` and ``reason`` and no enclosures."""
+        def outcome(status, reason, segments=(), acceleration=None):
+            """Return the certificate of this request with ``status`` and ``reason``."""
             return AttitudeFlowCertificate(
-                status, reason, initial, None, None, (), None, None, None, context
+                status,
+                reason,
+                observed,
+                error,
+                body_rate_box,
+                segments,
+                acceleration,
+                context,
             )
 
         try:
             import flint
-        except ImportError as error:
-            return failure(EnclosureStatus.UNAVAILABLE, str(error))
+        except ImportError as failure:
+            return outcome(EnclosureStatus.UNAVAILABLE, str(failure))
         try:
             if (
                 not target_flow.proven
@@ -353,338 +631,202 @@ class AttitudeFlowEncloser:
                 or target_flow.model_bounds.get("clock_fingerprint")
                 != clock.fingerprint
                 or target_flow.hold_width[0] != target_flow.hold_width[1]
+                or target_flow.start_anomaly[0] != target_flow.start_anomaly[1]
             ):
                 raise ValueError(
-                    "Attitude requires a same-model exact-width nonlinear target flow"
+                    "Attitude requires a same-model target flow with exact start and width"
                 )
             with _ARB_LOCK, flint.ctx.workprec(self.config.precision_bits):
-                ar = _Arithmetic(flint)
-                qnorm = sum(ar.square(v) for v in ar.vector(initial_quaternion_box))
-                if not qnorm.contains(ar.scalar(1)):
-                    raise ValueError("Initial quaternion domain contains no unit norm")
-                iballs = tuple(tuple(ar.scalar(v) for v in row) for row in matrix)
-                invballs = tuple(tuple(ar.scalar(v) for v in row) for row in inverse)
-                # Collect equal quadratic monomials before evaluating intervals.
-                # For principal inertia this yields (Iy-Iz)*wy*wz exactly.
-                quadratic = []
-                for component in range(3):
-                    coefficients = {}
-                    j, k = (component + 1) % 3, (component + 2) % 3
-                    for axis, sign, row in ((j, 1, matrix[k]), (k, -1, matrix[j])):
-                        for other, coefficient in enumerate(row):
-                            monomial = tuple(sorted((axis, other)))
-                            coefficients[monomial] = (
-                                coefficients.get(monomial, exact(0))
-                                + sign * coefficient
-                            )
-                    quadratic.append(
-                        {pair: value for pair, value in coefficients.items() if value}
-                    )
-
-                def field(qb, state):
-                    """Evaluate the attitude vector field over anomaly interval ``qb``.
-
-                    The state is (quaternion xyzw, body rate). Euler's equation and
-                    quaternion kinematics give time derivatives, divided by the clock
-                    rate to give derivatives with respect to anomaly. With gravity
-                    gradient, the radial direction in the body frame is clipped to
-                    [-1, 1] per component, a continuous extension that leaves
-                    unit-quaternion trajectories unchanged.
-                    """
-                    q, omega = state[:4], state[4:]
-                    _, rate, _ = clock.evaluate(ar.interval(qb), ar)
-                    tau = (ar.scalar(0),) * 3
-                    if gravity_gradient:
-                        target = ar.vector(
-                            _target_box(target_flow, qb, shared_start=True)
-                        )
-                        radius = radial(target[:3], model, ar)
-                        radial_body = matvec(
-                            transpose(_matrix(q, ar)),
-                            tuple(v / radius for v in target[:3]),
-                        )
-                        # Continuous clipped off-manifold extension. Every unit
-                        # physical quaternion already has each radial component
-                        # in [-1,1], so this changes no physical trajectory.
-                        rb = ar.box(radial_body)
-                        radial_body = ar.vector(
-                            IntervalBox(
-                                tuple(
-                                    max(exact(-1), min(exact(1), v)) for v in rb.lower
-                                ),
-                                tuple(
-                                    max(exact(-1), min(exact(1), v)) for v in rb.upper
-                                ),
-                            )
-                        )
-                        tau = tuple(
-                            3 * ar.interval(model.mu_m3_s2) * v / radius**3
-                            for v in cross(radial_body, matvec(iballs, radial_body))
-                        )
-                    gyroscopic = tuple(
-                        sum(
-                            ar.scalar(coefficient)
-                            * (ar.square(omega[i]) if i == j else omega[i] * omega[j])
-                            for (i, j), coefficient in coefficients.items()
-                        )
-                        for coefficients in quadratic
-                    )
-                    euler = matvec(
-                        invballs, tuple(a - b for a, b in zip(tau, gyroscopic))
-                    )
-                    vector = tuple(
-                        (q[3] * w + c) / 2 / rate
-                        for w, c in zip(omega, cross(q[:3], omega))
-                    )
-                    scalar = -sum(v * w for v, w in zip(q[:3], omega)) / 2 / rate
-                    return vector + (scalar,) + tuple(v / rate for v in euler)
-
-                current, offset, final = (
-                    ar.vector(initial),
-                    exact(0),
-                    target_flow.hold_width[1],
+                segments, acceleration = self._pieces(
+                    observed,
+                    error,
+                    body_rate_box,
+                    target_flow,
+                    (matrix, inverse),
+                    model,
+                    clock,
+                    _Arithmetic(flint),
                 )
-                proposed = min(self.config.max_step, final) if final else exact(0)
-                segments, swept, rate_upper = [], initial, exact(0)
-                while offset < final:
-                    if len(segments) >= self.config.max_substeps:
-                        raise _ProofUnresolved(
-                            "Attitude inclusion exhausted max_substeps"
-                        )
-                    remaining = final - offset
-                    ratio = remaining / proposed
-                    width = remaining / (
-                        (ratio.numerator + ratio.denominator - 1) // ratio.denominator
-                    )
-                    witness = None
-                    while width >= self.config.min_step:
-                        qb = (
-                            target_flow.start_anomaly[0] + offset,
-                            target_flow.start_anomaly[1] + offset + width,
-                        )
-                        try:
-                            witness = self._picard(current, qb, width, field, ar)
-                        except (ValueError, ArithmeticError):
-                            witness = None
-                        if witness is not None:
-                            break
-                        width /= 2
-                    if witness is None:
-                        raise _ProofUnresolved(
-                            "Attitude Picard inclusion unresolved at min_step"
-                        )
-                    candidate, image, derivative, endpoint, iterations = witness
-                    boxes = tuple(
-                        ar.box(value)
-                        for value in (current, candidate, endpoint, image, derivative)
-                    )
-                    segments.append(
-                        AttitudeSegment(
-                            (offset, offset + width), qb, *boxes, iterations
-                        )
-                    )
-                    swept = swept.hull(boxes[1])
-                    omega_norm = _sqrt_upper(
-                        sum(
-                            max(abs(lo), abs(hi)) ** 2
-                            for lo, hi in zip(boxes[1].lower[4:], boxes[1].upper[4:])
-                        )
-                    )
-                    nu = ar.box((clock.evaluate(ar.interval(qb), ar)[1],)).lower[0]
-                    rate_upper = max(rate_upper, 1 + omega_norm / nu)
-                    current, offset, proposed = (
-                        endpoint,
-                        offset + width,
-                        min(self.config.max_step, 2 * width),
-                    )
-                if not final:
-                    field(target_flow.start_anomaly, current)
-                    omega_norm = _sqrt_upper(
-                        sum(
-                            max(abs(lo), abs(hi)) ** 2
-                            for lo, hi in zip(initial.lower[4:], initial.upper[4:])
-                        )
-                    )
-                    nu = ar.box(
-                        (clock.evaluate(ar.interval(target_flow.start_anomaly), ar)[1],)
-                    ).lower[0]
-                    rate_upper = 1 + omega_norm / nu
-                # A proper numerical center with a fully outward Frobenius
-                # error bound against all compatible physical start rotations.
-                import numpy as np
-                from scipy.spatial.transform import Rotation
-
-                midpoint = np.array(
-                    [
-                        float((a + b) / 2)
-                        for a, b in zip(initial.lower[:4], initial.upper[:4])
-                    ]
-                )
-                if np.linalg.norm(midpoint) == 0:
-                    midpoint = np.array([0.0, 0.0, 0.0, 1.0])
-                inertial_center = Rotation.from_quat(midpoint).as_matrix()
-                ref_center = (
-                    np.asarray(
-                        clock.point(float(target_flow.start_anomaly[0])).rotation
-                    ).T
-                    @ inertial_center
-                )
-                reference = clock.evaluate(ar.interval(target_flow.start_anomaly), ar)[
-                    0
-                ]
-                actual = _matrix(ar.vector(initial)[:4], ar)
-                actual_ref = tuple(
-                    tuple(
-                        sum(reference[k][i] * actual[k][j] for k in range(3))
-                        for j in range(3)
-                    )
-                    for i in range(3)
-                )
-                rb = ar.box(tuple(v for row in actual_ref for v in row))
-                center = tuple(tuple(exact(v) for v in row) for row in ref_center)
-                error2 = sum(
-                    max(
-                        abs(lo - center[i // 3][i % 3]), abs(hi - center[i // 3][i % 3])
-                    )
-                    ** 2
-                    for i, (lo, hi) in enumerate(zip(rb.lower, rb.upper))
-                )
-                return AttitudeFlowCertificate(
-                    EnclosureStatus.PROVEN,
-                    "Every quaternion/Euler substep satisfies strict Arb Picard self-inclusion",
-                    initial,
-                    ar.box(current),
-                    swept,
-                    tuple(segments),
-                    center,
-                    _sqrt_upper(error2),
-                    rate_upper,
-                    context,
-                )
-        except (ValueError, ArithmeticError, _ProofUnresolved) as error:
-            return failure(EnclosureStatus.UNRESOLVED, str(error))
-
-    def _picard(self, initial, qb, width, field, ar):
-        """Try to prove strict Picard self-inclusion of the field over one segment.
-
-        Inputs: ``initial`` state, anomaly interval ``qb``, step ``width`` and the
-        field evaluator ``field``.
-        Outputs: ``(candidate, image, derivative, endpoint, iterations)`` when the image
-        lies strictly inside the candidate, otherwise None (non-finite image or
-        ``max_picard_iterations`` reached).
-        """
-        offset, h = ar.interval((0, width)), ar.scalar(width)
-        first = field(qb, initial)
-        candidate = ar.inflate(
-            tuple(x.union(x + offset * f) for x, f in zip(initial, first)), self.config
+        except (ValueError, ArithmeticError, _ProofUnresolved) as failure:
+            return outcome(EnclosureStatus.UNRESOLVED, str(failure))
+        return outcome(
+            EnclosureStatus.PROVEN,
+            "The rate and angle errors close on every piece of the nominal attitude",
+            segments,
+            acceleration,
         )
-        for iteration in range(1, self.config.max_picard_iterations + 1):
-            derivative = field(qb, candidate)
-            image = tuple(x + offset * f for x, f in zip(initial, derivative))
-            if not all(value.is_finite() for value in image):
-                return None
-            if all(y.contains_interior(value) for y, value in zip(candidate, image)):
-                return (
-                    candidate,
-                    image,
-                    derivative,
-                    tuple(x + h * f for x, f in zip(initial, derivative)),
-                    iteration,
-                )
-            candidate = ar.inflate(
-                tuple(y.union(value) for y, value in zip(candidate, image)), self.config
-            )
-        return None
 
-    def enclose_observation(
-        self,
-        rotation_reference,
-        operator_error,
-        body_rate_box,
-        target_flow,
-        inertia,
-        model,
-        clock,
-        gravity_gradient=True,
+    def _pieces(
+        self, observed, error, rate_box, target_flow, inertia, model, clock, ar
     ):
-        """Lift a processed reference-frame rotation support into quaternion space."""
+        """Return the proved segments and the bound on the angular acceleration.
+
+        Raises ValueError or _ProofUnresolved when a piece cannot be proved.
+        """
         import numpy as np
         from scipy.spatial.transform import Rotation
 
-        error = exact(operator_error)
-        if error < 0:
-            raise ValueError("Observation operator error must be nonnegative")
-        q0 = target_flow.start_anomaly[0]
-        observed = tuple(tuple(map(exact, row)) for row in rotation_reference)
-        matrix = np.asarray(observed, dtype=float)
-        center = Rotation.from_matrix(
-            np.asarray(clock.point(float(q0)).rotation) @ matrix
-        ).as_quat()
-        # Certify the projection/lift error; do not assume a fixed floating
-        # allowance for a possibly nonorthogonal processed observation.
-        import flint
-
-        with _ARB_LOCK, flint.ctx.workprec(self.config.precision_bits):
-            ar = _Arithmetic(flint)
-            raw = tuple(ar.scalar(exact(v)) for v in center)
-            norm = ar.sqrt(sum(ar.square(v) for v in raw))
-            unit = tuple(v / norm for v in raw)
-            inertial = _matrix(unit, ar)
-            reference = clock.evaluate(ar.interval(target_flow.start_anomaly), ar)[0]
-            projected = tuple(
-                tuple(
-                    sum(reference[k][i] * inertial[k][j] for k in range(3))
-                    for j in range(3)
-                )
-                for i in range(3)
-            )
-            difference = ar.box(
-                tuple(
-                    projected[i][j] - ar.scalar(observed[i][j])
-                    for i in range(3)
-                    for j in range(3)
-                )
-            )
-            projection_error = _sqrt_upper(
-                sum(
-                    max(abs(lo), abs(hi)) ** 2
-                    for lo, hi in zip(difference.lower, difference.upper)
-                )
-            )
-            radius = error + projection_error
-            if radius >= 2:
-                quaternion = IntervalBox((-1,) * 4, (1,) * 4)
-            else:
-                ub = ar.box(unit)
-                quaternion = IntervalBox(
-                    tuple(max(exact(-1), v - radius) for v in ub.lower),
-                    tuple(min(exact(1), v + radius) for v in ub.upper),
-                )
-        result = self.enclose(
-            quaternion,
-            body_rate_box,
-            target_flow,
-            inertia,
-            model,
-            clock,
-            gravity_gradient,
+        q0, total = target_flow.start_anomaly[0], target_flow.hold_width[0]
+        quaternion = Rotation.from_matrix(np.asarray(observed, dtype=float)).as_quat()
+        center = tuple(
+            Fraction(float((lo + hi) / 2))
+            for lo, hi in zip(rate_box.lower, rate_box.upper)
         )
-        if result.proven:
-            from dataclasses import replace
-
-            # Preserve the tighter directly supplied pose support at start;
-            # its physical existence remains the explicit sensor assumption.
-            result = replace(
-                result,
-                reference_rotation_at_start=observed,
-                initial_rotation_operator_error=error,
-                context=dict(
-                    result.context,
-                    observation_reference_rotation=tuple(
-                        tuple(map(str, row)) for row in observed
-                    ),
-                    observation_operator_error=str(error),
-                    quaternion_projection_operator_error=str(projection_error),
-                ),
+        state = tuple(map(ar.scalar, (*quaternion, *center)))
+        euler = _EulerTerms(*inertia, ar)
+        gravity = _GravityGradient(target_flow, *inertia, model, clock, ar)
+        # The nominal rotation is proper, and the observed one is only close to one.
+        norm = sum(ar.square(value) for value in state[:4])
+        support = ar.scalar(error) + _norm(
+            tuple(
+                value / norm - ar.scalar(observed[i][j])
+                for i, row in enumerate(_matrix(state[:4]))
+                for j, value in enumerate(row)
             )
-        return result
+        )
+        if not support < 2:
+            raise ValueError("The observed attitude allows every rotation")
+        # Two rotations by an angle a apart differ by 2 sin(a / 2) in the operator norm.
+        bounds = _RateError(
+            tuple(
+                max(hi - c, c - lo)
+                for lo, hi, c in zip(rate_box.lower, rate_box.upper, center)
+            ),
+            (2 * (support / 2).asin()).upper(),
+            euler,
+            ar,
+            self.config,
+        )
+        ratio = total / self.config.max_step
+        count = max(1, math.ceil(ratio))
+        if count > self.config.max_substeps:
+            raise _ProofUnresolved("Attitude enclosure exhausted max_substeps")
+        push, segments, largest = (ar.arb(0),) * 3, [], ar.arb(0)
+        cuts = [q0 + total * index / count for index in range(count + 1)]
+        for start, end in itertools.pairwise(cuts):
+            half = ar.scalar((end - start) / 2)
+            offset = ar.arb(0, half)
+            seconds = self._seconds(clock, start, end, ar)
+            field = gravity.field(start, end)
+            # The nominal gravity gradient is constant on a piece. It is taken at the
+            # middle, which a short expansion with the last value reaches well enough.
+            guess = self._nominal(state, push, seconds, half, euler, 4, ar)
+            middle = _matrix(tuple(value[0] for value in guess[:4]))
+            push = tuple(value.mid() for value in gravity(field, middle, ar.arb(0)))
+            nominal = tuple(
+                ar.arb_poly([float(value.mid()) for value in row.coeffs()])
+                for row in self._nominal(state, push, seconds, half, euler, _TERMS, ar)
+            )
+            attitude, rate = nominal[:4], nominal[4:]
+            begin = tuple(value(-half) for value in nominal)
+            residual = tuple(
+                _spread(value.derivative() - slope, half)
+                for value, slope in zip(
+                    nominal, self._slope(attitude, rate, push, seconds, euler)
+                )
+            )
+            size = sum(value * value for value in attitude)(offset)
+            if not size > 0:
+                raise _ProofUnresolved("The nominal quaternion may vanish")
+            rotation = tuple(
+                tuple(value(offset) / size for value in row)
+                for row in _matrix(attitude)
+            )
+
+            def outside(angle, field=field, rotation=rotation, push=push):
+                """Return the gravity-gradient acceleration not in the nominal motion."""
+                return _norm(
+                    tuple(a - b for a, b in zip(gravity(field, rotation, angle), push))
+                )
+
+            errors, excess = bounds.advance(
+                rate,
+                seconds,
+                half,
+                (
+                    self._turn(state[:4], begin[:4]),
+                    _norm(tuple(a - b for a, b in zip(state[4:], begin[4:]))),
+                ),
+                (
+                    (2 * _norm(residual[:4]) / size.sqrt()).upper(),
+                    _norm(residual[4:]),
+                ),
+                outside,
+            )
+            nominal_acceleration = tuple(
+                a(offset) + b for a, b in zip(euler(rate), push)
+            )
+            largest = max(largest, (_norm(nominal_acceleration) + excess).upper())
+            segments.append(
+                AttitudeSegment(
+                    (start, end),
+                    tuple(
+                        tuple(Fraction(float(value)) for value in row.coeffs())
+                        for row in attitude
+                    ),
+                    tuple(
+                        tuple(Fraction(float(value)) for value in row.coeffs())
+                        for row in rate
+                    ),
+                    _outward(bounds.angle),
+                    tuple(map(_outward, errors)),
+                )
+            )
+            state = tuple(value(half) for value in nominal)
+        return tuple(segments), _outward(largest)
+
+    @staticmethod
+    def _seconds(clock, start, end, ar):
+        """Return dt/dq (s/rad) over [start, end] as a polynomial about its middle.
+
+        The last coefficient encloses that of the Taylor series about every point of the
+        interval, so the polynomial with this ball encloses the function.
+        """
+        point = clock.duration_series(ar.scalar((start + end) / 2), _TERMS, ar)
+        interval = clock.duration_series(ar.interval((start, end)), _TERMS, ar)
+        return ar.arb_poly([*point[:-1], interval[-1]])
+
+    @staticmethod
+    def _slope(attitude, rate, push, seconds, euler):
+        """Return the derivatives per rad of the quaternion and the body rate.
+
+        ``push`` is the constant angular acceleration of the piece (rad/s^2). The
+        reference frame turns by one rad per rad about its third axis.
+        """
+        x, y, z, w = attitude
+        a, b, c = (seconds * value for value in rate)
+        return (
+            0.5 * (w * a + y * c - z * b + y),
+            0.5 * (w * b + z * a - x * c - x),
+            0.5 * (w * c + x * b - y * a - w),
+            0.5 * (z - x * a - y * b - z * c),
+            *(seconds * (value + g) for value, g in zip(euler(rate), push)),
+        )
+
+    def _nominal(self, state, push, seconds, half, euler, terms, ar):
+        """Return Taylor polynomials of the motion that starts at ``state``.
+
+        Each Picard step adds one correct power about the middle of the piece.
+        """
+        nominal = tuple(ar.arb_poly([value]) for value in state)
+        for power in range(1, terms):
+            integrals = tuple(
+                slope.truncate(power).integral()
+                for slope in self._slope(nominal[:4], nominal[4:], push, seconds, euler)
+            )
+            nominal = tuple(
+                value + (start - value(-half)) for value, start in zip(integrals, state)
+            )
+        return nominal
+
+    @staticmethod
+    def _turn(first, second):
+        """Return an upper bound of the angle (rad) between two nearby quaternions."""
+        sizes = tuple(
+            sum(value * value for value in quaternion).sqrt()
+            for quaternion in (first, second)
+        )
+        distance = _norm(
+            tuple(a / sizes[0] - b / sizes[1] for a, b in zip(first, second))
+        )
+        return (4 * (distance / 2).asin()).upper()

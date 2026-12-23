@@ -160,6 +160,10 @@ class SpacecraftMissionDesign:
             return cls(
                 geometry=SpacecraftGeometry.from_dict(record["geometry"]), **declared
             )
+        if "geometry" in record:
+            raise ValueError(
+                "Spacecraft JSON with a geometry entry requires schema orbexa.spacecraft-mission.v1"
+            )
         return cls(geometry=SpacecraftGeometry.from_dict(record), **design_options)
 
     def validate_fleet(self, config, *, fallback_fuel_reserve_kg=None):

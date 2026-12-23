@@ -36,7 +36,7 @@ class SensorSuite:
         """Create the generator, its seeded RNG and, if keyed, the noise field.
 
         Inputs: profile: StudySensorProfile, default StudySensorProfile();
-        visibility: optional callable ``(relative_position_lvlh_m,
+        visibility: optional callable ``(relative_position_m,
         target_rotation)`` returning a record with ``visible``, such as a
         VisibilityGate. Without it every in-range sample is visible.
         State: sequence starts at 0, per-agent range biases are empty, no

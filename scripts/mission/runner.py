@@ -25,6 +25,7 @@ from orbexa.control.terminal.contact import (
 )
 from orbexa.control.tubes.specification import ProspectiveContactConstraint
 from orbexa.estimation.adaptation.nonlinear import NonlinearMissionAdaptation
+from orbexa.estimation.navigation.boxes import half_widths
 from orbexa.estimation.navigation.filter import BoundedNavigationFilter
 from orbexa.estimation.navigation.sensors import SensorSuite
 from orbexa.estimation.navigation.visibility import VisibilityGate
@@ -51,7 +52,8 @@ from orbexa.mission.profile import (
     reference_environment,
 )
 from orbexa.mission.records.recorder import NonlinearMissionRecorder
-from orbexa.mission.safety.planner import NonlinearSafetyPlanner, radius
+from orbexa.mission.safety.planner import NonlinearSafetyPlanner
+from orbexa.mission.safety.setting import SafetySetting
 from orbexa.mission.safety.target_bounds import (
     exact_norm_upper,
     observed_point_goal_bounds,
@@ -169,10 +171,9 @@ class NonlinearMissionRunner:
         self.encloser = NonlinearFlowEncloser(
             reachability_config or ReachabilityConfig(max_step="0.00025")
         )
+        # A piece per outer update makes every planning node the end of a piece.
         self.attitude_encloser = AttitudeFlowEncloser(
-            ReachabilityConfig(
-                max_step="0.00002", max_substeps=4096, max_picard_iterations=32
-            )
+            ReachabilityConfig(max_step=self.config.anom_step)
         )
         template = design.target(
             self.config,
@@ -375,15 +376,16 @@ class NonlinearMissionRunner:
             completed_hold_sink=self.recorder.record_completed_hold,
         )
         self.safety = NonlinearSafetyPlanner(
-            self.scenario,
-            model=self.model,
-            clock=self.clock,
+            SafetySetting(
+                self.scenario,
+                self.model,
+                self.clock,
+                design,
+                self.options,
+                near_feedback_subdivisions=self.options.near_feedback_subdivisions,
+            ),
             encloser=self.encloser,
-            study_options=self.options,
-            design=design,
             attitude_encloser=self.attitude_encloser,
-            near_feedback_subdivisions=self.options.near_feedback_subdivisions,
-            acceleration_contingency=self.options.far_contingency,
         )
         self.executor.successor_preparer = self.safety.prepare_successor
         self.recorder.record_navigation(self.navigation.estimate())
@@ -499,21 +501,8 @@ class NonlinearMissionRunner:
         q = exact(estimate.exact_event_q)
         count = self.scenario.reference.horizon_steps_for_phase(phase)
         width = (count - 1) * exact(cfg.anom_step)
-        future = self.safety.target_forecast(estimate, width)
-        attitude = self.attitude_encloser.enclose_observation(
-            estimate.target_orientation_matrix,
-            estimate.target_orientation_operator_error,
-            estimate.target_angular_velocity_box,
-            future,
-            self.design.geometry.metadata["mass_properties"]["inertia_kg_m2"],
-            self.model,
-            self.clock,
-            gravity_gradient=True,
-        )
-        if not attitude.proven:
-            raise ValueError(
-                "Observed moving-target forecast unresolved: " + attitude.reason
-            )
+        future = self.safety.forecaster.target(estimate, width)
+        attitude = self.safety.forecaster.attitude(estimate, future)
         acceleration = self.navigation.verify_angular_acceleration_bound(attitude)
         bounds = preview_error_bounds(
             attitude,
@@ -521,7 +510,6 @@ class NonlinearMissionRunner:
             self.clock,
             self.chasers,
             [q + i * exact(cfg.anom_step) for i in range(count)],
-            target_flow=future,
         )
         serialized_bounds = {
             k: (str(v) if isinstance(v, Fraction) else v) for k, v in bounds.items()
@@ -539,21 +527,20 @@ class NonlinearMissionRunner:
             forecast_sink(forecast_witness)
         retained_bounds = serialized_bounds
         if forecast_sink is not None:
-            # Full rate/clock/point witnesses were acknowledged by the archive.
+            # The record of every node was acknowledged by the archive.
             # The retained mission context carries only their exact identity
             # and the bound actually charged to the planning formulation.
             retained_bounds = {
                 key: value
                 for key, value in serialized_bounds.items()
-                if key not in ("records", "proper_rotation_comparison")
+                if key != "records"
             }
-            comparison = serialized_bounds["proper_rotation_comparison"]
-            retained_bounds["proper_rotation_comparison_id"] = (
-                None if comparison is None else comparison["identity"]
-            )
         observed = np.max(
             np.array(
-                [radius(box) for box in estimate.relative_state_box_by_agent.values()]
+                [
+                    half_widths(box)
+                    for box in estimate.relative_state_box_by_agent.values()
+                ]
             ),
             axis=0,
         )
@@ -568,7 +555,7 @@ class NonlinearMissionRunner:
         distance = max(
             np.linalg.norm(
                 np.abs(np.asarray(estimate.point_relative_by_agent[key])[:3])
-                + radius(box)[:3]
+                + half_widths(box)[:3]
             )
             for key, box in estimate.relative_state_box_by_agent.items()
         )
@@ -676,14 +663,14 @@ class NonlinearMissionRunner:
                         self.clock.fingerprint,
                         node_q,
                     )
-                    point = point_record["point_state"]
+                    rate = point_record["body_rate"]
                     error = point_record["goals"][key]
                     speed = contact_goal_speed_bound(
                         goal,
                         error["position_norm_upper"],
                         error["velocity_norm_upper"],
                         self.clock.interval_bounds((node_q, node_q))["rate_s_inv"],
-                        IntervalBox(point["exact_lower"][4:], point["exact_upper"][4:]),
+                        IntervalBox(rate["exact_lower"], rate["exact_upper"]),
                         reference_kinematics=reference,
                     )
                     nodes.append(
@@ -935,7 +922,7 @@ class NonlinearMissionRunner:
         """
         if mission != "multi":
             raise ValueError(
-                "This profile qualifies the complete eight-agent deployment"
+                "This profile qualifies the complete multi-chaser deployment"
             )
         maximum = self.options.maximum_updates if steps is None else int(steps)
         if maximum < 1:

@@ -178,9 +178,11 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
     ):
         """Bind the planner to an enclosure provider and error budgets.
 
-        Inputs: planning_workers is an integer from 1 to 8; the endpoint-error and
-        stage-peak-padding arguments are optional nonnegative finite six-vectors
-        (three position, three velocity, default zeros). Raises ValueError otherwise.
+        Inputs: planning_workers is an integer from 1 to 8. The other two are optional
+        nonnegative finite six-vectors, zero by default: nominal_endpoint_error_abs
+        holds three position (m) and three velocity values (m/rad),
+        stage_peak_padding_abs three sliding (m/rad) and three position values (m).
+        Raises ValueError otherwise.
         Outputs: stores read-only copies and empty context, regions, residuals,
         arrival-deadline and operation state.
         """

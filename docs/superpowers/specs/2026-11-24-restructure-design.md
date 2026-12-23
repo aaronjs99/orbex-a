@@ -20,7 +20,7 @@ Imports only go downward. Each layer is one top-level package of `orbexa`.
 | 4 | `estimation` | Sensors, bounded navigation, membership, adaptation |
 | 5 | `solvers` | GEKKO/IPOPT reference backend, optional backends, the `MPCController` dispatcher and proposal seeds |
 | 6 | `evidence` | Journals, proof archives, result records, stage envelopes, native solver evidence, source freezing, data projections |
-| 7 | `mission` | Approach, execution, safety, contact, attached flight, lifecycle, records collected during a run, coordination, online execution |
+| 7 | `mission` | Approach, execution, safety, contact, attached flight, lifecycle, records collected during a run, coordination |
 | 8 | `studies` | Study arms, telemetry and metrics |
 | 9 | `figures` | Plots, renderers and Studio export into `results/<topic>/` |
 | 10 | `service` | Loopback live jobs and HTTP |
@@ -50,11 +50,11 @@ Two kinds of entanglement are cut by hand in later steps:
 1. **Shared helpers inside analytical modules.** For example, `plain` lives in `approach.records.checkpoint`. Each helper moves to its owning layer before the analytical module is deleted.
 2. **Analytical branches inside maintained classes.** For example, `MPCController` imports SMID `run_adaptation`. These branches are removed, and the superseded SMID batch, fitting and enclosure modules then fall out of the closure.
 
-Unwired but kept, because a plan workstream wires them in. Their whole dependency closure is kept too, for example `control.fallback.replacement`, which `simulation.online` imports.
+Unwired but kept, because a plan workstream wires them in. Their whole dependency closure is kept too, for example `control.fallback.replacement`, which `simulation.online` imported.
 
 | Module | Workstream it feeds |
 |---|---|
-| `simulation.online` | W5, independent online execution |
+| `simulation.online` | W5, independent online execution. Removed on 2026-12-23, because nothing used it; the Git history keeps it |
 | `estimation.membership.integral` | W7, identification |
 | `planning.coordination.allocation` | Multi-chaser assignment in `mission.coordination` |
 | `visualization.plots.nonlinear`, `visualization.data.comparison` | `figures` |

@@ -86,6 +86,8 @@ def _bounds_list(
     for index, bound in enumerate(bounds):
         if not isinstance(bound, dict):
             raise ValueError(f"{name}[{index}] must be a bound mapping")
+        if unknown := sorted(set(bound) - {"lower", "upper"}):
+            raise ValueError(f"{name}[{index}] has unknown sides: {unknown}")
         low, high = bound.get("lower"), bound.get("upper")
         low = -np.inf if low is None else _float(low, f"{name}[{index}].lower")
         high = np.inf if high is None else _float(high, f"{name}[{index}].upper")

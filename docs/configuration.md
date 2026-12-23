@@ -19,10 +19,8 @@ python run.py --config my-orbit.yaml --spacecraft my-spacecraft.json --study my-
 
 The YAML loader refuses a setting that it does not know and names it. The study loader
 does the same for the fields in `options` and `cases`. A misspelled setting in these
-places cannot fall back to its default unnoticed. There is one exception: in
-`mpc.state_bounds`, a misspelled `lower` or `upper` leaves that side without a limit and
-gives no warning. The spacecraft file is checked less strictly; see
-[below](#spacecraft-and-fleet).
+places cannot fall back to its default unnoticed. A side in
+`mpc.state_bounds` other than `lower` or `upper` is refused too.
 
 The study's `options` replace the corresponding YAML values: the release state, the tube
 gains and bandwidth, the docking tolerances, the horizon steps and the terminal
@@ -75,12 +73,10 @@ belong in `geometry.metadata.mass_properties`, as `nominal_mass_kg` and the
 positive-definite 3 × 3 `inertia_kg_m2` matrix.
 
 Write `schema` exactly as shown. The loader then requires every field of
-`vehicle_design` and refuses any other field there. If `schema` is missing or
-different, the loader gives no warning: it reads only the geometry, ignores
-`vehicle_design` and uses the default chaser hardware. Inside `geometry`, it ignores
-names that it does not know. For example, a component whose `uncertainty_m` is
-misspelled gets an uncertainty of 0 m, and the collision checks then use its box
-without that margin. Check these names yourself. The `design` entry of the run's
+`vehicle_design` and refuses any other field there. It refuses a file with a
+`geometry` entry whose `schema` is missing or different, and any unknown name in a
+component or an attachment patch. A file that holds only the geometry uses the default
+chaser hardware. The `design` entry of the run's
 `study-manifest.json` shows the chaser hardware that the run used.
 
 Set `num_chasers` in the YAML. The target must declare at least that many valid
@@ -189,16 +185,6 @@ default. These also need an explanation:
   near the target, 1 by default and 4 in the shipped study. The executor obeys the
   shorter certified hold. This is a faster control rate, not interpolation between
   recorded points.
-- `far_contingency`: an extra candidate for the fallback plan far from the target. The
-  chasers keep their predicted acceleration for `coast_holds` (16) holds, change it
-  steadily over `transition_holds` (64) holds and then brake.
-  `acceleration_limit_m_per_rad2` (50000) limits the predicted acceleration that the
-  candidate uses. It comes from the proved bounds on the coming motion, never from a
-  future observation. The planner tries this candidate before the braking candidates.
-  Every entry, nonlinear, geometry, force and fuel check still applies. If the longer
-  forecast that it needs cannot be proved, the planner searches again without it. The
-  candidate applies only to a plan that is prepared for the end of a coming update.
-  When the option is omitted, only the braking candidates are tried.
 - `planning_workers`: how many chasers are planned at the same time, from 1 to 8 (8 by
   default). With one worker, each chaser sees the new plans of the chasers before it.
   With more, all chasers see the plans of the last update. The step from one worker to

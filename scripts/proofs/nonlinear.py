@@ -116,7 +116,7 @@ def bound_nominal_coefficients(q_interval, nominal_parameters, precision_bits=12
         or not 64 <= precision_bits <= 4096
     ):
         raise ValueError(
-            "Declare a finite Arb coefficient precision between64 and4096bits"
+            "Declare a finite Arb coefficient precision between 64 and 4096 bits"
         )
     interval = bounds(q_interval)
     nominal = OrbitalModelBounds(
@@ -268,11 +268,7 @@ def _target_box(flow, interval, *, shared_start=False):
     first, last = flow.start_anomaly if shared_start else flow.start_anomaly[::-1]
     if lo < first or hi > last + flow.hold_width[1]:
         raise ValueError("Relative query escapes target ephemeris clock coverage")
-    selected = [
-        segment.swept_state
-        for segment in flow.segments
-        if segment.anomaly[0] <= hi and segment.anomaly[1] >= lo
-    ]
+    selected = [segment.swept_state for segment in flow.segments_meeting(lo, hi)]
     if not selected:
         if flow.hold_width[1] == 0:
             return flow.initial_state

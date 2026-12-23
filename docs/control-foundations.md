@@ -427,11 +427,7 @@ now. `ProposalSeededSolver.maximum_preparation_s` can reject a late completed
 proposal and records preparation time. It does **not** preempt Python or native
 code. Hard online deadlines require a separate proposal worker, bounded
 communication and an actuation/admission schedule with measured worst-case
-behavior. `mission/online/` contains a worker that runs one preparation job at a
-time in a separate process. The one job that the package defines extends the
-holding part of the installed fallback; see
-[independent preparation](fleet-fallback.md#independent-preparation-and-finite-execution).
-The maintained offline runner does not use it.
+behavior. The offline runner prepares each plan between two holds and has no such worker.
 
 Measure end-to-end sensing, belief update, proposal, native solve, physical
 admission, continuation and recording separately, then against the actual

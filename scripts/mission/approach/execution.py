@@ -10,7 +10,7 @@
 # *                                                         *
 # ***********************************************************/
 
-"""execution.py: Dense sampled ancillary feedback on one shared fleet clock.
+"""execution.py: Result record of one executed fleet hold.
 
 Copyright: Aaron John Sabu
 """

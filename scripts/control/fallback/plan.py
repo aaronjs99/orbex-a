@@ -139,7 +139,10 @@ class FleetFallbackPlan(WriteOnce):
     """
 
     def __init__(
-        self, segments: Sequence[FleetFeedbackSegment], geometry: FleetGeometryOracle
+        self,
+        segments: Sequence[FleetFeedbackSegment],
+        geometry: FleetGeometryOracle,
+        proofs: Sequence[FleetGeometryCertificate] | None = None,
     ):
         """Compose segments and a geometry oracle into a certified fallback plan.
 
@@ -147,12 +150,15 @@ class FleetFallbackPlan(WriteOnce):
             segments: nonempty sequence of FleetFeedbackSegment with identical fleet
                 identity and order, ordered in the clock variable q.
             geometry: FleetGeometryOracle whose ids match the segments.
+            proofs: the certificates this oracle already returned for the segments,
+                in order. None asks the oracle for each of them here.
 
         Raises TypeError for an empty or untyped route or a wrong oracle type, and
-        ValueError for a changed fleet order or a geometry context mismatch. Route
-        gaps, identity changes, tube non-containment, reference jet mismatches,
-        geometry refusals, a non-constant terminal reference, an insufficient terminal
-        scope and fuel excess are recorded as reasons in self.certificate.
+        ValueError for a changed fleet order, a geometry context mismatch or a proof
+        about another segment. Route gaps, identity changes, tube non-containment,
+        reference jet mismatches, geometry refusals, a non-constant terminal reference,
+        an insufficient terminal scope and fuel excess are recorded as reasons in
+        self.certificate.
         """
         self.segments = tuple(segments)
         if not self.segments or not isinstance(geometry, FleetGeometryOracle):
@@ -163,11 +169,16 @@ class FleetFallbackPlan(WriteOnce):
             raise TypeError("Every route segment must be typed")
         self.geometry_oracle = geometry
         self._start = self.segments[0].start
-        ids, reasons, proofs = self.segments[0].ids, [], []
+        ids, reasons = self.segments[0].ids, []
         if geometry.ids != ids:
             raise ValueError("Feedback and geometry fleet order must agree")
+        if proofs is None:
+            proofs = tuple(
+                geometry.feedback_regions(dict(s.controllers), s.start, s.end)
+                for s in self.segments
+            )
         previous = None
-        for segment in self.segments:
+        for segment, proof in zip(self.segments, proofs, strict=True):
             if segment.ids != ids:
                 raise ValueError("Feedback fleet identity/order changed")
             for _, controller in segment.controllers:
@@ -208,10 +219,10 @@ class FleetFallbackPlan(WriteOnce):
                         reasons.append(
                             f"{key}: reference jets differ at a feedback boundary"
                         )
-            proof = geometry.feedback_regions(
-                dict(segment.controllers), segment.start, segment.end
-            )
-            proofs.append(proof)
+            if not geometry.declares(
+                proof, dict(segment.controllers), segment.start, segment.end
+            ):
+                raise ValueError("A geometry proof belongs to another route segment")
             reasons.extend(proof.reasons)
             previous = segment
         last = self.segments[-1]

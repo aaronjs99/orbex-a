@@ -298,9 +298,12 @@ class FleetAdmissionRuntime:
         """Select a held fleet decision, trying the proposal after queuing the fallback.
 
         Inputs:
-            observations: per-member observations at clock q. q, hold_width: exact.
-            proposal: optional PerformanceProposal. failed_attempt: attempt retained
-                when no proposal is given.
+            observations: per-member observations at clock q. q, hold_width: exact start
+                and width of the stored-feedback hold.
+            proposal: optional PerformanceProposal. It carries its own hold width,
+                because its flow, geometry, endpoint and fuel proofs cover that whole
+                hold and use no sampling limit of the stored plan. failed_attempt:
+                attempt retained when no proposal is given.
             target_flow_fingerprint: trusted target-flow identity for the proposal.
             refine_fallback_resources: bool, passed to the fallback charge.
 
@@ -338,7 +341,7 @@ class FleetAdmissionRuntime:
             return fallback
         try:
             decision, endpoints = self._admit(
-                proposal, observations, q, h, target_flow_fingerprint
+                proposal, observations, q, target_flow_fingerprint
             )
             self._pending = (decision, proposal.successor, endpoints)
             return decision
@@ -357,7 +360,9 @@ class FleetAdmissionRuntime:
                     else None,
                     "exception_type": type(error).__name__,
                     "q": q,
-                    "hold_width": h,
+                    "hold_width": proposal.hold_width
+                    if isinstance(proposal, PerformanceProposal)
+                    else h,
                     "admission_details": getattr(error, "admission_details", ()),
                 },
             )
@@ -376,7 +381,7 @@ class FleetAdmissionRuntime:
         """Same proved held debit for prospective search and final admission."""
         b = controller.certificate.spec
         if self.performance_resource_bound is None:
-            if not controller.certificate.input_box.contains(box):
+            if q + h > b.end or not controller.certificate.input_box.contains(box):
                 raise ValueError(
                     "A wider performance command needs its own physical force/fuel proof"
                 )
@@ -396,25 +401,20 @@ class FleetAdmissionRuntime:
             )
         return resource.fuel_upper_kg
 
-    def _admit(self, proposal, observations, q, h, target_flow_id):
+    def _admit(self, proposal, observations, q, target_flow_id):
         """Check a proposal against the current plan and return (decision, endpoints).
 
-        Verifies the proposal matches q and h, the successor is admitted, covers
-        exactly q + h and keeps bodies and clearances, supports, observation and
-        context identities, input box limits, rounding and actuator error, per-member
-        flow certificates and identities, joint swept geometry, endpoint inclusion
-        in the successor entry region and fuel. Raises ValueError, or
-        PerformanceAdmissionRefusal with exact margins when the endpoint is outside
+        Verifies the proposal starts at q, the successor is admitted, starts exactly at
+        the end of the proposed hold and keeps bodies and clearances, supports,
+        observation and context identities, input box limits, rounding and actuator
+        error, per-member flow certificates and identities, joint swept geometry,
+        endpoint inclusion in the successor entry region and fuel. Raises ValueError,
+        or PerformanceAdmissionRefusal with exact margins when the endpoint is outside
         the entry region. Does not mutate the runtime.
         """
-        if (
-            not isinstance(proposal, PerformanceProposal)
-            or proposal.start != q
-            or proposal.hold_width != h
-        ):
-            raise ValueError(
-                "Performance proposal is stale or has a different hold schedule"
-            )
+        if not isinstance(proposal, PerformanceProposal) or proposal.start != q:
+            raise ValueError("Performance proposal is stale")
+        h = proposal.hold_width
         _identity(target_flow_id, "current trusted target-flow fingerprint")
         current, successor = self.active_fallback, proposal.successor
         if (
@@ -437,7 +437,7 @@ class FleetAdmissionRuntime:
                 "Successor changed physical bodies/components or weakened the safety clearance"
             )
         _require_policy_supports(current, successor, q, self.acceleration_disturbance)
-        segment, next_segment = current.segment_at(q, h), successor.segment_at(q + h)
+        segment, next_segment = current.segment_at(q), successor.segment_at(q + h)
         inputs = dict(proposal.applied_inputs)
         observed, contexts = dict(proposal.observation_ids), dict(proposal.context_ids)
         if any(

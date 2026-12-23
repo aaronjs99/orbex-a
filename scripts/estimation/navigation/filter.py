@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import deque
 
-from orbexa.common.intervals import IntervalBox
+from orbexa.common.intervals import IntervalBox, _sqrt_upper
 from orbexa.common.serialization import text_digest
 from orbexa.estimation.navigation.boxes import _product, intersect
 from orbexa.estimation.navigation.moments import _AccelerationMomentLedger
@@ -100,8 +100,6 @@ class BoundedNavigationFilter:
                 "Initial target angular velocity requires a three-state body-rate box"
             )
         if initial_target_rate_box is not None:
-            from orbexa.proofs.attitude import _sqrt_upper
-
             if (
                 _sqrt_upper(
                     sum(
@@ -677,10 +675,7 @@ class BoundedNavigationFilter:
 
     def verify_angular_acceleration_bound(self, attitude_certificate):
         """Gate the pose-prediction hypothesis on an actual attitude inclusion."""
-        from orbexa.proofs.attitude import (
-            AttitudeFlowCertificate,
-            _sqrt_upper,
-        )
+        from orbexa.proofs.attitude import AttitudeFlowCertificate
 
         def refuse(reason):
             """Set status INCONSISTENT with reason and raise ValueError(reason)."""
@@ -694,33 +689,19 @@ class BoundedNavigationFilter:
             != self.clock.fingerprint
             or attitude_certificate.context.get("plant_fingerprint")
             != self.model.fingerprint
-            or not attitude_certificate.initial_state.slice(4, 7).contains(self.omega)
+            or not attitude_certificate.initial_body_rate.contains(self.omega)
         ):
             refuse(
                 "Angular-acceleration gate requires a same-model attitude inclusion containing the retained rate prior"
             )
-        observed = attitude_certificate.context.get("observation_reference_rotation")
-        error = attitude_certificate.context.get("observation_operator_error")
         if (
-            observed is None
-            or tuple(tuple(map(exact, row)) for row in observed) != self.rotation
-            or exact(error) != self.rotation_error
+            attitude_certificate.observed_rotation != self.rotation
+            or attitude_certificate.observed_error != self.rotation_error
         ):
             refuse(
                 "Attitude inclusion does not bind the retained observed rotation support"
             )
-        maximum = exact(0)
-        for segment in attitude_certificate.segments:
-            rate = self.clock.interval_bounds(segment.anomaly)["rate_s_inv"].upper[0]
-            acceleration = _sqrt_upper(
-                sum(
-                    (max(abs(lo), abs(hi)) * rate) ** 2
-                    for lo, hi in zip(
-                        segment.derivative.lower[4:], segment.derivative.upper[4:]
-                    )
-                )
-            )
-            maximum = max(maximum, acceleration)
+        maximum = attitude_certificate.angular_acceleration
         if maximum > self.acceleration_bound:
             refuse(
                 "Declared target angular-acceleration bound is smaller than the admitted physical attitude inclusion"

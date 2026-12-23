@@ -10,7 +10,7 @@
 # *                                                         *
 # ***********************************************************/
 
-"""controller.py: ORBEX-A MPC Controller Module.
+"""controller.py: Build one planning problem and solve it with the chosen backend.
 
 This module implements the Model Predictive Control (MPC) logic for spacecraft
 rendezvous and docking.
@@ -55,6 +55,7 @@ class MPCController:
         Args:
             solver_backend: Solver to use ("gekko", "casadi", "scipy")
             solver_config: Solver-specific configuration
+            proposal_provider: Optional source of initial guesses for the solver
         """
         self.solver_backend = solver_backend
         self.solver_config = solver_config or {}

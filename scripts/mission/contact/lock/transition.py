@@ -1,4 +1,4 @@
-"""transition.py: Finite, load-bounded closure of the settled fleet's residual relative twist.
+"""transition.py: Finite, load-bounded closure of the engaged fleet's residual relative twist.
 
 The declared active positioners brake relative material coordinates over a
 positive duration. Newton--Euler reactions and their work are integrated;
