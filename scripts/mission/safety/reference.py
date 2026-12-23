@@ -27,6 +27,27 @@ from orbexa.control.fallback.refuge import (
 )
 
 
+def quintic_coefficients(duration, initial, final):
+    """Return the coefficients of a quintic between two jets, lowest power first.
+
+    Inputs: ``initial`` and ``final`` hold a position, velocity and acceleration. They
+    may be exact numbers or arrays with one entry per axis; the result has their type.
+    """
+    (p0, v0, a0), (p1, v1, a1) = initial, final
+    c2 = a0 / 2
+    dp = p1 - p0 - v0 * duration - c2 * duration**2
+    dv = v1 - v0 - a0 * duration
+    da = a1 - a0
+    return (
+        p0,
+        v0,
+        c2,
+        10 * dp / duration**3 - 4 * dv / duration**2 + da / (2 * duration),
+        -15 * dp / duration**4 + 7 * dv / duration**3 - da / duration**2,
+        6 * dp / duration**5 - 3 * dv / duration**4 + da / (2 * duration**3),
+    )
+
+
 def quintic_piece(start, end, initial, final):
     """Return the exact quintic piece between two reference jets.
 
@@ -36,24 +57,8 @@ def quintic_piece(start, end, initial, final):
     unless start < end.
     """
     start, end = _scope(start, end)
-    duration, rows = end - start, []
-    for p0, v0, a0, p1, v1, a1 in zip(
-        *(_vec(value, 3, "reference jet") for value in (*initial, *final))
-    ):
-        c2 = a0 / 2
-        dp = p1 - p0 - v0 * duration - c2 * duration**2
-        dv = v1 - v0 - a0 * duration
-        da = a1 - a0
-        rows.append(
-            (
-                p0,
-                v0,
-                c2,
-                10 * dp / duration**3 - 4 * dv / duration**2 + da / (2 * duration),
-                -15 * dp / duration**4 + 7 * dv / duration**3 - da / duration**2,
-                6 * dp / duration**5 - 3 * dv / duration**4 + da / (2 * duration**3),
-            )
-        )
+    jets = zip(*(_vec(value, 3, "reference jet") for value in (*initial, *final)))
+    rows = [quintic_coefficients(end - start, jet[:3], jet[3:]) for jet in jets]
     return PolynomialReferencePiece(start, end, rows)
 
 

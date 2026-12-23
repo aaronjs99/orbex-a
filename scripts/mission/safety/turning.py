@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
-from orbexa.mission.safety.reference import quintic_piece
+from numpy.polynomial.polynomial import polyder, polyval
+from orbexa.mission.safety.reference import quintic_coefficients, quintic_piece
 from orbexa.models.dynamics.attitude import body_rate_derivative
 from orbexa.models.dynamics.reference_frame import exact
 from scipy.integrate import solve_ivp
@@ -135,18 +136,19 @@ def turning_pieces(anomalies, points, initial, displacement):
     point in body coordinates (m).
     Outputs: the pieces and the jet at the last boundary, which the next piece takes.
     """
-    start, end = anomalies[0], anomalies[-1]
-    position, velocity, acceleration = points[0].to_body(*initial)
-    path = quintic_piece(
-        start,
-        end,
-        (position, velocity, acceleration),
-        (position + displacement, (0, 0, 0), (0, 0, 0)),
+    elapsed = [float(anomaly - anomalies[0]) for anomaly in anomalies]
+    first, rest = points[0].to_body(*initial), np.zeros(3)
+    path = np.array(
+        quintic_coefficients(elapsed[-1], first, (first[0] + displacement, rest, rest))
     )
-    jets = [initial]
-    for anomaly, point in zip(anomalies[1:], points[1:], strict=True):
-        body = (np.array(row, dtype=float) for row in path.jets(anomaly))
-        jets.append(point.to_reference(*body))
+    orders = path, polyder(path), polyder(path, 2)
+    jets = [
+        initial,
+        *(
+            point.to_reference(*(polyval(time, order) for order in orders))
+            for time, point in zip(elapsed[1:], points[1:], strict=True)
+        ),
+    ]
     return tuple(
         quintic_piece(first, last, before, after)
         for (first, last), (before, after) in zip(pairwise(anomalies), pairwise(jets))
