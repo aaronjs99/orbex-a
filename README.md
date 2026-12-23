@@ -34,7 +34,7 @@ the whole terminal tube meets the position and physical-speed gates.
 | Adaptation | Initial osculating eccentricity inference and nonlinear set-membership parameter exclusion | `estimation` |
 | Drag identifiability | Certified bound on when no estimator can separate drag candidates from an arc (`orbexa-identifiability`) | `estimation`, `cli` |
 | Sensor visibility | Target-occlusion and field-of-view gating of range/bearing samples, with outage records | `estimation` |
-| Fleet equity | Equitable chaser-to-patch matching, effort-equity weighting and fuel-sharing measures | `mission`, `common` |
+| Fleet equity | Equal-burden release layout, equitable chaser-to-patch matching, effort-equity weighting and fuel-sharing measures | `mission`, `common` |
 | Motion admission | Independent interval flows, every spacecraft component and peer, finite backup and fuel reservation | `control`, `mission` |
 | Attachment | Finite positioners, compliant pad contact, friction, finite bonds and settling/load gates | `mission` |
 | Post-contact flight | Actual assembled mass/inertia, external thrusters, propellant and environmental dynamics | `mission` |

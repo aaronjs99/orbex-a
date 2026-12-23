@@ -123,7 +123,7 @@ intersection then conservatively screens each straight segment against every
 inflated component. Component corners and an outer box provide route-search
 candidates; the outer box never replaces the component collision checks.
 
-The compact release grid has finite center separation. One reference moves at
+The release rings have finite center separation. One reference moves at
 a time; the others remain at their release or staging body-frame points. Each
 segment is also screened against all stationary fleet points with the declared
 pair distance plus both reference-tube radii. A common rigid rotation preserves

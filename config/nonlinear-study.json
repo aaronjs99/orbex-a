@@ -1,6 +1,6 @@
 {
   "schema": "orbexa.nonlinear-study.v1",
-  "study_id": "nonlinear-envisat-2026-12-23-v11",
+  "study_id": "nonlinear-envisat-2026-12-23-v12",
   "options": {
     "release_distance_m": 300.0,
     "release_pitch_m": 1.8,
