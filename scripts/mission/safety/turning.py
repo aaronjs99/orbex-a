@@ -118,11 +118,12 @@ class TargetTurning:
             )
             rate_s = float(point.rate_s_inv)
             spin, axis = state[4:] / rate_s, rotation.T @ _AXIS
-            slope = body_rate_derivative(state[4:], self.inertia, np.zeros(3))
+            slope = (
+                body_rate_derivative(state[4:], self.inertia, np.zeros(3)) / rate_s**2
+                - float(point.kappa) * spin
+            )
             result.append(
-                TurningPoint(
-                    rotation, spin - axis, slope / rate_s**2 + np.cross(spin, axis)
-                )
+                TurningPoint(rotation, spin - axis, slope + np.cross(spin, axis))
             )
         return tuple(result)
 
