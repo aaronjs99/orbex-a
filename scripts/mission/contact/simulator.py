@@ -36,27 +36,6 @@ from orbexa.mission.contact.dynamics.state import (
 from orbexa.mission.contact.enclosure import ContactStepEncloser
 from orbexa.mission.contact.records import ContactRecorder
 
-_CONTACT_SOURCE_FILES = (
-    "mission/contact/simulator.py",
-    "mission/contact/contracts.py",
-    "mission/contact/control/controller.py",
-    "mission/contact/control/guards.py",
-    "mission/contact/dynamics/mechanics.py",
-    "mission/contact/records.py",
-    "mission/contact/dynamics/state.py",
-    "mission/contact/enclosure.py",
-    "proofs/numerics/rigid_interval.py",
-    "mission/contact/boundary.py",
-    "mission/contact/sensing/observation.py",
-    "mission/contact/lock/transition.py",
-    "mission/contact/lock/chart.py",
-    "mission/contact/dynamics/rotation.py",
-    "mission/contact/dynamics/strain.py",
-    "mission/contact/sensing/strain_observation.py",
-    "mission/contact/dynamics/wrench.py",
-    "common/layout.py",
-)
-
 
 class FiniteContactSimulator:
     """Simultaneous rigid dynamics with objective compliant-pad wrenches.
@@ -69,6 +48,9 @@ class FiniteContactSimulator:
     injected observer must supply its own measured versions to use these
     channels; omitted wrench channels mean zero measured force, and omitted
     range channels force a slow search over the declared uncertainty depth.
+    ``positioner_encoders[id]`` holds extension_body_m (m) and
+    extension_velocity_body_m_s (m/s). The mapping must name every chaser;
+    without it the positioner loop uses the exact plant tip states.
     ``environment(time_s, bodies_by_name)`` receives a flat mapping containing
     target and every chaser id, and must return an extra acceleration_eci_m_s2
     and optional torque_body_nm for every body. These are beyond central
@@ -368,7 +350,6 @@ class FiniteContactSimulator:
                     )
                 if certificate_sink is not None:
                     certificate_sink(certificate.as_dict())
-                committed_values, committed_time = y.copy(), t
                 # A held controller command does not prescribe the numerical
                 # integration step. The rotational bond can be much stiffer
                 # than the 200 Hz command loop. Keep the same physical hold,
@@ -415,19 +396,25 @@ class FiniteContactSimulator:
                         False, "finite_contact_numerical_substep_budget_exceeded", diag
                     )
                 numerical_dt = dt / numerical_count
+                # A failed hold reports y at time t, so both change together,
+                # only after every substep has succeeded.
+                advanced = y.copy()
                 for index in range(numerical_count):
                     rk4_contact_step(
-                        mechanics.evaluate, t + index * numerical_dt, y, numerical_dt
+                        mechanics.evaluate,
+                        t + index * numerical_dt,
+                        advanced,
+                        numerical_dt,
                     )
-                exact_start_time, proof_time = proof_time, proof_time + Fraction(dt)
-                t = float(proof_time)
-                body, _tips = fleet.unpack(y)
-                if not np.all(np.isfinite(y)) or np.any(body[:, 13] < -1e-12):
-                    y, t = committed_values, committed_time
+                body, _tips = fleet.unpack(advanced)
+                if not np.all(np.isfinite(advanced)) or np.any(body[:, 13] < -1e-12):
                     _, diag = mechanics.evaluate(t, y)
                     return finish(
                         False, "finite_contact_nonfinite_state_or_fuel_exhausted", diag
                     )
+                start_time, exact_start_time = t, proof_time
+                y, proof_time = advanced, proof_time + Fraction(dt)
+                t = float(proof_time)
                 norms = np.linalg.norm(body[:, 6:10], axis=1)
                 guards.maxima["quaternion_norm_error"] = max(
                     guards.maxima["quaternion_norm_error"],
@@ -506,7 +493,7 @@ class FiniteContactSimulator:
                 recorder.continuous_enclosure["final_set"] = enclosure.as_dict()
                 recorder.continuous_enclosure["step_records"].append(
                     {
-                        "time_s": committed_time,
+                        "time_s": start_time,
                         "duration_s": dt,
                         "exact_start_time_s": str(exact_start_time),
                         "exact_end_time_s": str(proof_time),

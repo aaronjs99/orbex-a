@@ -14,7 +14,6 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 
 import numpy as np
-from orbexa.evidence.stages import StageRecordRetainer
 from orbexa.mission.attached.assembly.model import (
     STANDARD_GRAVITY,
     AssemblyState,
@@ -343,18 +342,15 @@ class DeorbitSimulator:
         history,
         phase,
         *,
-        stop_at_entry=True,
         propulsion=None,
         observer=None,
         entry_monitor=None,
-        record_retainer=None,
     ):
         """Propagate a zero-thrust coast and append its samples to history.
 
         Delegates to _carried_coast when the state has an enclosure. Otherwise
         integrates the assembly dynamics with DOP853, stopping at a descending
-        entry-interface crossing when stop_at_entry is set, and records a state every
-        coast sample step.
+        entry-interface crossing, and records a state every coast sample step.
 
         Inputs:
             assembly: attached assembly model.
@@ -363,8 +359,7 @@ class DeorbitSimulator:
                 unchanged.
             history: list that receives the sampled state records.
             phase: phase label stored on each record.
-            propulsion, observer, entry_monitor, record_retainer: used only by the
-                carried path.
+            propulsion, observer, entry_monitor: used only by the carried path.
 
         Outputs:
             Tuple of the final state, whether the entry interface was crossed, and a
@@ -386,11 +381,9 @@ class DeorbitSimulator:
                 duration,
                 history,
                 phase,
-                stop_at_entry=stop_at_entry,
                 propulsion=propulsion,
                 observer=observer,
                 entry_monitor=entry_monitor,
-                record_retainer=record_retainer,
             )
         mass, _, inertia = assembly.mass_properties(initial.fuel_kg)
         values = np.r_[
@@ -436,7 +429,7 @@ class DeorbitSimulator:
             ],
             max_step=self.options.coast_sample_step_s,
             dense_output=True,
-            events=entry if stop_at_entry else None,
+            events=entry,
         )
         if (
             not solution.success
@@ -483,7 +476,7 @@ class DeorbitSimulator:
                 else "Two-body coast conservation diagnostic"
             ),
         }
-        crossed = bool(stop_at_entry and len(solution.t_events[0]) > 0)
+        crossed = len(solution.t_events[0]) > 0
         return state, crossed, drift
 
     def _carried_coast(
@@ -494,23 +487,18 @@ class DeorbitSimulator:
         history,
         phase,
         *,
-        stop_at_entry,
         propulsion,
+        entry_monitor,
         observer=None,
-        entry_monitor=None,
-        record_retainer=None,
     ):
         """Zero-nozzle coasts retain the same admitted set and joint-load gates."""
         if propulsion is None:
             raise ValueError(
                 "A carried deorbit coast requires the actual installed propulsion declaration"
             )
-        records = record_retainer or StageRecordRetainer()
         commands = np.zeros(len(propulsion.thrusters))
         zero, flow = np.zeros(3), np.zeros(len(assembly.elements))
         state, elapsed, crossed = initial, 0.0, False
-        entry_radius = assembly.earth_radius_m + self.options.entry_interface_altitude_m
-        monitor = entry_monitor or EntryInterfaceMonitor(entry_radius)
 
         def conclude(refusal=None):
             """Return the final state, crossing flag and audit of the carried coast.
@@ -535,7 +523,7 @@ class DeorbitSimulator:
                     - 1
                 ),
                 "carried_state_enclosure": state.enclosure.as_dict(),
-                "entry_interface_certificate": monitor.certificate,
+                "entry_interface_certificate": entry_monitor.certificate,
                 "scope": "Carried whole-state and whole-hold zero-command load inclusion; successful entry requires a continuous whole-set descending above-to-below bracket",
             }
             if refusal is not None:
@@ -581,17 +569,16 @@ class DeorbitSimulator:
                 )
             except (ValueError, RuntimeError, ArithmeticError, ImportError) as error:
                 return conclude(error)
-            interface = monitor.interval(state, next_state, fuel_flow_kg_s=flow)
-            crossed = bool(stop_at_entry and interface is not None)
+            interface = entry_monitor.interval(state, next_state, fuel_flow_kg_s=flow)
+            crossed = interface is not None
             row = self._record(assembly, next_state, phase)
-            summary = dict(row)
             row["integration"] = integration
             row["whole_hold_attachment_loads"] = loads.as_dict()
             if measurement is not None:
                 row["observation_conditioning"] = measurement
             if interface is not None:
                 row["entry_interface_certificate"] = interface
-            history.append(records.keep("coast_history", row, summary))
+            history.append(row)
             state, elapsed = next_state, elapsed + hold
             if crossed:
                 break
@@ -604,7 +591,6 @@ class DeorbitSimulator:
         propulsion: ThrusterSystem,
         *,
         observer=None,
-        record_sink=None,
     ) -> DeorbitResult:
         """Run the deorbit and return a DeorbitResult with history, controls and audit.
 
@@ -615,9 +601,10 @@ class DeorbitSimulator:
         steps held allocations, applying the burn only while aligned and inside the burn
         window. Each hold is checked against the burn-time limit, the body-rate limit
         and, when declared, the attachment loads; a refused step ends the run
-        unsuccessfully. Held steps are cut at the target perigee or entry interface, and
-        a final coast continues to the entry interface. With an enclosure, success
-        requires a proven entry-interface certificate.
+        unsuccessfully. Held steps are cut at the target perigee predicted from the
+        feedback state and, without an enclosure, at the entry interface. A final coast
+        continues to the entry interface. With an enclosure, holds are not cut at the
+        interface, and success requires a proven entry-interface certificate.
 
         Inputs:
             assembly: attached assembly model.
@@ -625,10 +612,8 @@ class DeorbitSimulator:
             propulsion: installed thruster system.
             observer: optional state observer; a bounded observer is created when the
                 initial state has an enclosure.
-            record_sink: optional sink for retained stage records.
         """
         options, state = self.options, initial
-        records = StageRecordRetainer(record_sink)
         burn_window = ApoapsisBurnWindow(options.burn_window_half_angle_rad)
         observations = []
         feedback_state = state
@@ -720,7 +705,6 @@ class DeorbitSimulator:
             audit.update(
                 observer=None if observer is None else observer.as_dict(),
                 observations=observations,
-                accepted_record_storage=records.as_dict(),
             )
             return DeorbitResult(success, message, state, history, controls, audit)
 
@@ -774,7 +758,6 @@ class DeorbitSimulator:
                 propulsion=propulsion,
                 observer=observer,
                 entry_monitor=entry_monitor,
-                record_retainer=records,
             )
             coasts.append(drift)
             if drift.get("refusal"):
@@ -838,7 +821,6 @@ class DeorbitSimulator:
             propulsion=propulsion,
             observer=observer,
             entry_monitor=entry_monitor,
-            record_retainer=records,
         )
         coasts.append(drift)
         if drift.get("refusal"):
@@ -1267,9 +1249,6 @@ class DeorbitSimulator:
                 "allocation": allocation.to_dict(),
                 "integration": angular_audit,
             }
-            control_summary = {
-                key: control_record[key] for key in ("time_s", "duration_s", "phase")
-            }
             controls.append(control_record)
             state = next_state
             history.append(
@@ -1297,19 +1276,12 @@ class DeorbitSimulator:
                             "message": str(error),
                         }
                     )
-                    controls[-1] = records.keep(
-                        "controls", control_record, control_summary
-                    )
                     return finish(
                         False, "deorbit_endpoint_audit_refused: " + str(error)
                     )
                 angular_audit["attachment_load_endpoint"] = endpoint
                 if not endpoint["passed"]:
-                    controls[-1] = records.keep(
-                        "controls", control_record, control_summary
-                    )
                     return finish(False, "deorbit_attachment_capacity_exceeded")
-            controls[-1] = records.keep("controls", control_record, control_summary)
             if (entry_reached and entry_monitor is None) or interface is not None:
                 audit["burn_cutoff_reason"] = (
                     "entry_interface_event_during_powered_phase"
@@ -1353,7 +1325,6 @@ class DeorbitSimulator:
             propulsion=propulsion,
             observer=observer,
             entry_monitor=entry_monitor,
-            record_retainer=records,
         )
         coasts.append(drift)
         if drift.get("refusal"):

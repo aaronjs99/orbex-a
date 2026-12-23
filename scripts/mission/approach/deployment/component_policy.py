@@ -144,7 +144,7 @@ class CompositeDeploymentPolicy(MissionReferencePolicy):
         """Return the reference state for a chaser at anomaly anom (rad).
 
         Docking uses the target's docking state at the chaser's docking point;
-        otherwise the deployment's LVLH reference state is used. The state and
+        otherwise the deployment's reference-orbit-frame state is used. The state and
         tube_radius arguments are not used.
         """
         if phase.operation == "docking":

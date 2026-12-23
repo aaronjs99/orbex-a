@@ -153,6 +153,11 @@ substeps and interval-proof partitions resolve a held command without changing
 its sensor or controller frequency. A longer allowed stage duration is a
 budget, never evidence that its acceptance gates passed.
 
+Setup also refuses settings with which detumbling or a disposal burn can never
+complete. Leave `deorbit.burn_force_n` out, because the throttle planner selects
+the burn force. Keep `detumbling.control_step_s` and `deorbit.control_step_s` at
+or below 12.8 s, the longest hold whose attachment loads can be proved.
+
 Disposal ends at a descending entry-interface handoff. It does not establish
 atmospheric breakup, demise or a safe ground footprint. A different target
 also needs valid patches, mass/inertia and load capacities; selecting another

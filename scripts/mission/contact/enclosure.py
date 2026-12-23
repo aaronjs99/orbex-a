@@ -440,9 +440,6 @@ class _ContactField:
             )
             lever_target = matvec(relative_rotation, add(self.mounts[k], tips[k][:3]))
             e = subtract(add(com_target, lever_target), self.anchors[k])
-            tip_velocity = add(
-                add(body[j][3:6], cross(spins[j], tip_offset)), matvec(rj, tips[k][3:])
-            )
             spin = subtract(matvec(relative_rotation, body[j][10:13]), body[0][10:13])
             u = add(
                 subtract(
@@ -575,7 +572,6 @@ class _ContactField:
                     "compression": compression,
                     "normal_force": normal_force,
                     "force": force,
-                    "force_patch": force_patch,
                     "couple": couple,
                     "spin": spin,
                     "unbonded_force_patch": unbonded_force_patch,
@@ -586,7 +582,6 @@ class _ContactField:
                     "strain_angle": angle,
                     "power": power,
                     "tip": tip,
-                    "tip_velocity": tip_velocity,
                 }
             )
         derivative = [ar.scalar(0) for _ in values]
@@ -884,7 +879,11 @@ class ContactStepEncloser:
             "translation_chart": "actual-target-COM-following nonrotating ECI axes; common ephemeris in six leading coordinates",
             "controls_body": actuation.controls.tolist(),
             "extension_acceleration_body_m_s2": actuation.extension_acceleration.tolist(),
-            "engagement_s": bonds.engagement.tolist(),
+            # Infinite means not yet engaged and has a stable JSON-safe representation.
+            "engagement_s": [
+                None if not np.isfinite(value) else float(value)
+                for value in bonds.engagement
+            ],
             "bond_rest_body_m": bonds.bond_rest.tolist(),
             "rotation_rest": bonds.rotation_rest.tolist(),
             "exact_engagement_times_s": None
@@ -919,11 +918,6 @@ class ContactStepEncloser:
                 for rest in rest_enclosures
             ],
         }
-        # Infinite means not yet engaged and has a stable JSON-safe representation.
-        context["engagement_s"] = [
-            None if not np.isfinite(value) else float(value)
-            for value in bonds.engagement
-        ]
         environment_model = None
         if environment is not None:
             from orbexa.mission.lifecycle.environment.enclosure import (

@@ -13,12 +13,13 @@ from orbexa.mission.rendezvous.routes import _point, _positive
 
 @dataclass(frozen=True)
 class CarrierTransferReference:
-    """Blend a fixed LVLH release centre into a small rotating close cluster.
+    """Blend a fixed reference-orbit-frame centre into a small rotating cluster.
 
     Only the finite dispenser offsets share the target's rotation. The distant
-    carrier centre has zero initial LVLH velocity; it is never multiplied by
-    the target rotation or angular rate. This declares post-release states,
-    rather than simulating launch, ejection or a powered carrier trajectory.
+    carrier centre (center_lvlh_m, a historical name) has zero initial velocity in
+    that frame; it is never multiplied by the target rotation or angular rate.
+    This declares post-release states, rather than simulating launch, ejection or
+    a powered carrier trajectory.
     """
 
     center_lvlh_m: tuple[float, float, float]
@@ -43,7 +44,7 @@ class CarrierTransferReference:
         """Return the transfer kinematics of one dispenser point at an anomaly.
 
         The blend s rises from 0 to 1 over duration_rad as a quintic in anomaly. The
-        position is (1 - s) times the LVLH centre plus the rotation applied to s times
+        position is (1 - s) times the fixed centre plus the rotation applied to s times
         the close centre plus the body offset.
         Inputs: anomaly (rad), offset_body_m (m), and rotation, derivative and second,
         the 3x3 rotation and its first and second anomaly derivatives.

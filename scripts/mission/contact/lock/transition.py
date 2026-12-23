@@ -597,8 +597,7 @@ class _LockField:
         (assembly COM position and velocity, target attitude quaternion, common
         spin, relative-attitude increment quaternions and two work scalars).
         Outputs: `(derivative, diag)`, where `diag` holds offsets, relative
-        velocities and accelerations, quaternions, rotations, pad forces and
-        couples, angular acceleration, g, gd, inertias and interface power."""
+        velocities, quaternions, rotations, pad forces and couples, g and gd."""
         ar, fleet = self.ar, self.fleet
         p, v, q, w = values[:3], values[3:6], values[6:10], values[10:13]
         _, g, gd, offsets, rdots, rddots, quaternions, rotations, inertias = self.shape(
@@ -817,16 +816,12 @@ class _LockField:
         diag = {
             "offsets": offsets,
             "rdots": rdots,
-            "rddots": rddots,
             "quaternions": quaternions,
             "rotations": rotations,
             "forces": forces,
             "couples": couples,
-            "angular_acceleration": angular,
             "g": g,
             "gd": gd,
-            "inertias": inertias,
-            "power": power,
         }
         return derivative, diag
 
@@ -963,7 +958,6 @@ class _LockField:
                     "power": ar.interval((-power_upper, power_upper)),
                     "activation": ar.scalar(1),
                     "bond_force_unscaled": force_target,
-                    "force_patch": force_target,
                     "normal_force": ar.scalar(0),
                     "couple_unscaled": matvec(world, couple),
                     "tip": add(body[0][:3], matvec(world, anchor)),

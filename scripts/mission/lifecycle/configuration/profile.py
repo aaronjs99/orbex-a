@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass, field, fields
 
 from orbexa.mission.attached.detumbling import DetumblingOptions
 from orbexa.mission.attached.disposal.simulator import DeorbitOptions
+from orbexa.mission.attached.loads import AttachmentLoadEncloser
 from orbexa.mission.contact.contracts import FiniteContactOptions
 
 _CONTACT_HARDWARE = frozenset(
@@ -72,8 +73,11 @@ class MissionCompletionProfile:
     deorbit: DeorbitOptions = field(default_factory=DeorbitOptions)
 
     def __post_init__(self):
-        """Coerce each stage option into its options type, refusing contact
-        propulsion hardware settings.
+        """Coerce each stage option into its options type.
+
+        Raises ValueError for contact propulsion hardware settings, for a declared
+        deorbit burn force, which the throttle planner selects, and for a detumbling
+        or deorbit hold longer than the attachment load proof covers.
         """
         object.__setattr__(
             self,
@@ -84,6 +88,25 @@ class MissionCompletionProfile:
             self, "detumbling", _options(self.detumbling, DetumblingOptions)
         )
         object.__setattr__(self, "deorbit", _options(self.deorbit, DeorbitOptions))
+        if self.deorbit.burn_force_n is not None:
+            raise ValueError(
+                "completion.deorbit.burn_force_n must be omitted or null: the throttle"
+                " planner selects the burn force"
+            )
+        limit = AttachmentLoadEncloser().max_hold_s
+        holds = {
+            "detumbling": min(
+                self.detumbling.control_step_s, self.detumbling.max_duration_s
+            ),
+            "deorbit": self.deorbit.control_step_s,
+        }
+        for stage, hold in holds.items():
+            if hold > limit:
+                raise ValueError(
+                    f"completion.{stage}.control_step_s must lie in (0, "
+                    f"{float(limit):g}] s, the longest hold whose attachment loads can"
+                    " be proved"
+                )
 
     @classmethod
     def from_declaration(cls, value=None):

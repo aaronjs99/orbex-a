@@ -172,8 +172,6 @@ class FiniteBurnThrottlePlanner:
             row.update(
                 owner_reserve_times_s=owner_times, maximum_preview_duration_s=duration
             )
-            if duration <= 0:
-                continue
             total_flow = float(np.sum(flow))
 
             def derivative(time, values, force=force, total_flow=total_flow):

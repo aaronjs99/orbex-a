@@ -80,7 +80,7 @@ class BoundedAssemblyObserver:
         Per chaser: body-frame gyro rate plus 0.95 of the gyro support, a star
         tracker attitude rotated by 0.8 of the support angle (both along a fixed
         Fibonacci-sphere direction per chaser), and ECI position and velocity offset by
-        fixed constants.
+        fixed fractions of the GNSS supports, shared by all chasers.
         Raises ValueError if the assembly has no element other than "target".
         """
         physical = assembly.component_states(state)
@@ -120,11 +120,12 @@ class BoundedAssemblyObserver:
                 "angular_velocity_body_rad_s": gyro.tolist(),
                 "quaternion_body_to_eci": star.as_quat().tolist(),
                 "position_eci_m": (
-                    np.asarray(body["position_eci_m"]) + np.array((0.35, -0.4, 0.2))
+                    np.asarray(body["position_eci_m"])
+                    + self.support.gnss_position_error_m * np.array((0.35, -0.4, 0.2))
                 ).tolist(),
                 "velocity_eci_m_s": (
                     np.asarray(body["velocity_eci_m_s"])
-                    + np.array((0.001, -0.001, 0.0))
+                    + self.support.gnss_velocity_error_m_s * np.array((1, -1, 0)) / 3
                 ).tolist(),
             }
         return {

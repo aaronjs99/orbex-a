@@ -139,6 +139,11 @@ class AttachmentLoadEncloser:
         ):
             raise ValueError("Declare finite positive attachment substep limits")
 
+    @property
+    def max_hold_s(self):
+        """Return the longest hold (s) the substep budget covers, as a Fraction."""
+        return self.max_substeps * Fraction(self.max_step_s)
+
     def bound(
         self,
         *,
@@ -162,7 +167,8 @@ class AttachmentLoadEncloser:
         Statuses are PROVEN, UNRESOLVED (a bound or inclusion could not be established
         or the loads exceed the capacity), and UNAVAILABLE (the Arb backend or the
         interval environment model is missing). With no declared attachment limits the
-        result is PROVEN without evaluating loads.
+        result is PROVEN without evaluating loads or enclosing the spin, and
+        angular_velocity_swept is None.
 
         Inputs:
             assembly: attached assembly with elements, limits and optional environment.
@@ -265,7 +271,7 @@ class AttachmentLoadEncloser:
         context["request_fingerprint"] = fingerprint(context)
         if not assembly.attachment_limits:
             return AttachmentLoadCertificate(
-                "PROVEN", "no_declared_attachment_limits", context, boxes[0], {}, "0", 0
+                "PROVEN", "no_declared_attachment_limits", context, None, {}, "0", 0
             )
         environment_model = None
         if assembly.environment is not None:
@@ -286,7 +292,6 @@ class AttachmentLoadEncloser:
             with _ARB_LOCK, flint.ctx.workprec(self.precision_bits):
                 return self._bound(
                     assembly,
-                    state,
                     propulsion,
                     commands,
                     duration,
@@ -308,7 +313,6 @@ class AttachmentLoadEncloser:
     def _bound(
         self,
         assembly,
-        state,
         propulsion,
         commands,
         h,
@@ -387,17 +391,26 @@ class AttachmentLoadEncloser:
                 local_rotation = tuple(
                     tuple(flat[3 * i + j] for j in range(3)) for i in range(3)
                 )
-                local_direction = (
-                    element.rotation_element_to_assembly.T @ nozzle.direction_body
+                # The exact inverse of the nominal mounting keeps the declared
+                # nozzle inside the set; a rounded transpose does not.
+                to_element = _inverse(
+                    tuple(
+                        tuple(map(ar.scalar, row))
+                        for row in element.rotation_element_to_assembly
+                    )
                 )
-                local_lever = element.rotation_element_to_assembly.T @ (
-                    nozzle.position_body_m - element.position_body_m
+                local_direction = _matvec(
+                    to_element, tuple(map(ar.scalar, nozzle.direction_body))
                 )
-                f = _scale(
-                    ar.scalar(command),
-                    _matvec(local_rotation, tuple(map(ar.scalar, local_direction))),
+                local_lever = _matvec(
+                    to_element,
+                    _sub(
+                        tuple(map(ar.scalar, nozzle.position_body_m)),
+                        tuple(map(ar.scalar, element.position_body_m)),
+                    ),
                 )
-                lever = _matvec(local_rotation, tuple(map(ar.scalar, local_lever)))
+                f = _scale(ar.scalar(command), _matvec(local_rotation, local_direction))
+                lever = _matvec(local_rotation, local_lever)
             force[index] = _add(force[index], f)
             own_torque[index] = _add(own_torque[index], _cross(lever, f))
             flow[index] += abs(Fraction(float(command))) / (
@@ -614,7 +627,7 @@ class AttachmentLoadEncloser:
             )
 
         count = max(1, -(-h // Fraction(self.max_step_s)))
-        if count > self.max_substeps:
+        if h > self.max_hold_s:
             raise _ProofUnresolved(
                 "whole-hold angular substep count exceeds its finite budget"
             )

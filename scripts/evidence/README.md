@@ -13,4 +13,3 @@ Durable journals, native solver evidence, records and accounting.
 | `native.py` | Shared native solver transcript retention for isolated study and live jobs. | `artifacts`, `common`, `gekko`, `solvers`, `solvers/gekko` | `service/jobs`, `studies` |
 | `snapshots.py` | Durable mission-state snapshots a later process can continue from. | `artifacts`, `common`, `zstandard` | `studies` |
 | `source.py` | Freeze coherent study source, explicit inputs, and runtime identities. | none | `studies` |
-| `stages.py` | Optional append-only storage of complete accepted stage evidence. | `models/dynamics` | `mission/attached/disposal` |

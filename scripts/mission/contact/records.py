@@ -108,7 +108,8 @@ class ContactRecorder:
         Inputs: `success` and `message` give the proposed outcome; `t` is elapsed
         time (s), `y` the packed state, `diag` the final diagnostics, `dwell` the
         settling dwell (s), `lock_energy` the rigidization energy (J) and
-        `saturation_count` the number of saturated control steps.
+        `saturation_count` the number of saturated chaser commands, summed over
+        chasers and control steps.
         Records the final history row, computes momentum and energy balance
         residuals against the initial diagnostics and the ledgers, and builds the
         per-chaser contact records and the audit. If the balances exceed the
