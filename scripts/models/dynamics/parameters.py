@@ -72,19 +72,6 @@ class OrbitalPlantTruth:
             self.mu, self.semi_major_axis, self.eccentricity
         )
 
-    def dynamics_params(self) -> dict[str, float]:
-        """Return the plant values and specific angular momentum as a dict."""
-        return {
-            "mean_motion": self.mean_motion,
-            "eccentricity": self.eccentricity,
-            "alpha": self.alpha,
-            "beta": self.beta,
-            "mu": self.mu,
-            "semi_major_axis": self.semi_major_axis,
-            "specific_angular_momentum": self.specific_angular_momentum,
-            "time_periapsis": self.time_periapsis,
-        }
-
     def as_dict(self) -> dict[str, float]:
         """Return the plant values and specific angular momentum as floats in a dict."""
         return {

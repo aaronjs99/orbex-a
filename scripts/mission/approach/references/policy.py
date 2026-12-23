@@ -81,7 +81,6 @@ class MissionReferencePolicy:
         chaser: ChaserConfig,
         state: np.ndarray,
         anom: float,
-        tube_radius: float = 0.0,
     ) -> np.ndarray:
         """Return the 6-vector goal state for a chaser at anomaly anom (rad).
 
@@ -89,7 +88,7 @@ class MissionReferencePolicy:
         Otherwise: a point at zero velocity on the sphere around the target in the
         direction of the chaser position (+x if it is within 1e-9 m of the origin),
         with radius the larger of the rendezvous radius plus standoff and the
-        rendezvous radius plus tube_radius plus 0.2 m.
+        rendezvous radius plus 0.2 m.
         """
         if phase.operation == "docking":
             return self.target.docking_state(chaser.docking_point_body, anom)
@@ -101,8 +100,7 @@ class MissionReferencePolicy:
         physical_radius = (
             self.target.rendezvous_radius + self.config.mission.rendezvous_standoff
         )
-        expanded_radius = self.target.rendezvous_radius + float(tube_radius) + 0.2
-        approach_radius = max(physical_radius, expanded_radius)
+        approach_radius = max(physical_radius, self.target.rendezvous_radius + 0.2)
         return np.concatenate((direction / norm * approach_radius, np.zeros(3)))
 
     def phase_reference_preview(

@@ -24,7 +24,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
-    from orbexa.mission.approach.arrival.policy import ArrivalCommitment
     from orbexa.mission.approach.models import ChaserConfig
     from orbexa.models.configuration.model import SimulationConfig
 
@@ -34,7 +33,7 @@ class CoupledMissionState:
     """Fleet state at one shared anomaly.
 
     Per chaser ID: actual state, nominal centre, tube phi and omega, and
-    bandwidth. Optionally holds the arrival commitment.
+    bandwidth.
     """
 
     anomaly: float
@@ -43,7 +42,6 @@ class CoupledMissionState:
     phi: dict[str, np.ndarray]
     omega: dict[str, np.ndarray]
     bandwidth: dict[str, np.ndarray]
-    arrival_commitment: ArrivalCommitment | None = None
 
     @classmethod
     def initialize(

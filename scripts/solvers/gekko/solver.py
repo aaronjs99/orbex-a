@@ -174,7 +174,6 @@ class GekkoSolver(SolverBase):
                 q_var,
                 eccentricity=eccentricity,
                 mean_motion=mean_motion,
-                t_periapsis=time_periapsis,
                 solver=solver,
             )
             solver.Equation(t_var.dt() == dt_dq_expr)

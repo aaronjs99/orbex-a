@@ -54,7 +54,6 @@ def assign_docking_targets(
     if count == 1:
         start_azimuth = approach_angles[0]
         candidate_angles = [start_azimuth]
-        candidate_geometry = [target.side_docking_geometry(start_azimuth)]
         assignment = [(0, 0)]
     else:
         best_cost = np.inf
@@ -95,14 +94,10 @@ def assign_docking_targets(
                     zip(rows.tolist(), cols.tolist()), key=lambda item: item[0]
                 )
         candidate_angles = best_angles
-        candidate_geometry = [
-            target.side_docking_geometry(angle) for angle in candidate_angles
-        ]
         assignment = best_assignment
 
     assigned: list[dict[str, Any]] = []
     for state_idx, point_idx in assignment:
-        _, normal = candidate_geometry[point_idx]
         point, normal = target.side_docking_geometry(
             candidate_angles[point_idx], approach_axials[state_idx]
         )

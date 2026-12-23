@@ -27,53 +27,92 @@ def _positive_integer(value: Any, name: str, minimum: int = 1) -> None:
         raise ValueError(f"{name} must be an integer at least {minimum}")
 
 
+def _float(value: Any, name: str) -> float:
+    """Return value as a float.
+
+    A string such as "1e-3" is converted, because YAML reads an exponent without a
+    decimal point as a string.
+
+    Inputs: name labels the value in the error message.
+    Outputs: raises ValueError if value is a bool or is not a number.
+    """
+    try:
+        if isinstance(value, bool):
+            raise TypeError("A bool is not a number")
+        return float(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{name} must be a number") from error
+
+
+def _float_array(value: Any, name: str) -> np.ndarray:
+    """Return value as a float array.
+
+    Inputs: name labels the value in the error message.
+    Outputs: raises ValueError if an entry is not a number or the rows are uneven.
+    """
+    try:
+        return np.asarray(value, dtype=float)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{name} must be a numeric array") from error
+
+
 def _finite_vector(value: Any, name: str, size: int) -> np.ndarray:
     """Return value as a float array of shape (size,).
 
     Inputs: name labels the value in the error message.
     Outputs: raises ValueError if the shape differs or an entry is not finite.
     """
-    array = np.asarray(value, dtype=float)
+    array = _float_array(value, name)
     if array.shape != (size,) or not np.all(np.isfinite(array)):
         raise ValueError(f"{name} must contain {size} finite values")
     return array
 
 
-def _bounds_list(bounds: list[dict[str, Any]], name: str, size: int) -> None:
-    """Validate a list of lower/upper bound mappings.
+def _bounds_list(
+    bounds: list[dict[str, Any]], name: str, size: int, *, finite: bool = False
+) -> list[dict[str, float]]:
+    """Return a list of lower/upper bound mappings with float entries.
 
-    A missing or None lower or upper entry means unbounded. Raises ValueError
-    unless bounds holds size mappings whose entries are numeric, not NaN and
-    ordered lower <= upper. name labels the list in the error message.
+    An unbounded side (missing, None or infinite) is left out of its mapping. Raises
+    ValueError unless bounds holds size mappings whose entries are numeric and not
+    NaN, with lower <= upper, lower below +inf and upper above -inf, or if finite is
+    set and a side is unbounded. name labels the list in the error message.
     """
     if not isinstance(bounds, (list, tuple)) or len(bounds) != size:
         raise ValueError(f"{name} must contain {size} bounds")
+    result = []
     for index, bound in enumerate(bounds):
         if not isinstance(bound, dict):
             raise ValueError(f"{name}[{index}] must be a bound mapping")
-        try:
-            low = -np.inf if bound.get("lower") is None else float(bound["lower"])
-            high = np.inf if bound.get("upper") is None else float(bound["upper"])
-        except (TypeError, ValueError) as error:
-            raise ValueError(
-                f"{name}[{index}] must use numeric lower/upper bounds"
-            ) from error
-        if np.isnan(low) or np.isnan(high) or low > high:
+        low, high = bound.get("lower"), bound.get("upper")
+        low = -np.inf if low is None else _float(low, f"{name}[{index}].lower")
+        high = np.inf if high is None else _float(high, f"{name}[{index}].upper")
+        if not (low <= high and low < np.inf and high > -np.inf):
             raise ValueError(f"{name}[{index}] has invalid ordered bounds")
+        if finite and not (np.isfinite(low) and np.isfinite(high)):
+            raise ValueError(f"{name}[{index}] must have finite lower and upper bounds")
+        sides = (("lower", low), ("upper", high))
+        result.append({side: value for side, value in sides if np.isfinite(value)})
+    return result
 
 
-def _as_square_weight_matrix(value: Any, size: int) -> np.ndarray:
-    """Normalize scalar/vector/matrix YAML weights into a square matrix."""
-    arr = np.asarray(value, dtype=float)
+def _as_square_weight_matrix(value: Any, name: str, size: int) -> np.ndarray:
+    """Normalize scalar/vector/matrix YAML weights into a square matrix.
+
+    Inputs: name labels the value in the error message.
+    """
+    arr = _float_array(value, name)
     if arr.ndim == 0:
         return np.eye(size) * float(arr)
     if arr.ndim == 1:
         if arr.shape[0] != size:
-            raise ValueError(f"Expected {size} weights, got {arr.shape[0]}")
+            raise ValueError(f"{name} must contain {size} weights, got {arr.shape[0]}")
         return np.diag(arr)
     if arr.shape == (size, size):
         return arr
-    raise ValueError(f"Expected scalar, length-{size}, or {size}x{size} weight matrix")
+    raise ValueError(
+        f"{name} must be a scalar, length-{size}, or {size}x{size} weight matrix"
+    )
 
 
 @dataclass
@@ -90,7 +129,7 @@ class OrbitConfig:
     """Orbital eccentricity."""
 
     time_periapsis: float
-    """Time of periapsis passage."""
+    """Time of periapsis passage (s); missions require 0."""
 
     initial_conditions: np.ndarray
     """Physical LVLH state [x, y, z, dx/dq, dy/dq, dz/dq]."""
@@ -142,26 +181,6 @@ class OrbitConfig:
         """Mean motion (rad/s) derived from mu and semi-major axis."""
         return np.sqrt(self.mu / self.semi_major_axis**3)
 
-    @property
-    def specific_angular_momentum(self) -> float:
-        """Specific angular momentum for the configured Keplerian orbit."""
-        return float(
-            np.sqrt(self.mu * self.semi_major_axis * (1.0 - self.eccentricity**2))
-        )
-
-    def dynamics_params(self) -> dict[str, float]:
-        """Runtime parameters for the paper's relative dynamics model."""
-        return {
-            "mean_motion": self.mean_motion,
-            "eccentricity": self.eccentricity,
-            "time_periapsis": self.time_periapsis,
-            "mu": self.mu,
-            "semi_major_axis": self.semi_major_axis,
-            "specific_angular_momentum": self.specific_angular_momentum,
-            "alpha": self.target_drag,
-            "beta": self.chaser_drag,
-        }
-
 
 @dataclass
 class MPCConfig:
@@ -172,8 +191,6 @@ class MPCConfig:
 
     state_bounds: list[dict[str, Any]]
     input_bounds: list[dict[str, float]]
-    goal_bounds: list[float] | None = None
-    """Optional shell radii for standalone Chaser goal allocation, in meters."""
     min_chaser_separation: float = 0.35
 
     Q: np.ndarray = field(default_factory=lambda: np.eye(6))
@@ -185,28 +202,27 @@ class MPCConfig:
     terminal_dwell_updates: int = 5
 
     def __post_init__(self) -> None:
-        """Validate the MPC settings and normalize Q and R into square matrices.
+        """Validate the MPC settings and normalize the bounds, Q and R.
 
-        Outputs: Q becomes a 6x6 and R a 3x3 float matrix. Raises ValueError if
-        horizon_steps (at least 2) or actuation_steps (at least 1) for rendezvous or
-        docking is not an integer, state_bounds or input_bounds is not 6 or 3 valid
-        bounds, Q is not finite, symmetric and positive semidefinite, R is not
-        finite, symmetric and positive definite, min_chaser_separation is not finite
-        and positive, goal_bounds is not two increasing nonnegative radii, a flag is
-        not a bool, terminal_dwell_updates is not a positive integer, or a docking
-        tolerance is not finite and positive.
+        Outputs: every bound becomes a mapping of floats without its unbounded sides,
+        Q a 6x6 and R a 3x3 float matrix. Raises ValueError if horizon_steps (at
+        least 2) or actuation_steps (at least 1) for rendezvous or docking is not an
+        integer, state_bounds or input_bounds is not 6 or 3 valid bounds, an input
+        bound is not finite, Q is not finite, symmetric and positive semidefinite, R
+        is not finite, symmetric and positive definite, min_chaser_separation is not
+        finite and positive, a flag is not a bool, terminal_dwell_updates is not a
+        positive integer, or a docking tolerance is not finite and positive.
         """
-        for phase in ("rendezvous", "docking"):
-            _positive_integer(
-                self.horizon_steps[phase], f"mpc.horizon_steps.{phase}", 2
-            )
-            _positive_integer(
-                self.actuation_steps[phase], f"mpc.actuation_steps.{phase}"
-            )
-        _bounds_list(self.state_bounds, "mpc.state_bounds", 6)
-        _bounds_list(self.input_bounds, "mpc.input_bounds", 3)
+        for name, minimum in (("horizon_steps", 2), ("actuation_steps", 1)):
+            steps = getattr(self, name) or {}
+            for phase in ("rendezvous", "docking"):
+                _positive_integer(steps.get(phase), f"mpc.{name}.{phase}", minimum)
+        self.state_bounds = _bounds_list(self.state_bounds, "mpc.state_bounds", 6)
+        self.input_bounds = _bounds_list(
+            self.input_bounds, "mpc.input_bounds", 3, finite=True
+        )
         for name, size, positive in (("Q", 6, False), ("R", 3, True)):
-            matrix = _as_square_weight_matrix(getattr(self, name), size)
+            matrix = _as_square_weight_matrix(getattr(self, name), f"mpc.{name}", size)
             if not np.all(np.isfinite(matrix)) or not np.allclose(
                 matrix, matrix.T, atol=1e-12, rtol=0
             ):
@@ -224,12 +240,6 @@ class MPCConfig:
             or self.min_chaser_separation <= 0
         ):
             raise ValueError("mpc.min_chaser_separation must be finite and positive")
-        if self.goal_bounds is not None:
-            goal = _finite_vector(self.goal_bounds, "mpc.goal_bounds", 2)
-            if not 0 <= goal[0] < goal[1]:
-                raise ValueError(
-                    "mpc.goal_bounds must be increasing nonnegative shell radii"
-                )
         if not isinstance(self.terminal_cost_enabled, bool):
             raise ValueError("mpc.terminal_cost_enabled must be a boolean")
         if not isinstance(self.reference_preview_enabled, bool):
@@ -249,10 +259,6 @@ class MPCConfig:
         ):
             raise ValueError("Docking tolerances must be finite and positive")
 
-    def bounds(self) -> tuple[list[dict[str, Any]], list[dict[str, float]]]:
-        """Return the state bounds and the input bounds as a pair."""
-        return self.state_bounds, self.input_bounds
-
 
 @dataclass
 class TargetConfig:
@@ -268,19 +274,16 @@ class TargetConfig:
     tolerance: float
     docking_standoff: float
     assignment_strategy: str
-    stop_time: float
-    discretize_dockers: bool
-
-    observation_error: dict[str, float]
 
     def __post_init__(self) -> None:
-        """Validate the target and store its vectors and inertia as float arrays.
+        """Validate the target and store its vectors, inertia and limits as floats.
 
         Outputs: initial_orientation, initial_angular_velocity and center become
-        float vectors of 3 values and inertia a float 3x3 array. Raises ValueError
-        if a vector is not 3 finite values, inertia is not finite, symmetric and
-        positive definite, tolerance or docking_standoff is negative or not finite,
-        or, for a cylinder, radius or half_length is not finite and positive.
+        float vectors of 3 values, inertia a float 3x3 array and limits a dict of
+        floats. Raises ValueError if a vector is not 3 finite values, inertia is not
+        finite, symmetric and positive definite, a limit is not a number, tolerance or
+        docking_standoff is negative or not finite, or, for a cylinder, radius or
+        half_length is not finite and positive.
         """
         self.initial_orientation = _finite_vector(
             self.initial_orientation, "target.initial_orientation", 3
@@ -289,7 +292,11 @@ class TargetConfig:
             self.initial_angular_velocity, "target.initial_angular_velocity", 3
         )
         self.center = _finite_vector(self.center, "target.center", 3)
-        self.inertia = np.asarray(self.inertia, dtype=float)
+        self.inertia = _float_array(self.inertia, "target.inertia")
+        self.limits = {
+            key: _float(value, f"target.limits.{key}")
+            for key, value in (self.limits or {}).items()
+        }
         if (
             self.inertia.shape != (3, 3)
             or not np.all(np.isfinite(self.inertia))
@@ -353,43 +360,15 @@ class TargetConfig:
             return float(self.limits["l_T"])
         return self.height / 2.0
 
-    @property
-    def bounding_sphere_radius(self) -> float:
-        """Return sqrt(radius^2 + half_length^2), the enclosing sphere radius."""
-        return float(np.sqrt(self.radius**2 + self.half_length**2))
-
-    @property
-    def rendezvous_radius(self) -> float:
-        """Return bounding_sphere_radius scaled by (1 + tolerance)."""
-        return self.bounding_sphere_radius * (1.0 + self.tolerance)
-
-    def collision_params(self, operation: str = "rendezvous") -> dict[str, Any]:
-        """Translate target geometry into solver constraint parameters."""
-        radius = self.radius * (1.0 + self.tolerance)
-        half_length = self.half_length * (1.0 + self.tolerance)
-        return {
-            "operation": operation,
-            "shape": self.shape,
-            "center": self.center,
-            "orientation": self.initial_orientation,
-            "target_radius": radius,
-            "target_height": self.height * (1.0 + self.tolerance),
-            "target_half_length": half_length,
-            "rendezvous_radius": self.rendezvous_radius,
-            "docking_standoff": self.docking_standoff,
-            "assignment_strategy": self.assignment_strategy,
-            "tube_radius": 0.0,
-        }
-
 
 @dataclass
 class TubeMPCConfig:
     """Tube MPC settings."""
 
     run_tube: bool
-    bandwidth_0: list[float]
-    boundary_layer_0: list[float]
-    sliding_gains: list[float]
+    bandwidth_0: np.ndarray
+    boundary_layer_0: np.ndarray
+    sliding_gains: np.ndarray
 
     # Adaptation ranges
     bandwidth_range: dict[str, float]
@@ -398,42 +377,34 @@ class TubeMPCConfig:
     bandwidth_weight: float = 1.0e-7
     tube_weight: float = 10.0
     numerical_reserve: float = 1.0e-5
-    membership_error_bound: float = 1.0e-7
-    membership_box_budget: int = 32
-    membership_update_period: int = 5
 
     def __post_init__(self) -> None:
-        """Validate the tube settings.
+        """Validate the tube settings and store the three vectors as float arrays.
 
         Raises ValueError if run_tube is not a bool, bandwidth_0, sliding_gains or
         boundary_layer_0 is not 3 finite positive values, bandwidth_range does not
         satisfy 0 < lower <= upper with finite bounds, bandwidth_0 lies outside
-        bandwidth_range, feedback_substeps, membership_box_budget or
-        membership_update_period is not an integer of at least 1, or
-        numerical_reserve, membership_error_bound, bandwidth_rate_limit,
-        bandwidth_weight or tube_weight is negative or not finite.
+        bandwidth_range, feedback_substeps is not an integer of at least 1, or
+        numerical_reserve, bandwidth_rate_limit, bandwidth_weight or tube_weight is
+        negative or not finite.
         """
         if not isinstance(self.run_tube, bool):
             raise ValueError("tube.run_tube must be a boolean")
         for name in ("bandwidth_0", "sliding_gains", "boundary_layer_0"):
-            value = np.asarray(getattr(self, name), dtype=float)
-            if value.shape != (3,) or not np.all(np.isfinite(value)):
-                raise ValueError(f"tube.{name} must contain three finite values")
+            value = _finite_vector(getattr(self, name), f"tube.{name}", 3)
             if np.any(value <= 0):
                 raise ValueError(f"tube.{name} must be positive")
+            setattr(self, name, value)
         low, high = self.bandwidth_range["lower"], self.bandwidth_range["upper"]
         if not np.isfinite(low) or not np.isfinite(high) or not 0 < low <= high:
             raise ValueError("Invalid tube bandwidth range or feedback sampling")
-        if np.any(np.asarray(self.bandwidth_0) < low) or np.any(
-            np.asarray(self.bandwidth_0) > high
-        ):
+        if np.any(self.bandwidth_0 < low) or np.any(self.bandwidth_0 > high):
             raise ValueError("tube.bandwidth_0 must fit bandwidth_range")
         _positive_integer(self.feedback_substeps, "tube.feedback_substeps")
         if any(
             not np.isfinite(value) or value < 0
             for value in (
                 self.numerical_reserve,
-                self.membership_error_bound,
                 self.bandwidth_rate_limit,
                 self.bandwidth_weight,
                 self.tube_weight,
@@ -442,10 +413,6 @@ class TubeMPCConfig:
             raise ValueError(
                 "Tube numerical reserves, limits and weights must be finite and nonnegative"
             )
-        _positive_integer(self.membership_box_budget, "tube.membership_box_budget")
-        _positive_integer(
-            self.membership_update_period, "tube.membership_update_period"
-        )
 
 
 @dataclass
@@ -503,59 +470,6 @@ class MissionPolicyConfig:
     def target_barrier_clearance(self) -> float:
         """Return target_barrier_buffer scaled by target_barrier_clearance_fraction."""
         return self.target_barrier_buffer * self.target_barrier_clearance_fraction
-
-
-@dataclass
-class AdaptationConfig:
-    """Point estimation and reproducible initial-belief policy."""
-
-    error_bound: float = 0.15
-    prediction_error_threshold: float = 0.005
-    max_iter: int = 90
-    minimum_widths: dict[str, float] = field(
-        default_factory=lambda: {
-            "eccentricity": 0.04,
-            "alpha": 1.0e-7,
-            "beta": 1.5e-7,
-        }
-    )
-    prior_eccentricity_half_width: float = 0.08
-    prior_drag_factors: list[float] = field(default_factory=lambda: [0.5, 1.5])
-    window_intervals: int = 8
-
-    def __post_init__(self) -> None:
-        """Validate the adaptation settings.
-
-        Raises ValueError if error_bound, prediction_error_threshold or
-        prior_eccentricity_half_width is not finite and positive, minimum_widths
-        lacks exactly eccentricity, alpha and beta or has a negative or non-finite
-        width, prior_drag_factors is not two finite values with 0 <= first <= 1 <=
-        second, or max_iter or window_intervals is not an integer of at least 1.
-        """
-        for name in (
-            "error_bound",
-            "prediction_error_threshold",
-            "prior_eccentricity_half_width",
-        ):
-            value = getattr(self, name)
-            if not np.isfinite(value) or value <= 0:
-                raise ValueError(f"adaptation.{name} must be finite and positive")
-        if set(self.minimum_widths) != {"eccentricity", "alpha", "beta"} or any(
-            not np.isfinite(value) or value < 0
-            for value in self.minimum_widths.values()
-        ):
-            raise ValueError(
-                "adaptation.minimum_widths requires finite nonnegative eccentricity, alpha and beta widths"
-            )
-        factors = _finite_vector(
-            self.prior_drag_factors, "adaptation.prior_drag_factors", 2
-        )
-        if not 0 <= factors[0] <= 1 <= factors[1]:
-            raise ValueError(
-                "adaptation.prior_drag_factors must bracket one with nonnegative factors"
-            )
-        _positive_integer(self.max_iter, "adaptation.max_iter")
-        _positive_integer(self.window_intervals, "adaptation.window_intervals")
 
 
 @dataclass

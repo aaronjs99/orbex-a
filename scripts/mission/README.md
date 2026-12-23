@@ -6,7 +6,7 @@ Mission stages and their orchestration: approach, contact, attached flight and l
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `approach/` | Approach-stage models, deployment, references, arrival, attitude and terminal handoff. | `common`, `control/mpc`, `control/terminal`, `control/tubes`, `estimation/adaptation`, `evidence/records`, +11 more | `mission`, `mission/contact`, `mission/execution`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/records`, +1 more |
+| `approach/` | Approach-stage models, deployment, references, attitude and terminal handoff. | `common`, `control/mpc`, `control/terminal`, `control/tubes`, `estimation/adaptation`, `evidence/records`, +11 more | `mission`, `mission/contact`, `mission/execution`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/records`, +1 more |
 | `attached/` | Assembled-spacecraft flight after attachment. | `common`, `mission/contact`, `mission/contact/dynamics`, `mission/lifecycle/environment`, `models/dynamics`, `numpy`, +3 more | `mission/approach/physical`, `mission/contact`, `mission/contact/dynamics`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/lifecycle/environment` |
 | `contact/` | Finite contact, capture and lock. | `common`, `mission/approach/terminal`, `mission/attached/assembly`, `mission/lifecycle/environment`, `models/dynamics`, `models/geometry`, +4 more | `mission/approach/physical`, `mission/approach/terminal`, `mission/attached/assembly`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/lifecycle/environment`, +1 more |
 | `coordination/` | Multi-chaser coordination. | `common/geometry`, `matplotlib`, `numpy`, `scipy` | none |

@@ -218,6 +218,17 @@ scenario = MissionScenario(config=config, target=target, initial_belief=belief)
 The sensed nonlinear mission is run by `NonlinearMissionRunner`
 (`orbexa.mission.runner`); see [the nonlinear mission](nonlinear-mission.md).
 
+Without a `fleet` or `reference` argument, `MissionScenario` builds the generic
+`FleetInitializer` and `MissionReferencePolicy`. That policy aims every chaser at
+a shell around the target and starts docking once the whole fleet is near the
+shell and slow enough. It takes those limits from `mission.rendezvous_standoff`
+(m), `mission.rendezvous_capture_radius` (m),
+`mission.rendezvous_position_tolerance` (m) and
+`mission.rendezvous_velocity_tolerance` (m/rad), which nothing else reads. The
+composite missions that `NonlinearMissionRunner` runs use their deployment's
+`staging_position_tolerance_m` and `staging_velocity_tolerance_m_per_rad`
+instead.
+
 The spin above is an illustrative slow-debris input, not an observed or
 representative population measurement. `from_config` requires this explicit
 rad/s input and deliberately ignores `target.initial_angular_velocity`, whose

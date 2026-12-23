@@ -10,17 +10,10 @@
 # *                                                         *
 # ***********************************************************/
 
-"""orbital.py: ORBEX-A Orbital Dynamics Models.
+"""orbital.py: Continuous elliptical relative dynamics with quadratic drag.
 
-This module provides various orbital dynamics models including:
-- Clohessy-Wiltshire-Hill (CWH) equations for relative motion
-- Undamped orbital dynamics (circular and elliptical)
-- Triple integrator dynamics
-- Orbital parameter calculations
-
-All models support both continuous and discrete time representations.
-This module is strictly functional and stateless; all parameters must be passed
-as arguments.
+The callbacks are stateless functions of the unwrapped anomaly q; all parameters
+are passed as arguments and discretization is left to the consumer.
 
 Copyright: Aaron John Sabu
 """
@@ -44,7 +37,6 @@ class DynamicsModel:
     d: Callable
     state_bounds: list[dict[str, Any]] | None = None
     input_bounds: list[dict[str, float]] | None = None
-    independent_variable: str = "true_anomaly"
 
     def as_tuple(self) -> tuple[Callable, Callable, np.ndarray, np.ndarray, Callable]:
         """Return (A, B, Q, R, d)."""
@@ -56,24 +48,13 @@ class DynamicsModel:
 
 
 def _backend(kwargs: dict[str, Any]):
-    """Return kwargs['solver'] if present, else kwargs['m'], else numpy."""
-    return kwargs.get("solver", kwargs.get("m", np))
+    """Return kwargs['solver'] if present, else numpy."""
+    return kwargs.get("solver", np)
 
 
 def _exp(backend, value):
     """Return exp(value) with backend.exp when the backend has one, else numpy.exp."""
     return backend.exp(value) if hasattr(backend, "exp") else np.exp(value)
-
-
-# =============================================================================
-# 1. Orbital Parameter Calculation
-# =============================================================================
-# =============================================================================
-# 2. Clohessy-Wiltshire-Hill (CWH) Dynamics
-# =============================================================================
-# =============================================================================
-# 3. Time-Varying Orbital Dynamics (Elliptical)
-# =============================================================================
 
 
 def orbital_ellp_drag(
@@ -88,8 +69,7 @@ def orbital_ellp_drag(
     semi_major_axis: float | None = None,
     specific_angular_momentum: float | None = None,
     theta0: float = 0.0,
-    *args,
-    **kwargs,
+    time_periapsis: float = 0.0,
 ):
     """Physical LVLH relative dynamics, version ``physical-lvlh-v1``.
 
@@ -109,15 +89,10 @@ def orbital_ellp_drag(
     No-drag circular motion reduces to HCW in the stated axis convention.
     ``anom_step`` is retained for API compatibility; callbacks are continuous
     in unwrapped q, and discretization is the consumer's responsibility.
+    ``time_periapsis`` (s) comes with the parameter record and is unused.
     """
     if anom_step is None:
-        anom_step = kwargs.get("dt")
-    if anom_step is None:
         raise ValueError("anom_step is required for orbital_ellp_drag")
-    alpha = kwargs.get("drag_alpha", alpha)
-    beta = kwargs.get("drag_beta", beta)
-    specific_angular_momentum = kwargs.get("h", specific_angular_momentum)
-    theta0 = kwargs.get("theta0", theta0)
 
     def radius_terms(q, local_kwargs):
         """Return (R, dR/dq, h) at anomaly q from orbital_radius_terms.
@@ -141,8 +116,7 @@ def orbital_ellp_drag(
         """Return the 6x6 state matrix of the relative dynamics at anomaly q.
 
         Inputs: q is taken from local_kwargs['q'], else from t; t_p is unused.
-        Outputs: a nested list when local_kwargs contains 'm', otherwise an
-        object-dtype numpy array.
+        Outputs: an object-dtype numpy array.
         """
         q = local_kwargs.get("q", t)
         radius, radius_prime, h = radius_terms(q, local_kwargs)
@@ -158,7 +132,7 @@ def orbital_ellp_drag(
             [damping, 1.0 + 2.0 * curvature, 0.0, -2.0, damping, 0.0],
             [0.0, 0.0, -curvature, 0.0, 0.0, damping],
         ]
-        return values if "m" in local_kwargs else np.array(values, dtype=object)
+        return np.array(values, dtype=object)
 
     def B_func(*args, **local_kwargs):
         """Return the 6x3 input matrix, three zero rows above a 3x3 identity."""
@@ -168,29 +142,20 @@ def orbital_ellp_drag(
         """Return the 6-element drift term from the drag difference beta - alpha.
 
         Inputs: q is taken from local_kwargs['q'], else from t; t_p is unused.
-        Outputs: a list when local_kwargs contains 'm', otherwise an object-dtype
-        numpy array.
+        Outputs: an object-dtype numpy array.
         """
         q = local_kwargs.get("q", t)
         radius, radius_prime, _ = radius_terms(q, local_kwargs)
         gamma = beta - alpha
         values = [0.0, 0.0, 0.0, gamma * radius, -gamma * radius_prime, 0.0]
-        return values if "m" in local_kwargs else np.array(values, dtype=object)
+        return np.array(values, dtype=object)
 
     return DynamicsModel(
         A=A_func,
         B=B_func,
-        Q=np.asarray(kwargs.get("state_cost_matrix", np.identity(6))),
-        R=np.asarray(kwargs.get("input_cost_matrix", np.identity(3))),
+        Q=np.identity(6),
+        R=np.identity(3),
         d=d_func,
         state_bounds=state_bounds,
         input_bounds=input_bounds,
     ).legacy_return()
-
-
-# =============================================================================
-# 4. Circular Orbit Undamped Dynamics
-# =============================================================================
-# =============================================================================
-# 5. Triple Integrator Dynamics
-# =============================================================================

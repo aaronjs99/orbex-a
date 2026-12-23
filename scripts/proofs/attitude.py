@@ -269,30 +269,6 @@ class AttitudeFlowCertificate(CanonicalRecord):
             "context": self.context,
         }
 
-    def occupied_bounds(self, geometry):
-        """Return ``RotatingCompositeBounds`` for ``geometry`` from this certificate.
-
-        The bounds use the start rotation, its operator error and the angular rate per
-        anomaly stored here, the shared ``FRAME``, and a scope string that includes
-        this certificate's fingerprint. Raises ValueError if the certificate is not
-        proven.
-        """
-        from orbexa.proofs.geometry import RotatingCompositeBounds
-
-        if not self.proven:
-            raise ValueError(
-                "Unresolved attitude does not supply an occupied-pose bound"
-            )
-        return RotatingCompositeBounds(
-            geometry=geometry,
-            orientation_matrix_at_start=self.reference_rotation_at_start,
-            orientation_matrix_error=self.initial_rotation_operator_error,
-            angular_rate_per_anomaly=self.relative_angular_rate_per_anomaly,
-            frame=FRAME,
-            scope="Quaternion/Euler Arb inclusion on nonlinear target ephemeris; unit initial attitude assumption; "
-            + self.fingerprint,
-        )
-
 
 class AttitudeFlowEncloser:
     """Enclose quaternion and body-rate trajectories over a target ephemeris hold.

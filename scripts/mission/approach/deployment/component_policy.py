@@ -140,12 +140,12 @@ class CompositeDeploymentPolicy(MissionReferencePolicy):
             raise ValueError("Composite staging margin is not finite")
         return {key: float(value) for key, value in margins.items()}
 
-    def phase_reference_state(self, phase, chaser, state, anom, tube_radius=0.0):
+    def phase_reference_state(self, phase, chaser, state, anom):
         """Return the reference state for a chaser at anomaly anom (rad).
 
         Docking uses the target's docking state at the chaser's docking point;
-        otherwise the deployment's reference-orbit-frame state is used. The state and
-        tube_radius arguments are not used.
+        otherwise the deployment's reference-orbit-frame state is used. The state
+        argument is not used.
         """
         if phase.operation == "docking":
             return self.target.docking_state(chaser.docking_point_body, anom)

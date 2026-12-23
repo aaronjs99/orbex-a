@@ -100,7 +100,7 @@ class MPCController:
             bounds: Tuple of (state_bounds, input_bounds)
             time_periapsis: Time of periapsis (for orbital dynamics)
             eccentricity: Orbit eccentricity
-            **kwargs: Additional parameters (tube_mpc, target_params, etc.)
+            **kwargs: Additional parameters (dynamic_tube, target_params, etc.)
 
         Returns:
             SolverResult with optimized trajectory

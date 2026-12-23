@@ -13,6 +13,7 @@ import math
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
+from numbers import Integral
 from pathlib import Path
 
 from orbexa.common.serialization import canonical_json, text_digest
@@ -24,12 +25,15 @@ def exact(value):
     """Convert a numeric or string declaration to an exact ``Fraction``.
 
     Inputs: ``value`` is a Fraction, str, int, float or other Fraction-compatible
-    number. A float converts to its exact binary rational value.
+    number. A float converts to its exact binary rational value and a NumPy integer
+    to a Python integer, whose products cannot overflow.
     Outputs: the equivalent ``Fraction``. Raises ValueError for a bool."""
     if isinstance(value, bool):
         raise ValueError("Boolean is not a physical declaration")
     if isinstance(value, Fraction):
         return value
+    if isinstance(value, Integral):
+        return Fraction(int(value))
     if isinstance(value, str):
         return Fraction(value)
     if hasattr(value, "as_integer_ratio"):

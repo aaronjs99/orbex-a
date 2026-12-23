@@ -9,17 +9,28 @@ import numpy as np
 from orbexa.common.io.configuration import load_config
 from orbexa.common.layout import default_config_path
 from orbexa.models.configuration.types import (
-    AdaptationConfig,
     MissionPolicyConfig,
     MPCConfig,
     OrbitConfig,
     SolverConfig,
     TargetConfig,
     TubeMPCConfig,
-    _as_square_weight_matrix,
+    _float,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _number(data: dict, path: str, default: float | None = None) -> float:
+    """Return the setting at a dotted path such as "orbit.mu" as a float.
+
+    Raises KeyError if the setting is absent and has no default, or ValueError
+    naming the path if its value is not a number.
+    """
+    *sections, key = path.split(".")
+    for section in sections:
+        data = data[section] or {}
+    return _float(data[key] if default is None else data.get(key, default), path)
 
 
 def load_simulation_config(path: str | None = None, *, config_type=None):
@@ -35,96 +46,90 @@ def load_simulation_config(path: str | None = None, *, config_type=None):
         logger.error(f"Failed to load configuration from {path}")
         raise ValueError(f"Failed to load configuration from {path}")
 
-    # Helper to convert list lists to numpy arrays
-    def to_numpy(val):
-        """Return val as a numpy array if it is a list, else return it unchanged."""
-        if isinstance(val, list):
-            return np.array(val)
-        return val
-
     # Parse sections
-    orbit_data = data["orbit"]
+    orbit_data = data["orbit"] or {}
     orbit_config = OrbitConfig(
-        mu=float(orbit_data["mu"]),
-        semi_major_axis=float(orbit_data["semi_major_axis"]),
-        eccentricity=float(orbit_data["eccentricity"]),
-        time_periapsis=float(orbit_data["time_periapsis"]),
-        initial_conditions=to_numpy(orbit_data["initial_conditions"]),
-        target_drag=float(orbit_data.get("target_drag", orbit_data.get("alpha", 0.0))),
-        chaser_drag=float(orbit_data.get("chaser_drag", orbit_data.get("beta", 0.0))),
-        central_body_radius=float(orbit_data.get("central_body_radius", 0.0)),
+        mu=_number(data, "orbit.mu"),
+        semi_major_axis=_number(data, "orbit.semi_major_axis"),
+        eccentricity=_number(data, "orbit.eccentricity"),
+        time_periapsis=_number(data, "orbit.time_periapsis"),
+        initial_conditions=orbit_data["initial_conditions"],
+        central_body_radius=_number(data, "orbit.central_body_radius", 0.0),
+        **{
+            name: _number(data, f"orbit.{name if name in orbit_data else alias}", 0.0)
+            for name, alias in (("target_drag", "alpha"), ("chaser_drag", "beta"))
+        },
     )
 
-    mpc_data = data["mpc"]
+    mpc_data = data["mpc"] or {}
     mpc_config = MPCConfig(
         horizon_steps=mpc_data["horizon_steps"],
         actuation_steps=mpc_data["actuation_steps"],
         state_bounds=mpc_data["state_bounds"],
         input_bounds=mpc_data["input_bounds"],
-        goal_bounds=mpc_data.get("goal_bounds"),
-        min_chaser_separation=float(mpc_data.get("min_chaser_separation", 0.35)),
-        Q=_as_square_weight_matrix(mpc_data.get("Q", np.eye(6).tolist()), 6),
-        R=_as_square_weight_matrix(mpc_data.get("R", (np.eye(3) * 1e-4).tolist()), 3),
+        min_chaser_separation=_number(data, "mpc.min_chaser_separation", 0.35),
+        Q=mpc_data.get("Q", np.eye(6)),
+        R=mpc_data.get("R", np.eye(3) * 1e-4),
         terminal_cost_enabled=mpc_data.get("terminal_cost_enabled", True),
         reference_preview_enabled=mpc_data.get("reference_preview_enabled", True),
-        docking_position_tolerance=float(
-            mpc_data.get("docking_position_tolerance", 0.002)
+        docking_position_tolerance=_number(
+            data, "mpc.docking_position_tolerance", 0.002
         ),
-        docking_velocity_tolerance=float(
-            mpc_data.get("docking_velocity_tolerance", 0.08)
+        docking_velocity_tolerance=_number(
+            data, "mpc.docking_velocity_tolerance", 0.08
         ),
-        terminal_dwell_updates=int(mpc_data.get("terminal_dwell_updates", 5)),
+        terminal_dwell_updates=mpc_data.get("terminal_dwell_updates", 5),
     )
 
-    target_data = data["target"]
+    target_data = data["target"] or {}
     target_config = TargetConfig(
-        initial_orientation=to_numpy(target_data["initial_orientation"]),
-        initial_angular_velocity=to_numpy(target_data["initial_angular_velocity"]),
-        inertia=to_numpy(target_data["inertia"]),
+        initial_orientation=target_data["initial_orientation"],
+        initial_angular_velocity=target_data["initial_angular_velocity"],
+        inertia=target_data["inertia"],
         shape=target_data["shape"],
-        center=to_numpy(target_data["center"]),
+        center=target_data["center"],
         limits=target_data["limits"],
-        tolerance=float(target_data.get("tolerance", 0.0)),
-        docking_standoff=float(target_data.get("docking_standoff", 0.12)),
+        tolerance=_number(data, "target.tolerance", 0.0),
+        docking_standoff=_number(data, "target.docking_standoff", 0.12),
         assignment_strategy=target_data.get(
             "assignment_strategy", "cylinder_side_approach_hungarian"
         ),
-        stop_time=target_data["stop_time"],
-        discretize_dockers=target_data["discretize_dockers"],
-        observation_error=target_data["observation_error"],
     )
 
-    tube_data = data["tube"]
+    tube_data = data["tube"] or {}
     tube_config = TubeMPCConfig(
         run_tube=tube_data["run_tube"],
         bandwidth_0=tube_data["bandwidth_0"],
         boundary_layer_0=tube_data["boundary_layer_0"],
         sliding_gains=tube_data["sliding_gains"],
-        bandwidth_range=tube_data["bandwidth_range"],
+        bandwidth_range={
+            key: _number(data, f"tube.bandwidth_range.{key}")
+            for key in ("lower", "upper")
+        },
         feedback_substeps=tube_data.get("feedback_substeps", 32),
-        bandwidth_rate_limit=float(tube_data.get("bandwidth_rate_limit", 1500.0)),
-        bandwidth_weight=float(tube_data.get("bandwidth_weight", 1.0e-7)),
-        tube_weight=float(tube_data.get("tube_weight", 10.0)),
-        numerical_reserve=float(tube_data.get("numerical_reserve", 1.0e-5)),
-        membership_error_bound=float(tube_data.get("membership_error_bound", 1.0e-7)),
-        membership_box_budget=tube_data.get("membership_box_budget", 32),
-        membership_update_period=tube_data.get("membership_update_period", 5),
+        bandwidth_rate_limit=_number(data, "tube.bandwidth_rate_limit", 1500.0),
+        bandwidth_weight=_number(data, "tube.bandwidth_weight", 1.0e-7),
+        tube_weight=_number(data, "tube.tube_weight", 10.0),
+        numerical_reserve=_number(data, "tube.numerical_reserve", 1.0e-5),
     )
 
     config = cls(
         seed=data["seed"],
-        anom_step=data["anom_step"],
-        total_anom=data["total_anom"],
+        anom_step=_number(data, "anom_step"),
+        total_anom=_number(data, "total_anom"),
         num_update_steps=data["num_update_steps"],
-        decoupled_mode=data["decoupled_mode"],
         num_chasers=data["num_chasers"],
         orbit=orbit_config,
         mpc=mpc_config,
         target=target_config,
         tube=tube_config,
-        mission=MissionPolicyConfig(**data.get("mission", {})),
-        adaptation=AdaptationConfig(**data.get("adaptation", {})),
-        solver=SolverConfig(**data.get("solver", {})),
+        mission=MissionPolicyConfig(
+            **{
+                key: _number(data, f"mission.{key}")
+                for key in data.get("mission") or {}
+            }
+        ),
+        solver=SolverConfig(**(data.get("solver") or {})),
     )
     logger.info(f"Configuration loaded successfully from {path}")
     return config
