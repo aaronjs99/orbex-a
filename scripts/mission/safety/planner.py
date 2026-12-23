@@ -433,10 +433,9 @@ class NonlinearSafetyPlanner:
         """Store the scenario, model, clock, enclosers and design, and derive resources.
 
         Resolves target_proximity from the design geometry, builds the propulsion bounds
-        from the design chaser and study options, and starts an empty installations
-        list. Raises ValueError unless near_feedback_subdivisions is a positive int, and
-        TypeError if acceleration_contingency is neither None nor
-        AccelerationContingencyOptions.
+        from the design chaser and study options. Raises ValueError unless
+        near_feedback_subdivisions is a positive int, and TypeError if
+        acceleration_contingency is neither None nor AccelerationContingencyOptions.
         """
         self.scenario, self.model, self.clock = scenario, model, clock
         self.encloser, self.options, self.design = encloser, study_options, design
@@ -476,7 +475,6 @@ class NonlinearSafetyPlanner:
         )
         self.sensor_id = study_options.sensor.fingerprint
         self.actuator_id = "bounded-q-gain-axis-bias-v1"
-        self.installations = []
 
     def observations(self, estimate):
         """Return a RefugeObservation per agent from the estimate.
@@ -545,17 +543,14 @@ class NonlinearSafetyPlanner:
         *,
         flow_provider,
         remaining_fuel=None,
-        near_target=None,
         certificate_sink=None,
     ):
         """Build a fallback plan from the current estimate and wrap it in a runtime.
 
         Inputs: estimate, a NavigationEstimate; flow_provider, passed to the runtime;
             remaining_fuel, optional per-agent fuel that creates a FleetFuelBudget;
-            near_target, optional bool overriding the near or far choice;
             certificate_sink, optional callable that receives the full witness.
-        Outputs: (runtime, record). Appends record to installations. Raises as
-            _check_sensing_prior and _build_plan do.
+        Outputs: (runtime, record). Raises as _check_sensing_prior and _build_plan do.
         """
         self._check_sensing_prior(estimate)
         source_id = estimate.fingerprint
@@ -578,7 +573,6 @@ class NonlinearSafetyPlanner:
         plan, record, witness = self._build_plan(
             initial,
             sensing_prior=estimate,
-            near_target=near_target,
             make_witness=certificate_sink is not None,
             fuel_budget=budget,
         )
@@ -592,7 +586,6 @@ class NonlinearSafetyPlanner:
         self._publish_witness(
             record, witness, certificate_sink, "fallback_installation"
         )
-        self.installations.append(record)
         return runtime, record
 
     def retain_runtime(
@@ -925,7 +918,6 @@ class NonlinearSafetyPlanner:
         estimate,
         *,
         sensing_prior,
-        near_target=None,
         make_witness=False,
         projection=None,
         fuel_budget=None,
@@ -940,7 +932,7 @@ class NonlinearSafetyPlanner:
         plan is admissible, contains every initial state box and fits fuel_budget.
 
         Inputs: estimate, a _SafetyInitialSet; sensing_prior, the current navigation
-            estimate; near_target, optional bool; make_witness, to build a full witness;
+            estimate; make_witness, to build a full witness;
             projection, a ProspectiveFleetEndpoint or None; fuel_budget;
             allow_acceleration_prefix; _extended_near, to use the extra near holds.
         Outputs: (plan, record, witness); witness is None unless make_witness. Raises
@@ -961,11 +953,7 @@ class NonlinearSafetyPlanner:
                 )
             fuel_budget.check_context(points, q, self.propulsion.fingerprint)
         near_radius = self.target_proximity.comparison_radius_m
-        near = bool(
-            max(np.linalg.norm(v[:3]) for v in points.values()) < near_radius
-            if near_target is None
-            else near_target
-        )
+        near = bool(max(np.linalg.norm(v[:3]) for v in points.values()) < near_radius)
         # One close member needs the observed-pose geometry for the whole
         # fleet, even while other members still need the far braking law.
         # Geometry selection must not switch the mixed fleet's tracking
@@ -1423,7 +1411,6 @@ class NonlinearSafetyPlanner:
                             self._build_plan(
                                 estimate,
                                 sensing_prior=sensing_prior,
-                                near_target=near_target,
                                 make_witness=make_witness,
                                 projection=projection,
                                 fuel_budget=fuel_budget,

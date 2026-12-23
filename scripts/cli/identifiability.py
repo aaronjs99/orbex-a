@@ -62,7 +62,7 @@ class IdentifiabilityCommand:
             output.mkdir(parents=True, exist_ok=True)
             text = json.dumps(record, indent=2, allow_nan=False)
             (output / "drag-distinguishability.json").write_text(text + "\n")
-        except (OSError, ValueError, KeyError) as error:
+        except (OSError, ValueError, TypeError, KeyError) as error:
             parser.error(str(error))
         print(text)
         return 0
@@ -73,12 +73,13 @@ class IdentifiabilityCommand:
 
         Inputs: the configuration and study paths, range lower bounds (m) and
         durations (s). Study options are resolved through
-        ``NonlinearStudyOptions`` so omitted defaults apply. The arc radius interval is the configured semi-major
-        axis scaled by the largest prior eccentricity and widened by the
-        relative position limit of the plant.
-        Outputs: a JSON-compatible dictionary with the input digests, the arc,
-        and per range the whole-prior horizon (s) and one certificate per
-        duration.
+        ``NonlinearStudyOptions`` so omitted defaults apply. The arc radius
+        interval is the configured semi-major axis scaled by the largest prior
+        eccentricity and widened by the relative position limit of the study's
+        plant. The semi-major axis bound is the configured axis plus that limit.
+        Outputs: a JSON-compatible dictionary with the SHA-256 of both input
+        files, the arc, and per range the whole-prior horizon (s) and one
+        certificate per duration.
         """
         from orbexa.estimation.membership.distinguishability import (
             DragArc,
@@ -86,9 +87,11 @@ class IdentifiabilityCommand:
             MeasurementAmbiguity,
         )
         from orbexa.estimation.navigation.records import StudySensorProfile
+        from orbexa.evidence.artifacts import _sha
         from orbexa.mission.profile import (
             NonlinearStudyOptions,
             controller_prior,
+            declared_position_limit_m,
             reference_environment,
         )
         from orbexa.models.configuration.model import SimulationConfig
@@ -106,6 +109,7 @@ class IdentifiabilityCommand:
             config,
             sigma_target=options.target_sigma_prior_m2_kg,
             sigma_chaser=options.chaser_sigma_prior_m2_kg,
+            relative_position_limit_m=declared_position_limit_m(config, options),
         )
         ambiguity = MeasurementAmbiguity.from_profile(options.sensor)
         bound = DragDistinguishability(model, ambiguity)
@@ -135,8 +139,8 @@ class IdentifiabilityCommand:
         return {
             "schema": "orbexa.drag_distinguishability.v1",
             "study_id": study["study_id"],
-            "config_sha256": digest(Path(config_path).read_text()),
-            "study_sha256": digest(study),
+            "config_sha256": _sha(config_path),
+            "study_sha256": _sha(study_path),
             "plant_fingerprint": digest(model.as_dict()),
             "radius_interval_m": radius,
             "semi_major_axis_upper_m": axis + margin,
@@ -150,7 +154,11 @@ class IdentifiabilityCommand:
                 "Worst-case indistinguishability of the whole drag prior from "
                 "the same state and commands; a True certificate proves no "
                 "estimator can guarantee a support contraction on that arc, "
-                "and a False one proves nothing."
+                "and a False one proves nothing. The arc bounds come from the "
+                "configured orbit, the eccentricity prior and the relative "
+                "position limit. They omit J2, drag and relative velocity, so "
+                "each certificate assumes that the osculating orbits of both "
+                "spacecraft stay inside them."
             ),
             "arcs": arcs,
         }

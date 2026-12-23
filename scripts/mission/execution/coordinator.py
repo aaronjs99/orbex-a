@@ -269,26 +269,6 @@ class NonlinearDenseExecutor:
         self.archive.sink = value
         self.sensor_delivery.acquisition_audit.sink = value
 
-    @property
-    def last_archive_event(self):
-        """Return the last event published by the archive."""
-        return self.archive.last_event
-
-    @last_archive_event.setter
-    def last_archive_event(self, value):
-        """Replace the last archive event."""
-        self.archive.last_event = value
-
-    @property
-    def _nominal_services(self):
-        """Return the nominal hold proof service cache of the tube propagator."""
-        return self.nominal_tube.services
-
-    @_nominal_services.setter
-    def _nominal_services(self, value):
-        """Replace the nominal hold proof service cache."""
-        self.nominal_tube.services = value
-
     def _check_realization(self):
         """Require the point-truth physical model to lie inside the declared bounds.
 
@@ -1312,6 +1292,11 @@ class NonlinearDenseExecutor:
             if decision.source == "PERFORMANCE":
                 centers[key], phi[key], omega[key], _, _ = nominal[key]
                 bandwidth[key] = stage[key]["alpha"]
+                reserve = np.maximum(stage[key]["input_reserve"], 1e-12)
+                outcome.reserve_ratios[key] = max(
+                    outcome.reserve_ratios[key],
+                    float(np.max(np.abs(feedbacks[key]) / reserve)),
+                )
                 defect = nominal[key][4]
                 outcome.nominal_center_defect[key] = defect.copy()
                 outcome.max_nominal_discretization_residual = max(
@@ -1817,10 +1802,6 @@ class NonlinearDenseExecutor:
                             command,
                         )
                         reserve = stage[key]["input_reserve"]
-                        outcome.reserve_ratios[key] = max(
-                            outcome.reserve_ratios[key],
-                            float(np.max(np.abs(fb) / np.maximum(reserve, 1e-12))),
-                        )
                         if np.any(np.abs(fb) > reserve):
                             raise ValueError(
                                 "Sensed feedback exceeds solved input reserve"

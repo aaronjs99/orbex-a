@@ -161,8 +161,8 @@ initial enclosures, supplied outward vectors and two common fixed reference
 frame tangent vectors. Each candidate applies one common tangent offset to
 every agent and constructs exact C2 retreat references followed by holding.
 It returns `PatchRefugeSearchResult` with a complete plan or explicit per-candidate
-refusals, plus `.reference_map` and `.context_map`. Success requires initial-box
-entry as well as every invariant, component, peer, force and fuel check.
+refusals. Success requires initial-box entry as well as every invariant,
+component, peer, force and fuel check.
 Neither fixed outward vectors nor tangent offsets bypass swept geometry.
 The finite candidate budget bounds preparation work; search never happens at
 the failure boundary.

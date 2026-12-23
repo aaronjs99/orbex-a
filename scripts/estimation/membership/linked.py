@@ -453,9 +453,9 @@ class LinkedNonlinearMembershipContractor:
         Outputs:
             NonlinearMembershipResult, status INCONSISTENT when nothing is
             retained. Raises ValueError if clock is None, candidates are empty or
-            untyped, the fleet exceeds max_agents or differs from the first declared
-            fleet, or an agent's window mixes priors or overlaps; TypeError if
-            observations is given or a transition is untyped.
+            untyped, the fleet exceeds max_agents or names an agent outside the
+            first declared fleet, or an agent's window mixes priors or overlaps;
+            TypeError if observations is given or a transition is untyped.
         """
         models, transitions = tuple(candidate_models), tuple(transitions)
         if (

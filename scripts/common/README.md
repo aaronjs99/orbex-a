@@ -10,7 +10,7 @@ Shared paths, exact intervals, serialization, IO and geometry helpers.
 | `io/` | Explicit configuration and data file IO. | `common`, `numpy`, `pyyaml` | `evidence/records`, `figures/renderers`, `mission/lifecycle`, `models/configuration`, `solvers` |
 | `contracts.py` | Backend-neutral optimization records and the mission result schema name. | `numpy` | `control/mpc`, `evidence/records`, `mission`, `mission/approach`, `solvers` |
 | `encoding.py` | Exact-record encoding of rationals, records and containers for certificate dictionaries. | none | `control/terminal`, `mission/approach/terminal` |
-| `equity.py` | Measures of how evenly a burden is shared among agents. | `numpy` | `mission/rendezvous`, `studies` |
+| `equity.py` | Measures of how evenly a burden is shared among agents. | `numpy` | `studies` |
 | `host.py` | Tell a failure of the computer from an outcome of the mission. | none | `mission`, `studies` |
 | `immutability.py` | Objects whose attributes are written once. | none | `control/fallback`, `mission/safety` |
 | `intervals.py` | exact rational interval boxes and Arb ball arithmetic shared by every layer. | none | `control`, `control/fallback`, `control/terminal`, `control/tubes`, `estimation/adaptation`, `estimation/membership`, +20 more |

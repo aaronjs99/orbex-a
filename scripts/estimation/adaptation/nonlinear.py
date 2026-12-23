@@ -21,7 +21,11 @@ from orbexa.models.dynamics.relative import dot
 
 
 def initial_eccentricity_box(inertial_box, mu, *, precision_bits=128):
-    """Arb image of e-vector norm for a six-state initial SI observation box."""
+    """Arb image of e-vector norm for a six-state initial SI observation box.
+
+    The lower end is 0 when the enclosed squared norm reaches zero, as it does for
+    a box that admits a circular orbit.
+    """
     import flint
 
     if inertial_box.dimension != 6 or exact(mu) <= 0:
@@ -35,8 +39,13 @@ def initial_eccentricity_box(inertial_box, mu, *, precision_bits=128):
         evec = tuple(
             (energy_term * x - dot(r, v) * y) / ar.scalar(mu) for x, y in zip(r, v)
         )
-        result = ar.box((ar.sqrt(sum(ar.square(x) for x in evec)),))
-    return result
+        squared = sum(ar.square(x) for x in evec)
+        bounds = ar.box((squared,))
+        if bounds.lower[0] > 0:
+            return ar.box((ar.sqrt(squared),))
+        # A ball around [0, u] reaches below zero, where sqrt is not finite.
+        root = ar.sqrt(ar.scalar(bounds.upper[0]))
+        return IntervalBox((0,), ar.box((root,)).upper)
 
 
 class NonlinearMissionAdaptation:

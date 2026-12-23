@@ -675,11 +675,6 @@ class ContactSpeedAdmission:
         result["identity"] = fingerprint(result)
         return result
 
-    @property
-    def identity(self):
-        """Return the fingerprint of the as_dict() record."""
-        return self.as_dict()["identity"]
-
 
 def contact_speed_admission(
     inputs: ContactAdmissionInputs,
@@ -841,11 +836,6 @@ class ContactReachPolicy:
         result["identity"] = fingerprint(result)
         return result
 
-    @property
-    def identity(self):
-        """Return the fingerprint of the as_dict() record."""
-        return self.as_dict()["identity"]
-
     @classmethod
     def from_dict(cls, record):
         """Rebuild the policy from a record and require its fingerprint to match.
@@ -967,11 +957,6 @@ class ContactReachAdmission:
         }
         result["identity"] = fingerprint(result)
         return result
-
-    @property
-    def identity(self):
-        """Return the fingerprint of the as_dict() record."""
-        return self.as_dict()["identity"]
 
 
 def contact_reach_admission(

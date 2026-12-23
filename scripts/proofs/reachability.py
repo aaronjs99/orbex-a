@@ -220,8 +220,8 @@ class FlowCertificate(CanonicalRecord):
 
     Only a PROVEN status carries an endpoint and swept state. Boxes are
     six-state [p, dp/dq] (m, m/rad); ``swept_physical_velocity`` is in m/s and
-    ``elapsed_seconds`` is an upper bound on physical duration in s. The
-    ``model_bounds`` and ``request`` records must not change after construction,
+    ``elapsed_seconds`` encloses the physical duration in s; its lower end may be 0.
+    The ``model_bounds`` and ``request`` records must not change after construction,
     because the fingerprint is computed once.
     """
 
@@ -247,20 +247,6 @@ class FlowCertificate(CanonicalRecord):
     def proven(self) -> bool:
         """Return True when the status is PROVEN."""
         return self.status == EnclosureStatus.PROVEN
-
-    @property
-    def swept_position(self) -> IntervalBox | None:
-        """Return the position part (first three states, m) of the swept box."""
-        return self.swept_state.slice(0, 3) if self.swept_state else None
-
-    @property
-    def swept_anomaly_velocity(self) -> IntervalBox | None:
-        """Return the dp/dq part (last three states, m/rad) of the swept box."""
-        return (
-            self.swept_state.slice(3, 6)
-            if self.swept_state and self.swept_state.dimension == 6
-            else None
-        )
 
     def as_dict(self, *, include_segments: bool = True) -> dict:
         """Return the certificate as strings and nested dicts, optionally with segments.
@@ -1087,9 +1073,11 @@ class SweptCollisionGuard:
                     sum((n[i] * matrix[i][j] for i in range(3)), ar.arb(0))
                     for j in range(3)
                 )
-                support = r * (
-                    body_normal[0] ** 2 + body_normal[1] ** 2
-                ).sqrt() + half * abs(body_normal[2])
+                # Arb ``** 2`` can return nan for a ball centred on zero.
+                radial2 = sum(
+                    (a * a for a in body_normal[:2]), ar.arb(0)
+                ).nonnegative_part()
+                support = r * radial2.sqrt() + half * abs(body_normal[2])
             separation = sum((a * (b - c) for a, b, c in zip(n, p, center)), ar.arb(0))
             margin = (
                 separation - support - norm * (motion_reserve + ar.scalar(body_radius))

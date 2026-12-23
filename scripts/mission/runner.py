@@ -45,6 +45,7 @@ from orbexa.mission.profile import (
     NonlinearStudyOptions,
     compose_deployment,
     controller_prior,
+    declared_position_limit_m,
     initial_target_state,
     reference_clock,
     reference_environment,
@@ -152,27 +153,12 @@ class NonlinearMissionRunner:
         self.clock = reference_clock(self.config, self.options)
         # A prospective domain declaration, never a reachability claim. All
         # executed enclosures must still stay inside the selected domain.
-        release_center = (
-            (0.0, 0.0, self.options.release_distance_m)
-            if self.options.deployment is None
-            else self.options.deployment.carrier_center_lvlh_m
-        )
-        release_pitch = (
-            self.options.release_pitch_m
-            if self.options.deployment is None
-            else self.config.mpc.min_chaser_separation
-            + 2 * self.options.deployment.reference_tube_radius_m
-            + self.options.deployment.separation_buffer_m
-        )
         self.model = reference_environment(
             self.config,
             sigma_target=self.options.target_sigma_prior_m2_kg,
             sigma_chaser=self.options.chaser_sigma_prior_m2_kg,
-            relative_position_limit_m=max(
-                500.0,
-                float(np.linalg.norm(release_center))
-                + 25.0
-                + 2 * np.sqrt(self.config.num_chasers) * release_pitch,
+            relative_position_limit_m=declared_position_limit_m(
+                self.config, self.options
             ),
         )
         self.truth_model = replace(

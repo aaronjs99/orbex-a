@@ -62,8 +62,8 @@ class DragArc:
     """Declared flight arc over which drag candidates are compared.
 
     Inputs: ``radius_interval_m`` bounds the geocentric radius of both
-    spacecraft (m); ``semi_major_axis_upper_m`` bounds the osculating semi-major
-    axis (m) and so the speed; ``minimum_range_m`` is a lower bound on the
+    spacecraft (m); ``semi_major_axis_upper_m`` bounds both osculating semi-major
+    axes (m) and so the speeds; ``minimum_range_m`` is a lower bound on the
     chaser-to-target range (m). Raises ValueError for a non-positive or reversed
     value, or a semi-major axis that leaves no bound orbit at the lowest radius.
     """
@@ -140,7 +140,7 @@ class DistinguishabilityCertificate:
     """Outcome of one arc comparison.
 
     ``acceleration_gap_m_s2`` bounds the drag acceleration difference between
-    the compared parameters. ``position_divergence_m`` and
+    any two candidates of the prior. ``position_divergence_m`` and
     ``velocity_divergence_m_s`` bound the relative trajectory difference after
     ``duration_s``. ``position_ambiguity_m`` and ``velocity_ambiguity_m_s`` are
     what one record can hide. ``indistinguishable`` is True only when both
@@ -168,7 +168,10 @@ class DragDistinguishability:
 
     Inputs: ``model`` declares the plant and the prior drag intervals;
     ``ambiguity`` declares the noise supports; ``precision_bits`` is the Arb
-    working precision. Every returned number is an outward-rounded bound.
+    working precision. The acceleration gap and the divergences are rounded up,
+    the resolvable gap is rounded down, and the horizon is a duration whose
+    certificate is proved. The two ambiguities are the nearest floats to the
+    exact values that the proof compares.
     """
 
     def __init__(
@@ -273,34 +276,23 @@ class DragDistinguishability:
             (grow - decay) / spread,
         )
 
-    def acceleration_gap(self, arc: DragArc, first=None, second=None) -> float:
+    def acceleration_gap(self, arc: DragArc) -> float:
         """Return an upper bound on the relative drag acceleration difference, m/s^2.
 
-        Inputs: ``first`` and ``second`` are ``(sigma_target, sigma_chaser)``
-        points in m^2/kg. With both omitted the gap spans the whole prior of
-        the model, which is the largest difference any two candidates can have.
+        The gap spans the whole prior of the model, which is the largest
+        difference any two candidates can have.
         """
-        if first is None and second is None:
-            spread = sum(
-                _upper(interval) - _lower(interval)
-                for interval in (self.model.sigma_target, self.model.sigma_chaser)
-            )
-        elif first is None or second is None:
-            raise ValueError("Give both drag points or neither")
-        else:
-            spread = sum(
-                abs(Fraction(repr(float(a))) - Fraction(repr(float(b))))
-                for a, b in zip(first, second)
-            )
+        spread = sum(
+            _upper(interval) - _lower(interval)
+            for interval in (self.model.sigma_target, self.model.sigma_chaser)
+        )
         with self._precision():
             return _float_up(
                 self._coefficients(arc)[0] * self._ball(self._arb(), spread)
             )
 
-    def certificate(
-        self, arc: DragArc, duration_s, first=None, second=None
-    ) -> DistinguishabilityCertificate:
-        """Compare two drag points, or the whole prior, over ``duration_s`` seconds.
+    def certificate(self, arc: DragArc, duration_s) -> DistinguishabilityCertificate:
+        """Bound the whole prior over ``duration_s`` seconds.
 
         Outputs: a ``DistinguishabilityCertificate``. Raises ValueError for a
         duration that is not positive.
@@ -311,7 +303,7 @@ class DragDistinguishability:
         hidden_velocity = self.ambiguity.velocity_m_s()
         with self._precision():
             arb, ball = self._arb(), self._ball
-            gap = arb(self.acceleration_gap(arc, first, second))
+            gap = arb(self.acceleration_gap(arc))
             position, velocity = self._response(arc, duration_s)
             proved = bool(
                 gap * position <= ball(arb, hidden_position)
@@ -335,22 +327,20 @@ class DragDistinguishability:
                 proved,
             )
 
-    def horizon_s(
-        self, arc: DragArc, first=None, second=None, *, limit_s=86400.0, steps=48
-    ) -> float:
+    def horizon_s(self, arc: DragArc, *, limit_s=86400.0, steps=48) -> float:
         """Return a duration (s) up to which indistinguishability is proved.
 
         Bisection keeps the largest duration whose certificate is proved, so no
-        estimator can guarantee separating the compared parameters from a
+        estimator can guarantee separating any two candidates of the prior from a
         shorter arc. Returns ``limit_s`` when the proof holds at the limit and
         0.0 when it fails for every positive trial duration.
         """
-        if self.certificate(arc, limit_s, first, second).indistinguishable:
+        if self.certificate(arc, limit_s).indistinguishable:
             return float(limit_s)
         proved, refused = 0.0, float(limit_s)
         for _ in range(steps):
             trial = (proved + refused) / 2
-            if self.certificate(arc, trial, first, second).indistinguishable:
+            if self.certificate(arc, trial).indistinguishable:
                 proved = trial
             else:
                 refused = trial

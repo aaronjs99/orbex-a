@@ -138,27 +138,34 @@ The nonnegative arrays $\delta_A$ and $\delta_d$ bound their entrywise absolute
 values over the complete anomaly interval and parameter box. Their shapes are
 three-by-six and three. Parameter dependence is nonlinear. Evaluating selected
 corners, or selecting the corner with largest matrix norm, does not establish an
-entrywise envelope throughout the box. The implementation uses interval
-coefficient/derivative bounds and a mean-value enclosure with domain checks.
+entrywise envelope throughout the box. The mission planner sets $\delta_A=0$ and
+puts the complete difference between the nonlinear model and the nominal
+surrogate into $\delta_d$. One Arb enclosure per outer interval covers the local
+state domain that restricts the NLP, the proven target ephemeris and the
+retained drag intervals.
 
 Membership observations consist of two endpoint state boxes, a held input and
-an interval width. Let $\mathcal F_{\theta}^{\rm RK4}$ be the specified held-input
-RK4 transition and $X_j$ the state measurement box at node $j$. A candidate
-parameter box $B$ may be pruned only if its outward evaluated image has empty
+an interval width. Let $\mathcal F_B$ be the proven endpoint enclosure of the
+continuous held-input nonlinear flow over a box $B$ of the drag parameters
+$(\sigma_{\rm target},\sigma_{\rm chaser})$, and $X_j$ the state measurement box
+at node $j$. A candidate box $B$ may be pruned only if its enclosure has empty
 intersection with the next observation box:
 
 $$
-\mathcal F^{\rm RK4}_{B}(X_j,u_j)\cap X_{j+1}=\varnothing.
+\mathcal F_B(X_j,u_j)\cap X_{j+1}=\varnothing.
 \tag{6}
 $$
 
 The contractor retains all unresolved and unevaluated boxes when its work
-budget ends, then returns their outer hull intersected with the prior box.
+budget ends. Their outer hull, intersected with the prior box, narrows the
+$\alpha$ and $\beta$ intervals; $\epsilon$ is narrowed separately, from the $q=0$
+observations. Each point estimate is the midpoint of its retained interval.
 Consequently nested boxes preserve every parameter consistent with the declared
-interval transition and measurement bounds, conditional on the enclosure
+nonlinear flow and measurement bounds, conditional on the enclosure
 arithmetic. A retained parameter need not fit every observation: interval
-over-approximation can prevent exclusion. This guarantee concerns the recorded
-RK4 model; it is not a theorem about arbitrary continuous physical plants.
+over-approximation can prevent exclusion. This guarantee concerns the declared
+nonlinear plant and its disturbance, input and timing bounds; it is not a theorem
+about arbitrary physical plants.
 
 `MissionScenario(initial_belief=...)` allows an independently specified controller
 prior. Historical demonstrations used config-centered synthetic priors, exact
@@ -401,7 +408,7 @@ penalty supplies no terminal invariance theorem for the moving nonlinear task.
 |---|---|
 | Continuous sliding-tube inclusion with continuously evaluated feedback | Conditional on exact model, initial containment and valid uncertainty/forcing bounds. |
 | Held-feedback inclusion using equations (10)–(13) | Conditional continuous-ODE comparison with declared stage peaks, maximum hold, reserve and model bounds. |
-| Contractor preserves consistent parameters | Conditional on its specified held-input interval RK4 map, measurement boxes and enclosure arithmetic. |
+| Contractor preserves consistent parameters | Conditional on the declared continuous nonlinear plant, its held-input flow enclosure, measurement boxes and enclosure arithmetic. |
 | Nodewise tube/target exclusion and pair separation | Sufficient geometry constraints at checked nodes, subject to feasible numerical solution. |
 | Whole-tube standoff tolerance at accepted endpoints | Direct component-box bound, conditional on error containment; consecutive endpoints are explicitly counted. |
 | Fixed-deadline whole-tube arrival | The runner anchors an immutable absolute deadline when every nominal centre comes within the activation distance; every later horizon carries whole-tube terminal constraints from that deadline on. Actual endpoint gates remain separate; this does not guarantee that a local NLP succeeds. |
@@ -417,7 +424,7 @@ penalty supplies no terminal invariance theorem for the moving nonlinear task.
 ### How the proof and execution boundaries fit together
 
 The validated-flow layer encloses the **continuous orbital ODE** directly,
-using the original declared parameter prior independently of a contracted RK4
+using the original declared parameter prior independently of a contracted
 membership box. Its endpoint and swept boxes cover the complete actual held
 command. The target adapter must supply a valid rotation/operator-error and
 motion bound; a numerical quaternion integrator alone does not supply that proof.
