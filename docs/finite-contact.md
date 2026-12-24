@@ -94,6 +94,10 @@ an explicit marker and cannot claim an acquired chain. These local value
 checks do not replace an independent audit of the full history and its sources.
 The package contains no program for that audit.
 
+An earlier contact step records the SHA-256 of its proof, its checks, its commands and the
+observation that conditioned its start, but not the full proof. A full proof can be computed
+again from these and compared with its hash.
+
 The complete lock is proved from its immutable initial state, resolved
 configuration and source before any lock motion. The executed integration must
 then give exactly the numerical endpoints that this advance proof recorded.
