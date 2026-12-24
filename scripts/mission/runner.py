@@ -365,7 +365,11 @@ class NonlinearMissionRunner:
                 visibility=(
                     None
                     if self.options.sensor_visibility is None
-                    else VisibilityGate(design.geometry, self.options.sensor_visibility)
+                    else VisibilityGate(
+                        design.geometry,
+                        self.options.sensor_visibility,
+                        {c.chaser_id: c.docking_normal_body for c in self.chasers},
+                    )
                 ),
             ),
             actuator_realization=actuator,

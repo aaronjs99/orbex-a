@@ -180,7 +180,8 @@ default. These also need an explanation:
 - `sensor_visibility`: when declared, a chaser gets no range or bearing measurement
   while too few attachment patches are in its view, and the fleet gets no target pose
   measurement while no chaser sees the target. When omitted, a chaser sees the target
-  whenever it is within sensor range. See
+  whenever it is within sensor range. `boresight` centres the field of view on the target
+  (`target-center`, the default) or on the chaser's docking axis (`docking-axis`). See
   [sensor visibility](nonlinear-navigation.md#sensor-visibility).
 - `initial_orbit_conditioning`: whether the first satellite-navigation (GNSS)
   measurements narrow the eccentricity interval. `enabled` does this in every arm and

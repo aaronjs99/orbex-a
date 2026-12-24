@@ -3,8 +3,9 @@
 A chaser obtains range and bearing only when enough declared fiducial points on the
 target are in view. A fiducial is in view when the straight segment from the
 chaser to it misses every target component, dilated by its geometry
-uncertainty, and when it lies inside a cone about the line to the target
-centre of mass. The fleet shares one target pose measurement; it is available
+uncertainty, and when it lies inside the camera cone. The cone is centred on the
+line to the target centre of mass, or on the axis along which the chaser docks. The
+second is a camera fixed to a bus that holds its mounting attitude. The fleet shares one target pose measurement; it is available
 while at least one chaser sees the target. The gate decides visibility from truth;
 the filter only sees the resulting gaps.
 
@@ -25,16 +26,18 @@ class VisibilityOptions:
     """Declared visibility model of the target-observing sensor.
 
     Inputs: ``minimum_visible_fiducials`` is the number of fiducials that must
-    be in view; ``field_of_view_half_angle_rad`` is the cone half-angle about
-    the line to the target centre of mass, or None for no cone;
-    ``surface_offset_m`` (m) lifts each fiducial off its dilated surface along
-    the patch normal so its own component does not hide it. Raises ValueError for
-    a count below one, an angle outside (0, pi] or a non-positive offset.
+    be in view; ``field_of_view_half_angle_rad`` is the cone half-angle, or None
+    for no cone; ``surface_offset_m`` (m) lifts each fiducial off its dilated
+    surface along the patch normal so its own component does not hide it;
+    ``boresight`` is the cone axis, ``target-center`` or ``docking-axis``. Raises
+    ValueError for a count below one, an angle outside (0, pi], a non-positive
+    offset, another boresight or a docking-axis boresight without a cone.
     """
 
     minimum_visible_fiducials: int = 1
     field_of_view_half_angle_rad: float | None = None
     surface_offset_m: float = 0.01
+    boresight: str = "target-center"
 
     def __post_init__(self):
         """Validate the declaration."""
@@ -48,10 +51,20 @@ class VisibilityOptions:
             raise ValueError("Field-of-view half-angle must lie in (0, pi]")
         if not math.isfinite(self.surface_offset_m) or self.surface_offset_m <= 0:
             raise ValueError("Fiducial surface offset must be finite and positive")
+        if self.boresight not in ("target-center", "docking-axis"):
+            raise ValueError("Boresight must be target-center or docking-axis")
+        if self.boresight == "docking-axis" and angle is None:
+            raise ValueError("A docking-axis boresight needs a field of view")
 
     def as_dict(self) -> dict:
-        """Return the declaration as a JSON-compatible dictionary."""
-        return asdict(self)
+        """Return the declaration as a JSON-compatible dictionary.
+
+        The default boresight is omitted, so older declarations keep their identity.
+        """
+        result = asdict(self)
+        if self.boresight == "target-center":
+            result.pop("boresight")
+        return result
 
 
 @dataclass(frozen=True)
@@ -74,15 +87,21 @@ class VisibilityGate:
 
     Inputs: ``geometry`` supplies the component boxes and the attachment
     patches, whose points are the fiducials; ``options`` is a
-    ``VisibilityOptions``. Raises TypeError for another geometry type and
+    ``VisibilityOptions``; ``docking_normals`` maps each chaser id to the outward
+    normal of its pad in the target body frame, and is used only by the
+    docking-axis boresight. Raises TypeError for another geometry type and
     ValueError when the geometry has fewer patches than the required count.
     """
 
-    def __init__(self, geometry, options=None):
+    def __init__(self, geometry, options, docking_normals):
         """Precompute the dilated boxes and the lifted fiducial points."""
         if not isinstance(geometry, SpacecraftGeometry):
             raise TypeError("Visibility requires an explicit SpacecraftGeometry")
-        self.options = VisibilityOptions() if options is None else options
+        self.options = options
+        self.docking_axes = {
+            key: -np.asarray(normal, dtype=float) / np.linalg.norm(normal)
+            for key, normal in docking_normals.items()
+        }
         if len(geometry.attachment_patches) < self.options.minimum_visible_fiducials:
             raise ValueError("Geometry declares fewer fiducials than visibility needs")
         self.boxes = tuple(
@@ -132,10 +151,10 @@ class VisibilityGate:
                 return False
         return True
 
-    def __call__(self, relative_position_m, target_rotation) -> VisibilityRecord:
+    def __call__(self, agent, relative_position_m, target_rotation) -> VisibilityRecord:
         """Return the visibility record of one chaser.
 
-        Inputs: ``relative_position_m`` is the chaser position relative to the
+        Inputs: ``agent`` is the chaser id; ``relative_position_m`` is the chaser position relative to the
         target centre of mass in the reference-orbit frame (m); ``target_rotation``
         is the 3x3 rotation from the body to that frame. Raises ValueError for a non-finite or wrongly
         shaped input.
@@ -150,7 +169,12 @@ class VisibilityGate:
         ):
             raise ValueError("Visibility needs a finite position and rotation")
         chaser = rotation.T @ position
-        distance = float(np.linalg.norm(chaser))
+        axis = (
+            self.docking_axes[agent]
+            if self.options.boresight == "docking-axis"
+            else -chaser
+        )
+        reach = float(np.linalg.norm(axis))
         angle = self.options.field_of_view_half_angle_rad
         cosine = None if angle is None else math.cos(float(angle))
         in_view, occluded, outside = [], 0, 0
@@ -162,9 +186,9 @@ class VisibilityGate:
             length = float(np.linalg.norm(sight))
             if (
                 cosine is not None
-                and distance > 0.0
+                and reach > 0.0
                 and length > 0.0
-                and float(sight @ -chaser) < cosine * length * distance
+                and float(sight @ axis) < cosine * length * reach
             ):
                 outside += 1
                 continue
