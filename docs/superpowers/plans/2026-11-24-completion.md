@@ -119,6 +119,8 @@ Files: `control/fallback/{refuge,plan,fuel,runtime}.py`, `mission/safety/{candid
 - [ ] Expand the renewal candidates: earlier renewal before the expiry margin, mixed staging/terminal successors and shorter-hold successors. Keep the first-refusal-continues selection.
 - [ ] Add a renewal-horizon monitor. When the remaining finite window falls below the proved renewal search time, preempt performance in favour of renewal.
 - [ ] Gate: the central-case adaptive/dynamic run reaches the terminal set for all 8 chasers. Record the zero-expiry, fuel and update count.
+  - On 2026-12-24 the central adaptive/dynamic run from 300 m (study v13) reached the terminal set with all eight chasers, in one process without a resume. It took 870 updates and 27,840 fleet holds, about 837 s of flight. All 6,952 native solves were accepted, fallback holds were flown only in update 0 (32 holds), no plan expired and the run recorded no failure event. The whole set entered before the deadline and stayed for the five required updates, with a proved position bound of at most 30.3 mm of the 40 mm limit. The smallest sampled center distance between chasers was 1.48 m (limit 1.3 m). An update took 14.4 s in the median and 38.5 s at most, 3.9 h in total, and every update missed physical time.
+  - The gate stays open. The computer was replaced during the contact stage, before the fuel bound was read out, and the record of the run was lost with its disk. The figures above were read from that record before the loss and cannot be checked again. The run has to be repeated and its record kept.
 
 ## W3 Contact, lock and handoff (L2, L3). Budget: 4 iterations
 
@@ -139,7 +141,7 @@ Files: `mission/attached/{assembly/model,propulsion,detumbling}.py`, `mission/at
 - [ ] Coupled attitude/nozzle allocation for approach and attached flight. Charge an enclosed delivered-force error as actuator uncertainty in admission.
 - [ ] Run detumbling → disposal burn → coast → the descending whole-set 120 km bracket in one `MissionLifecycle` record.
 - [ ] Gate: one closed record from 300 m release to entry for the central case.
-  - On 2026-12-24 a numerical deorbit from a state after detumbling needed three burns around apoapsis and 611 kg of 772 kg, and reached 120 km after 4.6 h. It carried no enclosure and no load proof. The proved version of the same stage is still running.
+  - On 2026-12-24 a numerical deorbit from a state after detumbling needed three burns around apoapsis and 611 kg of 772 kg, and reached 120 km after 4.6 h. It carried no enclosure and no load proof. The proved version of the same stage did not finish: it had descended to 371 km after 3.2 h of simulated flight, with 353 kg of fuel left and its perigee at 267 km, when the computer was replaced. Its record is lost.
 
 ## W5 Online execution (L7). Budget: 4 iterations
 
