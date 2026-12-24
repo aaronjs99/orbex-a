@@ -96,6 +96,12 @@ measurements and the storage of evidence. An update counts as a miss when it tak
 longer than the physical time that it covers. A faster message transfer, solver or
 median is not enough to establish the complete physical deadline.
 
+A faster optimizer alone cannot meet the deadline. In the central mission of 2026-12-24
+one IPOPT solve took 0.77 s in the median and 2.7 s at most, with eight solves running
+at the same time. The execution part alone took at least 3.3 s in every update, for
+about 0.96 s of flight. So the package adds no second optimizer for speed; the proofs
+are what would have to become faster.
+
 Each update also records how long the stored fallback plan still covers when the update
 starts. In the central mission of 2026-12-24 that time was longer than the wall time of
 the update in all 869 updates after the first. The smallest difference was 0.8 s (26.4 s
