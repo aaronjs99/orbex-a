@@ -2,7 +2,14 @@
 
 This guide states what a flight arc can and cannot reveal about the drag
 parameters, and how `orbexa-identifiability` computes the limit. The code is
-`scripts/estimation/membership/distinguishability.py`.
+`scripts/estimation/membership/distinguishability.py` for equal applied inputs and
+`nuisance.py` in the same folder for an uncertain actuator.
+
+The main result: the declared thruster bias is larger than the whole drag uncertainty. If
+the bias may drift every 0.24 s, one measurement record fits every drag candidate for the
+whole 836.6 s approach that was flown, so no estimator can guarantee to narrow the drag
+range there. For a bias that never changes, a numerical check gives the same answer, but it
+is not proved.
 
 ## Question
 
@@ -53,66 +60,122 @@ noise support:
 
 The range-proportional noise and the range bias are not used. Using them would
 only widen the ambiguity, so leaving them out keeps the claim conservative. The
-uncertain actuator gain and bias are also unused for the same reason.
+uncertain actuator gain and bias are left out here too. The next section uses the bias.
+
+## Bound with an uncertain actuator
+
+The study declares that the applied input of a hold may differ from the command by a
+bias of up to `0.2 m/rad^2` in each component, about `2.16e-7 m/s^2`. The whole-prior
+drag gap is smaller than this, so a bias can hide it. The proof below needs a bias that is
+constant for a persistence time and may then change. The command takes this time from the
+study: the holds that its estimator links in one window (8 holds, 0.24 s, for
+`linked-affine-window-v1`), or one hold for independent holds.
+
+Take two scenarios with the same start and the same commands. Scenario 1 has one pair of
+drag parameters and no bias. Scenario 2 has another pair, and in every persistence
+interval it has the constant bias that cancels the relative drag difference `w` at the
+middle of the interval. Then:
+
+- The target of scenario 2 drifts by `|d| <= g_t u(t)`, where `g_t` is the part of the
+  gap that comes from the target. Every chaser drifts with it.
+- The position relative to the target changes by at most `R(t) u(t)`. `R` has three
+  parts: the change of `w` within half an interval, seen in the rotating command frame; the
+  gravity curvature times `|d|` and the range; and the drag change that the drift causes.
+
+Range and bearing see only the small relative change. Satellite navigation (GNSS) sees
+the drift, but a position error of 1 m hides it. When both changes fit one half-width of
+the declared noise, the noise-free record of scenario 1 is admissible for every pair of the
+prior at once. The whole prior then survives that record, not only two candidates. All
+chasers share the same drift, so a larger fleet does not help. The sensor suite has no accelerometer and no absolute
+position of the target, either of which would break the argument.
+
+The curvature bound is `6 mu / r^4` for central gravity and `4569 J2 mu R^2 / r^6` for
+J2. The second follows from the gradient bound above, because each component of the J2
+gradient is harmonic. The radial speed that changes the density comes from the arc's
+perigee and apogee.
+
+## Bound for the captured assembly
+
+Drag forces add, so the drag parameter of the assembly is the mass-weighted mean of its
+members when they share one velocity. The prior is widest with full chaser tanks. On a
+coast there is no thrust and no bias to hide behind, and only GNSS observes the assembly.
+`--spacecraft` computes this case from the vehicle design. It covers a coast only; a burn
+adds an uncertain thrust that is not modelled here.
 
 ## Reading the output
 
 `prior_indistinguishable_horizon_s` is a duration up to which the proof holds
-for the whole prior. A shorter arc cannot give a guaranteed support
+for the whole prior with equal applied inputs. `compensated_horizon_s` is the same with
+the uncertain actuator. A shorter arc cannot give a guaranteed support
 contraction. `resolvable_gap_m_s2` is the smallest drag acceleration difference
-the bound does not hide after a given duration. A certificate with
+the first bound does not hide after a given duration. `assembly_coast` holds the
+assembly's prior, horizon and certificates. A certificate with
 `indistinguishable: false` proves nothing: it is not a proof of
 identifiability.
 
 ## Envisat study values
 
-Computed on 29 November 2026 from `config/envisat.yaml` and
-`config/nonlinear-study.json` at 128-bit precision.
-This is a computed bound, not a simulation result.
+Computed on 24 December 2026 from `config/envisat.yaml`,
+`config/nonlinear-study.json` and `config/spacecraft/envisat.json` at 128-bit precision.
+These are computed bounds, not simulation results.
 
-The whole-prior drag acceleration gap is at most `1.09e-7 m/s^2`.
+The whole-prior drag acceleration gap is at most `1.60e-7 m/s^2`, below the declared bias
+of `2.16e-7 m/s^2`.
 
-| Closest range (m) | Horizon (s) | Binding support |
+| Closest range (m) | Horizon, equal inputs (s) | Horizon, drifting bias (s) |
 |---|---|---|
-| 300 | 135.6 | range noise |
-| 30 | 135.6 | range noise |
-| 3 | 57.6 | bearing noise |
-| 0.3 | 18.2 | bearing noise |
+| 300 | 111.8 | 1657.9 |
+| 30 | 111.8 | 1657.9 |
+| 3 | 47.5 | 1090.4 |
+| 2.1 | 39.7 | 977.9 |
+| 0.3 | 15.0 | 464.4 |
 
-The four closed comparison arms span 21 s near 300 m, inside the 135.6 s
-horizon. The retained candidates there are a property of the declared sensors
-and arc, not of the estimator. The 66 s history is inside the horizon only if
-it stayed beyond about 4 m: the computed horizon is 66 s at a closest range of
-3.94 m. Its closest range was not checked here. Beyond about 17 m the range noise
-binds, and the horizon has its full 135.6 s. A guaranteed contraction
-needs an arc longer than the horizon at the range flown. The attached-flight
-and coast arcs last thousands of seconds; the bound does not hide the prior
-there (`resolvable_gap_m_s2` is `5.2e-9` after 600 s at long range, for the
-declared arc that the limits below qualify), so those arcs are where
-identification should be scheduled.
+The recorded central approach took 836.6 s and came no closer than 2.19 m to the target's
+centre of mass at a recorded update. The second horizon at 2.1 m is longer than that
+approach. After 836.6 s the relative change is at most 0.040 mm, where the smallest sensor
+half-width at 2.1 m is 0.063 mm, and the change that GNSS sees is at most 20 mm, where 1 m
+is hidden.
+
+Two numerical flights with separate equations illustrate the bound. They are not a part of
+the proof:
+
+- With a bias that changes every hold, opposite corners of the prior differ by 56 nm in
+  relative position and by 8.6 mm in drift after 836.6 s. The largest bias is
+  `8.6e-8 m/s^2`.
+- With one bias fixed in the command frame for the whole flight, a corner of the prior
+  differs from its middle by at most 0.046 mm after 836 s. A small initial offset lowers
+  this to 0.016 mm. The half-width at 2.19 m is 0.065 mm. The drag direction almost stands
+  still in the command frame, so one fixed bias can imitate it. After 2400 s the difference
+  is 2.2 mm, or 0.61 mm with the offset, and exceeds the half-width even at 300 m.
+
+For the assembly the horizon is 3372 s for a prior of 0.0092 to 0.0459 m²/kg. A coast
+shorter than about half an orbit cannot give a guaranteed contraction. The recorded coasts
+after capture last longer, so they are where identification should be scheduled.
 
 ## Limits
 
-- The bound compares trajectories from the same initial state and actuator
-  realisation. Unknown initial state and actuator errors make separation harder
-  and are not credited.
-- It gives a necessary arc duration, not a sufficient one.
+- The first bound compares trajectories from the same initial state and actuator
+  realisation. An unknown initial state makes separation harder and is not credited in
+  either bound.
+- The second bound needs a bias that may change after each persistence interval. The
+  estimator of the shipped study assumes one fixed affine actuator per chaser for the whole
+  flight, and the simulation has one. That case is not proved. With a persistence of 837 s
+  the bound gives only 62.8 s at 300 m, because it adds the change of the drag direction
+  and the rotation of the command frame instead of cancelling them.
+- Both give a necessary arc duration, not a sufficient one.
 - The held commands are taken as the same inertial acceleration in both cases.
   A command resolved in a frame that itself depends on drag is not modelled.
 - The radius interval, the semi-major-axis bound and the closest range are
   declarations of the caller. A trajectory outside them is not covered.
 - `orbexa-identifiability` takes the radius interval and the axis bound from the
-  configured orbit, the eccentricity prior and the relative position limit of
-  the study's plant. It omits J2, drag and relative velocity. In a numerical J2
-  coast of the Envisat target the osculating axis passes its bound after 160 s,
-  so the 600 s and 6000 s certificates assume an arc that this coast does not
-  stay in. A chaser moving 0.26 m/s faster along track than the target is outside
-  the axis bound from the start. The effect on the numbers is small: bounds wide
-  enough for that coast shorten the 135.6 s horizon to 135.4 s and leave
-  `resolvable_gap_m_s2` at `5.2e-9` after 600 s.
+  configured orbit, the eccentricity prior and the relative position limit of the
+  study's plant, and widens them by `--orbit-margin-m`, 30 km by default. In a numerical
+  J2 coast of the target for 4000 s the axis rose by 18 km, the perigee fell to 34 km below the
+  configured axis and the apogee rose to 42 km above it, all inside the default bounds. Longer
+  certificates assume that this stays so.
 
 ```bash
-orbexa-identifiability --config config/envisat.yaml --study config/nonlinear-study.json
+orbexa-identifiability --config config/envisat.yaml --study config/nonlinear-study.json --spacecraft config/spacecraft/envisat.json
 ```
 
 The command prints the record. By default it also writes the record to

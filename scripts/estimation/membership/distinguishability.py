@@ -18,6 +18,7 @@ The record measured from the midpoint of the two relative trajectories with
 zero noise is admissible for both when half the difference fits inside the
 range, bearing and GNSS noise supports. Larger declared supports only widen
 the ambiguity, so the relative range term and the range bias are left unused.
+``nuisance.py`` credits an uncertain actuator, which this module leaves out.
 
 Copyright: Aaron John Sabu
 """
@@ -115,24 +116,59 @@ class MeasurementAmbiguity:
             read("gnss_velocity_error_m_s"),
         )
 
-    def position_m(self, minimum_range_m) -> Fraction:
-        """Return the largest relative position difference one record can hide, m.
+    def relative_position_m(self, minimum_range_m) -> Fraction:
+        """Return the largest relative position difference range and bearing hide, m.
 
-        Half the difference must fit the range noise, the bearing noise at the
-        closest range and the GNSS position noise. The bearing condition is
-        ``d / (2 R - d / 2) <= beta``, from the chord bound on unit vectors.
+        Half the difference must fit the range noise and the bearing noise at the
+        closest range. The bearing condition is ``d / (2 R - d / 2) <= beta``, from
+        the chord bound on unit vectors.
         """
         beta = Fraction(repr(self.bearing_component_noise))
         closest = Fraction(repr(float(minimum_range_m)))
         return min(
             2 * Fraction(repr(self.range_noise_m)),
             2 * beta * closest / (1 + beta / 2),
-            2 * Fraction(repr(self.gnss_position_error_m)),
+        )
+
+    def absolute_position_m(self) -> Fraction:
+        """Return the largest absolute position difference GNSS hides, m."""
+        return 2 * Fraction(repr(self.gnss_position_error_m))
+
+    def position_m(self, minimum_range_m) -> Fraction:
+        """Return the largest relative position difference one record can hide, m.
+
+        Half the difference must fit the range, bearing and GNSS noise.
+        """
+        return min(
+            self.relative_position_m(minimum_range_m), self.absolute_position_m()
         )
 
     def velocity_m_s(self) -> Fraction:
         """Return the largest velocity difference the GNSS record can hide, m/s."""
         return 2 * Fraction(repr(self.gnss_velocity_error_m_s))
+
+
+class SatelliteNavigationAmbiguity(MeasurementAmbiguity):
+    """Noise supports of a single body that only satellite navigation observes."""
+
+    def relative_position_m(self, minimum_range_m) -> Fraction:
+        """Return the GNSS ambiguity (m); no range or bearing measurement exists."""
+        return self.absolute_position_m()
+
+
+def assembly_drag_prior(target, chaser, target_mass_kg, chasers_mass_kg):
+    """Return the drag parameter interval of the captured assembly, m^2/kg.
+
+    Drag forces add, so the parameter of the assembly is the mass-weighted mean of
+    its members when they share one velocity. Inputs: the two member intervals
+    (m^2/kg), the target mass and the summed chaser mass (kg).
+    """
+    weight = Fraction(chasers_mass_kg) / (
+        Fraction(target_mass_kg) + Fraction(chasers_mass_kg)
+    )
+    return tuple(
+        (1 - weight) * end(target) + weight * end(chaser) for end in (_lower, _upper)
+    )
 
 
 @dataclass(frozen=True)
@@ -161,6 +197,27 @@ class DistinguishabilityCertificate:
     def as_dict(self) -> dict:
         """Return the certificate as a JSON-compatible dictionary."""
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class ArcCoefficients:
+    """Arb bounds on one spacecraft's force field over an arc.
+
+    ``pressure`` (kg/m/s^2) bounds ``rho |v_air|^2 / 2``, so a drag parameter
+    difference times it bounds the acceleration difference. ``gravity_gain`` and
+    ``drag_gain`` (1/s^2) bound the change of gravity and drag with position, and
+    ``velocity_gain`` (1/s) the change of drag with velocity. ``airspeed`` (m/s)
+    bounds the speed relative to the air and to inertial space. ``rotation`` (rad/s)
+    is the air rotation rate and ``scale_height`` (m) its smallest scale height.
+    """
+
+    pressure: object
+    gravity_gain: object
+    drag_gain: object
+    velocity_gain: object
+    airspeed: object
+    rotation: object
+    scale_height: object
 
 
 class DragDistinguishability:
@@ -209,13 +266,10 @@ class DragDistinguishability:
         return arb(value.numerator) / arb(value.denominator)
 
     def _coefficients(self, arc: DragArc):
-        """Return Arb bounds ``(c, K_r, K_v)`` valid on the arc.
+        """Return the ``ArcCoefficients`` valid on the arc.
 
-        ``c`` (kg/m/s^2) bounds ``rho |v_air|^2 / 2`` so a drag parameter
-        difference times ``c`` bounds the acceleration difference. ``K_r``
-        (1/s^2) and ``K_v`` (1/s) are Lipschitz bounds of one spacecraft's
-        acceleration: central gravity ``2 mu / r^3``, the J2 gradient bound
-        ``102 |J2| mu R^2 / r^5``, and the drag terms from the density gradient,
+        The gravity gain is ``2 mu / r^3`` plus the J2 gradient bound
+        ``102 |J2| mu R^2 / r^5``. The drag gains come from the density gradient,
         the air rotation and the airspeed.
         """
         arb = self._arb()
@@ -251,22 +305,29 @@ class DragDistinguishability:
             * ball(arb, Fraction(model.gravity_reference_radius_m)) ** 2
             / low**5
         )
-        position_gain = gravity + sigma * (
-            pressure / heights[0] + density * airspeed * rotation
+        return ArcCoefficients(
+            pressure,
+            gravity,
+            sigma * (pressure / heights[0] + density * airspeed * rotation),
+            sigma * density * airspeed,
+            airspeed,
+            rotation,
+            heights[0],
         )
-        velocity_gain = sigma * density * airspeed
-        return pressure, position_gain, velocity_gain
 
     def _response(self, arc: DragArc, duration_s):
         """Return Arb bounds ``(u, u')`` of the unit-gap comparison solution.
 
         ``u`` (s^2) and ``u'`` (s) solve ``u'' = K_r u + K_v u' + 1`` from rest:
-        with ``s = sqrt(K_v^2 + 4 K_r)`` and roots ``p, m = (K_v +- s) / 2``,
+        with ``K_r`` the sum of the two position gains, ``K_v`` the velocity gain,
+        ``s = sqrt(K_v^2 + 4 K_r)`` and roots ``p, m = (K_v +- s) / 2``,
         ``u = ((p e^{m t} - m e^{p t}) / s - 1) / K_r`` and
         ``u' = (e^{p t} - e^{m t}) / s``.
         """
         arb = self._arb()
-        _, position_gain, velocity_gain = self._coefficients(arc)
+        field = self._coefficients(arc)
+        position_gain = field.gravity_gain + field.drag_gain
+        velocity_gain = field.velocity_gain
         time = self._ball(arb, Fraction(repr(float(duration_s))))
         spread = (velocity_gain**2 + 4 * position_gain).sqrt()
         plus, minus = (velocity_gain + spread) / 2, (velocity_gain - spread) / 2
@@ -288,7 +349,7 @@ class DragDistinguishability:
         )
         with self._precision():
             return _float_up(
-                self._coefficients(arc)[0] * self._ball(self._arb(), spread)
+                self._coefficients(arc).pressure * self._ball(self._arb(), spread)
             )
 
     def certificate(self, arc: DragArc, duration_s) -> DistinguishabilityCertificate:
