@@ -2,7 +2,7 @@
 
 `orbexa.mission.approach.physical.attitude` propagates the attitude of each finite chaser bus over a saved approach in physical seconds. Translation alone supplies no bus orientation or spin. This module starts the buses from declared attitudes, applies bounded external nozzle couples, retains the complete numerical attitude and actuator histories, and exposes the final physical states to the capture model.
 
-The Envisat mission uses a representative 130 kg initial wet bus of radius 0.55 m, with 30 kg dry mass and 100 kg initial propellant. Its constant initial wet inertia is 15.73 kg m² about each axis. These are declared vehicle-concept properties. The bus starts with zero inertial angular velocity and a body-frame rotation-vector offset `[0.4, -0.3, 0.2]` rad from its assigned mounting attitude. That offset has magnitude 0.5385 rad; alignment is simulated.
+The Envisat mission uses a representative 130 kg initial wet bus of radius 0.55 m, with 30 kg dry mass and 100 kg initial propellant. Its initial wet inertia is 15.73 kg m² about each axis. These are declared vehicle-concept properties. The bus starts with zero inertial angular velocity and a body-frame rotation-vector offset `[0.4, -0.3, 0.2]` rad from its assigned mounting attitude. That offset has magnitude 0.5385 rad; alignment is simulated.
 
 ## Reference and frames
 
@@ -21,7 +21,7 @@ Between saved target nodes, the module uses spherical linear interpolation (SLER
 
 ## Physical feedback and actuation
 
-Let `R` be the actual chaser-to-ECI matrix, `ω` its inertial angular velocity expressed in the actual chaser frame, and `J` its constant wet inertia. The transport matrix `A = RᵀR_d` maps desired-frame components into the actual chaser frame. The attitude error `e_R` is the axial vector of the skew matrix shown below, and the rate error `e_ω` compares actual spin against transported desired spin. The operator `vee` maps a skew matrix to its axial three-vector. The positive natural frequency `ν_c` and damping ratio `ζ` are controller settings, defaulting to 0.25 rad/s and 0.9.
+Let `R` be the actual chaser-to-ECI matrix, `ω` its inertial angular velocity expressed in the actual chaser frame, and `J` its initial wet inertia, which the controller always assumes. The transport matrix `A = RᵀR_d` maps desired-frame components into the actual chaser frame. The attitude error `e_R` is the axial vector of the skew matrix shown below, and the rate error `e_ω` compares actual spin against transported desired spin. The operator `vee` maps a skew matrix to its axial three-vector. The positive natural frequency `ν_c` and damping ratio `ζ` are controller settings, defaulting to 0.25 rad/s and 0.9.
 
 $$
 e_R=\tfrac12\operatorname{vee}(R_d^TR-R^TR_d),\qquad
@@ -65,7 +65,7 @@ The controller computes a new torque at every original approach sample and, betw
 
 The caller must provide a nonnegative translational propellant debit for every bus. It is reserved before attitude propagation and carried into capture with the attitude fuel debit. The complete runner can derive this allowance from authenticated held-input interval proofs, using the [per-hold bound](mission-lifecycle.md#held-command-propellant-bound). Insufficient installed fuel is rejected; exhaustion during tracking stops before the first unexecutable hold and returns a failed result with the common fleet prefix.
 
-Inertia remains the initial wet-bus inertia during this replay. The total mass debit, including translation and attitude propellant, is restricted to 2% of initial wet mass by default. Exceeding that scope fails before the next hold. This bounds the permitted mass-change fraction; it is not a proof that an unknown tank layout has the same fractional inertia error. Capture receives the remaining physical mass and spherical specific inertia. A larger-depletion or tank-resolved simulation requires a variable-inertia open-system attitude model.
+The translation fuel is an upper bound, and the time at which it is burned is not carried into this module. The bus mass during the approach is therefore known only between the initial wet mass and the mass after every fuel debit. The complete timeline is replayed at both ends of that range. In the first replay the bus has the wet inertia. In the second it has already lost the whole translation debit and the attitude fuel of the first replay, while the controller still assumes the wet inertia. Both replays must pass the final limits. The returned histories are those of the second replay, and the audit holds the bus records of the first under `wet_mass_buses`. Each replay uses a constant inertia. Two passing ends are not a proof for a mass that changes between them, and the spherical specific inertia is not a tank model. Capture receives the remaining physical mass and spherical specific inertia.
 
 Attitude and translation remain decoupled. The saved approach positions remain unchanged. The spherical bus envelope is orientation independent, and nozzles must lie inside it. The gripper is assumed stowed during approach; the attitude replay does not establish safe arm deployment or the swept geometry of extended appendages. Actual center-of-mass (COM) positions must separately satisfy the finite-body approach and capture gates.
 

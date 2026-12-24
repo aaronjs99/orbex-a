@@ -133,7 +133,8 @@ $$
 
 Here $g_0$ is standard gravity and $I_{sp}$ is specific impulse. Square roots
 and sums are rounded outward; applied-input means are insufficient for this
-bound. The installed-force, fuel and 2% constant-inertia gates remain binding.
+bound. The installed-force and fuel gates remain binding. The attitude replay runs
+at the initial wet mass and at the mass left after this debit.
 Without a journal accountant, `CompleteMissionRunner` uses one global allowance:
 the force $3m_0\bar\nu^2U$ over the whole approach. Here $U$ is
 `CompleteMissionOptions.input_component_bound` and $\bar\nu$ bounds the anomaly

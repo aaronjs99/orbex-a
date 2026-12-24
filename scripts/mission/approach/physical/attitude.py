@@ -188,7 +188,7 @@ class ChaserAttitudeOptions:
     """Tracking gains, time steps, pass gates and sample budget for the attitude replay.
 
     Inputs: times in s, natural frequency in rad/s, initial_misalignment_rotvec_rad
-    in rad, final error gates in rad and rad/s, and the mass-change fraction.
+    in rad, and final error gates in rad and rad/s.
     """
 
     control_period_s: float = 0.5
@@ -200,15 +200,14 @@ class ChaserAttitudeOptions:
     )
     max_final_orientation_error_rad: float = 0.01
     max_final_spin_error_rad_s: float = 1e-5
-    max_constant_inertia_mass_change_fraction: float = 0.02
     max_samples: int = 500000
 
     def __post_init__(self):
         """Validate the options and freeze the initial misalignment vector.
 
-        Raises ValueError unless the scalar options are positive, the mass-change
-        fraction is below one, max_samples is an integer of at least two, and the
-        initial misalignment rotation vector has norm below pi.
+        Raises ValueError unless the scalar options are positive, max_samples is an
+        integer of at least two, and the initial misalignment rotation vector has norm
+        below pi.
         """
         for name in (
             "control_period_s",
@@ -219,13 +218,6 @@ class ChaserAttitudeOptions:
             "max_final_spin_error_rad_s",
         ):
             object.__setattr__(self, name, positive(getattr(self, name), name))
-        fraction = positive(
-            self.max_constant_inertia_mass_change_fraction,
-            "Constant inertia mass fraction",
-        )
-        if fraction >= 1:
-            raise ValueError("Constant inertia mass fraction must be less than one")
-        object.__setattr__(self, "max_constant_inertia_mass_change_fraction", fraction)
         if (
             isinstance(self.max_samples, bool)
             or not isinstance(self.max_samples, int)
@@ -471,8 +463,7 @@ class ChaserAttitudeTracker:
     ):
         """RK4 quaternion/Euler propagation plus inertial impulse and work.
 
-        The applied body torque stays fixed over this hold. Inertia stays
-        constant under the documented small-depletion approximation. This
+        The applied body torque and the inertia stay fixed over this hold. This
         public kernel also permits independent replay of saved commands.
         """
         quaternion = finite_vector(quaternion, "Bus quaternion", 4)
@@ -528,13 +519,56 @@ class ChaserAttitudeTracker:
         initial_states: Mapping[str, ChaserAttitudeInitialState] | None = None,
         observation_callback=None,
     ) -> ChaserAttitudeResult:
-        """Track mounting frames over the complete saved approach timeline.
+        """Track mounting frames at the heaviest and the lightest possible bus mass.
 
-        The supplied translational allowance is debited once from available
-        fuel; it is not claimed to be a measured translation fuel history.
-        It must name every bus. Insufficient fuel or an exceeded constant-
-        inertia allowance stops before the unexecutable hold and returns a
-        failed result containing the common committed fleet prefix.
+        The buses burn an unknown part of the supplied allowance during the approach.
+        The timeline is therefore replayed twice with the same controller, which
+        assumes the initial wet inertia: once with buses of that inertia, and once with
+        buses that have already lost the whole translational allowance and the attitude
+        fuel of the first replay. Both replays must pass. The result is the second one,
+        whose mass matches the handed-off properties, and its audit keeps the bus
+        records of the first under ``wet_mass_buses``.
+        Inputs: ``translation_fuel_debit_kg`` names every bus. It is debited once from
+        the available fuel and is not a measured fuel history.
+        Outputs: a failed first replay is returned as it is. Insufficient fuel stops
+        before the unexecutable hold and returns the common committed fleet prefix.
+        """
+        wet = self._replay(
+            approach,
+            translation_fuel_debit_kg,
+            dict.fromkeys(translation_fuel_debit_kg, 0.0),
+            initial_states,
+            observation_callback,
+        )
+        if not wet.success:
+            return wet
+        light = self._replay(
+            approach,
+            translation_fuel_debit_kg,
+            {
+                key: value["translation_fuel_debit_kg"]
+                + value["attitude_fuel_consumed_kg"]
+                for key, value in wet.audit["buses"].items()
+            },
+            initial_states,
+            observation_callback,
+        )
+        light.audit["wet_mass_buses"] = wet.audit["buses"]
+        return light
+
+    def _replay(
+        self,
+        approach,
+        translation_fuel_debit_kg,
+        burned_mass_kg,
+        initial_states,
+        observation_callback,
+    ):
+        """Replay the approach with buses that are lighter than the controller assumes.
+
+        Inputs: ``burned_mass_kg`` is the constant mass (kg) missing from each bus; the
+        others are those of ``track``.
+        Outputs: ChaserAttitudeResult of this one replay.
         """
         reference = RecordedTargetAttitudeReference(approach)
         ids = list(approach.actual_trajectories)
@@ -582,15 +616,8 @@ class ChaserAttitudeTracker:
             (times >= reference.times_s[0]) & (times <= reference.times_s[-1])
         ]
         rotations, target_rates, target_acceleration = reference.sample(times)
-        properties, inertias, fuel, initial_fuel, translation, mounts, states = (
-            {},
-            {},
-            {},
-            {},
-            {},
-            {},
-            {},
-        )
+        properties, inertias, bodies, fuel, initial_fuel = {}, {}, {}, {}, {}
+        translation, mounts, states = {}, {}, {}
         histories, impulse, work, initial_momentum, initial_energy = {}, {}, {}, {}, {}
 
         def errors(key, index, quaternion, rate):
@@ -663,14 +690,10 @@ class ChaserAttitudeTracker:
                 raise ValueError(
                     f"{key}: translational fuel allowance exceeds installed fuel"
                 )
-            if (
-                debit / prop.mass_kg
-                > self.options.max_constant_inertia_mass_change_fraction
-            ):
-                raise ValueError(
-                    f"{key}: translational fuel debit exceeds the constant-inertia approximation scope"
-                )
             inertias[key] = physical_inertia(prop.mass_kg * prop.inertia_per_kg_m2)
+            bodies[key] = physical_inertia(
+                (prop.mass_kg - burned_mass_kg[key]) * prop.inertia_per_kg_m2
+            )
             fuel[key] = initial_fuel[key] = prop.fuel_kg - debit
             if initial_states is None:
                 initial = ChaserAttitudeInitialState(
@@ -694,10 +717,10 @@ class ChaserAttitudeTracker:
             )
             impulse[key], work[key] = np.zeros(3), 0.0
             initial_momentum[key] = (
-                _rotation(states[key][0]) @ inertias[key] @ states[key][1]
+                _rotation(states[key][0]) @ bodies[key] @ states[key][1]
             )
             initial_energy[key] = float(
-                states[key][1] @ inertias[key] @ states[key][1] / 2
+                states[key][1] @ bodies[key] @ states[key][1] / 2
             )
             histories[key] = {
                 name: []
@@ -812,13 +835,6 @@ class ChaserAttitudeTracker:
                 if used > fuel[key] + 1e-14:
                     message = f"{key}: insufficient_attitude_propellant"
                     break
-                debit = translation[key] + initial_fuel[key] - fuel[key] + used
-                if (
-                    debit / properties[key].mass_kg
-                    > self.options.max_constant_inertia_mass_change_fraction
-                ):
-                    message = f"{key}: constant_inertia_mass_change_scope_exceeded"
-                    break
             if message != "approach_attitude_tracking_completed":
                 break
             for key in ids:
@@ -838,7 +854,7 @@ class ChaserAttitudeTracker:
                 )
                 q, omega, delta_impulse, delta_work = self.advance_held_torque(
                     *states[key],
-                    inertias[key],
+                    bodies[key],
                     allocation["torque_body_nm"],
                     hold,
                     max_step_s=self.options.max_integration_step_s,
@@ -870,7 +886,7 @@ class ChaserAttitudeTracker:
         for key in ids:
             q, omega = states[key]
             history = histories[key]
-            final_energy = float(omega @ inertias[key] @ omega / 2)
+            final_energy = float(omega @ bodies[key] @ omega / 2)
             consumed = initial_fuel[key] - fuel[key]
             integrated_flow = float(
                 np.dot(history["fuel_flow_kg_s"], np.diff(times[:committed]))
@@ -892,7 +908,8 @@ class ChaserAttitudeTracker:
                 "attitude_fuel_consumed_kg": consumed,
                 "fuel_remaining_kg": float(fuel[key]),
                 "initial_wet_mass_kg": float(properties[key].mass_kg),
-                "inertia_body_kg_m2": inertias[key].tolist(),
+                "inertia_body_kg_m2": bodies[key].tolist(),
+                "controller_inertia_body_kg_m2": inertias[key].tolist(),
                 "total_mass_debit_fraction": float(
                     (translation[key] + consumed) / properties[key].mass_kg
                 ),
@@ -900,7 +917,7 @@ class ChaserAttitudeTracker:
                 "angular_impulse_eci_nm_s": impulse[key].tolist(),
                 "angular_momentum_balance_residual_kg_m2_s": float(
                     np.linalg.norm(
-                        _rotation(q) @ inertias[key] @ omega
+                        _rotation(q) @ bodies[key] @ omega
                         - initial_momentum[key]
                         - impulse[key]
                     )
@@ -931,7 +948,7 @@ class ChaserAttitudeTracker:
             message = "final_chaser_attitude_or_spin_gate_failed"
         assumptions = (
             "decoupled rotational replay; saved translational trajectory is not recomputed with attitude or fuel dynamics",
-            "constant initial wet-bus inertia; total mass debit is bounded by the configured small-depletion fraction",
+            "constant bus inertia in each replay; the heaviest and the lightest possible bus are both replayed, a mass that changes between them is not",
             (
                 "injected target and bus attitude/rate observations; actual replay states and physical final gates remain distinct"
                 if observation_callback
@@ -960,15 +977,12 @@ class ChaserAttitudeTracker:
             "observation_scope": "injected target/bus observations used by held feedback"
             if observation_callback
             else "exact bus feedback and recorded target reference",
-            "inertia_model": "constant initial wet-bus inertia with enforced maximum total mass debit",
+            "inertia_model": "constant bus inertia at the initial wet mass and at the mass after every fuel debit; controller assumes the wet inertia",
             "max_final_orientation_error_rad": float(
                 self.options.max_final_orientation_error_rad
             ),
             "max_final_spin_error_rad_s": float(
                 self.options.max_final_spin_error_rad_s
-            ),
-            "max_constant_inertia_mass_change_fraction": float(
-                self.options.max_constant_inertia_mass_change_fraction
             ),
             "approach_node_indices": np.searchsorted(
                 times[:committed],
