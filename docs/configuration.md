@@ -222,7 +222,8 @@ then keeps the refusal as its result, so start the corrected study in a new dire
     "entry_interface_altitude_m": 120000,
     "control_step_s": 2,
     "coast_sample_step_s": 30,
-    "max_burn_s": 7200,
+    "max_burn_s": 21600,
+    "burn_window_half_angle_rad": 0.8,
     "max_coast_orbits": 2
   }
 }
