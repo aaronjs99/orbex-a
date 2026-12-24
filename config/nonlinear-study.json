@@ -1,6 +1,6 @@
 {
   "schema": "orbexa.nonlinear-study.v1",
-  "study_id": "nonlinear-envisat-2026-12-24-v13",
+  "study_id": "nonlinear-envisat-2026-12-24-v14",
   "options": {
     "release_distance_m": 300.0,
     "release_pitch_m": 1.8,
@@ -90,7 +90,8 @@
     "completion": {
       "deorbit": {
         "control_step_s": 2.0,
-        "max_burn_s": 7200.0,
+        "max_burn_s": 21600.0,
+        "burn_window_half_angle_rad": 0.8,
         "entry_interface_altitude_m": 120000.0,
         "coast_sample_step_s": 30.0,
         "target_perigee_altitude_m": 80000.0,

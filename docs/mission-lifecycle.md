@@ -366,6 +366,16 @@ around apoapsis; it is off by default. The Cartesian state, variable mass,
 attitude, force allocation, fuel, and actual perigee are integrated through the
 finite burn. No impulsive orbital velocity reset is used.
 
+The Envisat study uses an arc of 0.8 rad on each side of apoapsis and a `max_burn_s`
+of 21600 s, which includes the unpowered arcs. The locked assembly weighs about
+8.8 t and gets about 440 N of thrust. One continuous burn would last more than
+4800 s and would push for much of that time far from apoapsis. From the state after
+detumbling, the planner predicts that such a burn meets the 10% fuel reserve before
+it reaches the target perigee, so it refuses the maneuver. With the arc, a numerical
+flight from the same state needed three passes and 611 kg of the 772 kg on board,
+and reached the entry interface after 4.6 h. That flight had no interval enclosure
+and no attachment-load proof.
+
 `DeorbitOptions` declares the other limits of the stage. The stage refuses a start
 with a body rate above `max_initial_rate_rad_s`, 0.00005 rad/s by default. During
 pointing and burn it fails when the body rate exceeds `max_body_rate_rad_s`,
