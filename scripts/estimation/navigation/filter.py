@@ -104,19 +104,18 @@ class BoundedNavigationFilter:
             raise ValueError(
                 "Initial target angular velocity requires a three-state body-rate box"
             )
-        if initial_target_rate_box is not None:
-            if (
-                _sqrt_upper(
-                    sum(
-                        max(abs(lo), abs(hi)) ** 2
-                        for lo, hi in zip(self.omega.lower, self.omega.upper)
-                    )
+        if initial_target_rate_box is not None and (
+            _sqrt_upper(
+                sum(
+                    max(abs(lo), abs(hi)) ** 2
+                    for lo, hi in zip(self.omega.lower, self.omega.upper)
                 )
-                > self.rate_bound
-            ):
-                raise ValueError(
-                    "Initial target body-rate box exceeds the declared norm bound"
-                )
+            )
+            > self.rate_bound
+        ):
+            raise ValueError(
+                "Initial target body-rate box exceeds the declared norm bound"
+            )
         self.history = deque(maxlen=int(history_length))
         self._acceleration_moments = {}
         self.position_observations = {

@@ -40,7 +40,7 @@ class ApoapsisBurnWindow:
         if isinstance(self.minimum_eccentricity, (bool, np.bool_)) or not isinstance(
             self.minimum_eccentricity, Real
         ):
-            raise ValueError("Circular-orbit threshold must be a finite real value")
+            raise ValueError("Circular-orbit threshold must be a finite real value")  # noqa: TRY004 - refused input is a ValueError
         value = float(self.minimum_eccentricity)
         if not math.isfinite(value) or not 0 < value < 1:
             raise ValueError(

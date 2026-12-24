@@ -655,7 +655,7 @@ class OrbitalHoldProofService:
         """Reprove complete saved evidence; status flags/digests alone cannot pass."""
         saved = evidence.as_dict() if type(evidence) is OrbitalHeldFlow else evidence
         if not isinstance(saved, dict):
-            raise ValueError(
+            raise ValueError(  # noqa: TRY004 - refused input is a ValueError
                 "A complete supported orbital hold evidence record is required"
             )
         expected_keys = {

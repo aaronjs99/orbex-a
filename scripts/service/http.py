@@ -161,7 +161,7 @@ class _LiveHandler(BaseHTTPRequestHandler):
         except (UnicodeError, json.JSONDecodeError) as error:
             raise ValueError("Malformed JSON request") from error
         if not isinstance(value, dict):
-            raise ValueError("JSON request must be an object")
+            raise ValueError("JSON request must be an object")  # noqa: TRY004 - refused input is a ValueError
         return value
 
     def do_OPTIONS(self):
@@ -273,7 +273,7 @@ class _LiveHandler(BaseHTTPRequestHandler):
                 )
             value = envelope["payload"]
             if not isinstance(value, dict):
-                raise ValueError("Command payload must be a JSON object")
+                raise ValueError("Command payload must be a JSON object")  # noqa: TRY004 - refused input is a ValueError
             if self.path == "/run":
                 return self._reply(
                     202, self.server.service.start(LiveParameters.from_dict(value))

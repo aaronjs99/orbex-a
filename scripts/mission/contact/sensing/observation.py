@@ -97,7 +97,7 @@ class ContactSetConditioner:
         fleet or clock check, the encoders do not name the fleet, or the result
         excludes `representative`."""
         if not isinstance(support, ContactObservationBounds):
-            raise ValueError(
+            raise ValueError(  # noqa: TRY004 - refused input is a ValueError
                 "Contact conditioning requires explicit typed observation supports"
             )
         expected_time = (

@@ -65,7 +65,7 @@ class _ClosedZstdReader(io.RawIOBase):
             ``ZSTD_WINDOW_BYTES`` or uses a dictionary. The file is closed on failure.
         """
         super().__init__()
-        self._raw = Path(path).open("rb")
+        self._raw = Path(path).open("rb")  # noqa: SIM115 - the object owns the file and closes it
         self._pending, self._offset, self._finished = b"", 0, False
         try:
             zstd = _zstandard()
@@ -321,7 +321,7 @@ class NonlinearProofArchive:
                 "event_flush": "FLUSH_BLOCK",
             }
         else:
-            self.stream = gzip.open(self.path, "xt", encoding="utf-8", compresslevel=3)
+            self.stream = gzip.open(self.path, "xt", encoding="utf-8", compresslevel=3)  # noqa: SIM115 - the object owns the file and closes it
         self.entries = self.holds = 0
         self.kinds, self.closed = {}, False
         self._rolling = hashlib.sha256()

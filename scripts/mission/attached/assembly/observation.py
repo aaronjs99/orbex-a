@@ -86,7 +86,7 @@ class BoundedAssemblyObserver:
         """
         self.support = support or AssemblySensorBounds()
         if not isinstance(self.support, AssemblySensorBounds):
-            raise ValueError(
+            raise ValueError(  # noqa: TRY004 - refused input is a ValueError
                 "Assembly observer requires typed deterministic sensor supports"
             )
         self.calls = self.outage_calls = 0

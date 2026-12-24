@@ -418,10 +418,10 @@ class LifecycleDataset:
                 and "surface_anchor_body_m" in gate
             }
         if not isinstance(surface_contacts, Mapping):
-            raise ValueError("Surface contact records must be keyed by chaser")
+            raise ValueError("Surface contact records must be keyed by chaser")  # noqa: TRY004 - refused input is a ValueError
         for contact in surface_contacts.values():
             if not isinstance(contact, Mapping):
-                raise ValueError(
+                raise ValueError(  # noqa: TRY004 - refused input is a ValueError
                     "Each surface contact requires its recorded target-body point"
                 )
             point = np.asarray(contact.get("surface_point_body_m"), dtype=float)
@@ -770,7 +770,7 @@ class LifecycleRenderer:
                     mp4 = self.output_dir / "mission-lifecycle.mp4"
                     encoded.replace(mp4)
                     artifacts["mp4"] = mp4
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - a missing encoder must not lose the other figures
                 self.skipped_artifacts["mission-lifecycle.mp4"] = (
                     f"{type(error).__name__}: {error}"
                 )

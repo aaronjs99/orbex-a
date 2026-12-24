@@ -23,7 +23,7 @@ SOURCE_SHA256 = file_digest(__file__)
 def _exact(value: Any) -> Fraction:
     """Interpret floats as their exact binary rational, strings as rationals."""
     if isinstance(value, bool):
-        raise ValueError("Boolean values are not numerical bounds")
+        raise ValueError("Boolean values are not numerical bounds")  # noqa: TRY004 - refused input is a ValueError
     if isinstance(value, Fraction):
         return value
     if isinstance(value, Integral):

@@ -85,7 +85,7 @@ def _bounds_list(
     result = []
     for index, bound in enumerate(bounds):
         if not isinstance(bound, dict):
-            raise ValueError(f"{name}[{index}] must be a bound mapping")
+            raise ValueError(f"{name}[{index}] must be a bound mapping")  # noqa: TRY004 - refused input is a ValueError
         if unknown := sorted(set(bound) - {"lower", "upper"}):
             raise ValueError(f"{name}[{index}] has unknown sides: {unknown}")
         low, high = bound.get("lower"), bound.get("upper")
@@ -245,9 +245,9 @@ class MPCConfig:
         ):
             raise ValueError("mpc.min_chaser_separation must be finite and positive")
         if not isinstance(self.terminal_cost_enabled, bool):
-            raise ValueError("mpc.terminal_cost_enabled must be a boolean")
+            raise ValueError("mpc.terminal_cost_enabled must be a boolean")  # noqa: TRY004 - refused input is a ValueError
         if not isinstance(self.reference_preview_enabled, bool):
-            raise ValueError("mpc.reference_preview_enabled must be a boolean")
+            raise ValueError("mpc.reference_preview_enabled must be a boolean")  # noqa: TRY004 - refused input is a ValueError
         if (
             not isinstance(self.terminal_dwell_updates, int)
             or isinstance(self.terminal_dwell_updates, bool)
@@ -393,7 +393,7 @@ class TubeMPCConfig:
         negative or not finite.
         """
         if not isinstance(self.run_tube, bool):
-            raise ValueError("tube.run_tube must be a boolean")
+            raise ValueError("tube.run_tube must be a boolean")  # noqa: TRY004 - refused input is a ValueError
         for name in ("bandwidth_0", "sliding_gains", "boundary_layer_0"):
             value = _finite_vector(getattr(self, name), f"tube.{name}", 3)
             if np.any(value <= 0):
@@ -496,7 +496,7 @@ class SolverConfig:
         gekko_memory_exponent and composite_geometry_mode, whose errors propagate.
         """
         if not isinstance(self.remote, bool) or not isinstance(self.disp, bool):
-            raise ValueError("solver.remote and solver.disp must be booleans")
+            raise ValueError("solver.remote and solver.disp must be booleans")  # noqa: TRY004 - refused input is a ValueError
         _positive_integer(self.max_iter, "solver.max_iter")
         gekko_memory_exponent(self.max_memory)
         composite_geometry_mode(self.composite_geometry_mode)

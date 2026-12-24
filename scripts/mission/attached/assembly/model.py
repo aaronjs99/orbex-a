@@ -32,7 +32,7 @@ def finite_scalar(value: float, name: str) -> float:
     must not leave a nonnumeric object inside an otherwise validated model.
     """
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
-        raise ValueError(f"{name} must be a finite real numeric scalar")
+        raise ValueError(f"{name} must be a finite real numeric scalar")  # noqa: TRY004 - refused input is a ValueError
     try:
         value = float(value)
     except (ValueError, OverflowError) as error:
