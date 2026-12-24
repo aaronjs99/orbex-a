@@ -245,6 +245,19 @@ complete. Leave `deorbit.burn_force_n` out, because the throttle planner selects
 the burn force. Keep `detumbling.control_step_s` and `deorbit.control_step_s` at
 or below 12.8 s, the longest hold whose attachment loads can be proved.
 
+An optional `sensing` object declares the sensors that observe the captured assembly in
+detumbling and disposal. Its fields are those of `AssemblySensorBounds`: the largest
+rate, attitude, position and velocity errors, and `outages_s`. Each outage is a pair of
+start and end times in seconds after the first observation of the assembly. During an
+outage no chaser delivers a measurement:
+
+```json
+{"sensing": {"outages_s": [[20, 30], [300, 420]]}}
+```
+
+Without this object each stage uses the default error bounds and has no outage.
+[Attached flight](attached-flight.md) explains what the controller uses in an outage.
+
 Disposal ends when the assembly passes the entry-interface altitude on its way down.
 It does not establish atmospheric breakup, demise or a safe ground footprint. A
 different target also needs valid patches, mass/inertia and load capacities; selecting

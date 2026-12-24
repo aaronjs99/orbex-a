@@ -11,6 +11,10 @@ from dataclasses import asdict, dataclass, field, is_dataclass
 from pathlib import Path
 
 from orbexa.common.io.data import save_data
+from orbexa.mission.attached.assembly.observation import (
+    AssemblySensorBounds,
+    BoundedAssemblyObserver,
+)
 from orbexa.mission.attached.detumbling import DetumblingResult, DetumblingSimulator
 from orbexa.mission.attached.disposal.simulator import (
     DeorbitResult,
@@ -101,12 +105,18 @@ class MissionLifecycle:
         detumbling: DetumblingSimulator | None = None,
         deorbit: DeorbitSimulator | None = None,
         propulsion_factory: Callable | None = None,
+        sensing: AssemblySensorBounds | None = None,
     ):
-        """Store the stage models, using defaults for those not supplied."""
+        """Store the stage models, using defaults for those not supplied.
+
+        ``sensing`` declares the sensors that observe the assembly in detumbling and in
+        the deorbit. Without it each stage creates its own default observer.
+        """
         self.capture = capture or CaptureModel()
         self.detumbling = detumbling or DetumblingSimulator()
         self.deorbit = deorbit or DeorbitSimulator()
         self.propulsion_factory = propulsion_factory or ThrusterSystem.for_assembly
+        self.sensing = sensing
 
     def configuration(self):
         """Return the options and policies of each stage as a dict.
@@ -144,6 +154,8 @@ class MissionLifecycle:
                 "pointing_policy": policy(self.deorbit.pointing_policy),
             },
         }
+        if self.sensing is not None:
+            configuration["assembly_sensing"] = self.sensing.as_dict()
         if self.deorbit.burn_axis_planner is not None:
             configuration["deorbit"]["burn_axis_planner"] = policy(
                 self.deorbit.burn_axis_planner
@@ -249,10 +261,13 @@ class MissionLifecycle:
                 configuration=configuration,
                 failure=failure("propulsion_setup", error),
             )
+        observer = (
+            None if self.sensing is None else BoundedAssemblyObserver(self.sensing)
+        )
         detumbling = None
         try:
             detumbling = self.detumbling.run(
-                attachment.assembly, attachment.state, propulsion
+                attachment.assembly, attachment.state, propulsion, observer=observer
             )
             loads = attachment.assembly.attachment_history_audit(
                 propulsion, detumbling.controls, detumbling.history
@@ -300,7 +315,10 @@ class MissionLifecycle:
         deorbit = None
         try:
             deorbit = self.deorbit.run(
-                attachment.assembly, detumbling.final_state, propulsion
+                attachment.assembly,
+                detumbling.final_state,
+                propulsion,
+                observer=observer,
             )
             loads = attachment.assembly.attachment_history_audit(
                 propulsion, deorbit.controls, deorbit.history

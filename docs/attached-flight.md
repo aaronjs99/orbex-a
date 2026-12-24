@@ -99,6 +99,28 @@ finite capture. The simulators also accept an assembly without one, given as one
 state. Its dwell then uses only the ends of each interval, and its entry
 uses an event root of one trajectory. Neither is a whole-set proof.
 
+## Fly through sensor gaps
+
+The observer intersects each measurement with the state set that the proved motion
+carries. A chaser without a measurement narrows nothing. When no chaser delivers one,
+the set stays as the motion left it: it still contains every possible state, but it
+grows until the next measurement. The feedback uses the center of that set. The rate
+and dwell tests keep using the whole set, so a gap can delay the end of detumbling but
+cannot make it pass early.
+
+`completion.sensing.outages_s` declares such gaps for a study
+([configuration](configuration.md)). The record of each observation keeps the number of
+updates that had no measurement.
+
+Detumbling was repeated on 2026-12-24 from the recorded capture of the central mission,
+with gaps of 10, 60 and 120 s. 192 of 614 observations had no measurement. Detumbling
+took 614 s with and without the gaps, and used 1.2016 kg of fuel in both cases. In the
+longest gap the largest position half-width grew from 1.4 to 40 m and the largest rate
+half-width from 1.9e-5 to 5.5e-4 rad/s. Both were back at the level of the run without
+gaps at the first measurement after it. The true state was inside the set at all 615
+recorded samples. This is one capture and one set of gaps; a disposal with gaps was not
+run.
+
 ## Keep the orbital sweep directed
 
 Let $P_0,V_0$ be the initial inertial position and velocity boxes, $h$ the held
