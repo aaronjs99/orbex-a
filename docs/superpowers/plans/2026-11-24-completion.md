@@ -132,8 +132,11 @@ Files: `mission/lifecycle/nonlinear/{boundary,coordinator}.py`, `mission/contact
 - [x] Carry the remaining tube, fuel and clock uncertainty through the contact chart. No separate re-sampling. The attitude fuel use stays a replayed value until issue 50 bounds it.
 - [x] Close the rigid-lock impulse certificate: bound the momentum jump and the pad load over the lock transition interval.
 - [x] Record the assembly mass and inertia after each of the eight engagements. The coupled contact flow carries each bus's own mass and inertia, and one joint lock makes all joints rigid.
-- [ ] Gate: eight certified attachments start from L1's run endpoint.
-  - On 2026-12-24 the saved arrival of the 45 m run above was completed outside the study runner, with newer code and the fuel accounting of its own journal. All eight chasers were fully bonded within 12 s, the finite lock was admitted, and detumbling ended with a proved dwell. A replay of an earlier arrival gave the same outcome, with at most 65% of the 0.01 m/s contact speed limit and 80% of the 0.1 m latch length. The gate stays open: the run was not the 300 m case and the completion was not part of its record.
+- [x] Gate: eight certified attachments start from L1's run endpoint.
+  - Closed on 2026-12-24 from the endpoint of the 300 m run that closed W2. A copy of that run was resumed after its last update, with the run's own source and hold record. Contact began about 7 s after arrival. All eight chasers were bonded and the finite lock was admitted 12.7 s after arrival. The proved bounds are at most 6.5 mm/s of the 10 mm/s contact speed limit and 79.6 mm of the 100 mm latch length.
+  - Detumbling from this lock took 614 s and 1.2 kg of fuel. The rate fell from 0.042 rad/s to 5.2e-6 rad/s and stayed below 1e-5 rad/s for the required 30 s, proved for the whole state set. The attachment loads stayed within the declared pad capacity.
+  - The copy was stopped before the deorbit. The original run computes the same stages itself, but writes their record only when the deorbit ends, so one closed record is still the W4 gate.
+  - On 2026-12-24 the saved arrival of the 45 m run above was completed outside the study runner, with newer code and the fuel accounting of its own journal. All eight chasers were fully bonded within 12 s, the finite lock was admitted, and detumbling ended with a proved dwell. A replay of an earlier arrival gave the same outcome, with at most 65% of the 0.01 m/s contact speed limit and 80% of the 0.1 m latch length. It did not close the gate: the run was not the 300 m case and the completion was not part of its record.
 
 ## W4 Attached flight to entry (L4–L6). Budget: 3 iterations
 
