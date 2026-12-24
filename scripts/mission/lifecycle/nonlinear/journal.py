@@ -15,7 +15,7 @@ from itertools import combinations, zip_longest
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
-from orbexa.common.serialization import digest, plain
+from orbexa.common.serialization import digest, fingerprint, plain
 from orbexa.control.fallback.refuge import fingerprint as exact_fingerprint
 from orbexa.evidence.records.archive import (
     HOLD_INDEX_SCHEMA,
@@ -192,87 +192,119 @@ def verify_nonlinear_timeline(approach, *, binding):
     return NonlinearJournalTimeline(ids, start, end, samples)
 
 
-def verified_nonlinear_holds(approach, *, binding, timeline, body_radii):
-    """Yield each journal hold after authenticating it in order.
+class HoldJournalAuthenticator:
+    """Checks of every hold of one bound journal against the saved approach.
 
-    Per hold it checks the contiguous exact clock, decision identity and
-    uniqueness, committed admission, actuator, sensor and navigation status,
-    fleet-wide identities, nonnegative fuel, matching geometry admission with
-    whole-hold component and peer separation coverage, finite bus radii at least
-    ``body_radii``, the command source and, for performance holds, the flow
-    identities. Delivered endpoints must equal the saved trajectory samples.
-    Failing a check raises ValueError when the generator reaches that hold; the
-    journal must also end exactly at the timeline end with every sample used.
-
-    Inputs:
-        approach: recorded approach result.
-        binding: NonlinearJournalBinding.
-        timeline: result of ``verify_nonlinear_timeline``.
-        body_radii: required minimum bus radius per chaser (m).
+    A failed check raises ValueError.
     """
-    metadata, ids = approach.metadata, timeline.ids
-    start, end, samples = timeline.start, timeline.end, timeline.samples
-    q, sample_index, decision_ids = start, 1, set()
-    model_bounds = metadata["nonlinear_physical_bounds"]
-    component_ids = tuple(
-        value["id"] for value in approach.target["geometry"]["components"]
-    )
-    expected_separations = {
-        ("target_component", key, component)
-        for key in ids
-        for component in component_ids
-    }
-    expected_separations.update(
-        ("peer", *sorted(pair)) for pair in combinations(ids, 2)
-    )
-    expected_target_id = dict(model_bounds)
-    for key in (
-        "sigma_chaser",
-        "relative_position_limit_m",
-        "relative_velocity_limit_m_per_rad",
-    ):
-        expected_target_id.pop(key)
-    from orbexa.common.serialization import fingerprint
 
-    target_id = fingerprint(expected_target_id)
-    _require(
-        any(
-            binding.sensor_id in row.get("sensor_fingerprints", ())
-            for row in metadata["navigation_history"]
-        ),
-        "journal sensor source was never accepted by navigation",
-    )
-    for row in binding.records:
-        q0, q1 = exact(row["exact_start"]), exact(row["exact_end"])
-        decision, commit = row["decision"], row["runtime_commit"]
-        h = exact(decision["hold_width"])
+    def __init__(self, approach, binding, timeline, body_radii):
+        """Derive the bodies, separations and target model that each hold must cover.
+
+        Inputs:
+            approach: recorded approach result.
+            binding: NonlinearJournalBinding.
+            timeline: result of ``verify_nonlinear_timeline``.
+            body_radii: required minimum bus radius per chaser (m).
+        """
+        self.approach, self.binding = approach, binding
+        self.timeline, self.body_radii = timeline, body_radii
+        self.component_ids = tuple(
+            value["id"] for value in approach.target["geometry"]["components"]
+        )
+        self.separations = {
+            ("target_component", key, component)
+            for key in timeline.ids
+            for component in self.component_ids
+        }
+        self.separations.update(
+            ("peer", *sorted(pair)) for pair in combinations(timeline.ids, 2)
+        )
+        target_model = dict(approach.metadata["nonlinear_physical_bounds"])
+        for key in (
+            "sigma_chaser",
+            "relative_position_limit_m",
+            "relative_velocity_limit_m_per_rad",
+        ):
+            target_model.pop(key)
+        self.target_id = fingerprint(target_model)
+        self.decision_ids = set()
+
+    def holds(self):
+        """Yield each authenticated hold in order.
+
+        A check runs when the generator reaches its hold. The journal must end exactly
+        at the timeline end with every saved sample used.
+        """
         _require(
-            q0 == q
+            any(
+                self.binding.sensor_id in row.get("sensor_fingerprints", ())
+                for row in self.approach.metadata["navigation_history"]
+            ),
+            "journal sensor source was never accepted by navigation",
+        )
+        q, sample_index = self.timeline.start, 1
+        for row in self.binding.records:
+            end = self._check_clock(row, q)
+            self._check_decision(row, end)
+            self._check_geometry(row["decision"]["geometry"], q, end)
+            self._check_source(row)
+            boxes = {
+                key: _box(value, 3) for key, value in row["decision"]["applied_inputs"]
+            }
+            actual = _pairs(
+                row["actual_input_at_start"],
+                self.timeline.ids,
+                "delivered actuator input",
+            )
+            sample_index = self._match_sample(row, end, sample_index)
+            yield AuthenticatedNonlinearHold(q, end, boxes, actual)
+            q = end
+        _require(
+            q == self.timeline.end and sample_index == len(self.timeline.samples),
+            "full journal does not cover every saved actual endpoint",
+        )
+
+    def _check_clock(self, row, start):
+        """Return the exact end of a hold that begins at ``start``."""
+        q0, q1 = exact(row["exact_start"]), exact(row["exact_end"])
+        h = exact(row["decision"]["hold_width"])
+        _require(
+            q0 == start
             and q1 == q0 + h
             and h > 0
-            and q1 <= end
-            and exact(decision["start"]) == q0,
+            and q1 <= self.timeline.end
+            and exact(row["decision"]["start"]) == q0,
             "full journal is not the complete exact contiguous shared clock",
+        )
+        return q1
+
+    def _check_decision(self, row, end):
+        """Check that one new, unchanged fleet decision was committed for the hold."""
+        decision, commit, ids = (
+            row["decision"],
+            row["runtime_commit"],
+            self.timeline.ids,
         )
         identity = _identity(decision["identity"], "fleet decision")
         _require(
-            identity not in decision_ids
+            identity not in self.decision_ids
             and identity
             == exact_fingerprint(
                 {key: value for key, value in decision.items() if key != "identity"}
             ),
             "decision identity changed or repeated",
         )
-        decision_ids.add(identity)
+        self.decision_ids.add(identity)
         _require(
             commit.get("status") in ("COMMITTED", "FINITE_SAFE_WINDOW_ENDED")
-            and exact(commit["exact_end"]) == q1
+            and exact(commit["exact_end"]) == end
             and digest(commit["decision"]) == digest(decision),
             "hold lacks its matching committed fleet admission",
         )
         _require(
-            row["actuator_realization_id"] == binding.actuator_id
-            and row["sensor_profile_id"] == binding.sensor_id
+            row["actuator_realization_id"] == self.binding.actuator_id
+            and row["sensor_profile_id"] == self.binding.sensor_id
             and row["navigation_status"] in ("VALID", "BLACKOUT_CONDITIONAL"),
             "hold source or navigation status changed",
         )
@@ -289,20 +321,23 @@ def verified_nonlinear_holds(approach, *, binding, timeline, body_radii):
             and all(exact(value) >= 0 for value in commit["remaining_fuel"].values()),
             "negative committed fuel",
         )
-        geometry = decision["geometry"]
+
+    def _check_geometry(self, geometry, start, end):
+        """Check the separation record of the hold from ``start`` to ``end``."""
+        ids = self.timeline.ids
         _require(
             geometry
             and not geometry["reasons"]
             and geometry["records"]
-            and geometry["clock_id"] == binding.clock.fingerprint
-            and geometry["target_model_id"] == target_id
-            and geometry["geometry_id"] == approach.target["geometry_fingerprint"]
-            and set(geometry["component_ids"]) == set(component_ids)
+            and geometry["clock_id"] == self.binding.clock.fingerprint
+            and geometry["target_model_id"] == self.target_id
+            and geometry["geometry_id"] == self.approach.target["geometry_fingerprint"]
+            and set(geometry["component_ids"]) == set(self.component_ids)
             and geometry["method"] == "exact-component-box-fleet-sweep-v1"
             and geometry["frame"] == "reference-orbit-frame-v1"
             and set(geometry["object_ids"]) == set(ids)
-            and exact(geometry["start"]) <= q0
-            and exact(geometry["end"]) >= q1,
+            and exact(geometry["start"]) <= start
+            and exact(geometry["end"]) >= end,
             "hold lacks complete matching fleet geometry admission",
         )
         _require(
@@ -313,8 +348,17 @@ def verified_nonlinear_holds(approach, *, binding, timeline, body_radii):
             ),
             "a retained component/peer separation was not admitted",
         )
-        coverage = {key: [] for key in expected_separations}
-        for value in geometry["records"]:
+        self._check_coverage(geometry["records"], start, end)
+        radii = _pairs(geometry["body_radii"], ids, "finite body radii")
+        _require(
+            all(exact(radii[key]) >= exact(self.body_radii[key]) for key in ids),
+            "admitted finite bus envelope is too small",
+        )
+
+    def _check_coverage(self, records, start, end):
+        """Check that the records of every separation cover the whole hold."""
+        coverage = {key: [] for key in self.separations}
+        for value in records:
             key = (
                 ("peer", *sorted((value["first_id"], value["second_id"])))
                 if value["kind"] == "peer"
@@ -327,61 +371,79 @@ def verified_nonlinear_holds(approach, *, binding, timeline, body_radii):
             _identity(value["occupied_bounds_id"], "occupied geometry bounds")
             coverage[key].append((exact(value["start"]), exact(value["end"])))
         for intervals in coverage.values():
-            covered = q0
+            covered = start
             for lower, upper in sorted(intervals):
                 if lower <= covered:
                     covered = max(covered, upper)
             _require(
-                covered >= q1,
+                covered >= end,
                 "a component or peer has missing whole-hold separation coverage",
             )
-        radii = _pairs(geometry["body_radii"], ids, "finite body radii")
+
+    def _check_source(self, row):
+        """Check the command source, and the flow identities of a performance hold."""
+        source = row["decision"]["source"]
         _require(
-            all(exact(radii[key]) >= exact(body_radii[key]) for key in ids),
-            "admitted finite bus envelope is too small",
-        )
-        _require(
-            decision["source"] in ("PERFORMANCE", "FALLBACK_TRACK", "FALLBACK_HOLD"),
+            source in ("PERFORMANCE", "FALLBACK_TRACK", "FALLBACK_HOLD"),
             "unrecognized executed command source",
         )
-        if decision["source"] == "PERFORMANCE":
+        if source == "PERFORMANCE":
             _identity(row["target_flow_id"], "target flow")
             _require(
-                set(row["flow_ids"]) == set(row["nominal_flow_ids"]) == set(ids),
+                set(row["flow_ids"])
+                == set(row["nominal_flow_ids"])
+                == set(self.timeline.ids),
                 "performance proof fleet is incomplete",
             )
             for value in (*row["flow_ids"].values(), *row["nominal_flow_ids"].values()):
                 _identity(value, "flow source")
-        boxes = {key: _box(value, 3) for key, value in decision["applied_inputs"]}
-        actual = _pairs(row["actual_input_at_start"], ids, "delivered actuator input")
+
+    def _match_sample(self, row, end, sample_index):
+        """Compare the hold's endpoint with the saved sample at the same time.
+
+        Outputs:
+            Index of the next saved sample that a later hold must reach.
+        """
+        ids, samples = self.timeline.ids, self.timeline.samples
         actual_end = _pairs(
             row["actual_truth_relative"], ids, "retained actual endpoint"
         )
-        if (
-            sample_index < len(samples)
-            and abs(float(q1) - samples[sample_index]) <= 1e-12
-        ):
+        if sample_index >= len(samples):
+            return sample_index
+        if abs(float(end) - samples[sample_index]) <= 1e-12:
             _require(
                 all(
                     np.array_equal(
                         np.asarray(actual_end[key], dtype=float),
                         np.asarray(
-                            approach.actual_trajectories[key][sample_index], dtype=float
+                            self.approach.actual_trajectories[key][sample_index],
+                            dtype=float,
                         ),
                     )
                     for key in ids
                 ),
                 "actual journal endpoint differs from the saved approach fleet",
             )
-            sample_index += 1
-        elif sample_index < len(samples):
-            _require(
-                float(q1) < samples[sample_index],
-                "journal skipped a saved actual fleet event",
-            )
-        yield AuthenticatedNonlinearHold(q0, q1, boxes, actual)
-        q = q1
-    _require(
-        q == end and sample_index == len(samples),
-        "full journal does not cover every saved actual endpoint",
-    )
+            return sample_index + 1
+        _require(
+            float(end) < samples[sample_index],
+            "journal skipped a saved actual fleet event",
+        )
+        return sample_index
+
+
+class VerifiedNonlinearHolds:
+    """Authenticated holds of a bound journal, one at a time."""
+
+    def __call__(self, approach, *, binding, timeline, body_radii):
+        """Yield each journal hold after authenticating it in order.
+
+        See ``HoldJournalAuthenticator`` for the inputs and the checks. The first check
+        runs when the first hold is requested.
+        """
+        yield from HoldJournalAuthenticator(
+            approach, binding, timeline, body_radii
+        ).holds()
+
+
+verified_nonlinear_holds = VerifiedNonlinearHolds()

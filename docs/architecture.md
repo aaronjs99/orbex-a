@@ -158,7 +158,7 @@ files.
 | `studies/execution.py`, `studies/records.py`, `studies/metrics.py` | `StudyArmExecution`, `StudyTelemetry`, atomic records and outcome metrics; setup, approach, completion, resumption and failure retention remain separate stages |
 | `evidence/snapshots.py`, `common/pickling.py` | `MissionSnapshotStore`: saved mission state from which another process continues a stopped run; process-bound objects are stored by name |
 | `mission/lifecycle/nonlinear/coordinator.py`, `mission/lifecycle/nonlinear/contracts.py` | Physical lifecycle composition and shared completion contracts/source identity |
-| `mission/lifecycle/nonlinear/boundary.py`, `mission/lifecycle/nonlinear/journal.py`, `mission/lifecycle/accounting.py` | Arrival/contact-boundary authentication, complete-hold authentication and translation fuel accounting |
+| `mission/lifecycle/nonlinear/arrival.py`, `mission/lifecycle/nonlinear/boundary.py`, `mission/lifecycle/nonlinear/journal.py`, `mission/lifecycle/accounting.py` | Arrival/contact-boundary authentication, complete-hold authentication and translation fuel accounting |
 | `mission/lifecycle/environment/point.py`, `mission/lifecycle/nonlinear/observers.py` | Physical environment and causal attitude/contact observations |
 | `mission/approach/physical/attitude.py`, `mission/contact/simulator.py`, `mission/contact/capture.py` | Controlled chaser-attitude replay, finite-contact coordination, reach/contact gates and accepted assembly construction |
 | `mission/contact/contracts.py`, `mission/contact/dynamics/state.py`, `mission/contact/control/controller.py`, `mission/contact/dynamics/mechanics.py`, `mission/contact/control/guards.py`, `mission/contact/records.py` | Typed contact inputs/results, packed fleet state, observed control, physical wrench/RHS, geometric/load guards and balance/history recording |
@@ -195,7 +195,7 @@ Otherwise a plan or a proof describes a different system from the one that runs.
   checks them at computed states, and `mission/contact/enclosure.py` proves them over
   each whole step.
 
-Change arrival authentication in `mission/lifecycle/nonlinear/boundary.py`, the fuel
+Change arrival authentication in `mission/lifecycle/nonlinear/arrival.py`, the fuel
 debit of the approach in `mission/lifecycle/accounting.py`, and study reporting in
 `studies/metrics.py` and `studies/records.py`. The coordinators connect these parts and
 set the order of the stages. They do not contain their own copies of the equations.

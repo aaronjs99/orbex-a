@@ -79,7 +79,7 @@ and ends the run as a failure.
 The result metadata keeps `arrival_state`: the exact deadline, the first admitted
 anomaly, the dwell counts, whether the deadline was missed, and the `ANCHORED`,
 `WHOLE_SET_ENTRY` and `DEADLINE_MISSED` events. `verify_nonlinear_arrival`
-(`scripts/mission/lifecycle/nonlinear/boundary.py`) checks this record against
+(`scripts/mission/lifecycle/nonlinear/arrival.py`) checks this record against
 the saved clock and endpoint history before contact can start.
 
 A fixed deadline does not prove that the nonlinear problem stays feasible, and
