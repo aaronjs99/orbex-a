@@ -15,6 +15,7 @@ from fractions import Fraction
 
 import numpy as np
 from orbexa.common.serialization import fingerprint
+from orbexa.control.pointing import ThrustPointingBound
 from orbexa.estimation.adaptation.belief import ParameterBelief
 from orbexa.estimation.navigation.records import StudySensorProfile
 from orbexa.estimation.navigation.visibility import VisibilityOptions
@@ -61,6 +62,8 @@ class NonlinearStudyOptions:
     actuator_gain_error: float = 0.001
     actuator_axis_error_rad: float = 0.001
     actuator_bias_m_per_rad2: float = 0.2
+    # None charges no thrust direction error from the attitude of the bus.
+    thrust_pointing: ThrustPointingBound | None = None
     maximum_updates: int = 1200
     planning_workers: int = 8
     fallback_fuel_reserve_kg: float = 10.0
@@ -120,6 +123,7 @@ class NonlinearStudyOptions:
                 "nominal_body_spin_rad_s",
                 "deployment",
                 "sensor_visibility",
+                "thrust_pointing",
                 "completion",
                 "carrier_transfer_duration_rad",
                 "near_refuge_extra_holds",
@@ -250,6 +254,15 @@ class NonlinearStudyOptions:
                     "Sensor visibility must declare VisibilityOptions or its named fields"
                 )
             object.__setattr__(self, "sensor_visibility", visibility)
+        if self.thrust_pointing is not None:
+            pointing = self.thrust_pointing
+            if hasattr(pointing, "items"):
+                pointing = ThrustPointingBound(**dict(pointing))
+            if not isinstance(pointing, ThrustPointingBound):
+                raise TypeError(
+                    "Thrust pointing must declare ThrustPointingBound or its named fields"
+                )
+            object.__setattr__(self, "thrust_pointing", pointing)
         if self.deployment is not None:
             declared = self.deployment
             if hasattr(declared, "items"):
@@ -298,6 +311,10 @@ class NonlinearStudyOptions:
             result["completion"] = self.completion.as_dict()
         if self.sensor_visibility is None:
             result.pop("sensor_visibility")
+        if self.thrust_pointing is None:
+            result.pop("thrust_pointing")
+        else:
+            result["thrust_pointing"] = self.thrust_pointing.as_dict()
         if self.carrier_transfer_duration_rad is None:
             result.pop("carrier_transfer_duration_rad")
         if not self.near_refuge_extra_holds:

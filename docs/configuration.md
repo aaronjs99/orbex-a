@@ -169,6 +169,14 @@ default. These also need an explanation:
   too small stops planning.
 - The complete `sensor` record, and the command-dependent actuator error bounds
   `actuator_gain_error`, `actuator_axis_error_rad` and `actuator_bias_m_per_rad2`.
+- `thrust_pointing`: when declared, the actuator bound also charges the thrust direction
+  error that comes from the attitude of the bus. Its four fields limit the error of the
+  measured attitude and rate, the body rate and the angular acceleration. The chaser
+  attitude stage fails when the flown attitude breaks a limit. When omitted, only the
+  fixed mounting error `actuator_axis_error_rad` is charged. The complete actuator error
+  at the largest allowed command must stay below 300 m/rad², so a study that declares it
+  needs a smaller `mpc.input_bounds`. See
+  [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus).
 - `sensor_visibility`: when declared, a chaser gets no range or bearing measurement
   while too few attachment patches are in its view, and the fleet gets no target pose
   measurement while no chaser sees the target. When omitted, a chaser sees the target

@@ -1,7 +1,7 @@
 """linked.py: Bounded nonlinear set membership with shared affine-actuator hypotheses.
 
 A branch contains a *fixed* matrix and bias for one agent over the retained
-window. Interval propagation may overapproximate that dependency, but never
+window. Only the declared thrust pointing error may differ between holds. Interval propagation may overapproximate that dependency, but never
 replaces a covering branch by a sampled point. Only complete disjointness can
 remove a branch; every unevaluated or unresolved branch remains possible.
 
@@ -15,7 +15,7 @@ from collections import deque
 from dataclasses import dataclass
 from fractions import Fraction
 
-from orbexa.common.intervals import IntervalBox
+from orbexa.common.intervals import IntervalBox, _sqrt_upper
 from orbexa.common.serialization import fingerprint
 from orbexa.control.actuation import CommandDependentActuationPrior
 from orbexa.estimation.membership.nonlinear import (
@@ -103,10 +103,12 @@ class SharedAffineActuationCell:
         """Return a fingerprint of as_dict()."""
         return fingerprint(self.as_dict())
 
-    def applied_input(self, command, original_support):
+    def applied_input(self, command, original_support, pointing_error=0):
         """Return a box enclosing M u + b over the cell, within original_support.
 
-        A rounding allowance for the product is added before intersecting.
+        A rounding allowance for the product and ``pointing_error`` (command units), the
+        part of the actuator error that may change in every hold, are added before
+        intersecting.
 
         Outputs:
             The intersection box, or None if it is empty. Raises ValueError if
@@ -136,7 +138,7 @@ class SharedAffineActuationCell:
                 lo += min(a * value, b * value)
                 hi += max(a * value, b * value)
                 magnitude += max(abs(a), abs(b)) * abs(value)
-            rounding = gamma * magnitude + tiny
+            rounding = gamma * magnitude + tiny + pointing_error
             lower.append(lo - rounding)
             upper.append(hi + rounding)
         return intersect(IntervalBox(tuple(lower), tuple(upper)), original_support)
@@ -389,7 +391,14 @@ class LinkedNonlinearMembershipContractor:
                         }
                     )
                     return True
-            applied = cell.applied_input(item.commanded_input, item.held_input)
+            command = tuple(map(exact, item.commanded_input))
+            applied = cell.applied_input(
+                command,
+                item.held_input,
+                item.actuation_prior.pointing_error(
+                    _sqrt_upper(sum(value * value for value in command))
+                ),
+            )
             if applied is None:
                 records.append(
                     {

@@ -17,6 +17,7 @@ import numpy as np
 from orbexa.common.host import host_error
 from orbexa.common.intervals import IntervalBox
 from orbexa.common.serialization import fingerprint
+from orbexa.control.actuation import TurningActuatorRealization
 from orbexa.control.fallback.records import PerformanceAttempt
 from orbexa.control.terminal.contact import (
     ContactReachPolicy,
@@ -290,7 +291,7 @@ class NonlinearMissionRunner:
                 self.options.actuator_axis_error_rad,
             )
         ).as_matrix()
-        actuator = AffineActuatorRealization(
+        realization = (
             tuple(map(tuple, tilt @ gain)),
             tuple(
                 realization_rng.uniform(
@@ -299,6 +300,16 @@ class NonlinearMissionRunner:
                     3,
                 )
             ),
+        )
+        self.pointing_allowance_rad = self._pointing_allowance_rad()
+        actuator = (
+            AffineActuatorRealization(*realization)
+            if self.options.thrust_pointing is None
+            else TurningActuatorRealization(
+                *realization,
+                pointing_rad=self.pointing_allowance_rad,
+                turn_rate=float(np.linalg.norm(case.spin_vector)) / nu,
+            )
         )
         self.adaptation = NonlinearMissionAdaptation(
             self.model,
@@ -362,6 +373,7 @@ class NonlinearMissionRunner:
                 gain_error=self.options.actuator_gain_error,
                 tilt_rad=self.options.actuator_axis_error_rad,
                 bias_abs=self.options.actuator_bias_m_per_rad2,
+                pointing_rad=self.pointing_allowance_rad,
                 command_abs_limit=max(
                     abs(float(bound[key]))
                     for bound in self.config.mpc.input_bounds
@@ -396,6 +408,20 @@ class NonlinearMissionRunner:
         self.update_wall_timing = []
         self._attempt_timing = None
         self.loop = None
+
+    def _pointing_allowance_rad(self):
+        """Return the thrust direction error (rad) charged for the bus attitude.
+
+        It covers the longest hold at any clock rate of the mission, and is zero when
+        the study declares no pointing limits.
+        """
+        if self.options.thrust_pointing is None:
+            return 0
+        rate = self.clock.interval_bounds(self.clock.q_domain)["rate_s_inv"]
+        hold = exact(self.config.anom_step) / self.config.tube.feedback_substeps
+        return self.options.thrust_pointing.allowance_rad(
+            hold / rate.lower[0], rate.upper[0]
+        )
 
     def _fallback_window_s(self):
         """Return the time (s) that the stored fallback plan still covers from now.
@@ -1206,6 +1232,12 @@ class NonlinearMissionRunner:
                 for v in self.update_wall_timing
             ),
             attempted_updates=len(self.update_wall_timing),
+            thrust_pointing=(
+                None
+                if self.options.thrust_pointing is None
+                else self.options.thrust_pointing.as_dict()
+                | {"allowance_rad": float(self.pointing_allowance_rad)}
+            ),
             sensor_visibility=(
                 None
                 if self.options.sensor_visibility is None

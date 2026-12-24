@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
+from orbexa.control.pointing import ThrustPointingBound
 from orbexa.mission.attached.assembly.model import (
     STANDARD_GRAVITY,
     physical_inertia,
@@ -188,7 +189,8 @@ class ChaserAttitudeOptions:
     """Tracking gains, time steps, pass gates and sample budget for the attitude replay.
 
     Inputs: times in s, natural frequency in rad/s, initial_misalignment_rotvec_rad
-    in rad, and final error gates in rad and rad/s.
+    in rad, and final error gates in rad and rad/s. ``pointing`` holds the limits that
+    the approach charged for the thrust direction; the replay must keep them.
     """
 
     control_period_s: float = 0.5
@@ -201,6 +203,7 @@ class ChaserAttitudeOptions:
     max_final_orientation_error_rad: float = 0.01
     max_final_spin_error_rad_s: float = 1e-5
     max_samples: int = 500000
+    pointing: ThrustPointingBound | None = None
 
     def __post_init__(self):
         """Validate the options and freeze the initial misalignment vector.
@@ -556,6 +559,54 @@ class ChaserAttitudeTracker:
         light.audit["wet_mass_buses"] = wet.audit["buses"]
         return light
 
+    def _pointing_audit(self, history, times, inertia, observation_callback):
+        """Compare the flown bus motion with the limits charged for the thrust direction.
+
+        Between two samples the torque is constant and the bus is a uniform sphere, so
+        the rate differs from the nearer sample by at most half the interval times the
+        angular acceleration.
+
+        Inputs: ``history`` and ``times`` (s) of one bus and its body ``inertia``
+        (kg m^2). ``observation_callback`` tells whether sensor errors were applied.
+        Outputs: None without declared limits, else the largest observed values and
+        whether each is within its limit.
+        """
+        limits = self.options.pointing
+        if limits is None:
+            return None
+        rates = np.asarray(history["angular_velocity_body_rad_s"])
+        turning = np.linalg.solve(
+            inertia, np.asarray(history["applied_torque_body_nm"]).T
+        )
+        acceleration = np.linalg.norm(turning, axis=0)
+        size = np.linalg.norm(rates, axis=1)
+        largest = np.maximum(size[:-1], size[1:]) + acceleration * np.diff(times) / 2
+        measured = np.asarray(history["observed_quaternion_body_to_eci"])
+        attitude = (
+            Rotation.from_quat(history["quaternion_body_to_eci"][:-1]).inv()
+            * Rotation.from_quat(measured)
+        ).magnitude()
+        rate_error = np.linalg.norm(
+            np.asarray(history["observed_angular_velocity_body_rad_s"]) - rates[:-1],
+            axis=1,
+        )
+        observed = {
+            "attitude_error_rad": float(attitude.max()),
+            "rate_error_rad_s": float(rate_error.max()),
+            "body_rate_rad_s": float(largest.max()),
+            "angular_acceleration_rad_s2": float(acceleration.max()),
+        }
+        declared = limits.as_dict()
+        return {
+            "limits": declared,
+            "largest": observed,
+            "sensor_errors_applied": observation_callback is not None,
+            # The synthetic sensors sit on their bound, so rounding is allowed for.
+            "passed": all(
+                observed[name] <= declared[name] * (1 + 1e-9) for name in declared
+            ),
+        }
+
     def _replay(
         self,
         approach,
@@ -891,8 +942,12 @@ class ChaserAttitudeTracker:
             integrated_flow = float(
                 np.dot(history["fuel_flow_kg_s"], np.diff(times[:committed]))
             )
+            pointing = self._pointing_audit(
+                history, times[:committed], bodies[key], observation_callback
+            )
             passed = bool(
                 complete
+                and (pointing is None or pointing["passed"])
                 and history["orientation_error_rad"][-1]
                 <= self.options.max_final_orientation_error_rad
                 and history["spin_error_rad_s"][-1]
@@ -900,6 +955,7 @@ class ChaserAttitudeTracker:
             )
             bus_audit[key] = {
                 "passed": passed,
+                "pointing": pointing,
                 "final_orientation_error_rad": history["orientation_error_rad"][-1],
                 "final_spin_error_rad_s": history["spin_error_rad_s"][-1],
                 "initial_orientation_error_rad": history["orientation_error_rad"][0],
