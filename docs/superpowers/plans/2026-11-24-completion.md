@@ -61,7 +61,7 @@ This plan exists so the project actually ends. These four rules make that happen
 | L3 | Continuous contact/load bounds and rigid-lock impulse | Whole-step local gates. Unresolved uncertainty transfers | All 8 attachments complete under whole-step contact/load enclosures with certified lock | W3 |
 | L4 | Post-capture sensing | Direct assembly-state feedback | Assembly observation interface with blackout handling drives detumbling | W4 |
 | L5 | Coupled attitude/thrust delivery | Translation first, then attitude replay | Delivered body-frame force error is enclosed and charged in admission | W4 |
-| L6 | Detumble, disposal burn, 120 km crossing in one record | Burn, coast and entry are only qualified separately | One closed record from release to the descending whole-set entry bracket | W4 |
+| L6 | Detumble, disposal burn, 120 km crossing in one record | Demonstrated on 2026-12-24 for the central case | One closed record from release to the descending whole-set entry bracket | W4 |
 | L7 | Online deadline (30 ms command cycle) | Every update misses | Every hold either meets the deadline on the declared hardware, or the plant advances during latency, a stale proposal is refused and the independent fallback keeps the hold safe. Miss rate reported | W5 |
 | L8 | Sensor visibility | Range/dropout only | FOV and target-occlusion gating in `SensorSuite`, with the filter consuming the gaps | W6 |
 | L9 | Drag identification | All four candidates survive. No contraction | Certified contraction on mission, or a certified non-identifiability bound for the declared sensors and duration (Bounded) | W7 |
@@ -135,7 +135,7 @@ Files: `mission/lifecycle/nonlinear/{boundary,coordinator}.py`, `mission/contact
 - [x] Gate: eight certified attachments start from L1's run endpoint.
   - Closed on 2026-12-24 from the endpoint of the 300 m run that closed W2. A copy of that run was resumed after its last update, with the run's own source and hold record. Contact began about 7 s after arrival. All eight chasers were bonded and the finite lock was admitted 12.7 s after arrival. The proved bounds are at most 6.5 mm/s of the 10 mm/s contact speed limit and 79.6 mm of the 100 mm latch length.
   - Detumbling from this lock took 614 s and 1.2 kg of fuel. The rate fell from 0.042 rad/s to 5.2e-6 rad/s and stayed below 1e-5 rad/s for the required 30 s, proved for the whole state set. The attachment loads stayed within the declared pad capacity.
-  - The copy was stopped before the deorbit. The original run computes the same stages itself, but writes their record only when the deorbit ends, so one closed record is still the W4 gate.
+  - The copy was stopped before the deorbit. The original run computed the same stages itself and closed the W4 gate below.
   - On 2026-12-24 the saved arrival of the 45 m run above was completed outside the study runner, with newer code and the fuel accounting of its own journal. All eight chasers were fully bonded within 12 s, the finite lock was admitted, and detumbling ended with a proved dwell. A replay of an earlier arrival gave the same outcome, with at most 65% of the 0.01 m/s contact speed limit and 80% of the 0.1 m latch length. It did not close the gate: the run was not the 300 m case and the completion was not part of its record.
 
 ## W4 Attached flight to entry (L4–L6). Budget: 3 iterations
@@ -144,8 +144,14 @@ Files: `mission/attached/{assembly/model,propulsion,detumbling}.py`, `mission/at
 
 - [ ] Assembly observation interface: chaser-carried sensors produce bounded assembly pose/rate, with blackout propagation reusing `execution/blackout.py`.
 - [ ] Coupled attitude/nozzle allocation for approach and attached flight. Charge an enclosed delivered-force error as actuator uncertainty in admission.
-- [ ] Run detumbling → disposal burn → coast → the descending whole-set 120 km bracket in one `MissionLifecycle` record.
-- [ ] Gate: one closed record from 300 m release to entry for the central case.
+- [x] Run detumbling → disposal burn → coast → the descending whole-set 120 km bracket in one `MissionLifecycle` record.
+- [x] Gate: one closed record from 300 m release to entry for the central case.
+  - Closed on 2026-12-24 by the run that closed W2 (study v14, commit `5457d82`), in one process without a resume. The record covers 17,856 s of flight (4.96 h) and took 7.9 h to compute. All five stages succeeded: approach, chaser attitude, attachment, detumbling and deorbit.
+  - The deorbit took 16,393 s, with three burns around apoapsis of 1,356, 1,630 and 1,580 s. It used 617 kg of the 796 kg of fuel on board and left 178 kg. The ideal impulsive minimum for the same strategy is 579 kg. The osculating perigee was 798 km at the start of the stage, 85 km when the last burn window ended, and reached the 80 km target 5.6 min later without thrust, which ended the powered phase.
+  - The crossing is proved for the whole state set: every state is above 120 km and descending at one instant (120.127 km or higher), and below 120 km one second later (119.934 km or lower).
+  - The largest pad load was 79% of the declared capacity in detumbling and 74% in the deorbit. Loads are checked at the start and end of each control step and at recorded coast states, not continuously between them.
+  - Limits: one case and one configuration. The chaser attitude before contact is a separate replay after the approach (L5, issue 50), so its fuel is not bounded together with the translation. The model ends at the crossing.
+  - The mission report, study metrics, a deorbit track and the hashes of the full record are kept in the owner's Drive.
   - On 2026-12-24 a numerical deorbit from a state after detumbling needed three burns around apoapsis and 611 kg of 772 kg, and reached 120 km after 4.6 h. It carried no enclosure and no load proof. The proved version of the same stage did not finish: it had descended to 371 km after 3.2 h of simulated flight, with 353 kg of fuel left and its perigee at 267 km, when the computer was replaced. Its record is lost.
 
 ## W5 Online execution (L7). Budget: 4 iterations
