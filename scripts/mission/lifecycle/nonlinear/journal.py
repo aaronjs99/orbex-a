@@ -47,6 +47,119 @@ class NonlinearJournalBinding:
     actuator_id: str
     sensor_id: str
 
+    @classmethod
+    def from_approach(
+        cls,
+        approach,
+        *,
+        model,
+        clock,
+        hold_records,
+        expected_actuator_id,
+        expected_sensor_id,
+    ):
+        """Bind a full hold journal to the approach that saved its compact form.
+
+        Checks that the journal is non-empty, has the same number of holds as the
+        approach's fleet_hold_records, and that each hold projects to the saved
+        compact record.
+
+        Inputs:
+            approach: recorded approach result.
+            model, clock: physical model and reference clock.
+            hold_records: NonlinearHoldArchive or sequence of full hold records.
+            expected_actuator_id, expected_sensor_id: identities every hold must carry.
+
+        Outputs:
+            NonlinearJournalBinding with the source and journal hashes. Raises
+            ValueError on any mismatch; the endpoint check of
+            ``capture_truth_from_nonlinear`` also propagates.
+        """
+        capture_truth_from_nonlinear(approach, model=model, clock=clock)
+        records = (
+            hold_records
+            if isinstance(hold_records, NonlinearHoldArchive)
+            else tuple(copy.deepcopy(plain(record)) for record in hold_records)
+        )
+        _require(len(records) > 0, "complete full nonlinear hold records are required")
+        saved = approach.metadata.get("fleet_hold_records", ())
+        _require(
+            len(saved) == len(records),
+            "full journal hold count differs from the saved approach",
+        )
+        for row, value in zip_longest(records, saved):
+            projection = (
+                None
+                if row is None or value is None
+                else hold_index(row)
+                if value.get("schema") == HOLD_INDEX_SCHEMA
+                else _compact_hold(row)
+            )
+            _require(
+                row is not None
+                and value is not None
+                and digest(projection) == digest(value),
+                "full journal differs from the saved compact approach",
+            )
+        source_hash = semantic_sha256(vars(approach))
+        journal_hash = cls._journal_hash(records)
+        actuator_id = _identity(expected_actuator_id, "actuator realization")
+        sensor_id = _identity(expected_sensor_id, "sensor profile")
+
+        return cls(
+            model, clock, records, source_hash, journal_hash, actuator_id, sensor_id
+        )
+
+    def timeline(self, approach):
+        """Recheck the binding and return the journal timeline.
+
+        Raises ValueError when the approach or journal hash changed, not every hold
+        was admitted by the continuous execution certificate, the release clock
+        differs from the first sample, or the saved anomaly history or fleet
+        trajectories are invalid.
+        """
+        _require(
+            semantic_sha256(vars(approach)) == self.source_hash
+            and self._journal_hash(self.records) == self.journal_hash,
+            "bound approach or full journal changed",
+        )
+        metadata, ids = approach.metadata, tuple(approach.actual_trajectories)
+        certificate = metadata["continuous_execution_certificate"]
+        _require(
+            certificate.get("method") == "nonlinear-sensed-fleet-admission-v1"
+            and certificate.get("all_intervals_certified") is True
+            and certificate.get("admitted_fleet_holds") == len(self.records),
+            "not every retained hold was admitted",
+        )
+        start = exact(metadata["fleet_hold_records"][0]["exact_start"])
+        end = exact(certificate["exact_end_anomaly"])
+        _require(
+            abs(float(start) - float(approach.anom_history[0])) < 1e-10,
+            "journal release clock changed",
+        )
+        samples = np.asarray(approach.anom_history, dtype=float)
+        _require(
+            samples.ndim == 1
+            and len(samples) >= 2
+            and np.all(np.isfinite(samples))
+            and np.all(np.diff(samples) > 0)
+            and all(
+                np.asarray(approach.actual_trajectories[key]).shape == (len(samples), 6)
+                for key in ids
+            ),
+            "saved actual fleet timeline is invalid",
+        )
+        return NonlinearJournalTimeline(ids, start, end, samples)
+
+    @staticmethod
+    def _journal_hash(records):
+        """Return the identity of an archive or the digest of the hold records."""
+        return (
+            records.identity
+            if isinstance(records, NonlinearHoldArchive)
+            else digest(records)
+        )
+
 
 @dataclass(frozen=True)
 class NonlinearJournalTimeline:
@@ -79,119 +192,6 @@ class AuthenticatedNonlinearHold:
         return box
 
 
-def bind_nonlinear_journal(
-    approach,
-    *,
-    model,
-    clock,
-    hold_records,
-    expected_actuator_id,
-    expected_sensor_id,
-):
-    """Bind a full hold journal to the approach that saved its compact form.
-
-    Checks that the journal is non-empty, has the same number of holds as the
-    approach's fleet_hold_records, and that each hold projects to the saved
-    compact record.
-
-    Inputs:
-        approach: recorded approach result.
-        model, clock: physical model and reference clock.
-        hold_records: NonlinearHoldArchive or sequence of full hold records.
-        expected_actuator_id, expected_sensor_id: identities every hold must carry.
-
-    Outputs:
-        NonlinearJournalBinding with the source and journal hashes. Raises
-        ValueError on any mismatch; the endpoint check of
-        ``capture_truth_from_nonlinear`` also propagates.
-    """
-    capture_truth_from_nonlinear(approach, model=model, clock=clock)
-    records = (
-        hold_records
-        if isinstance(hold_records, NonlinearHoldArchive)
-        else tuple(copy.deepcopy(plain(record)) for record in hold_records)
-    )
-    _require(len(records) > 0, "complete full nonlinear hold records are required")
-    saved = approach.metadata.get("fleet_hold_records", ())
-    _require(
-        len(saved) == len(records),
-        "full journal hold count differs from the saved approach",
-    )
-    for row, value in zip_longest(records, saved):
-        projection = (
-            None
-            if row is None or value is None
-            else hold_index(row)
-            if value.get("schema") == HOLD_INDEX_SCHEMA
-            else _compact_hold(row)
-        )
-        _require(
-            row is not None
-            and value is not None
-            and digest(projection) == digest(value),
-            "full journal differs from the saved compact approach",
-        )
-    source_hash = semantic_sha256(vars(approach))
-    journal_hash = (
-        records.identity
-        if isinstance(records, NonlinearHoldArchive)
-        else digest(records)
-    )
-    actuator_id = _identity(expected_actuator_id, "actuator realization")
-    sensor_id = _identity(expected_sensor_id, "sensor profile")
-
-    return NonlinearJournalBinding(
-        model, clock, records, source_hash, journal_hash, actuator_id, sensor_id
-    )
-
-
-def verify_nonlinear_timeline(approach, *, binding):
-    """Recheck the binding and return the journal timeline.
-
-    Raises ValueError when the approach or journal hash changed, not every hold
-    was admitted by the continuous execution certificate, the release clock
-    differs from the first sample, or the saved anomaly history or fleet
-    trajectories are invalid.
-    """
-    current_journal = (
-        binding.records.identity
-        if isinstance(binding.records, NonlinearHoldArchive)
-        else digest(binding.records)
-    )
-    _require(
-        semantic_sha256(vars(approach)) == binding.source_hash
-        and current_journal == binding.journal_hash,
-        "bound approach or full journal changed",
-    )
-    metadata, ids = approach.metadata, tuple(approach.actual_trajectories)
-    certificate = metadata["continuous_execution_certificate"]
-    _require(
-        certificate.get("method") == "nonlinear-sensed-fleet-admission-v1"
-        and certificate.get("all_intervals_certified") is True
-        and certificate.get("admitted_fleet_holds") == len(binding.records),
-        "not every retained hold was admitted",
-    )
-    start = exact(metadata["fleet_hold_records"][0]["exact_start"])
-    end = exact(certificate["exact_end_anomaly"])
-    _require(
-        abs(float(start) - float(approach.anom_history[0])) < 1e-10,
-        "journal release clock changed",
-    )
-    samples = np.asarray(approach.anom_history, dtype=float)
-    _require(
-        samples.ndim == 1
-        and len(samples) >= 2
-        and np.all(np.isfinite(samples))
-        and np.all(np.diff(samples) > 0)
-        and all(
-            np.asarray(approach.actual_trajectories[key]).shape == (len(samples), 6)
-            for key in ids
-        ),
-        "saved actual fleet timeline is invalid",
-    )
-    return NonlinearJournalTimeline(ids, start, end, samples)
-
-
 class HoldJournalAuthenticator:
     """Checks of every hold of one bound journal against the saved approach.
 
@@ -204,7 +204,7 @@ class HoldJournalAuthenticator:
         Inputs:
             approach: recorded approach result.
             binding: NonlinearJournalBinding.
-            timeline: result of ``verify_nonlinear_timeline``.
+            timeline: result of ``NonlinearJournalBinding.timeline``.
             body_radii: required minimum bus radius per chaser (m).
         """
         self.approach, self.binding = approach, binding
