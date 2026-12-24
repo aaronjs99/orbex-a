@@ -109,7 +109,6 @@ class NonlinearMissionRunner:
         certificate_sink=None,
         checkpoint_sink=None,
         snapshot_sink=None,
-        solver_failure_updates=(),
         reachability_config=None,
         controller_factory=None,
         initial_target_spin_prior=None,
@@ -123,8 +122,7 @@ class NonlinearMissionRunner:
         dense executor and safety planner from config, design, case and options, and
         records the initial navigation estimate.
         Inputs: adaptation_mode is 'adaptive' or 'frozen' and bandwidth_mode is
-        'dynamic' or 'fixed'; solver_failure_updates lists updates with an injected
-        solver failure; snapshot_sink receives this runner after every committed
+        'dynamic' or 'fixed'; snapshot_sink receives this runner after every committed
         update, when ``loop`` holds all that the next update needs. Raises ValueError
         for an unknown arm, a streamed hold index without a certificate sink or an
         initial spin prior that does not cover the case, and TypeError for a non-case
@@ -152,7 +150,6 @@ class NonlinearMissionRunner:
             raise ValueError(
                 "Lightweight hold indexes require a durable full certificate sink"
             )
-        self.solver_failure_updates = frozenset(solver_failure_updates)
         self.clock = reference_clock(self.config, self.options)
         # A prospective domain declaration, never a reachability claim. All
         # executed enclosures must still stay inside the selected domain.
@@ -1079,12 +1076,16 @@ class NonlinearMissionRunner:
             try:
                 context, context_record = self._planning_context(estimate, phase)
                 self.planner.install_context(context)
-                if update == 0 or update in self.solver_failure_updates:
+                if update == 0:
                     failed = PerformanceAttempt(
-                        "SENSOR_PRIMING" if update == 0 else "INJECTED_SOLVER_FAILURE",
-                        "Initial delayed observations are acquired during certified holding"
-                        if update == 0
-                        else "Predeclared solver fault injection",
+                        "SENSOR_PRIMING",
+                        "Initial delayed observations are acquired during certified holding",
+                        solver_id="gekko-ipopt",
+                    )
+                elif (update - 1) % self.options.planning_period_updates:
+                    failed = PerformanceAttempt(
+                        "BETWEEN_PLANS",
+                        "The declared planning period keeps this update on the stored fallback plan",
                         solver_id="gekko-ipopt",
                     )
                 else:
@@ -1257,6 +1258,7 @@ class NonlinearMissionRunner:
                     else "serial-Gauss-Seidel-with-joint-admission"
                 ),
                 "native_gekko_workers": self.planner.planning_workers,
+                "planning_period_updates": self.options.planning_period_updates,
             },
             timing_scope="Offline sequential qualification through execution proofs and durable checkpoint, including refused attempts; no flight deadline claim",
             arrival_state={
@@ -1280,7 +1282,6 @@ class NonlinearMissionRunner:
             },
             failure_events=self.failure_events,
             actual_physical_end_exact_q=str(self.truth_target.current_q),
-            injected_solver_failure_updates=sorted(self.solver_failure_updates),
         )
         self.recorder.emit_progress("complete", result)
         self.result = result

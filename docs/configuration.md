@@ -147,6 +147,10 @@ default. These also need an explanation:
 
 - `maximum_updates`: the largest number of approach updates (1200 by default).
   `run.py --steps` can lower it for one run but cannot raise it.
+- `planning_period_updates` (1 by default): the optimizer plans in update 1 and then in
+  every update after this many. The updates in between fly the stored fallback plan. It
+  shows how a mission behaves when commands are rare
+  ([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
 - `rendezvous_horizon_steps` and `docking_horizon_steps`: the number of time points in
   the optimizer's horizon, 8 and 6 by default.
 - `terminal_activation_distance_m` (0.25 m by default, 0.02 m in the shipped study): once

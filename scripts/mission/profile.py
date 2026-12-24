@@ -66,6 +66,8 @@ class NonlinearStudyOptions:
     thrust_pointing: ThrustPointingBound | None = None
     maximum_updates: int = 1200
     planning_workers: int = 8
+    # Fallback plans fly the updates between two plans of the optimizer.
+    planning_period_updates: int = 1
     fallback_fuel_reserve_kg: float = 10.0
     sensor: StudySensorProfile = field(default_factory=StudySensorProfile)
     # None keeps every in-range sample visible; a declaration gates range/bearing.
@@ -108,6 +110,7 @@ class NonlinearStudyOptions:
                 "bandwidth_bounds_per_rad",
                 "maximum_updates",
                 "planning_workers",
+                "planning_period_updates",
                 "initial_orbit_conditioning",
                 "membership_policy",
                 "membership_window_holds",
@@ -144,6 +147,12 @@ class NonlinearStudyOptions:
             or not 1 <= self.planning_workers <= 8
         ):
             raise ValueError("Declare one to eight native GEKKO workers")
+        if (
+            isinstance(self.planning_period_updates, bool)
+            or not isinstance(self.planning_period_updates, int)
+            or self.planning_period_updates < 1
+        ):
+            raise ValueError("planning_period_updates must be a positive integer")
         if not isinstance(
             self.initial_orbit_conditioning, str
         ) or self.initial_orbit_conditioning not in ("legacy", "enabled", "disabled"):
@@ -321,6 +330,8 @@ class NonlinearStudyOptions:
             result.pop("near_refuge_extra_holds")
         if self.near_target_radius_m == 30.0:
             result.pop("near_target_radius_m")
+        if self.planning_period_updates == 1:
+            result.pop("planning_period_updates")
         # Old saved cohorts keep their exact declarations and identities.
         if self.membership_policy == "independent-holds-v1":
             for name in (
