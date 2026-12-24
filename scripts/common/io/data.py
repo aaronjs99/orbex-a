@@ -29,7 +29,10 @@ logger = logging.getLogger(__name__)
 
 def save_data(filename: str | Path, data: Any) -> bool:
     """
-    Save data to a JSON file. Handles conversion and path creation.
+    Save data to a compact JSON file. Handles conversion and path creation.
+
+    The text is written in parts, so a record of several gigabytes needs little memory
+    beyond the data itself.
 
     Args:
         filename (str | Path): File path.
@@ -41,8 +44,6 @@ def save_data(filename: str | Path, data: Any) -> bool:
     temporary = None
     try:
         path = Path(filename)
-        # Serialize before touching the destination, so unsupported values cannot truncate it.
-        payload = json.dumps(convert_numpy_to_list(data), ensure_ascii=False, indent=2)
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(
             mode="w",
@@ -53,7 +54,8 @@ def save_data(filename: str | Path, data: Any) -> bool:
             delete=False,
         ) as stream:
             temporary = Path(stream.name)
-            stream.write(payload)
+            # The destination is replaced only after every value was written.
+            stream.writelines(_json_parts(data))
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
@@ -68,6 +70,34 @@ def save_data(filename: str | Path, data: Any) -> bool:
                 temporary.unlink()
             except OSError:
                 logger.warning("Could not remove incomplete save %s", temporary)
+
+
+def _json_parts(data: Any, depth: int = 6):
+    """
+    Yield the compact JSON text of data in parts.
+
+    Args:
+        data (Any): Data to write.
+        depth (int): Container levels that are split; a deeper value is one part.
+
+    Yields:
+        str: The next part of the text.
+    """
+    options = {"ensure_ascii": False, "separators": (",", ":")}
+    if depth == 0 or not isinstance(data, (dict, list, tuple)) or not data:
+        yield json.dumps(convert_numpy_to_list(data), **options)
+    elif isinstance(data, dict):
+        for position, (key, value) in enumerate(data.items()):
+            # The encoder also turns a key that is not text into its JSON name.
+            yield "," if position else "{"
+            yield json.dumps({key: 0}, **options)[1:-2]
+            yield from _json_parts(value, depth - 1)
+        yield "}"
+    else:
+        for position, value in enumerate(data):
+            yield "," if position else "["
+            yield from _json_parts(value, depth - 1)
+        yield "]"
 
 
 def load_data(filename: str | Path) -> Any:

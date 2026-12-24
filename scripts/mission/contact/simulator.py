@@ -486,6 +486,9 @@ class FiniteContactSimulator:
                     proof_time
                 )
                 recorder.continuous_enclosure["final_set"] = enclosure.as_dict()
+                # Only the last step keeps its full proof; the others keep its hash.
+                if recorder.continuous_enclosure["step_records"]:
+                    del recorder.continuous_enclosure["step_records"][-1]["proof"]
                 recorder.continuous_enclosure["step_records"].append(
                     {
                         "time_s": start_time,
