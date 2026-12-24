@@ -89,8 +89,9 @@ output goes to `results/`. Both folders are gitignored. `ORBEXA_DATA` and
 `--steps` caps the number of executed updates. A capped or refused run returns a
 nonzero status and keeps its recorded prefix; a cap never means completion.
 
-A run saves its mission state in `snapshots/` every five updates and after its
-last update. If its process or machine stops, another process can continue it:
+A run saves its mission state in `snapshots/` as it goes and after its last update.
+Saving takes about 5% of the run time. If its process or machine stops, another process
+can continue it:
 
 ```bash
 python run.py --resume data/nonlinear/central/adaptive-dynamic/<run id>

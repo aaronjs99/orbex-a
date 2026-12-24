@@ -6,6 +6,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import time
 import traceback
@@ -30,12 +31,13 @@ from orbexa.studies.request import STUDY_SCHEMA, load_declaration
 class StudyArmExecution:
     """Own setup, approach, completion, and failure retention for one arm.
 
-    The mission state is saved every ``snapshot_interval_updates`` updates, so an arm
-    whose process was killed can be resumed by another one.
+    The mission state is saved while the arm runs, so an arm whose process was killed
+    can be resumed by another one. Saving takes about ``snapshot_time_share`` of the
+    wall time: the state and the time to save it grow with the mission.
     """
 
     archive_filename = "nonlinear-certificates.jsonl.zst"
-    snapshot_interval_updates = 5
+    snapshot_time_share = 0.05
 
     def __init__(
         self,
@@ -70,6 +72,7 @@ class StudyArmExecution:
         self.steps = steps
         self.started = time.perf_counter()
         self._run_started = False
+        self._snapshot_due_s = -math.inf
         self.archive = self.runner = None
         self.approach = self.completion = self.source = None
         self.error = None
@@ -283,13 +286,14 @@ class StudyArmExecution:
     def _save_snapshot(self, runner):
         """Save the mission state when a snapshot is due after a committed update.
 
-        A snapshot is due every ``snapshot_interval_updates`` updates and after the
-        last one. A failed save is reported in ``progress.jsonl`` and does not stop
-        the mission.
+        A snapshot is due after the first update of this process, after the last one,
+        and whenever the save keeps within ``snapshot_time_share`` of the wall time. A
+        failed save is reported in ``progress.jsonl`` and does not stop the mission.
         """
         loop = runner.loop
         last = loop.completed or not loop.valid or loop.next_update == self.cap
-        if loop.next_update % self.snapshot_interval_updates and not last:
+        started = time.perf_counter()
+        if started < self._snapshot_due_s and not last:
             return
         try:
             self.snapshots.save(
@@ -311,6 +315,10 @@ class StudyArmExecution:
                     "error": f"{type(error).__name__}: {error}",
                 }
             )
+        ended = time.perf_counter()
+        self._snapshot_due_s = ended + (ended - started) * (
+            1 / self.snapshot_time_share - 1
+        )
 
     def _run_approach(self):
         """Run or continue the approach with its proof archive and save its result.
