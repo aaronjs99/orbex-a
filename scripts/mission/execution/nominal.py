@@ -60,8 +60,7 @@ class NominalTubePropagator:
         prospective endpoint budget, `h` must lie in (0, budget hold] and the budget is
         scaled by h / budget hold, which the defect must not exceed. The initial and
         transferred tube widths must stay within the stage peaks. On success the
-        transfer
-        record is stored in `stage["last_transfer"]`.
+        transfer record is stored in `stage["last_transfer"]`.
 
         Inputs:
         - center, u: nominal center and nominal input at anomaly `q`.

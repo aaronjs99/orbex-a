@@ -315,8 +315,7 @@ class NonlinearDenseExecutor:
 
         Raises TypeError if `runtime` is not a FleetAdmissionRuntime, and ValueError if
         its q differs from `observed_q` or the global actuation error support exceeds
-        the
-        actuator error of any fallback controller.
+        the actuator error of any fallback controller.
         """
         if not isinstance(runtime, FleetAdmissionRuntime):
             raise TypeError("Install a complete FleetAdmissionRuntime")
@@ -352,9 +351,8 @@ class NonlinearDenseExecutor:
 
         The boxes come from the blackout observer while blackout holds exist, otherwise
         from navigation; each measurement is the box midpoint. The sensor id is taken
-        from
-        the active fallback controller at that q when a runtime is installed, else from
-        `sensor_id`.
+        from the active fallback controller at that q when a runtime is installed, else
+        from `sensor_id`.
         """
         if self.blackout_holds:
             boxes, q = self.blackout_observer.boxes, self.blackout_observer.q
@@ -463,10 +461,8 @@ class NonlinearDenseExecutor:
             """Raise RuntimeError if runtime or navigation state changed since guarded.
 
             It compares the runtime object, active fallback plan, q, remaining fuel,
-            pending
-            decision, acceleration disturbance and the navigation estimate fingerprint
-            with
-            the values captured before the prospective proof calls.
+            pending decision, acceleration disturbance and the navigation estimate
+            fingerprint with the values captured before the prospective proof calls.
             """
             if (
                 self.runtime is not authoritative_runtime
@@ -574,12 +570,10 @@ class NonlinearDenseExecutor:
             """Validate a full successor witness and acknowledge it.
 
             The witness must be a dict of kind fallback_successor bound to this
-            projection,
-            with a matching identity, projection and plan. It is written to the
-            certificate
-            sink if one is set, otherwise kept in `witnesses`. Raises TypeError for a
-            non-dict
-            and ValueError for a mismatch or a duplicate identity.
+            projection, with a matching identity, projection and plan. It is written to
+            the certificate sink if one is set, otherwise kept in `witnesses`. Raises
+            TypeError for a non-dict and ValueError for a mismatch or a duplicate
+            identity.
             """
             if not isinstance(value, dict):
                 raise TypeError("Successor witness must be a full record")
@@ -705,8 +699,7 @@ class NonlinearDenseExecutor:
         """Return the per-agent navigation actuation support for the admitted commands.
 
         Raises ValueError if the actuation prior or actuator changed since validation,
-        or
-        a navigation support is not contained in the admitted applied-input support.
+        or a navigation support is not contained in the admitted applied-input support.
         """
         if (
             self.actuation_prior.fingerprint != self._validated_actuation_prior_id
@@ -782,10 +775,9 @@ class NonlinearDenseExecutor:
         """Return the record that the observation lies in the agent's physical tube.
 
         If the stored witness matches the agent, q, center, widths, gain, model and
-        clock,
-        the method is PRIOR_ADMITTED_PHYSICAL_TUBE. Otherwise the complete current
-        navigation box is checked against the tube, which can raise, and the method is
-        COMPLETE_CURRENT_NAVIGATION_BOX.
+        clock, the method is PRIOR_ADMITTED_PHYSICAL_TUBE. Otherwise the complete
+        current navigation box is checked against the tube, which can raise, and the
+        method is COMPLETE_CURRENT_NAVIGATION_BOX.
         """
         witness = self._physical_tube_witnesses.get(key)
         bound = (
@@ -880,10 +872,9 @@ class NonlinearDenseExecutor:
         """Return whether a planning context's model is admissible for this execution.
 
         It requires the same clock. An identical model fingerprint is accepted.
-        Otherwise
-        the planning model's parameters must lie within the declared bounds with the
-        same
-        fixed axes and radii, and `planning_model_validator` must accept it.
+        Otherwise the planning model's parameters must lie within the declared bounds
+        with the same fixed axes and radii, and `planning_model_validator` must accept
+        it.
         """
         if context is None or context.clock.fingerprint != self.clock.fingerprint:
             return False
@@ -1176,8 +1167,7 @@ class NonlinearDenseExecutor:
 
         It records the committed anomaly, truth, target state and stage, retains already
         applied motion and sets `last_assumption_violation`. An archive error is stored
-        in
-        the event rather than raised. Always raises NonlinearExecutionFailure from
+        in the event rather than raised. Always raises NonlinearExecutionFailure from
         `error`.
         """
         actual_q = self.actual_committed_q
@@ -1274,10 +1264,9 @@ class NonlinearDenseExecutor:
         from ready packets, commits the runtime, computes endpoint diagnostics
         (containment, flow inclusion, clearance, membership transitions), and raises
         ValueError if any inclusion failed. It then commits the controller state,
-        computes
-        spacing, archives APPLIED_HOLD_COMPLETE, records the hold in the ledger, calls
-        `completed_hold_sink` and stores the new tube witnesses. Returns the navigation
-        estimate.
+        computes spacing, archives APPLIED_HOLD_COMPLETE, records the hold in the
+        ledger, calls `completed_hold_sink` and stores the new tube witnesses. Returns
+        the navigation estimate.
         """
         self._execution_stage = "SENSOR_GENERATION"
         self._sample()

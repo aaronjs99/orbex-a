@@ -227,7 +227,7 @@ Baseline at `0fd25e6`: 278 of 340 Python files need `ruff format`. `ruff check` 
 - [x] Decide the findings that change behavior. A refused input stays a `ValueError`, because callers refuse on that type and its docstrings promise it. A broad `except` stays only where a failure becomes a recorded result. Each of the 57 lines carries its rule code and reason, so `ruff check` passes and reports every new finding.
 - [ ] Classes and callables: convert module-level behavior to classes or callable objects package by package. Keep math helpers as functions.
 - [x] File headers: every source file, including `run.py` and `serve.py`, starts with `<file>: <responsibility>` and ends with `Copyright: Aaron John Sabu`. The VECTR Lab comment blocks that the initializer rewrite had dropped are restored.
-- [ ] Factual class, function and method docstrings, with `Inputs:` and `Outputs:` where the signature does not say enough, one layer per pull request.
+- [x] Factual class, function and method docstrings, with `Inputs:` and `Outputs:` where the signature does not say enough, one layer per pull request.
 - [x] Folder READMEs with File Structure tables. Root README restructured into the standard sections.
 
 ## W8 Release-candidate studies (L10–L12)

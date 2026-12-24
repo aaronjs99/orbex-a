@@ -107,9 +107,8 @@ class PerformanceStageBindings:
         """Verify each stage against independent source bounds and record the binding.
 
         For every stage it requires a PROVEN residual whose backend source, plant,
-        clock,
-        target flow, nominal parameters, q interval, region and input box match the
-        planning context, that the applied-input tightening covers the installed
+        clock, target flow, nominal parameters, q interval, region and input box match
+        the planning context, that the applied-input tightening covers the installed
         actuator support, and that the stage coefficients, forcing and eta dominate the
         independently computed bounds over (q0, q0 + anom_step).
 

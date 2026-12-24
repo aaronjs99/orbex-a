@@ -174,8 +174,8 @@ class ThrustPointingPolicy:
 
         Outputs:
             Tuple of the body-frame torque (N m), the angle (rad) between the thrust
-                axis
-            and the retrograde direction, and the norm (rad/s) of the body-rate error.
+            axis and the retrograde direction, and the norm (rad/s) of the body-rate
+            error.
         """
         r, v = state.position_eci_m, state.velocity_eci_m_s
         radial = r / np.linalg.norm(r)
@@ -363,8 +363,7 @@ class DeorbitSimulator:
 
         Outputs:
             Tuple of the final state, whether the entry interface was crossed, and a
-                dict
-            of relative energy and angular-momentum drift with a scope string.
+            dict of relative energy and angular-momentum drift with a scope string.
 
         Raises RuntimeError if the integration fails or returns non-finite values.
         """

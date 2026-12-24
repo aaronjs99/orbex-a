@@ -173,18 +173,15 @@ class IdentifiabilityCommand:
     ) -> dict:
         """Return the bound record of one study declaration.
 
-        Inputs: the configuration and study paths, range lower bounds (m),
-        durations (s), the orbit margin (m) and the optional vehicle design path. The
-        arc radius
+        Inputs: the configuration and study paths, range lower bounds (m), durations
+        (s), the orbit margin (m) and the optional vehicle design path. The arc radius
         interval is the configured semi-major axis scaled by the largest prior
-        eccentricity and widened by the relative position limit of the study's plant
-        and by the orbit margin. The semi-major axis bound is the configured axis plus
-        both.
-        Outputs: a JSON-compatible dictionary with the SHA-256 of both input
-        files, the arc, and per range the whole-prior horizon (s) and one
-        certificate per duration, with equal applied inputs and with a compensating
-        actuator bias that is constant for the holds that the study's estimator links.
-        A vehicle design adds the same
+        eccentricity and widened by the relative position limit of the study's plant and
+        by the orbit margin. The semi-major axis bound is the configured axis plus both.
+        Outputs: a JSON-compatible dictionary with the SHA-256 of both input files, the
+        arc, and per range the whole-prior horizon (s) and one certificate per duration,
+        with equal applied inputs and with a compensating actuator bias that is constant
+        for the holds that the study's estimator links. A vehicle design adds the same
         for the assembly with full chaser tanks, whose drag prior is the widest.
         """
         from orbexa.estimation.membership.distinguishability import (

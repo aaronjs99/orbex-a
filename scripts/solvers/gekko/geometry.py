@@ -38,7 +38,7 @@ class GekkoCompositeGeometry:
                 (dimensionless matrix error), "center_radius_m" (m),
                 "robust_attachment_corridor", "attachment_patch_id" and
                 "attachment_component_id".
-            rotations: Target body-to-world rotation matrices, one per node.
+            rotations: Target body-to-LVLH rotation matrices, one per node.
             center: Target center position (m), subtracted from the chaser position.
         Outputs:
             Raises ValueError if the geometry is missing, a reserve is not a finite

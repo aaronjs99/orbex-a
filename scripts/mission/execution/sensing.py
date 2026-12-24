@@ -84,8 +84,7 @@ class SensorAcquisitionAudit:
         """Publish a SENSOR_ACQUISITION audit event for a batch of measured packets.
 
         The event lists each packet with its noise slot, the sensor profile and the
-        noise
-        field declaration.
+        noise field declaration.
 
         Inputs:
         - packets: measured packets of the batch.
@@ -204,8 +203,7 @@ class MissionSensorDelivery:
         It requires the previous audit write to be confirmed and records the initial
         packets first. The chaser inertial states are derived from the relative states
         through the clock. New packets are appended to `pending`; an acquisition event
-        is
-        audited only if the sensors' last acquisition time changed.
+        is audited only if the sensors' last acquisition time changed.
         """
         if self.acquisition_audit is not None:
             self.acquisition_audit.require_confirmed()
