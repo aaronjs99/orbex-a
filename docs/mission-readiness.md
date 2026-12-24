@@ -25,7 +25,7 @@ means neither. Every closed state below holds for the central study case only.
 | L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,856 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
 | L7 | Online deadline | Open | 870 of 870 updates took longer than the time that they cover: 11.5 s in the median for about 0.96 s. At the start of each update after the first, the stored fallback plan covered more time than that update took | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations), issues 52, 53 and 55 |
 | L8 | Sensor visibility | Open | Field of view and occlusion are modeled, and gaps up to 4 s were flown on a 40-update prefix | The central case completes with visibility on | [navigation](nonlinear-navigation.md) |
-| L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
+| L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Open | Development comparisons of 22 updates only | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
 | L11 | Other spacecraft | Open | Two synthetic spacecraft install a first fallback plan | Both complete a mission, or the cause that stops them is recorded | issue 68 |
 | L12 | Robustness | Open | No held-out variation | A held-out sweep over spin, drag, sensing and actuator error | issue 69 |
@@ -90,8 +90,12 @@ check reaches the same result, but it is not proved.
 The [completion plan](superpowers/plans/2026-11-24-completion.md) therefore lists drag
 identification on the approach (its item L9) as Bounded: a proved limit exists instead
 of a demonstrated result. A coast of the captured assembly gives no guaranteed
-contraction for the first 3372 s when only satellite navigation observes it. Longer
-attached and coast arcs are outside the bound, and they remain the place to identify drag.
+contraction for the first 3372 s when only satellite navigation observes it.
+
+Longer and lower coasts do identify drag. On the disposal arc with its lowest point at
+336 km, every admissible satellite navigation record is proved to leave at most 43% of the
+drag prior, and on the last arc at most 31%. This was computed after the flight from the
+recorded states ([certificate](drag-identifiability.md#certificate-that-drag-is-identified-on-a-coast)).
 
 An online deadline must cover the complete command cycle: current observations, source
 checks, feedback, admission, dispatch and resource commitment. The package holds no executor

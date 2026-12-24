@@ -6,7 +6,9 @@ duration up to which no estimator can guarantee separating any two drag
 candidates of the prior, together with the certificates at chosen durations. It
 gives each bound for equal applied inputs and for an actuator bias that may hide the
 difference. ``--spacecraft`` adds the captured assembly coasting on satellite
-navigation alone.
+navigation alone. ``--mission-record`` reads the
+saved lifecycle of a mission, certifies the drag identification on each orbit arc
+between its disposal burns and writes ``coast-identification.json`` as well.
 The output defaults to ``results/identifiability/<study_id>/``.
 
 Copyright: Aaron John Sabu
@@ -21,7 +23,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 
 from orbexa.common.layout import ProjectLayout
-from orbexa.common.serialization import digest
+from orbexa.common.serialization import digest, file_digest
 
 
 class IdentifiabilityCommand:
@@ -60,8 +62,21 @@ class IdentifiabilityCommand:
             default=30000.0,
             help="Distance by which J2 may move the axis, perigee and apogee",
         )
+        parser.add_argument(
+            "--mission-record",
+            type=Path,
+            help="Saved lifecycle_data.json whose coasts are certified; needs --spacecraft",
+        )
+        parser.add_argument(
+            "--disturbance-m-s2",
+            type=float,
+            default=1e-8,
+            help="Bound on any acceleration that the plant leaves out of a coast",
+        )
         parser.add_argument("--output-dir", type=Path)
         args = parser.parse_args(argv)
+        if args.mission_record is not None and args.spacecraft is None:
+            parser.error("--mission-record needs --spacecraft for the drag prior")
         try:
             record = self.record(
                 args.config,
@@ -79,57 +94,32 @@ class IdentifiabilityCommand:
             output.mkdir(parents=True, exist_ok=True)
             text = json.dumps(record, indent=2, allow_nan=False)
             (output / "drag-distinguishability.json").write_text(text + "\n")
+            if args.mission_record is not None:
+                coasts = self.coasts(
+                    args.config,
+                    args.study,
+                    args.mission_record,
+                    record["assembly_coast"]["drag_prior_m2_kg"],
+                    args.disturbance_m_s2,
+                )
+                text = json.dumps(coasts, indent=2, allow_nan=False)
+                (output / "coast-identification.json").write_text(text + "\n")
         except (OSError, ValueError, TypeError, KeyError) as error:
             parser.error(str(error))
         print(text)
         return 0
 
     @staticmethod
-    def record(
-        config_path,
-        study_path,
-        ranges_m,
-        durations_s,
-        orbit_margin_m,
-        spacecraft_path=None,
-    ) -> dict:
-        """Return the bound record of one study declaration.
+    def declaration(config_path, study_path):
+        """Return the configuration, study record, options and plant of a study.
 
-        Inputs: the configuration and study paths, range lower bounds (m),
-        durations (s), the orbit margin (m) and the optional vehicle design path. Study options are resolved through
-        ``NonlinearStudyOptions`` so omitted defaults apply. The arc radius
-        interval is the configured semi-major axis scaled by the largest prior
-        eccentricity and widened by the relative position limit of the study's plant
-        and by the orbit margin. The semi-major axis bound is the configured axis plus
-        both.
-        Outputs: a JSON-compatible dictionary with the SHA-256 of both input
-        files, the arc, and per range the whole-prior horizon (s) and one
-        certificate per duration, with equal applied inputs and with a compensating
-        actuator bias that is constant for the holds that the study's estimator links.
-        A vehicle design adds the same
-        for the assembly with full chaser tanks, whose drag prior is the widest.
+        Study options are resolved through ``NonlinearStudyOptions``, so omitted defaults
+        apply.
         """
-        from orbexa.common.serialization import file_digest
-        from orbexa.estimation.membership.distinguishability import (
-            DragArc,
-            DragDistinguishability,
-            MeasurementAmbiguity,
-            SatelliteNavigationAmbiguity,
-            assembly_drag_prior,
-        )
-        from orbexa.estimation.membership.nuisance import (
-            ActuatorNuisance,
-            CompensatedDragDistinguishability,
-        )
         from orbexa.estimation.navigation.records import StudySensorProfile
-        from orbexa.mission.lifecycle.configuration.design import (
-            SpacecraftMissionDesign,
-        )
         from orbexa.mission.profile import (
             NonlinearStudyOptions,
-            controller_prior,
             declared_position_limit_m,
-            reference_clock,
             reference_environment,
         )
         from orbexa.models.configuration.model import SimulationConfig
@@ -148,6 +138,73 @@ class IdentifiabilityCommand:
             sigma_target=options.target_sigma_prior_m2_kg,
             sigma_chaser=options.chaser_sigma_prior_m2_kg,
             relative_position_limit_m=declared_position_limit_m(config, options),
+        )
+        return config, study, options, model
+
+    def coasts(self, config_path, study_path, mission_path, prior, disturbance_m_s2):
+        """Return the coast identification record of one saved mission.
+
+        Inputs: the configuration and study paths, the path of ``lifecycle_data.json``, the
+        assembly's drag prior (m^2/kg) and the bound on unmodelled acceleration (m/s^2).
+        """
+        from orbexa.studies.coasts import RecordedCoastIdentification
+
+        _, study, options, model = self.declaration(config_path, study_path)
+        mission = json.loads(Path(mission_path).read_text())["result"]
+        identification = RecordedCoastIdentification(
+            model, options.sensor, prior, disturbance_m_s2
+        )
+        return {
+            "schema": "orbexa.coast_identification.v1",
+            "study_id": study["study_id"],
+            "config_sha256": file_digest(config_path),
+            "study_sha256": file_digest(study_path),
+            "mission_sha256": file_digest(mission_path),
+        } | identification(mission["deorbit"])
+
+    @staticmethod
+    def record(
+        config_path,
+        study_path,
+        ranges_m,
+        durations_s,
+        orbit_margin_m,
+        spacecraft_path=None,
+    ) -> dict:
+        """Return the bound record of one study declaration.
+
+        Inputs: the configuration and study paths, range lower bounds (m),
+        durations (s), the orbit margin (m) and the optional vehicle design path. The
+        arc radius
+        interval is the configured semi-major axis scaled by the largest prior
+        eccentricity and widened by the relative position limit of the study's plant
+        and by the orbit margin. The semi-major axis bound is the configured axis plus
+        both.
+        Outputs: a JSON-compatible dictionary with the SHA-256 of both input
+        files, the arc, and per range the whole-prior horizon (s) and one
+        certificate per duration, with equal applied inputs and with a compensating
+        actuator bias that is constant for the holds that the study's estimator links.
+        A vehicle design adds the same
+        for the assembly with full chaser tanks, whose drag prior is the widest.
+        """
+        from orbexa.estimation.membership.distinguishability import (
+            DragArc,
+            DragDistinguishability,
+            MeasurementAmbiguity,
+            SatelliteNavigationAmbiguity,
+            assembly_drag_prior,
+        )
+        from orbexa.estimation.membership.nuisance import (
+            ActuatorNuisance,
+            CompensatedDragDistinguishability,
+        )
+        from orbexa.mission.lifecycle.configuration.design import (
+            SpacecraftMissionDesign,
+        )
+        from orbexa.mission.profile import controller_prior, reference_clock
+
+        config, study, options, model = IdentifiabilityCommand.declaration(
+            config_path, study_path
         )
         ambiguity = MeasurementAmbiguity.from_profile(options.sensor)
         bound = DragDistinguishability(model, ambiguity)

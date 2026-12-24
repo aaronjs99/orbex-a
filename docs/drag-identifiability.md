@@ -3,13 +3,19 @@
 This guide states what a flight arc can and cannot reveal about the drag
 parameters, and how `orbexa-identifiability` computes the limit. The code is
 `scripts/estimation/membership/distinguishability.py` for equal applied inputs and
-`nuisance.py` in the same folder for an uncertain actuator.
+`nuisance.py` in the same folder for an uncertain actuator. The opposite question, when
+drag is certain to be identified, is answered by `coast.py` in the same folder and
+`scripts/proofs/coast.py`.
 
 The main result: the declared thruster bias is larger than the whole drag uncertainty. If
 the bias may drift every 0.24 s, one measurement record fits every drag candidate for the
 whole 836.6 s approach that was flown, so no estimator can guarantee to narrow the drag
 range there. For a bias that never changes, a numerical check gives the same answer, but it
 is not proved.
+
+The second result: after capture, drag can be identified. On the last two coasts of the
+recorded disposal every admissible satellite navigation record is proved to exclude more
+than half of the drag prior.
 
 ## Question
 
@@ -102,6 +108,50 @@ coast there is no thrust and no bias to hide behind, and only GNSS observes the 
 `--spacecraft` computes this case from the vehicle design. It covers a coast only; a burn
 adds an uncertain thrust that is not modelled here.
 
+## Certificate that drag is identified on a coast
+
+The bounds above say when identification cannot be guaranteed. This one says when it is
+guaranteed. The body coasts without thrust and only GNSS observes it. The start of the
+coast is unknown within the GNSS error, and an unmodelled acceleration of bounded size may
+act at all times.
+
+Let two motions have starts and drag parameters that both fit one measurement record.
+At every measurement time their difference is then at most twice the noise bound in each
+component. The proof has two steps.
+
+1. `CoastSensitivityProof` encloses every admitted motion and its derivative `Y(t)` with
+   respect to the start and the drag parameter. It uses a Taylor step with a proved
+   remainder in Arb. The set is kept in the coordinates of the numerical sensitivity, so
+   its error grows with the change of `Y` over the set and not with the natural spreading
+   of the orbits. The difference of the two motions is `Y z` for some `Y` in the enclosure,
+   plus the effect of the unmodelled accelerations. `z` holds the start difference and the
+   drag difference.
+2. For any weights `m`, the sum of `m` times the measured differences is a linear
+   function of `z`. A linear program finds weights for which the coefficient of the drag
+   difference is close to 1 and the others are close to 0. The bound is then computed for
+   these weights with outward rounding. Bad weights give a wide bound and never a wrong one.
+
+The result is the largest drag difference that a record can hide. When it is below the
+prior width, every record excludes a part of the prior. The same weights applied to a
+measured record give the drag range that fits it. A record that no admitted motion fits is
+refused, for example when a burn falls inside the arc.
+
+These are the arcs between the burns of the recorded central disposal (study v14), with GNSS
+errors of 1 m and 5 mm/s per component, a measurement about every 20 s, the prior 0.0092 to
+0.0459 m²/kg and an unmodelled acceleration of up to `1e-8 m/s^2`:
+
+| Arc start (s) | Duration (s) | Lowest altitude (km) | Largest hidden difference (m²/kg) | Range from one noisy record (m²/kg) |
+|---|---|---|---|---|
+| 1463 | 1721 | 814 | whole prior | no reduction |
+| 4546 | 4300 | 584 | whole prior | no reduction |
+| 10494 | 4160 | 336 | 0.0158, 43% of the prior | 0.0224 to 0.0298 |
+| 16252 | 1600 | 121 | 0.0113, 31% of the prior | 0.0244 to 0.0262 |
+
+The simulated values are 0.02565 and 0.02478 m²/kg on the last two arcs; the fuel burned
+in between changes the mean. Both lie inside their ranges. The records are the recorded
+simulated states with synthetic uniform noise. The mission did not use this estimate while
+it flew.
+
 ## Reading the output
 
 `prior_indistinguishable_horizon_s` is a duration up to which the proof holds
@@ -152,7 +202,17 @@ For the assembly the horizon is 3372 s for a prior of 0.0092 to 0.0459 m²/kg. A
 shorter than about half an orbit cannot give a guaranteed contraction. The recorded coasts
 after capture last longer, so they are where identification should be scheduled.
 
+`coast-identification.json` holds the coast certificates. `guaranteed: true` means that
+every admissible record excludes a part of the prior. `false` proves nothing.
+
 ## Limits
+
+- The coast certificate takes gravity and the atmosphere as declared. If the air density
+  is unknown, the result applies to the product of density and drag parameter.
+- It treats the assembly as one body with one drag parameter. The declared unmodelled
+  acceleration must cover the difference to the simulated rigid assembly.
+- The gravity and density formulas are used up to 100 km outside the radius domain that
+  the mission declared, because one step is enclosed coarsely before it is proved.
 
 - The first bound compares trajectories from the same initial state and actuator
   realisation. An unknown initial state makes separation harder and is not credited in
@@ -162,7 +222,7 @@ after capture last longer, so they are where identification should be scheduled.
   flight, and the simulation has one. That case is not proved. With a persistence of 837 s
   the bound gives only 62.8 s at 300 m, because it adds the change of the drag direction
   and the rotation of the command frame instead of cancelling them.
-- Both give a necessary arc duration, not a sufficient one.
+- These two bounds give a necessary arc duration, not a sufficient one.
 - The held commands are taken as the same inertial acceleration in both cases.
   A command resolved in a frame that itself depends on drag is not modelled.
 - The radius interval, the semi-major-axis bound and the closest range are
@@ -179,6 +239,7 @@ orbexa-identifiability --config config/envisat.yaml --study config/nonlinear-stu
 ```
 
 The command prints the record. By default it also writes the record to
-`results/identifiability/<study_id>/drag-distinguishability.json`; `--output-dir`
+`results/identifiability/<study_id>/drag-distinguishability.json`; `--mission-record` with
+the path of a saved `lifecycle_data.json` adds `coast-identification.json`; `--output-dir`
 selects another folder. `--ranges-m` and `--durations-s` replace the default closest
 ranges (300, 30, 3 and 0.3 m) and arc durations (30, 60, 120, 600 and 6000 s).
