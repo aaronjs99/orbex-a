@@ -53,6 +53,21 @@ def runtime_environment():
     }
 
 
+def host_identity():
+    """Return the processor model and the number of logical processors.
+
+    The model comes from ``/proc/cpuinfo`` where that file exists. It is None when the
+    system does not report one.
+    """
+    model, info = platform.processor() or None, Path("/proc/cpuinfo")
+    if info.is_file():
+        for line in info.read_text(errors="replace").splitlines():
+            if line.startswith("model name"):
+                model = line.partition(":")[2].strip()
+                break
+    return {"cpu_model": model, "logical_cpus": os.cpu_count()}
+
+
 class RunDirectoryClaim:
     """Exclusive claim of one run directory by the process that writes it.
 
@@ -90,6 +105,10 @@ class RunDirectoryClaim:
         except OSError:
             # Some network filesystems offer no locks.
             self.exclusive = False
+
+    def release(self):
+        """Give up the claim by closing the lock file."""
+        self._stream.close()
 
 
 class StudySourceFreezer:
@@ -163,6 +182,7 @@ class StudySourceFreezer:
             "bandwidth": request.bandwidth,
             "steps": request.steps,
             "runtime_environment": runtime_environment(),
+            "host": host_identity(),
             "scope": "One explicit predeclared arm; coherent source/input bytes before any motion; a cap is not completion",
         }
         (directory / "source-manifest.json").write_text(

@@ -101,7 +101,7 @@ This follows the convention `orbexa-generate-demo` already used: raw records go 
 - [x] Output guards refuse checkout paths outside `data/` and `results/`, which protects `scripts/`, `config/`, `paper/` and `docs/`. They used to refuse the whole checkout.
 - [x] `.gitignore` re-includes `data/paper/`, which `data/*` had been hiding.
 - [x] Replace every `../orbexa-output` reference in code and docs.
-- [ ] A run catalog (`results/index.jsonl`) and an `orbexa-results list/show/clean` command move to W8, where study aggregation first needs them.
+- [x] A run catalog (`results/index.jsonl`) and the `orbexa-results list/show/clean` command. An entry holds the outcome, host, solver versions and deadline misses of one run.
 
 ## W1 Environment and baseline reproduction
 
@@ -121,7 +121,7 @@ Files: `control/fallback/{refuge,plan,fuel,runtime}.py`, `mission/safety/{candid
 - [x] Gate: the central-case adaptive/dynamic run reaches the terminal set for all 8 chasers. Record the zero-expiry, fuel and update count.
   - Closed on 2026-12-24 by the central adaptive/dynamic run from 300 m (study v14, commit `5457d82`), in one process without a resume. The terminal set was reached with all eight chasers after 870 updates and 27,840 fleet holds, about 837 s of flight. All 6,952 native solves were accepted, fallback holds were flown only in update 0 (32 holds), and the run recorded no failure event, so no plan expired. The whole set entered before the deadline and stayed for the five required updates, with a proved position bound of at most 30.2 mm of the 40 mm limit. The smallest sampled center distance between chasers was 1.48 m (limit 1.3 m).
   - The proved upper bound on the translation fuel is 0.32 to 0.41 kg per chaser, 2.94 kg for all eight. It is a bound from the applied inputs, not measured fuel, and it excludes attitude fuel.
-  - An update took 11.9 s in the median and 36.9 s at most, 3.3 h in total. Every update missed physical time (issue 53).
+  - An update took 11.5 s in the median and 25.7 s at most, or 11.9 s and 36.9 s with the snapshots between updates, 3.3 h in total. Every update missed physical time (issue 53).
   - An earlier run (study v13) arrived after the same number of updates, holds and solves, but its record was lost with its computer. For this run the summary, the fuel record and the hashes of the full record are kept in the owner's Drive. The full record of several GB is only on the computer that made it.
 
 ## W3 Contact, lock and handoff (L2, L3). Budget: 4 iterations
