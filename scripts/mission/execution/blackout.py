@@ -44,8 +44,7 @@ class BlackoutObservationPropagator:
         """Propagate every agent enclosure through one admitted fallback hold.
 
         Each box is advanced over `decision.hold_width` with the applied input widened
-        by
-        the controller's proved drift mismatch. Each midpoint becomes a virtual
+        by the controller's proved drift mismatch. Each midpoint becomes a virtual
         observation, and the controller of the next segment must accept it. State is
         replaced only after all agents succeed; `last_sensor_q` is not changed.
 
