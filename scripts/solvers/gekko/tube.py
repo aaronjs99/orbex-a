@@ -93,7 +93,7 @@ class GekkoDynamicTube:
         )
         reserve = config.get("terminal_solve_reserve", 1e-6)
         if isinstance(reserve, bool) or not isinstance(reserve, Real):
-            raise ValueError("terminal_solve_reserve must be a finite real in [0,1)")
+            raise ValueError("terminal_solve_reserve must be a finite real in [0,1)")  # noqa: TRY004 - refused input is a ValueError
         try:
             reserve = float(reserve)
         except (ValueError, OverflowError) as error:
@@ -1537,7 +1537,7 @@ class GekkoDynamicTube:
                     "dynamic_tube": tube,
                 },
             )
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - a failed solve is a result
             return SolverResult(
                 success=False,
                 solve_time=time.time() - started,
@@ -1609,7 +1609,7 @@ class GekkoDynamicTube:
                 self.model.cleanup()
                 self.__dict__.update(candidate.__dict__)
                 result = retry
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - a failed solve is a result
                 attempts.append(
                     {
                         "initialization": "fresh_dynamics_rollout",
@@ -1649,7 +1649,7 @@ class GekkoDynamicTube:
                 self.model.cleanup()
                 self.__dict__.update(candidate.__dict__)
                 result = refined
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - a failed solve is a result
                 attempts.append(
                     {
                         "initialization": "strict_residual_refinement",

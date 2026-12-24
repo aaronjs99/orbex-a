@@ -125,7 +125,7 @@ class NonlinearPlanningContext:
                     else value
                 )
                 if not isinstance(value, ProspectiveContactConstraint):
-                    raise ValueError(
+                    raise ValueError(  # noqa: TRY004 - refused input is a ValueError
                         "Use typed source-bound prospective contact constraints"
                     )
                 if value.reach_policy() is None:

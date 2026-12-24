@@ -191,7 +191,7 @@ def _run_job(settings, parameters, directory, messages, run_event, launch_event)
             )
 
             frozen_execute(settings, parameters, directory, messages, run_event)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - the browser gets the failure of the worker
             import traceback
 
             traceback.print_exc()

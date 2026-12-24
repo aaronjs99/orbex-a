@@ -1123,7 +1123,7 @@ class NonlinearMissionRunner:
                     planner=self.planner,
                     failed_attempt=failed,
                 )
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - the mission stops and records the failure
                 messages.append(self._record_failure("EXECUTION_REFUSED", error))
                 valid = False
                 break
@@ -1138,7 +1138,7 @@ class NonlinearMissionRunner:
                 # Terminal admission needs navigation at the tube's own event.
                 try:
                     self.executor.recover_navigation()
-                except Exception as error:
+                except Exception as error:  # noqa: BLE001 - the mission stops and records the failure
                     messages.append(
                         self._record_failure("NAVIGATION_RECOVERY_REFUSED", error)
                     )

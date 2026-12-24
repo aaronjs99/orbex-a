@@ -61,7 +61,7 @@ def save_data(filename: str | Path, data: Any) -> bool:
         os.replace(temporary, path)
         temporary = None
         return True
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - the caller gets False and the old file stays
         logger.error("Error saving %s: %s", filename, error)
         return False
     finally:

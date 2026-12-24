@@ -405,7 +405,7 @@ def contact_goal_speed_bound(
             split,
         )
     if not isinstance(reference_kinematics, ContactReferenceKinematics):
-        raise ValueError(
+        raise ValueError(  # noqa: TRY004 - refused input is a ValueError
             "Correlated goal support requires typed source-bound reference kinematics"
         )
     reference = reference_kinematics
@@ -691,7 +691,7 @@ def contact_speed_admission(
     if not isinstance(inputs, ContactAdmissionInputs) or not isinstance(
         source, ContactAdmissionSource
     ):
-        raise ValueError(
+        raise ValueError(  # noqa: TRY004 - refused input is a ValueError
             "Typed contact inputs and same-event source identities are required"
         )
     if reference_kinematics is not None:
@@ -973,11 +973,11 @@ def contact_reach_admission(
     if not isinstance(inputs, ContactAdmissionInputs) or not isinstance(
         source, ContactAdmissionSource
     ):
-        raise ValueError(
+        raise ValueError(  # noqa: TRY004 - refused input is a ValueError
             "Typed contact inputs and same-event source identities are required"
         )
     if not isinstance(policy, ContactReachPolicy):
-        raise ValueError("A typed source-bound contact reach policy is required")
+        raise ValueError("A typed source-bound contact reach policy is required")  # noqa: TRY004 - refused input is a ValueError
     position = tuple(
         abs(c - g) for c, g in zip(inputs.nominal_center[:3], inputs.observed_goal[:3])
     )

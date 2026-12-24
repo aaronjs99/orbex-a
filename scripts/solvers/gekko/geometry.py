@@ -90,7 +90,7 @@ class GekkoCompositeGeometry:
     def _nonnegative(value, name):
         """Return value as a float; reject booleans, non-finite and negative values."""
         if isinstance(value, (bool, np.bool_)):
-            raise ValueError(name + " must be a finite nonnegative scalar")
+            raise ValueError(name + " must be a finite nonnegative scalar")  # noqa: TRY004 - refused input is a ValueError
         value = float(value)
         if not np.isfinite(value) or value < 0:
             raise ValueError(name + " must be a finite nonnegative scalar")

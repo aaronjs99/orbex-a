@@ -1229,7 +1229,7 @@ class NonlinearDenseExecutor:
         self.last_assumption_violation = event
         try:
             self._publish_archive("ASSUMPTION_VIOLATION", event, outcome)
-        except Exception as archive_error:
+        except Exception as archive_error:  # noqa: BLE001 - the first failure is raised below
             event["failure_archive_error"] = {
                 "type": type(archive_error).__name__,
                 "message": str(archive_error),
@@ -1624,7 +1624,7 @@ class NonlinearDenseExecutor:
             )
         except NonlinearExecutionFailure:
             raise
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - every failure is recorded and raised
             self._raise_execution_failure(error)
 
     def _advance(

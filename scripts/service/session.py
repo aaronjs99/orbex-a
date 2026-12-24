@@ -354,7 +354,7 @@ class LiveSimulationService:
             if paused is None:
                 paused = not self._state["paused"]
             if not isinstance(paused, bool):
-                raise ValueError("paused must be a boolean")
+                raise ValueError("paused must be a boolean")  # noqa: TRY004 - refused input is a ValueError
             if paused != self._state["paused"]:
                 self._run_event.clear() if paused else self._run_event.set()
                 self._publish(

@@ -53,7 +53,7 @@ def _box(value, dimension, label):
         array is misaligned or not finite, or any lower bound exceeds its upper.
     """
     if not isinstance(value, Mapping):
-        raise ValueError(label + " lacks its saved interval box")
+        raise ValueError(label + " lacks its saved interval box")  # noqa: TRY004 - refused input is a ValueError
     lower, upper = (
         _array(value.get(name), (dimension,), label + " " + name)
         for name in ("lower", "upper")
@@ -624,7 +624,7 @@ class NonlinearMissionPlots:
                 )
             source = row.get("command_source", row.get("decision", {}).get("source"))
             if not isinstance(source, str):
-                raise ValueError("Saved completed hold has no explicit command source")
+                raise ValueError("Saved completed hold has no explicit command source")  # noqa: TRY004 - refused input is a ValueError
             if (
                 Fraction(
                     row.get("hold_width", row.get("decision", {}).get("hold_width"))

@@ -62,7 +62,7 @@ class ProspectiveContactConstraint:
         propagate as TypeError, KeyError, OverflowError or ArithmeticError.
         """
         if not isinstance(record, Mapping):
-            raise ValueError("Prospective contact evidence must be a mapping")
+            raise ValueError("Prospective contact evidence must be a mapping")  # noqa: TRY004 - refused input is a ValueError
         required = {"schema", "source", "limits", "nodes"}
         if not required <= set(record) <= required | {"identity", "reach_policy"}:
             raise ValueError("Malformed prospective contact evidence fields")
@@ -119,7 +119,7 @@ class ProspectiveContactConstraint:
             )
         for name, value in limits.items():
             if isinstance(value, bool):
-                raise ValueError(
+                raise ValueError(  # noqa: TRY004 - refused input is a ValueError
                     "Prospective contact limits must be finite exact scalars"
                 )
             value = exact(value)
@@ -406,7 +406,7 @@ class DynamicTubeSpec:
             if not np.isfinite(getattr(self, name)) or getattr(self, name) <= 0:
                 raise ValueError(f"dynamic_tube.{name} must be finite and positive")
         if not isinstance(self.enforce_terminal, bool):
-            raise ValueError("dynamic_tube.enforce_terminal must be a boolean")
+            raise ValueError("dynamic_tube.enforce_terminal must be a boolean")  # noqa: TRY004 - refused input is a ValueError
         if self.terminal_start_index is not None:
             if (
                 isinstance(self.terminal_start_index, bool)

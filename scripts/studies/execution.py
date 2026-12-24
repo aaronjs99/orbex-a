@@ -130,7 +130,7 @@ class StudyArmExecution:
                 self._prepare()
             self._run_approach()
             self._complete()
-        except Exception as exception:
+        except Exception as exception:  # noqa: BLE001 - the arm records every failure
             self._stop_if_resumable(exception)
             self._retain_failure(exception)
         return self._finalize()
@@ -303,7 +303,7 @@ class StudyArmExecution:
                 },
                 owners=self._owners(),
             )
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - the mission continues without this snapshot
             self.telemetry.put(
                 {
                     "kind": "snapshot_failed",
@@ -526,7 +526,7 @@ class StudyArmExecution:
                     timing_scope="Offline attempted updates including refused/exceptional tails; no flight deadline claim",
                 )
                 self._save_approach()
-            except Exception as recording_error:
+            except Exception as recording_error:  # noqa: BLE001 - the first failure stays the result
                 self.error["prefix_recording_error"] = str(recording_error)
 
     def _finalize(self):
@@ -541,7 +541,7 @@ class StudyArmExecution:
             metrics = collect_study_metrics(
                 self.approach, self.completion, self.runner, self.directory, self.error
             )
-        except Exception as metrics_error:
+        except Exception as metrics_error:  # noqa: BLE001 - the arm records every failure
             self._stop_if_resumable(metrics_error)
             metrics = {
                 "schema": "orbexa.nonlinear-study-metrics.v1",

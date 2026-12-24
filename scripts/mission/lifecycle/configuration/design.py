@@ -125,7 +125,7 @@ class SpacecraftMissionDesign:
         """
         record = json.loads(Path(path).read_text(encoding="utf-8"))
         if not isinstance(record, dict):
-            raise ValueError("Spacecraft JSON must declare an object")
+            raise ValueError("Spacecraft JSON must declare an object")  # noqa: TRY004 - refused input is a ValueError
         if record.get("schema") == "orbexa.spacecraft-mission.v1":
             if (
                 set(record) - {"schema", "geometry", "vehicle_design", "description"}

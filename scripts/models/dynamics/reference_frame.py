@@ -30,7 +30,7 @@ def exact(value):
     to a Python integer, whose products cannot overflow.
     Outputs: the equivalent ``Fraction``. Raises ValueError for a bool."""
     if isinstance(value, bool):
-        raise ValueError("Boolean is not a physical declaration")
+        raise ValueError("Boolean is not a physical declaration")  # noqa: TRY004 - refused input is a ValueError
     if isinstance(value, Fraction):
         return value
     if isinstance(value, Integral):

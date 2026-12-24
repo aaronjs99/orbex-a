@@ -87,7 +87,7 @@ def bind_approach_body_geometry(approach, chasers, default_chaser) -> dict:
     for key in ids:
         properties = chasers.get(key, default_chaser)
         if not isinstance(properties, ChaserPhysicalProperties):
-            raise ValueError(
+            raise ValueError(  # noqa: TRY004 - refused input is a ValueError
                 f"{key}: physical bus properties must be ChaserPhysicalProperties"
             )
         body_radius = properties.body_radius_m

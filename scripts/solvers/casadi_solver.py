@@ -202,7 +202,7 @@ class CasadiSolver(SolverBase):
                 },
             )
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - a failed solve is a result
             solve_time = time.time() - start_time
             return SolverResult(
                 success=False,

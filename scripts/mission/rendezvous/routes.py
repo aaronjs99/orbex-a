@@ -24,7 +24,7 @@ def _positive(value, name, *, zero=False):
     negative value, or zero when not allowed.
     """
     if isinstance(value, (bool, np.bool_)):
-        raise ValueError(name + " must be a finite scalar with the required sign")
+        raise ValueError(name + " must be a finite scalar with the required sign")  # noqa: TRY004 - refused input is a ValueError
     value = float(value)
     if not np.isfinite(value) or value < 0 or (not zero and value == 0):
         raise ValueError(name + " must be a finite scalar with the required sign")

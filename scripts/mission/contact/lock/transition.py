@@ -123,7 +123,7 @@ def _pad_inventory(contact, count):
     the wrong dimensions."""
     energy = contact.audit.get("final_contact_potential_enclosure_j")
     if not isinstance(energy, dict):
-        raise ValueError(
+        raise ValueError(  # noqa: TRY004 - refused input is a ValueError
             "Finite lock requires the carried whole-set stored pad-energy inventory"
         )
     energy = _box(energy)

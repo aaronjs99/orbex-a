@@ -61,7 +61,7 @@ class RigidBodyMotion:
                 "Physical inertia principal moments must satisfy Imax <= I1 + I2"
             )
         if not isinstance(self.gravity_gradient, (bool, np.bool_)):
-            raise ValueError("gravity_gradient must be a boolean")
+            raise ValueError("gravity_gradient must be a boolean")  # noqa: TRY004 - refused input is a ValueError
         object.__setattr__(self, "gravity_gradient", bool(self.gravity_gradient))
         domain = np.asarray(self.anomaly_domain, dtype=float)
         if (

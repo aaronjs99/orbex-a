@@ -239,7 +239,7 @@ class FleetAdmissionRuntime:
                                     "command_resource_bound": exact_record(resource),
                                 }
                             )
-                except Exception:
+                except Exception:  # noqa: BLE001 - the larger uniform cost is always valid
                     cost = uniform
             charge.append((key, cost))
         charge = tuple(charge)
@@ -344,7 +344,7 @@ class FleetAdmissionRuntime:
             )
             self._pending = (decision, proposal.successor, endpoints)
             return decision
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - any error refuses the proposal, and the fallback flies
             refused_attempt = PerformanceAttempt(
                 "ADMISSION_REFUSED",
                 str(error),

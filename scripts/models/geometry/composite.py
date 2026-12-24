@@ -32,7 +32,7 @@ def _real(value, name, *, nonnegative=False, positive=False):
     input, a value not representable as a finite float, or a sign violation.
     """
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
-        raise ValueError(f"{name} must be a real numeric scalar")
+        raise ValueError(f"{name} must be a real numeric scalar")  # noqa: TRY004 - refused input is a ValueError
     try:
         value = float(value)
     except (ValueError, TypeError, OverflowError) as error:

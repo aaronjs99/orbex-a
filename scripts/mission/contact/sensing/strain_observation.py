@@ -78,7 +78,7 @@ class ContactStrainConditioner:
         contradicts the executed representative; raises `_ProofUnresolved` when
         the strain meets the principal-log cut."""
         if not isinstance(support, ContactObservationBounds):
-            raise ValueError(
+            raise ValueError(  # noqa: TRY004 - refused input is a ValueError
                 "Bond strain conditioning requires typed bounded wrench supports"
             )
         fleet.check_observation(observation, fleet.started + float(time_s))
