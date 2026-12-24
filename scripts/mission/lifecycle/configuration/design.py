@@ -288,6 +288,7 @@ class SpacecraftMissionDesign:
             ),
             stage_sink=stage_sink,
             translation_accountant=translation_accountant,
+            sensing=profile.sensing,
         )
 
     def as_dict(self):

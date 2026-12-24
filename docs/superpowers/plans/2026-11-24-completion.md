@@ -142,7 +142,8 @@ Files: `mission/lifecycle/nonlinear/{boundary,coordinator}.py`, `mission/contact
 
 Files: `mission/attached/{assembly/model,propulsion,detumbling}.py`, `mission/attached/disposal/{simulator,axis,preview}.py`, `mission/lifecycle/{lifecycle,nonlinear/observers}.py`, `mission/approach/physical/attitude.py`.
 
-- [ ] Assembly observation interface: chaser-carried sensors produce bounded assembly pose/rate, with blackout propagation reusing `execution/blackout.py`.
+- [x] Assembly observation interface: chaser-carried sensors produce bounded assembly pose/rate, and the carried state set bridges sensor gaps (`attached/assembly/observation.py`, declared by `completion.sensing`).
+  - Detumbling from the recorded capture completed with gaps of 10, 60 and 120 s in the same 614 s as without gaps (issue 49, [guide](../../attached-flight.md)).
 - [ ] Coupled attitude/nozzle allocation for approach and attached flight. Charge an enclosed delivered-force error as actuator uncertainty in admission.
 - [x] Run detumbling → disposal burn → coast → the descending whole-set 120 km bracket in one `MissionLifecycle` record.
 - [x] Gate: one closed record from 300 m release to entry for the central case.

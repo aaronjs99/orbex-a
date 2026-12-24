@@ -9,4 +9,4 @@ The vehicle design and the settings of the stages after the approach. See
 |---|---|---|---|
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
 | `design.py` | Vehicle design read from the spacecraft JSON file: target geometry, mass and inertia, and chaser hardware. | `mission/approach/physical`, `mission/attached`, `mission/attached/assembly`, `mission/attached/disposal`, `mission/contact`, `mission/lifecycle`, +4 more | `service/jobs`, `studies` |
-| `profile.py` | Settings of contact, detumbling and disposal. | `mission/attached`, `mission/attached/disposal`, `mission/contact` | `design`, `mission` |
+| `profile.py` | Settings of contact, detumbling, disposal and the sensors of the captured assembly. | `mission/attached`, `mission/attached/assembly`, `mission/attached/disposal`, `mission/contact` | `design`, `mission` |

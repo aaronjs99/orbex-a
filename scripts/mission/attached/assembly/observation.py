@@ -3,7 +3,8 @@
 The target supplies no cooperative receiver. Gyros and star trackers on the
 chasers observe one common rigid twist through uncertain captured mountings;
 their deterministic error balls are intersected, without averaging a claimed
-noise variance. GNSS products retain their full common-bias support.
+noise variance. GNSS products retain their full common-bias support. While no packet
+arrives, the state set that the proved motion carries stays as it is.
 
 Copyright: Aaron John Sabu
 """
@@ -34,34 +35,51 @@ class AssemblySensorBounds:
     """Deterministic error supports of the chaser-carried sensors.
 
     Fields: gyro rate error norm (rad/s), star tracker angle error (rad), GNSS
-    position error (m) and GNSS velocity error (m/s).
+    position error (m) and GNSS velocity error (m/s). ``outages_s`` lists
+    ``(start, end)`` times (s) after the first observation of the assembly between which
+    no sensor of any chaser delivers a packet.
     """
 
     gyro_error_norm_rad_s: float = 0.00001
     star_tracker_error_rad: float = 0.0003
     gnss_position_error_m: float = 1.0
     gnss_velocity_error_m_s: float = 0.003
+    outages_s: tuple = ()
 
     def __post_init__(self):
-        """Raise ValueError unless every support is a positive finite number."""
+        """Store the outages as float pairs and validate the declaration.
+
+        Raises ValueError unless every support is a positive finite number and every
+        outage has finite times with ``0 <= start < end``.
+        """
+        outages = tuple(tuple(map(float, item)) for item in self.outages_s)
+        object.__setattr__(self, "outages_s", outages)
         if any(
             isinstance(value, bool) or not np.isfinite(value) or value <= 0
-            for value in vars(self).values()
+            for name, value in vars(self).items()
+            if name != "outages_s"
         ):
             raise ValueError("Declare positive finite attached-sensor supports")
+        if any(
+            len(item) != 2 or not 0 <= item[0] < item[1] < np.inf for item in outages
+        ):
+            raise ValueError("Attached-sensor outages need ordered finite times")
 
     def as_dict(self):
-        """Return the supports with a method tag."""
-        return dict(
+        """Return the supports with a method tag, and the outages when declared."""
+        record = dict(
             method="chaser-carried-rigid-assembly-sensor-support-v1", **vars(self)
         )
+        if not self.outages_s:
+            del record["outages_s"]
+        return record
 
 
 class BoundedAssemblyObserver:
     """Synthetic packet producer and a separate bounded-set consumer."""
 
     def __init__(self, support=None):
-        """Store the sensor supports and reset the update counter.
+        """Store the sensor supports and reset the counters and the outage clock.
 
         Inputs: support, an AssemblySensorBounds (default values if None).
         Raises ValueError if support is not an AssemblySensorBounds.
@@ -71,10 +89,14 @@ class BoundedAssemblyObserver:
             raise ValueError(
                 "Assembly observer requires typed deterministic sensor supports"
             )
-        self.calls = 0
+        self.calls = self.outage_calls = 0
+        self.first_time_s = None
 
     def acquire(self, assembly, state):
         """Return a synthetic measurement packet for every non-target element.
+
+        The packet holds no measurement during a declared outage. The outage clock
+        starts at the first packet.
 
         Per chaser: body-frame gyro rate plus 0.95 of the gyro support, a star
         tracker attitude rotated by 0.8 of the support angle (both along a fixed
@@ -90,6 +112,11 @@ class BoundedAssemblyObserver:
             raise ValueError(
                 "The uncooperative target cannot supply the assembly sensor products"
             )
+        if self.first_time_s is None:
+            self.first_time_s = state.time_s
+        elapsed = state.time_s - self.first_time_s
+        if any(start <= elapsed <= end for start, end in self.support.outages_s):
+            names = ()
         measurements = {}
         elements = {element.name: element for element in assembly.elements}
         for k, name in enumerate(names):
@@ -136,7 +163,11 @@ class BoundedAssemblyObserver:
         }
 
     def update(self, assembly, state, *, packet=None):
-        """Intersect observations with the prior; retain the physical plant point."""
+        """Intersect observations with the prior; retain the physical plant point.
+
+        A chaser without a measurement narrows nothing. Without any measurement the
+        posterior is the prior.
+        """
         if state.enclosure is None:
             raise ValueError(
                 "Bounded attached observation requires a carried physical state set"
@@ -147,8 +178,8 @@ class BoundedAssemblyObserver:
         if (
             packet.get("time_s") != state.time_s
             or packet.get("support") != self.support.as_dict()
-            or set(packet.get("measurements", {}))
-            != {
+            or not set(packet.get("measurements", {}))
+            <= {
                 element.name
                 for element in assembly.elements
                 if element.name != "target"
@@ -183,7 +214,7 @@ class BoundedAssemblyObserver:
         with _ARB_LOCK, flint.ctx.workprec(128):
             ar = _ArbArithmetic(flint)
             for k, element in enumerate(assembly.elements):
-                if element.name == "target":
+                if element.name not in packet["measurements"]:
                     continue
                 data = packet["measurements"][element.name]
                 nominal = element.rotation_element_to_assembly
@@ -288,7 +319,7 @@ class BoundedAssemblyObserver:
             )
             spin = ar.vector(IntervalBox(lower[10:13], upper[10:13]))
             for k, element in enumerate(assembly.elements):
-                if element.name == "target":
+                if element.name not in packet["measurements"]:
                     continue
                 data = packet["measurements"][element.name]
                 absolute = IntervalBox.from_center_radius(
@@ -364,6 +395,7 @@ class BoundedAssemblyObserver:
             physical_state, enclosure=replace(declaration, proof_chain_sha256=chain)
         )
         self.calls += 1
+        self.outage_calls += not packet["measurements"]
         return physical_state, feedback, record
 
     def as_dict(self):
@@ -371,6 +403,7 @@ class BoundedAssemblyObserver:
         return {
             "method": "bounded-chaser-carried-rigid-assembly-observer-v1",
             "calls": self.calls,
+            "calls_without_measurement": self.outage_calls,
             "support": self.support.as_dict(),
             "synthetic_bias_realization": "0.95 support-norm gyro bias and0.8support-angle star bias on fixed Fibonacci directions; shared GNSS bias",
             "scope": "Synthetic processed chaser sensor products and uncertain rigid-mount fusion; no target receiver, hardware calibration or universal identification claim",

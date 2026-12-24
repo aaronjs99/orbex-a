@@ -1,4 +1,4 @@
-"""profile.py: Explicit contact, detumbling and disposal settings for any target design.
+"""profile.py: Explicit contact, detumbling, disposal and sensing settings for any target design.
 
 Vehicle mass, geometry and propulsion remain in ``SpacecraftMissionDesign``.
 This profile configures stage timing, contact mechanics and disposal goals.
@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, fields
 
+from orbexa.mission.attached.assembly.observation import AssemblySensorBounds
 from orbexa.mission.attached.detumbling import DetumblingOptions
 from orbexa.mission.attached.disposal.simulator import DeorbitOptions
 from orbexa.mission.attached.loads import AttachmentLoadEncloser
@@ -66,11 +67,16 @@ def _options(value, kind, *, forbidden=frozenset()):
 
 @dataclass(frozen=True)
 class MissionCompletionProfile:
-    """Contact, detumbling and deorbit options for the completion stages."""
+    """Contact, detumbling and deorbit options for the completion stages.
+
+    ``sensing`` declares the sensors that observe the captured assembly; None keeps the
+    default supports without outages.
+    """
 
     contact: FiniteContactOptions = field(default_factory=FiniteContactOptions)
     detumbling: DetumblingOptions = field(default_factory=DetumblingOptions)
     deorbit: DeorbitOptions = field(default_factory=DeorbitOptions)
+    sensing: AssemblySensorBounds | None = None
 
     def __post_init__(self):
         """Coerce each stage option into its options type.
@@ -88,6 +94,10 @@ class MissionCompletionProfile:
             self, "detumbling", _options(self.detumbling, DetumblingOptions)
         )
         object.__setattr__(self, "deorbit", _options(self.deorbit, DeorbitOptions))
+        if self.sensing is not None:
+            object.__setattr__(
+                self, "sensing", _options(self.sensing, AssemblySensorBounds)
+            )
         if self.deorbit.burn_force_n is not None:
             raise ValueError(
                 "completion.deorbit.burn_force_n must be omitted or null: the throttle"
@@ -114,7 +124,7 @@ class MissionCompletionProfile:
 
         Inputs:
             value: None for defaults, an existing profile, or a mapping with only
-                the contact, detumbling and deorbit keys.
+                the contact, detumbling, deorbit and sensing keys.
 
         Outputs:
             MissionCompletionProfile. Raises ValueError for any other mapping keys
@@ -128,17 +138,18 @@ class MissionCompletionProfile:
             "contact",
             "detumbling",
             "deorbit",
+            "sensing",
         }:
             raise ValueError(
-                "Completion profile accepts contact, detumbling and deorbit settings"
+                "Completion profile accepts contact, detumbling, deorbit and sensing settings"
             )
         return cls(**value)
 
     def as_dict(self):
         """Return the profile as plain dicts, leaving out the contact propulsion
-        hardware fields.
+        hardware fields and undeclared sensing.
         """
-        return {
+        record = {
             "contact": {
                 key: value
                 for key, value in asdict(self.contact).items()
@@ -147,3 +158,6 @@ class MissionCompletionProfile:
             "detumbling": asdict(self.detumbling),
             "deorbit": asdict(self.deorbit),
         }
+        if self.sensing is not None:
+            record["sensing"] = asdict(self.sensing)
+        return record

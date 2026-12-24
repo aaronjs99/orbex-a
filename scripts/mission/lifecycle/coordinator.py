@@ -224,8 +224,11 @@ class CompleteMissionRunner:
         deorbit=None,
         propulsion_factory: Callable | None = None,
         stage_sink: Callable[[str, object], None] | None = None,
+        sensing=None,
     ):
         """Store the stage models, using defaults for those not supplied.
+
+        sensing optionally declares the AssemblySensorBounds of the attached stages.
 
         translation_accountant supplies ``translation_budget``, the force (N) and
         fuel (kg) debit of the approach.
@@ -243,6 +246,7 @@ class CompleteMissionRunner:
             specific_impulse_s=options.specific_impulse_s,
         )
         self.stage_sink = stage_sink
+        self.sensing = sensing
 
     def _record(self, stage, result):
         """Forward a stage result to the stage sink when one is set."""
@@ -335,6 +339,7 @@ class CompleteMissionRunner:
                 detumbling=self.detumbling,
                 deorbit=self.deorbit,
                 propulsion_factory=self.propulsion_factory,
+                sensing=self.sensing,
             ).run(
                 approach,
                 chaser_attitudes=attitude.final_attitudes,
