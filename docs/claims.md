@@ -1,0 +1,63 @@
+# Claims and records
+
+The results that the paper may state, each with the record that shows it. A record is
+identified by its SHA-256, so a reader can check that a file is the one meant here. The
+records are generated data and are not tracked; [mission readiness](mission-readiness.md)
+says what each result does not show.
+
+## Record of the central mission
+
+Study `nonlinear-envisat-2026-12-24-v14`, case `central`, adaptive estimate, dynamic tube,
+closed on 2026-12-24. The paths are relative to the run folder.
+
+| File | SHA-256 |
+|---|---|
+| `study-manifest.json` | `4042e935c4beede52846c075d1506e745786f1b87e8b057b4415cf40ad5ae521` |
+| `source-manifest.json` | `ca4debf261f1ce71f0854fd4af89cfd266953d5277238f195d86b6992c26e732` |
+| `study-metrics.json` | `cdd4ffe1556c49802bd573999f548f9d0b673c80a3cd662847ae4d4225f3a19b` |
+| `run-result.json` | `476336f6b67e016b681f3cadfff4cf10e4719ecf544abcd0c4be17006d4d77ea` |
+| `nonlinear-certificates.jsonl.zst` | `d6b72683099c08cef3055f8d4606355919dfdef2abca102d6d649a2f6183393d` |
+| `approach/mission_data.json` | `e63300993fd00179c641ebb0df8fd7d7fd248fa17279846afce4f4c449a20e82` |
+| `completion/chaser_attitude.json` | `178f0bb2dacdb372688ed29d2ffee059270dea74157fac66ef8156bd24213dc5` |
+| `completion/lifecycle_data.json` | `46b3449abe74189c6f06ed13c670fd59abcccb5531ec053873e84e073e3e0d5f` |
+| `completion/complete_mission.json` | `aa4185b142ba606e0da192242a6bcd04a1a51e78ee52dc22efd24ed9fc0de715` |
+
+## Results of simulated flight
+
+`orbexa-figures mission RUN` writes the figures into `plots/` and `lifecycle/`.
+The figures in `plots/` were rendered from this record. The lifecycle figure was not: the
+record needs 6.4 GB of memory to read, and that computer ran out of memory.
+
+| ID | Result | File and field | Figure |
+|---|---|---|---|
+| L1 | All eight chasers arrive after 870 updates and 836.6 s; no stored plan expires. | `study-metrics.json`: `updates`, `approach_physical_elapsed_s` | `nonlinear_execution_timeline.png` |
+| L1 | All 27,840 fleet holds of the approach are proved before they are flown. | `study-metrics.json`: `continuous_execution` | `nonlinear_execution_timeline.png` |
+| L1 | The smallest clearance to the target is 0.193 m and the smallest spacing is 1.484 m, sampled along the motion. | `study-metrics.json`: `safety` | none |
+| L2, L3 | Contact starts from the proved end of the approach. All eight attachments and one finite lock are admitted. | `lifecycle_data.json`: `attachment` | `nonlinear_finite_contact.png` |
+| L4 | Detumbling and disposal use the sensors of the chasers. | `lifecycle_data.json`: `detumbling`, `deorbit` | `lifecycle/` |
+| L6 | One record covers 17,856 s from the release to the whole-set crossing of 120 km. | `complete_mission.json`: `result` | `lifecycle/` |
+| L7 | Every update is late: 11.5 s in the median for about 0.96 s of flight. From the second update on, the stored plan covers more time than the update takes. | `orbexa-results show RUN` | `nonlinear_execution_timeline.png` |
+
+## Bounded results
+
+These are limits, and the paper should state them as findings.
+
+- **L9, drag on the approach.** No estimator can guarantee a smaller drag range on the recorded
+  approach if the thruster bias may drift every 0.24 s. One admissible record fits the whole
+  drag prior for 977.9 s at 2.1 m or more, and the approach lasts 836.6 s and stays beyond
+  2.19 m. `orbexa-identifiability` computes this from the declared inputs; no flight record
+  is needed. `nonlinear_physical_set_widths.png` shows that the drag ranges of the mission did not
+  shrink.
+- **L9, drag after capture.** On the last two disposal coasts, every admissible satellite
+  navigation record is proved to leave at most 43% and 31% of the drag prior.
+  `orbexa-identifiability --mission-record completion/lifecycle_data.json` computes this from the
+  central mission ([method](drag-identifiability.md#certificate-that-drag-is-identified-on-a-coast)).
+
+The online deadline (L7) is a measured miss, not a proved limit. The ledger keeps it open.
+
+## Results without a record hash
+
+The development comparison v6 and the results in the [history](history.md) are not supported by
+a record that this page can name. The paper should not use them as evidence for the current
+mission. The benefit of adaptation (L10), other spacecraft (L11) and robustness (L12) have no
+record yet.

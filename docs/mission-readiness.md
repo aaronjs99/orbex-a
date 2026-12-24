@@ -52,6 +52,8 @@ contains neither the code of these checks nor their records.
 | Attached flight | The enclosures of state, geometry, inertia and load continue from one hold to the next. Sensors on the chasers observe the assembly. | Component checks pass for controlled and coasting continuation and for the test of rate and dwell on the whole set, under the declared mechanism and sensor model. In the closed 300 m record, the attached flight ran for 10,010 proved holds. The pad loads stayed within 79% of the declared capacity in detumbling and 74% in the deorbit; they are checked at the start and end of each control step and at recorded coast states, not continuously between them. |
 | Entry crossing | The whole set of possible states must pass from above to below the entry altitude while the assembly descends in a coast. A crossing found numerically for one trajectory is not enough. | The closed 300 m record passes: every state in the set is above 120 km and descending at one instant, and below it one second later. Three burns near apoapsis used 617 kg of the 796 kg of fuel on board. Nothing below the crossing is modeled. |
 
+[Claims and records](claims.md) lists the hash of every file of the central record.
+
 Generated records stay in the gitignored `data/` and `results/` folders. Each record
 keeps the exact hashes of its source and inputs, its outcomes and its limits. A later
 change of the source does not upgrade an older run.

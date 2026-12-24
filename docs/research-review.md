@@ -313,43 +313,10 @@ missing, refused or mismatched optional command bound leaves the original
 uniform debit in force. The complete future reserve $R_{\rm suffix}$ is not
 discounted. Exact resource provenance is retained when the smaller debit is used.
 
-### Earlier analytical comparison retained with its original scope
+### Earlier analytical comparison
 
-The 14 October analytical comparison used two 0.15 m buses, exact feedback and
-target preview, and no continuous-flow admission. It is not the current sensed
-eight-agent Envisat mission. Six saved cases retained a common independent prior
-`e=[0.14,0.19]`, `alpha=[1.5e-7,2.5e-7]`, `beta=[3.5e-7,5.5e-7]`, initial point
-`(0.17,1.8e-7,4.2e-7)`, midpoint drag truths and a 550-update limit.
-
-| Truth e | Adaptive / frozen updates | Adaptive / frozen final whole-tube position | Adaptive mean tube-radius change | Physical squared-acceleration effort change |
-| --- | --- | --- | --- | --- |
-| 0.155 | 373 / 373 | 1.758509 / 1.780966 mm | −19.25% | +0.110% |
-| 0.185 | 372 / 373 | 1.802466 / 1.779247 mm | −18.57% | +0.0633% |
-
-These deterministic outcomes support reduced conservatism in that analytical
-setting. Eccentricity contracted; neither drag interval contracted. Point fits
-were confounded: the previously inspected default case's individual drag errors
-were approximately −36% and −16%, while their difference was within 0.6%.
-Neither chasers nor dense substeps are independent experimental trials.
-
-The original fixed-bandwidth κ=80 cases stopped after 96 and 5 committed updates.
-Both failing problems passed a separate corrected-backend replay; see
-[solver acceptance](nonlinear-solver.md). A separate repaired source cohort at
-`e=0.155` completed adaptive/fixed arms in 373/374 updates, with final whole-tube
-position 1.758499/1.807491 mm and minimum dense clearance 15.224428/15.163048 mm.
-Mean tube radius over the common prefix was 0.647093/1.150082 mm, a 43.735%
-reduction; the physical squared-acceleration effort ratio was 0.999987575.
-The one-update completion difference was 13.524 simulated seconds. Eccentricity
-width reached 0.87890625% of its prior width; drag widths did not contract.
-
-Effort used a stated outer-midpoint clock approximation and is not fuel.
-Historical timing excluded some model-build/plant work and did not establish
-real-time eight-agent execution. The original source-cohort hashes remain
-`4ff020ca31ae3d9cacbc297eb0197e3ed5aaa5f30cf43c8a6526f788c22081de`
-and `82627f7622eb1418e3a6b81edac1f284abffa66861c631601d52ec2f617bb722`.
-External evidence retains six results and 3,194 native attempt archives;
-failed runs are retained. These historical results are preserved from the
-previous review, not rerun during this review.
+The comparison of 14 October 2026 used an analytical two-chaser mission. Its setup and
+results are in the [history](history.md#analytical-comparison-of-14-october-2026).
 
 ## 9. Assumptions and unanswered questions
 

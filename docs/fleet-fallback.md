@@ -405,23 +405,6 @@ left out.
 The record keeps every refused law, route and forecast with its reason. If every route is
 refused, the planner raises `RefugeSearchRefusal` and nothing is installed.
 
-### Bounded studies of earlier versions
-
-The study below and the replays under [Evidence boundary](#evidence-boundary) used the
-planner before it followed the planned path. Their tubes and braking formulas are
-unchanged.
-
-A bounded study with `feedback_substeps` set to 32 covered 300 m and 150 m releases,
-common inward velocities 1500/2500/3125 m per rad, and initial velocity uncertainty
-5/6.5 m per rad: twelve cases per alternative. The smaller tube with the 60000 route
-passed ten cases; both 150 m/3125 cases refused target geometry. The 63000 route
-passed all twelve and one saved navigation case. Every passing case also completed
-six moving feedback blackout holds with a fixed nonzero bounded actuator realization
-and independent DOP853 containment checks. These are finite qualification cases;
-every actual current or prospective endpoint still needs its complete proof. The same
-alternatives with 8 and 16 substeps failed their broader eligibility cases, so this
-evidence does not authorize changing the control sampling schedule.
-
 ## Physical resources and sensor blackout
 
 `StudyPropulsionBounds` declares the propulsion limits. Its class defaults are 130 kg
@@ -467,36 +450,7 @@ and the response to assumption failure.
 
 ## Evidence boundary
 
-The studies in this guide ran outside the repository, and their records are not part
-of it. The initial study qualification used all Envisat components, eight 130 kg
-finite bodies at 300 m, real nonlinear interval drift, exact C2 reference bounds,
-30 mm/6 m per rad sensing budgets and 300 m per rad squared actuator error. (The
-planner itself declares at least 30 mm/6.5 m per rad for every law.) The study
-distinguishes the continuous conditional certificate from sampled numerical
-propagation and from full mission or physical hardware completion. Near-patch refusal
-remains a refusal until a complete same-context route, holding interval and geometry
-certificate are actually admitted.
-
-A separate bounded eight-patch study prepared a 0.015 q retreat by 2 m outward
-plus a common 0.5 m positive patch-tangent offset, followed by 0.003 q holding.
-All eight COMs began 0.85 m above distinct upper-bus patch points with nominal
-velocities following 2.4 deg/s body spin. The validated observed pose used
-Rxyz(0,0.2,-0.1), 0.001 operator error and 0.0001 rad/s body-rate uncertainty.
-The joint proof included every one of the eleven declared solid components,
-0.55 m finite vehicle radii and peer separation. With 5 mm/1.75 m per rad
-declared sensing, 300 m per rad squared actuator error and maximum hold 1/32000 q,
-the higher-gain candidate used lambda=300, omega=0.05 m, phi=12 m per rad,
-beta=35000 and Dv=120000 m per rad squared. Its least sliding margin was 6845.9,
-and maximum finite route/hold fuel bound was 0.24857 kg per vehicle.
-Three injected-failure blackout holds used 4 mm/1.5 m per rad initial enclosures
-to retain spare sensing budget. They produced moving numerical states and
-nonzero feedback commands without a flow service; independent DOP853 endpoints
-remained in the propagated boxes. This finite case does not establish admission
-at arbitrary future target attitudes, navigation widths, or a complete mission.
-
-The same joint entry also qualified beta=10000 and Dv=80000 with hold-aligned
-0.0001875 q proof windows. Its least sliding margin was 1494.51, least squared
-geometry margin was 0.19777 m squared, and maximum complete fuel bound was
-0.18638 kg per vehicle. All three moving blackout commits again contained
-the independent numerical endpoints. Gains remain declared candidate inputs;
-every new observation, reference and finite horizon needs its own admission.
+The recorded central mission used this planner ([claims and records](claims.md)). The bounded
+studies of its earlier versions are in the [history](history.md#fallback-studies-of-october-2026).
+Near-patch refusal remains a refusal until a complete same-context route, holding interval
+and geometry certificate are actually admitted.
