@@ -748,7 +748,7 @@ class AttachedAssembly:
             final = replace(
                 final, enclosure=state.enclosure.successor(certificate, final)
             )
-            flow_audit = certificate.as_dict()
+            flow_audit = certificate.summary()
         residual = (
             self.angular_momentum_eci(final)
             - self.angular_momentum_eci(state)
@@ -764,7 +764,6 @@ class AttachedAssembly:
         }
         if flow_audit is not None:
             audit["continuous_state_flow"] = flow_audit
-            audit["carried_endpoint"] = final.enclosure.as_dict()
         return final, audit
 
     def to_dict(self):

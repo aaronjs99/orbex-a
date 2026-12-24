@@ -70,6 +70,13 @@ The finite search is configurable through
 first must be one, the last must be zero, and every value must be smaller than
 the one before it.
 
+Each hold records the result of its load and flow proofs, the upper bound on the
+load ratio and the SHA-256 of the full certificate, not the certificate itself. A
+split burn has thousands of holds, and a full certificate repeats the assembly and
+nozzle description every time. The start set, the commands and the assembly are
+recorded once, so a full certificate can be computed again and compared with its
+hash. When every candidate is refused, the last full certificate is kept.
+
 ## Finish detumbling with a whole-set dwell
 
 Let $W_k$ enclose angular velocity throughout held interval $k$, let

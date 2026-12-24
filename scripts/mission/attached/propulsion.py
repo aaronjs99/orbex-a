@@ -409,7 +409,13 @@ class ThrusterSystem:
         return commands if passed else zero, passed, reason, record
 
     def _whole_hold_preflight(self, assembly, state, commands, duration):
-        """Admit the first declared command whose entire held loads prove."""
+        """Admit the first declared command whose entire held loads prove.
+
+        Outputs: the admitted commands (N), or zeros when every candidate is refused,
+        the success flag and the search record. The record keeps a certificate summary
+        for each candidate. ``refused_proof`` holds the last full certificate only when
+        every candidate is refused.
+        """
         candidates = []
         for fraction in self.attachment_backoff_scales:
             candidate = fraction * commands
@@ -420,7 +426,7 @@ class ThrusterSystem:
                 duration,
                 capacity_fraction=self.attachment_capacity_fraction,
             )
-            proof = certificate.as_dict()
+            proof = certificate.summary()
             candidates.append(
                 {
                     "command_scale": fraction,
@@ -453,6 +459,7 @@ class ThrusterSystem:
                 "candidates": candidates,
                 "selected_scale": None,
                 "selected_proof": None,
+                "refused_proof": certificate.as_dict(),
                 "physical_motion_committed": False,
                 "scope": "Every declared whole-hold candidate refused, including the unforced hold; no motion admitted",
             },
