@@ -18,6 +18,12 @@ outer step `anom_step`. The deadline is
 
 $$q_D=q_a+(N-1)h.$$
 
+The time left is only $N-1$ steps, so a large activation distance forces a sprint. The
+shipped study uses 0.02 m. Before that, the docking weight on position
+(`mission.docking_position_weight_factor` in the configuration) sets how fast the fleet
+closes in. With $w_p$ and $w_v$ the scaled position and velocity weights, the nominal
+error decays at about $\sqrt{w_p/w_v}$ per radian.
+
 It is stored in `planner.absolute_deadline_q` before that update is planned, so
 it does not depend on a plan being accepted. Nothing moves or clears it
 afterwards: the mission stays in the docking phase, and neither a refused plan

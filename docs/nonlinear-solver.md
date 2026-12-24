@@ -32,6 +32,14 @@ central adaptive/dynamic run recorded on 10 December 2026 had this cause. In a r
 with the cap, all 12 solved. On 22 problems that already solved, it gave the same
 objective within 3e-9 relative.
 
+Every attempt sets `tol 1e-8` and `constr_viol_tol 1e-9` as well. Once the docking
+constraints apply, IPOPT's optimality error can level off just above the 1e-9 that
+APMonitor requests, on a plan that meets every constraint to about 1e-11. IPOPT then
+reports an acceptable level and APMonitor discards the plan. In two docking replays
+recorded on 23 December 2026, 10 of the failed solves ended this way, with errors from
+1.0e-9 to 6.4e-9. The first option accepts such a plan. The second keeps the
+constraints at 1e-9, and the independent residual gate is unchanged.
+
 In one chaser MPC subproblem reconstructed from an eight-chaser sequential run,
 a backend without `bound_relax_factor 0` returned success
 while the normalized terminal-velocity constraint had residual approximately
