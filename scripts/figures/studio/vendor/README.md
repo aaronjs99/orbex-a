@@ -9,6 +9,9 @@ The exported Studio holds its own copy of both, so it requests no library from a
 site. ORBEX-A computes the mission geometry from recorded numbers; these libraries only
 display it.
 
+The copies are complete, including the WOFF and TTF fonts that a current browser does not
+load, so each folder can be compared with the published package.
+
 Upstream documentation: https://threejs.org/manual/en/installation.html and
 https://katex.org/docs/autorender .
 
