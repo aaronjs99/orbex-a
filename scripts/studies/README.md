@@ -1,7 +1,7 @@
 # `studies`
 
 Runs one arm (variant) of a declared study from a frozen copy of the source, and resumes
-it after an interruption. See
+it after an interruption. It also indexes the recorded runs. See
 [the nonlinear mission guide](../../docs/nonlinear-mission.md).
 
 ## File Structure
@@ -10,6 +10,7 @@ it after an interruption. See
 |---|---|---|---|
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
 | `api.py` | Copies the source into the run folder and runs one arm from that copy, or resumes an interrupted arm from the copy in its run folder; a process serves one arm. | `common`, `evidence`, `execution`, `request` | `cli` |
+| `catalog.py` | Reads the manifests and results of recorded runs into one entry each: status, host, solver versions, update times and deadline misses. | `common`, `evidence` | `cli` |
 | `execution.py` | Runs the approach of one arm and then the stages after it, saves a snapshot every five planning updates and after the last one, and records a failure together with the approach flown so far. | `common`, `estimation/navigation`, `evidence`, `evidence/records`, `metrics`, `mission`, +8 more | `api` |
 | `metrics.py` | Metrics of one arm: status, safety, tubes, effort, fuel and every refusal, also when the arm failed. | `common`, `evidence/records`, `numpy` | `execution` |
 | `records.py` | Writes JSON records atomically, and publishes progress only after the proof archive is flushed to disk. | `evidence`, `numpy` | `execution` |

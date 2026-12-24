@@ -68,6 +68,7 @@ setup(
             "orbexa-serve-studio = orbexa.cli.serve_studio:main",
             "orbexa-figures = orbexa.cli.figures:main",
             "orbexa-identifiability = orbexa.cli.identifiability:main",
+            "orbexa-results = orbexa.cli.results:main",
         ]
     },
 )
