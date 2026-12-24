@@ -99,6 +99,22 @@ class AttachmentLoadCertificate:
             "scope": "Exact declared rigid held-wrench ODE and split fuel depletion, conditional on the declared start set; no RK4 error, compliant-latch, flexible-body or flight certificate",
         }
 
+    def summary(self):
+        """Return the result and the fingerprint of the full certificate.
+
+        The start set, commands, assembly and propulsion are recorded elsewhere in the
+        stage, so the full certificate can be computed again and compared.
+        """
+        return {
+            "status": self.status,
+            "passed": self.passed,
+            "reason": self.reason,
+            "request_fingerprint": self.context["request_fingerprint"],
+            "maximum_capacity_ratio_upper": self.maximum_capacity_ratio_upper,
+            "picard_iterations": self.iterations,
+            "certificate_sha256": fingerprint(self.as_dict()),
+        }
+
 
 @dataclass(frozen=True)
 class AttachmentLoadEncloser:

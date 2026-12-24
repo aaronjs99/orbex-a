@@ -190,6 +190,21 @@ class AssemblyFlowCertificate:
             "scope": "Exact declared rigid assembly with held physical nozzle commands and split co-rotating fuel; supplied initial and parameter sets, no flexible-body or flight claim",
         }
 
+    def summary(self):
+        """Return the result and the fingerprint of the full certificate.
+
+        The start set, commands, assembly and propulsion are recorded elsewhere in the
+        stage, so the full certificate can be computed again and compared.
+        """
+        return {
+            "status": self.status,
+            "passed": self.passed,
+            "reason": self.reason,
+            "exact_start_time_s": self.context["exact_start_time_s"],
+            "duration_s": str(self.duration_s),
+            "certificate_sha256": fingerprint(self.as_dict()),
+        }
+
 
 def assembly_parameter_fingerprint(assembly):
     """Return the fingerprint of the assembly's flow-relevant declaration.

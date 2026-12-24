@@ -573,7 +573,7 @@ class DeorbitSimulator:
             crossed = interface is not None
             row = self._record(assembly, next_state, phase)
             row["integration"] = integration
-            row["whole_hold_attachment_loads"] = loads.as_dict()
+            row["whole_hold_attachment_loads"] = loads.summary()
             if measurement is not None:
                 row["observation_conditioning"] = measurement
             if interface is not None:
