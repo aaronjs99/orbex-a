@@ -12,8 +12,9 @@ patch layouts and vehicle designs enter through
 [explicit mission configuration](docs/configuration.md).
 
 **Start with [mission readiness](docs/mission-readiness.md).** It says what works,
-what the recorded evidence shows and what is still open. The complete sensed
-nonlinear mission and real-time operation remain unverified.
+what the recorded evidence shows and what is still open. One complete simulated
+mission is recorded, for the central study case. Real-time operation remains
+unverified.
 
 [Nonlinear mission theory](docs/nonlinear-mission.md) connects the equations and
 assumptions. The commanded reference orbit frame has a fixed clock; it is not
@@ -143,8 +144,9 @@ recorded output of real runs, each bound to its source and input hashes:
 - the drag identifiability bound, which is computed from the declared plant and
   sensor supports, not simulated, and states its own limits.
 
-No complete sensed mission from the 300 m release through disposal has been
-recorded, and no run establishes a real-time deadline or useful drag learning.
+One complete sensed mission is recorded, from the 300 m release to the descending
+120 km crossing. It is one simulated case with one configuration, computed slower
+than physical time. No run establishes a real-time deadline or useful drag learning.
 Hardware qualification, flexible appendages, atmospheric demise and regulatory
 approval are outside this simulation. The
 [research review](docs/research-review.md) compares the primary literature and
