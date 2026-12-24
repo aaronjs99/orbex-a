@@ -118,8 +118,10 @@ took 614 s with and without the gaps, and used 1.2016 kg of fuel in both cases. 
 longest gap the largest position half-width grew from 1.4 to 40 m and the largest rate
 half-width from 1.9e-5 to 5.5e-4 rad/s. Both were back at the level of the run without
 gaps at the first measurement after it. The true state was inside the set at all 615
-recorded samples. This is one capture and one set of gaps; a disposal with gaps was not
-run.
+recorded samples. A
+second repetition had no measurement from 560 to 700 s, which covers the final quiet
+interval. Detumbling then ended at 731 s, 30 s after sensing returned. This is one
+capture and two sets of gaps; a disposal with gaps was not run.
 
 ## Keep the orbital sweep directed
 

@@ -23,7 +23,7 @@ means neither. Every closed state below holds for the central study case only.
 | L4 | Sensing after capture | Demonstrated | Chaser sensors drove detumbling and disposal; detumbling also completed with sensor gaps up to 120 s | A bounded assembly observer that handles gaps drives detumbling | [attached flight](attached-flight.md) |
 | L5 | Coupled attitude and thrust | Open | Translation is flown first and the attitude is replayed after it | The error of the delivered body-frame force is enclosed and charged at admission | issues 50 and 57 |
 | L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,856 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
-| L7 | Online deadline | Open | 870 of 870 updates took longer than the time that they cover: 11.5 s in the median for about 0.96 s | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | issues 52 to 55 |
+| L7 | Online deadline | Open | 870 of 870 updates took longer than the time that they cover: 11.5 s in the median for about 0.96 s. At the start of each update after the first, the stored fallback plan covered more time than that update took | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations), issues 52, 53 and 55 |
 | L8 | Sensor visibility | Open | Field of view and occlusion are modeled, and gaps up to 4 s were flown on a 40-update prefix | The central case completes with visibility on | [navigation](nonlinear-navigation.md) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Open | Development comparisons of 22 updates only | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
@@ -104,6 +104,17 @@ of the holds. The execution time also includes the numerical motion, the synthet
 measurements and the storage of evidence. An update counts as a miss when it takes
 longer than the physical time that it covers. A faster message transfer, solver or
 median is not enough to establish the complete physical deadline.
+
+Each update also records how long the stored fallback plan still covers when the update
+starts. In the central mission of 2026-12-24 that time was longer than the wall time of
+the update in all 869 updates after the first. The smallest difference was 0.8 s (26.4 s
+of plan for 25.7 s of computing), and the median ratio was 4.2. The first update has no
+plan yet. One late update could therefore be bridged by a plan that was already proved.
+This is a comparison of recorded times, not a flight in physical time: a fleet that
+flies the fallback leaves the planned path, so the late command would have to be planned
+for a later state, and nothing here shows progress to the target. The computer of that
+run was not recorded; newer runs record it. `orbexa-results show` prints the miss rate,
+the smallest difference and the computer of a run.
 
 ## Comparisons and generalization
 

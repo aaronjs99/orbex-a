@@ -64,7 +64,10 @@ class RunRecord:
 
         Inputs: ``metrics`` is the ``study-metrics.json`` record or None.
         Outputs: counts, the miss rate and wall times (s). An update without a known
-        deadline status is counted apart and is not part of the rate.
+        deadline status is counted apart and is not part of the rate. The fallback
+        slack is the time that the stored fallback plan covered at the start of an
+        update minus the wall time of that update; it is None for a record without
+        that time.
         """
         updates = (metrics or {}).get("update_wall_timing") or []
         if not updates:
@@ -75,6 +78,11 @@ class RunRecord:
             metrics["deadline_unknown_updates"],
         )
         judged = len(updates) - unknown
+        slacks = [
+            update["fallback_window_at_start_s"] - update["full_attempt_wall_s"]
+            for update in updates
+            if update.get("fallback_window_at_start_s") is not None
+        ]
         return {
             "attempted_updates": len(updates),
             "deadline_misses": misses,
@@ -82,6 +90,10 @@ class RunRecord:
             "deadline_miss_rate": misses / judged if judged else None,
             "median_update_wall_s": median(walls),
             "maximum_update_wall_s": walls[-1],
+            "updates_longer_than_fallback": (
+                sum(slack < 0 for slack in slacks) if slacks else None
+            ),
+            "smallest_fallback_slack_s": min(slacks, default=None),
             "command_source_counts": metrics["command_source_counts"],
         }
 
