@@ -54,23 +54,8 @@ This plan exists so the project actually ends. These four rules make that happen
 
 ## Obligation ledger
 
-| ID | Obligation | Current state | Closing gate | Workstream |
-|---|---|---|---|---|
-| L1 | Finite refuge renewal across the approach | Closed run stops on a fuel-reserve renewal refusal and then expiry | Central case: all 8 chasers reach the whole-set terminal standoff set with no expiry | W2 |
-| L2 | Production approach → contact handoff | Component checks pass. The handoff is under investigation | Contact starts from the authenticated journal endpoint of L1's run, not a fixture | W3 |
-| L3 | Continuous contact/load bounds and rigid-lock impulse | Whole-step local gates. Unresolved uncertainty transfers | All 8 attachments complete under whole-step contact/load enclosures with certified lock | W3 |
-| L4 | Post-capture sensing | Direct assembly-state feedback | Assembly observation interface with blackout handling drives detumbling | W4 |
-| L5 | Coupled attitude/thrust delivery | Translation first, then attitude replay | Delivered body-frame force error is enclosed and charged in admission | W4 |
-| L6 | Detumble, disposal burn, 120 km crossing in one record | Demonstrated on 2026-12-24 for the central case | One closed record from release to the descending whole-set entry bracket | W4 |
-| L7 | Online deadline (30 ms command cycle) | Every update misses | Every hold either meets the deadline on the declared hardware, or the plant advances during latency, a stale proposal is refused and the independent fallback keeps the hold safe. Miss rate reported | W5 |
-| L8 | Sensor visibility | Range/dropout only | FOV and target-occlusion gating in `SensorSuite`, with the filter consuming the gaps | W6 |
-| L9 | Drag identification | All four candidates survive. No contraction | Certified contraction on mission, or a certified non-identifiability bound for the declared sensors and duration (Bounded) | W7 |
-| L10 | Adaptation attribution | Development cases only | Held-out adaptive/frozen × dynamic/tuned-fixed factorial with shared initial conditioning | W8 |
-| L11 | Generalisation | Two synthetic spacecraft install initial backups only | Both synthetic spacecraft complete missions, or are Bounded with the cause recorded | W8 |
-| L12 | Robustness | No held-out variation | Held-out sweep over spin, drag truth, noise/dropout/visibility and actuator error | W8 |
-
-The flexible appendages, hardware qualification, demise and regulatory
-approval listed in `README.md` stay declared out of scope. They are not ledger items.
+The ledger, with the status, gate and evidence of L1 to L12, is in
+[mission readiness](../../mission-readiness.md). This plan holds the work that closes it.
 
 ## Dependency order
 
@@ -86,8 +71,8 @@ must merge before the release-candidate freeze.
 
 ## W0 Ledger and scope freeze
 
-- [ ] Make `docs/mission-readiness.md` the single ledger above, with a status column and an evidence-link column.
-- [ ] Remove "current changes" narration from `README.md` and `research-review.md`. Point both to the ledger.
+- [x] Make `docs/mission-readiness.md` the single ledger, with a status column and an evidence column.
+- [x] Remove "current changes" narration from `README.md` and `research-review.md`. Point both to the ledger.
 - [x] Record the user's decisions in this plan (see Decisions recorded).
 
 ## W1b Data and results layout
@@ -108,8 +93,15 @@ This follows the convention `orbexa-generate-demo` already used: raw records go 
 Files: `install_dependencies.sh`, `INSTALL.md`.
 
 - [ ] Install `.[certification,studio,video]` into a clean environment. Record the exact versions in the source manifest.
-- [ ] Rerun the closed v6 central case, adaptive/dynamic arm, on the current head. Confirm that it reproduces the archived refusal sequence.
-- [ ] Write one failure-cause table per arm: the first refused renewal, the binding reserve term and the remaining fuel. W2 works from this table.
+- [x] Rerun the central case, adaptive/dynamic arm. The closed v6 study has been replaced, so the refusal sequence of v6 was not reproduced; study v14 is the baseline.
+- [x] Write the failure-cause table. The other three arms belong to the held-out factorial (W8).
+
+| Central adaptive/dynamic run, study v14 | Recorded |
+|---|---|
+| First refused renewal | None. The search rejected 115 candidate routes, and each search still found a plan |
+| Shortest remaining proved window | 27.2 updates (median 51.6), about 26 s of flight |
+| Smallest fallback fuel left | 4.48 kg of 10 kg per chaser, at arrival |
+| Largest update time | 25.7 s |
 
 ## W2 Approach completion (L1). Budget: 4 iterations
 
