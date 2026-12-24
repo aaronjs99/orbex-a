@@ -91,14 +91,15 @@ in view when:
 
 The chaser sees the target when at least `minimum_visible_fiducials` are in
 view. A hidden sample emits no range/bearing packet, so the filter sees a gap
-and propagates, as it does for a dropout. GNSS and target-pose packets are not
+and propagates, as it does for a dropout. The fleet shares one target-pose
+measurement, and it stops while no chaser sees the target. GNSS packets are not
 gated. The cone assumes a sensor pointed at the target centre; chaser attitude
 is not used.
 
 Declare it with `sensor_visibility` in the study options. Without it every
 in-range sample is visible and the run is unchanged. With it, the run metadata
-records the declaration and each chaser's outage intervals under
-`sensor_visibility`.
+records the declaration, each chaser's outage intervals and those of the target
+pose under `sensor_visibility`.
 
 On the Envisat geometry all eight patches are on one face. From 3,000 random
 directions the target is visible from about half of them at 300 m and from
@@ -112,6 +113,30 @@ occlusion gating and no cone recorded no outage for any chaser: at least one
 patch stayed in view throughout. The run kept its target margins, pair spacing
 and tube containment. So this prefix does not exercise an outage, and no
 complete mission has been run with visibility on.
+
+The gate was also applied afterwards to the recorded complete central approach, at
+its 871 update points:
+
+- Occlusion without a cone hides nothing, even when all eight patches must be in view.
+- A 0.35 rad cone hides up to 17% of the samples of a chaser, only close to the target.
+- A 0.1 rad cone hides 41% to 51%, also only close to the target, and then blinds the
+  whole fleet. The cone points at the centre of mass, and the patch beside a docking
+  chaser lies outside it. A cone along the real sensor axis needs the chaser attitude.
+
+Neither gives an outage in the middle of the approach, so the filter's response to a
+gap was measured with declared blackouts instead (`dropout_bursts_s`). A central run of
+40 updates had no measurement of any kind for 1, 2 and 4 s:
+
+| Blackout (s) | Largest position half-width before, at its peak and about 2 s after (mm) | Same times without a blackout (mm) |
+|---|---|---|
+| 8 to 9 | 7.6, 10.5, 7.6 | 7.6, 7.7, 7.3 |
+| 14 to 16 | 7.7, 9.7, 6.0 | 7.6, 6.1, 5.9 |
+| 24 to 28 | 5.2, 8.4, 6.6 | 5.2, 5.3, 5.5 |
+
+The values are the largest over the fleet and the axes, taken at the update points. The
+true states stayed inside the estimate at every update. All holds after the first update
+ran under the optimizer's commands, as in the run without blackouts. This run covers the
+transfer near 300 m only; a blackout close to the target was not run.
 
 ## Nonlinear target truth, observed preview and occupied pose
 

@@ -1,11 +1,12 @@
-"""visibility.py: Line-of-sight and field-of-view gating of relative range and bearing packets.
+"""visibility.py: Line-of-sight and field-of-view gating of the target-observing packets.
 
 A chaser obtains range and bearing only when enough declared fiducial points on the
 target are in view. A fiducial is in view when the straight segment from the
 chaser to it misses every target component, dilated by its geometry
 uncertainty, and when it lies inside a cone about the line to the target
-centre of mass. The gate decides visibility from truth; the filter only sees
-the resulting gaps.
+centre of mass. The fleet shares one target pose measurement; it is available
+while at least one chaser sees the target. The gate decides visibility from truth;
+the filter only sees the resulting gaps.
 
 Copyright: Aaron John Sabu
 """
@@ -177,14 +178,14 @@ class VisibilityGate:
 
 
 class OutageLedger:
-    """Accumulate per-agent visibility outages over acquisition times."""
+    """Accumulate visibility outages of each chaser and of the shared target pose."""
 
     def __init__(self):
         """Start with no outages and no open outage."""
         self.closed, self.open = {}, {}
 
     def record(self, agent, time_s, visible) -> None:
-        """Record one decision at ``time_s`` (s) for ``agent``.
+        """Record one decision at ``time_s`` (s) for ``agent`` or ``target_pose``.
 
         A hidden sample opens an outage if none is open; a visible sample
         closes the open one with ``[first hidden time, this time]``.
