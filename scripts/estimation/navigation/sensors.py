@@ -99,8 +99,9 @@ class SensorSuite:
         acquisition_period_s after the last acquisition. A time inside a dropout burst
         is recorded and returns (). Range/bearing is omitted for an agent whose truth
         range is outside [minimum_range_m, maximum_range_m], that the visibility
-        gate hides or that drops out; the
-        target pose is omitted on a target dropout.
+        gate hides or that drops out; the target pose, which the fleet shares, is
+        omitted on a target dropout or while the gate hides the target from every
+        chaser.
         State: sets last_acquisition_s, advances sequence and caches range biases.
         Raises ValueError for a non-finite time, a time before the last acquisition,
         or non-finite or wrongly shaped truth inputs.
@@ -160,6 +161,7 @@ class SensorSuite:
                 )
             )
 
+        in_view = self.visibility is None
         for agent, relative in relative_states.items():
             state = np.asarray(relative, dtype=float)
             if state.shape != (6,) or not np.all(np.isfinite(state)):
@@ -190,6 +192,7 @@ class SensorSuite:
                 self.outages.record(agent, time, seen)
                 if not seen:
                     continue
+                in_view = True
             if (
                 distance < profile.minimum_range_m
                 or distance > profile.maximum_range_m
@@ -252,8 +255,11 @@ class SensorSuite:
                 value,
                 (declared_error,) + (profile.bearing_component_noise + 1e-12,) * 3,
             )
+        if self.visibility is not None:
+            self.outages.record("target_pose", time, in_view)
         if (
-            self._random(slot, "target", "target_pose.dropout")
+            in_view
+            and self._random(slot, "target", "target_pose.dropout")
             >= profile.dropout_probability
         ):
             angle = self._uniform(

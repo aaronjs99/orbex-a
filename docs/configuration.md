@@ -170,8 +170,9 @@ default. These also need an explanation:
 - The complete `sensor` record, and the command-dependent actuator error bounds
   `actuator_gain_error`, `actuator_axis_error_rad` and `actuator_bias_m_per_rad2`.
 - `sensor_visibility`: when declared, a chaser gets no range or bearing measurement
-  while too few attachment patches are in its view. When omitted, a chaser sees the
-  target whenever it is within sensor range. See
+  while too few attachment patches are in its view, and the fleet gets no target pose
+  measurement while no chaser sees the target. When omitted, a chaser sees the target
+  whenever it is within sensor range. See
   [sensor visibility](nonlinear-navigation.md#sensor-visibility).
 - `initial_orbit_conditioning`: whether the first satellite-navigation (GNSS)
   measurements narrow the eccentricity interval. `enabled` does this in every arm and

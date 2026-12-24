@@ -186,6 +186,8 @@ Files: `estimation/navigation/{sensors,records,filter}.py`, `models/geometry/com
 
 - [x] Add FOV cones and component occlusion against the expanded target solids (`estimation/navigation/visibility.py`, declared by `sensor_visibility`). Hidden samples emit no range/bearing packet and outage intervals are recorded in the run metadata.
   - Prefix result, 2026-11-29: a capped 80-update central run (76.9 s, carrier transfer near 300 m) with occlusion gating recorded no outage and stayed safe. The gate below is still open.
+  - The shared target pose now stops while no chaser sees the target (issue 58).
+  - Blackouts of 1, 2 and 4 s near 300 m: the position half-width grew from 5.2 to 8.4 mm in the longest one and was back at the level of the run without blackouts about 4 s later (issue 59).
 - [ ] Gate: the central case runs end to end with visibility on. Record the outage durations.
 
 ## W7 Identification (L9). Budget: 3 iterations
