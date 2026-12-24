@@ -15,7 +15,6 @@ and the study in `config/nonlinear-study.json` declares it. See
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
 | `coast.py` | Certified drag range from satellite navigation on a coast, and the largest drag difference that a record can hide there. | `common`, `python-flint`, `numpy`, `scipy` | `studies` |
 | `distinguishability.py` | Certified time span over which no estimator can guarantee to separate drag candidates. | `common`, `models/dynamics`, `python-flint` | `cli`, `nuisance` |
-| `integral.py` | Bounds on drag and actuator parameters from three positions along an arc; no mission option selects it. | `common`, `models/dynamics` | none |
 | `linked.py` | Candidate test over a window of holds with one fixed unknown actuator matrix and bias per chaser. | `common`, `control`, `estimation/navigation`, `models/dynamics`, `nonlinear`, `proofs` | `estimation/adaptation` |
 | `nonlinear.py` | Candidate test over single holds; it removes a candidate only when predicted and observed boxes are proved disjoint. | `common`, `control`, `models/dynamics`, `proofs` | `estimation/adaptation`, `linked`, `mission/execution` |
 | `nuisance.py` | The same time span when a thruster bias that may drift can hide the drag difference. | `common`, `distinguishability`, `models/dynamics` | `cli` |

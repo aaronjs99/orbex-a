@@ -187,17 +187,17 @@ Files: `estimation/navigation/{sensors,records,filter}.py`, `models/geometry/com
 
 ## W7 Identification (L9). Budget: 3 iterations
 
-Files: `estimation/membership/nonlinear.py`, `estimation/adaptation/{smid,nonlinear,belief}.py`, the integral membership estimator.
+Files: `estimation/membership/nonlinear.py`, `estimation/adaptation/{smid,nonlinear,belief}.py`. The integral membership estimator was removed: no mission option selected it, and `estimation/membership/coast.py` does the long-arc identification.
 
 - [x] Certified worst-case indistinguishability of the drag prior for the declared sensors (`estimation/membership/distinguishability.py`, `orbexa-identifiability`, [guide](../../drag-identifiability.md)): the approach is Bounded.
   - With equal applied inputs the horizon is 111.8 s at 30 m or more.
   - With a thruster bias that may drift every 0.24 s it is 977.9 s at 2.1 m, longer than the recorded 836.6 s approach (issue 62). A bias that never changes is checked numerically, not proved.
   - For a coast of the captured assembly on satellite navigation it is 3372 s (issue 60). Still open: burns.
-- [ ] Compute certified distinguishability between drag candidates for the declared sensors, clock and mission duration (W2–W4 arcs). This covers the integral constraints over the long attached-flight and coast arcs, where drag dominates.
-- [ ] If the bound shows separability, implement multi-epoch linked evidence. Optionally add safe excitation inside the admitted tube.
+- [x] Compute certified distinguishability for the declared sensors and mission duration: the approach and the coasts are covered by the two certificates above and below. Attached flight under thrust is not covered.
+- [x] Multi-epoch evidence where drag is separable: `CoastDragIdentification` gives the drag range from a measured coast. The mission does not use it while flying.
 - [x] Certified sufficient condition on coasts, with an unknown start and an unmodelled acceleration (`proofs/coast.py`, `estimation/membership/coast.py`). It guarantees a contraction on the two low coasts of the recorded disposal.
 - [x] Decide when to test drag. In the recorded central approach the 43 tests of the 0.24 s window excluded nothing, as the horizon predicts, and an update with a test took about 0.8 s longer in the median. The tests stay because they can also refute the declared model. Multi-epoch evidence belongs on the coasts.
-- [ ] Gate: either a certified support contraction on the mission record (Demonstrated), or the certified non-identifiability bound (Bounded). Do not narrow the declared noise or density.
+- [x] Gate, closed as Bounded: either a certified support contraction on the mission record (Demonstrated), or the certified non-identifiability bound (Bounded). Do not narrow the declared noise or density.
 
 ## WR Restructure (spec: `docs/superpowers/specs/2026-11-24-restructure-design.md`)
 

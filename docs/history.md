@@ -53,6 +53,14 @@ External evidence retains six results and 3,194 native attempt archives;
 failed runs are retained. These historical results are preserved from the
 previous review, not rerun during this review.
 
+## Integral membership estimator
+
+This estimator turned three positions of one chaser into constraints on its drag, gain and
+bias parameters. On a closed history of 66 s, five longer arcs gave no certified contraction.
+The [identifiability bound](drag-identifiability.md) later showed why, for a thruster bias that
+may drift. No mission option selected the estimator, and it was removed when the coast
+certificate replaced its purpose. It remains in the Git history.
+
 ## Fallback studies of October 2026
 
 These studies used the planner before it followed the planned path. Its tubes and braking

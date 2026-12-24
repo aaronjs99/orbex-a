@@ -66,21 +66,6 @@ fixed affine actuator error for each chaser (a constant matrix and a constant bi
 applied to the command) instead of an unrelated error in each hold. In the recorded
 comparison below, its short observation window removes no drag candidate.
 
-The integral membership estimator (`scripts/estimation/membership/integral.py`) is kept
-for later identification work; no mission option selects it. It turns three positions
-of one chaser into constraints on the drag, gain and bias parameters, which are the
-same for the whole history. A numerical optimizer may propose a smaller parameter range
-or the exclusion of a whole parameter set. The estimator accepts the proposal only after
-it has recomputed the bound in exact arithmetic. The caller must supply the bounds on
-the physical coefficients.
-
-On the closed 66 s history, five longer arcs still give no certified contraction. The
-estimator cannot remove any part of the drag range, because all its corners stay
-feasible in this affine outer set. This does not prove that the full nonlinear model
-cannot tell the candidates apart. Constructed cases with enough information confirm the
-estimator's arithmetic. They show neither useful learning in the mission nor an
-advantage of adaptation.
-
 The [drag identifiability bound](drag-identifiability.md) shows why. The declared thruster
 bias is larger than the acceleration difference between any two drag candidates. If the
 bias may drift every 0.24 s, one admissible measurement record fits the whole drag prior
