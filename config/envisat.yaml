@@ -8,7 +8,7 @@ num_update_steps: 1200
 num_chasers: 8
 
 mission:
-  docking_position_weight_factor: 6.0
+  docking_position_weight_factor: 2400.0
   docking_velocity_weight_factor: 1.5
   target_safety_tolerance: 1.0e-7
   target_barrier_buffer: 0.04

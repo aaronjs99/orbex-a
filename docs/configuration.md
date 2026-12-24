@@ -149,9 +149,10 @@ default. These also need an explanation:
   `run.py --steps` can lower it for one run but cannot raise it.
 - `rendezvous_horizon_steps` and `docking_horizon_steps`: the number of time points in
   the optimizer's horizon, 8 and 6 by default.
-- `terminal_activation_distance_m` (0.25 m by default): once every chaser's nominal
-  center is this close to its docking position, the runner fixes the arrival deadline
-  and the terminal constraints apply; see [arrival](arrival-policy.md).
+- `terminal_activation_distance_m` (0.25 m by default, 0.02 m in the shipped study): once
+  every chaser's nominal center is this close to its docking position, the runner fixes
+  the arrival deadline and the terminal constraints apply; see
+  [arrival](arrival-policy.md).
 - `near_target_radius_m` (30 m by default): the distance from the target's center of
   mass below which the planner uses its near-target methods. The planner raises it for a
   large target or chaser; see [scenario inputs](../config/README.md).
@@ -162,7 +163,10 @@ default. These also need an explanation:
   mass. The true values of the selected case must lie inside them.
 - `initial_target_orientation_error`, `target_rate_bound_rad_s` and
   `target_acceleration_bound_rad_s2`: bounds on the target's initial attitude error, its
-  spin rate and its angular acceleration.
+  spin rate and its angular acceleration. The acceleration bound times the age of the
+  last attitude measurement widens the spin interval, and so uses up docking tolerance.
+  It is checked against the proved attitude motion at every update, and a bound that is
+  too small stops planning.
 - The complete `sensor` record, and the command-dependent actuator error bounds
   `actuator_gain_error`, `actuator_axis_error_rad` and `actuator_bias_m_per_rad2`.
 - `sensor_visibility`: when declared, a chaser gets no range or bearing measurement

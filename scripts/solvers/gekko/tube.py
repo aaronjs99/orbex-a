@@ -824,9 +824,14 @@ class GekkoDynamicTube:
         # iterations and throw a nearly feasible seed across a neighbouring
         # chaser, where the pair-spacing row is locally infeasible. The cap
         # changes the path to the optimum, not the problem or its tolerances.
+        # Near docking the optimality error levels off at a few 1e-9 on plans that
+        # satisfy every constraint to about 1e-11. Without tol, IPOPT reports these
+        # as merely acceptable and APMonitor discards them.
         m.solver_options = [
             "bound_relax_factor 0",
             "mu_max 1e3",
+            "tol 1e-8",
+            "constr_viol_tol 1e-9",
             "output_file " + NATIVE_IPOPT_LOG,
             "file_print_level 5",
         ]
