@@ -149,13 +149,10 @@ recorded output of real runs, each bound to its source and input hashes:
 - the drag identifiability bound, which is computed from the declared plant and
   sensor supports, not simulated, and states its own limits.
 
-One complete sensed mission is recorded, from the 300 m release to the descending
-120 km crossing. It is one simulated case with one configuration, computed slower
-than physical time. No run establishes a real-time deadline or useful drag learning.
-Hardware qualification, flexible appendages, atmospheric demise and regulatory
-approval are outside this simulation. The
-[research review](docs/research-review.md) compares the primary literature and
-states the remaining obligations.
+The [obligation ledger](docs/mission-readiness.md#obligation-ledger) gives the status
+and the evidence of every obligation. Hardware qualification, flexible appendages,
+atmospheric demise and regulatory approval are outside this simulation. The
+[research review](docs/research-review.md) compares the primary literature.
 
 ## File Structure
 

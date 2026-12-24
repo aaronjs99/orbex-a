@@ -1,9 +1,8 @@
 # Research review and implementation decisions
 
-For the current short status, code map and new linked-estimation, asynchronous
-execution, contact/load and geometry work, start with
-[mission readiness](mission-readiness.md). The historical results below retain
-their original source and cohort; they are not results from the newer code.
+This is a dated review. The status of every obligation is in the
+[ledger](mission-readiness.md#obligation-ledger). The results below keep their
+original source and cohort; they are not results from newer code.
 
 Review date: 19 October 2026. Baseline: `c30e833`. This is a focused primary-source review, not an exhaustive novelty search. SciSpace was used for discovery; the links below identify the primary material inspected. Preprints are distinguished from published articles, and abstract-only access is stated explicitly.
 
@@ -33,7 +32,7 @@ and feedback, but its reported simulation neglects feedback delay. Here the
 complete accepted-command cycle is measured; process separation or faster
 message transfer alone does not establish a physical deadline.
 
-## Current implementation review: 19 October 2026
+## Implementation review of 19 October 2026
 
 The follow-up review used four independent lenses: mathematics, evaluation,
 systems computation and research value. Its baseline was `9fa853c`. The work
@@ -278,7 +277,7 @@ Prioritize the closed run's concrete failure causes before expanding controller 
 
 The initialization option is explicit: `initial_orbit_conditioning="enabled"` allows the same accepted initial GNSS conditioning in adaptive and frozen modes; `"disabled"` suppresses it; default `"legacy"` preserves previous saved configurations. Online membership remains independently controlled by the existing adaptive/frozen mode. Comparisons must record both settings.
 
-### Qualification of the current fixes
+### Qualification of the fixes of October 2026
 
 These outside-repository qualifications preserve the original failures and
 exact source hashes. They exercise components and real first-update execution;

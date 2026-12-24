@@ -8,7 +8,32 @@ main open items are the online deadline, the attitude and thrust coupling, and t
 held-out cases. The [Mission Studio](https://orbex-a.aaronjs.me/studio/) keeps
 recorded outcomes separate from explanatory figures.
 
-## What now works, and what the evidence means
+## Obligation ledger
+
+This is the only list of what the project still has to show. An obligation closes in one
+of two states. **Demonstrated** means that a closed record, bound to its source, meets
+the gate. **Bounded** means that a proof or a measured limit is recorded instead. **Open**
+means neither. Every closed state below holds for the central study case only.
+
+| ID | Obligation | Status | What is recorded | Closing gate | Evidence |
+|---|---|---|---|---|---|
+| L1 | Finite fallback renewal across the approach | Demonstrated | All eight chasers reached the terminal set after 870 updates; no plan expired | All chasers reach the whole-set terminal standoff set with no expiry | [plan W1 and W2](superpowers/plans/2026-11-24-completion.md) |
+| L2 | Handoff from approach to contact | Demonstrated | Contact started from the proved endpoint of the same run | Contact starts from the authenticated endpoint of the L1 run | [plan W3](superpowers/plans/2026-11-24-completion.md) |
+| L3 | Continuous contact and load bounds, lock impulse | Demonstrated | All eight attachments and one finite lock were admitted | All attachments complete under whole-step contact and load bounds | [finite contact](finite-contact.md) |
+| L4 | Sensing after capture | Demonstrated | Chaser sensors drove detumbling and disposal; detumbling also completed with sensor gaps up to 120 s | A bounded assembly observer that handles gaps drives detumbling | [attached flight](attached-flight.md) |
+| L5 | Coupled attitude and thrust | Open | Translation is flown first and the attitude is replayed after it | The error of the delivered body-frame force is enclosed and charged at admission | issues 50 and 57 |
+| L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,856 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
+| L7 | Online deadline | Open | 870 of 870 updates took longer than the time that they cover: 11.5 s in the median for about 0.96 s | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | issues 52 to 55 |
+| L8 | Sensor visibility | Open | Field of view and occlusion are modeled, and gaps up to 4 s were flown on a 40-update prefix | The central case completes with visibility on | [navigation](nonlinear-navigation.md) |
+| L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
+| L10 | Benefit of adaptation | Open | Development comparisons of 22 updates only | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
+| L11 | Other spacecraft | Open | Two synthetic spacecraft install a first fallback plan | Both complete a mission, or the cause that stops them is recorded | issue 68 |
+| L12 | Robustness | Open | No held-out variation | A held-out sweep over spin, drag, sensing and actuator error | issue 69 |
+
+Flexible appendages, hardware qualification, atmospheric demise and regulatory approval
+are declared out of scope. They are not ledger items.
+
+## What works, and what the evidence means
 
 The middle column says what the code does. The right column names the recorded checks
 and says what they do not show. A fallback plan (also called a backup) is a stored plan
