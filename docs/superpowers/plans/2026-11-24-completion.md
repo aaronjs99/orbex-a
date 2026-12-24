@@ -211,7 +211,7 @@ Runs before W2–W8 so that new work lands in the final layout.
 - [x] Generate figures into `results/<topic>/` from recorded data with `orbexa-figures`: `mission` writes run plots and lifecycle replay, and `comparison` writes matched-arm comparisons.
 - [x] Root cleanup and ROS 2 files: `package.xml`, `resource/orbexa`, `setup.cfg`, and `setup.py` installing the ament marker. `requirements.txt` and `install_dependencies.sh` are folded into `pyproject.toml` extras, and the unused `mayavi` and `torch` extras are dropped.
 - [x] Folder READMEs with File Structure tables, generated from file headers and the import graph. Docs that described retired code (`swarm-consolidation.md`, `dynamics-fidelity.md`, the analytical cylinder deployment, the rotation-rate evidence path and the CLF/CBF/GP/consensus/PPO sections of `control-foundations.md`) are removed or cut.
-- [ ] One guide per layer, and `docs/history.md` for any narration worth keeping.
+- [x] A guide for each layer (listed in `docs/architecture.md`), and `docs/history.md` for the narration worth keeping.
 
 ## WS Repository standards (owner rules in `AGENTS.md`)
 
@@ -241,16 +241,17 @@ Baseline at `0fd25e6`: 278 of 340 Python files need `ruff format`. `ruff check` 
 
 ## W9 Paper results package
 
-- [ ] Map each claim in the manuscript to its ledger evidence (claim → record hash → figure/table).
+- [x] Map each result to its ledger evidence (claim → record hash → figure): `docs/claims.md`. Extend it when the held-out records close.
 - [ ] Generate every figure and table from saved evidence through `MissionPlots`, `NonlinearMissionPlots` and `LifecycleRenderer`. Keep the scripts in the package. Keep the outputs out of the commit.
 - [ ] Place the assets in `paper/IEEE Aerospace Conference 2025/assets/` per the user's layout, or a new venue folder.
-- [ ] Write the Bounded results (L7 and L9 if applicable) as stated findings with their bounds.
+- [x] Write the Bounded result (L9) as stated findings with its bounds: `docs/claims.md`. L7 is still open.
 
 ## W10 Release
 
-- [ ] Cut the docs: merge historical narration into one `docs/history.md` and keep theory docs that match the final code. Fix the stale references found by a full-link check.
+- [x] Cut the docs: historical narration is in `docs/history.md`, and a full link check passes.
 - [x] Remove dead routes and prototypes no longer reached by the maintained mission. The analytical reproduction APIs are retired with them: 268 modules are reachable and no definition is unreferenced.
-- [ ] Build the wheel and check its imports from outside the checkout. Bump to `3.0.0`. Add `CITATION.cff`.
+- [x] Build the wheel, install it in a new environment and import every module from outside the checkout. `CITATION.cff` exists.
+- [ ] Bump the version to `3.0.0` together with the tag.
 - [ ] Publish the final Studio recording of the closed mission and export the selected evidence from `./results/` as a release bundle (optionally deposit it on Zenodo).
 - [ ] Tag `v3.0.0`. After that, the repository accepts maintenance fixes only.
 

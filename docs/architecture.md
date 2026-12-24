@@ -77,20 +77,20 @@ The source folders follow the responsibilities at run time. Package `__init__` f
 re-export nothing, so callers import each class or function from the module that defines
 it. There are no forwarding modules.
 
-| Layer | Package | Responsibilities |
-|---|---|---|
-| 1 | `common/` | Solver records, project paths, serialization, intervals, geometry algebra and explicit configuration and data IO |
-| 2 | `models/` | Structured configuration, force and frame dynamics, spacecraft and patch geometry, target motion |
-| 3 | `proofs/` | Arb interval flows, held-input and attitude enclosures |
-| 4 | `control/` | MPC, tube algebra, actuation, finite fallback and terminal admission |
-| 5 | `estimation/` | Navigation, conservative membership and adaptation |
-| 6 | `solvers/` | GEKKO/IPOPT formulation and the optional SciPy and CasADi backends |
-| 7 | `evidence/` | Journals, proof archives, source freezing and recorded-data projections |
-| 8 | `mission/` | Approach, safety planning, execution, contact, attached flight, lifecycle and recording |
-| 9 | `studies/` | Matched adaptive/frozen by dynamic/fixed arms, their records and metrics |
-| 10 | `figures/` | Plots, renderers, publishing and the browser Studio assets |
-| 11 | `service/` | Live job control, snapshots and the loopback HTTP adapter |
-| 12 | `cli/` | The `orbexa-run-nonlinear`, `orbexa-serve-studio`, `orbexa-figures`, `orbexa-identifiability` and `orbexa-results` commands |
+| Layer | Package | Responsibilities | Guide |
+|---|---|---|---|
+| 1 | `common/` | Solver records, project paths, serialization, intervals, geometry algebra and explicit configuration and data IO | [package table](../scripts/common/README.md) |
+| 2 | `models/` | Structured configuration, force and frame dynamics, spacecraft and patch geometry, target motion | [theory](theory.md), [Envisat](envisat.md), [target](uncontrolled-target.md) |
+| 3 | `proofs/` | Arb interval flows, held-input and attitude enclosures | [continuous safety](continuous-safety.md), [held flow](orbital-held-flow.md) |
+| 4 | `control/` | MPC, tube algebra, actuation, finite fallback and terminal admission | [controller design](adtmpc-design.md), [sensed tube](sensed-tube.md), [fallback](fleet-fallback.md) |
+| 5 | `estimation/` | Navigation, conservative membership and adaptation | [navigation](nonlinear-navigation.md), [drag identifiability](drag-identifiability.md) |
+| 6 | `solvers/` | GEKKO/IPOPT formulation and the optional SciPy and CasADi backends | [solver acceptance](nonlinear-solver.md) |
+| 7 | `evidence/` | Journals, proof archives, source freezing and recorded-data projections | [package table](../scripts/evidence/README.md) |
+| 8 | `mission/` | Approach, safety planning, execution, contact, attached flight, lifecycle and recording | [mission](nonlinear-mission.md), [contact](finite-contact.md), [attached flight](attached-flight.md), [lifecycle](mission-lifecycle.md) |
+| 9 | `studies/` | Matched adaptive/frozen by dynamic/fixed arms, their records and metrics | [configuration](configuration.md) |
+| 10 | `figures/` | Plots, renderers, publishing and the browser Studio assets | [package table](../scripts/figures/README.md) |
+| 11 | `service/` | Live job control, snapshots and the loopback HTTP adapter | [package table](../scripts/service/README.md) |
+| 12 | `cli/` | The `orbexa-run-nonlinear`, `orbexa-serve-studio`, `orbexa-figures`, `orbexa-identifiability` and `orbexa-results` commands | [root README](../README.md#usage) |
 
 A package imports only from itself and from packages with a lower layer number.
 
