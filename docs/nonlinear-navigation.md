@@ -244,13 +244,49 @@ Runtime/timeout exceptions from target or normal fallback-navigation proof servi
 `CommandDependentActuationPrior(gain_error,tilt_rad,bias_abs,round_relative,round_absolute,command_abs_limit)` is a typed prospective study declaration supplied through the executor's `actuation_prior` argument. For a known command `u`, it produces
 
     eta_i(u) = theta*(1+g)*sqrt_upper(sum(u_j^2)) + g*abs(u_i) + b
-               + round_relative*sqrt_upper(sum(u_j^2)) + round_absolute.
+               + round_relative*sqrt_upper(sum(u_j^2)) + round_absolute,
+
+and a further term for the thrust direction of a turning bus, when the study declares it
+([below](#thrust-direction-of-a-turning-bus)).
 
 For a proper tilt `R` and bounded diagonal gain `D`, `R*D-I=(R-I)*D+(D-I)`, `||R-I||2<=theta`, and `||D||2<=1+g` give this component bound. Its magnitude is determined by the declared prior and commanded input, independently of the actual realized matrix. Default study declarations are `g=.001`, `theta=.001 rad`, `b=.2 m/rad²`, numerical reserves `1e-10*||u||+1e-9`, and component command cap `100000 m/rad²`. The maximum component allowance at that cap is about `273.5783 m/rad²`, within the global `300 m/rad²` support. These remain synthetic study assumptions.
 
 The constructor independently validates the supported `AffineActuatorRealization`. It clips the actual matrix diagonal into the declared `[1-g,1+g]` range to obtain a proof-only `Dproxy`, and checks exact outward row norms of `M-Dproxy` plus conservative binary64 evaluation error against the fixed declared slope. A gamma16/underflow allowance covers the supported affine evaluation. This establishes the needed component envelope and can cover a superset of exact proper `R*D` matrices; it does not identify an actual tilt/gain decomposition. The record retains the exact matrix/bias, source-bound prior and validation identities. Changing either realization or prior after validation refuses before motion. Neither the validation row norms nor physical truth set the controller's error allowance.
 
 The NLP forcing, performance admission input boxes, fallback invariance/geometry and resource charges retain the global `300` support. Navigation additionally propagates a separate validated flow using `command +/- eta(command)` after checking it is a subset of the admitted box. Stage archives retain both `flows` and `navigation_flows`; records retain `admission_input_supports`, typed `navigation_input_supports`, both flow ID maps and the prior/validation identities. `navigation_prediction_input_supports` names the boxes actually used by prediction. If a subset proof cannot be established while a complete admitted flow remains available, prediction conservatively uses that full flow and records the wider request explicitly. Blackout selection/observation propagation retains its global invariant bound; later recovery may use the justified subset of each known held command. Membership transitions bind that actual input-support source as well as the observation identity.
+
+## Thrust direction of a turning bus
+
+The nozzles are fixed to the bus, and the bus turns while a command is held. Let the
+controller resolve a command with the measured attitude, extrapolated to the middle of the
+hold. Let `e` be the attitude error, `r` the rate error, `w` the largest body rate, `a` the
+largest angular acceleration, `n` the largest rate of the reference frame and `h` the
+longest hold in seconds. At every time of the hold the force direction differs from the
+command by a rotation of at most
+
+    p = e + r*h/2 + a*(h/2)^2/2 + (w + n)*h/2.
+
+Rotation angles add at most, which gives the sum. `ThrustPointingBound` computes `p`, and
+the prior adds
+
+    p*((1+g) + 2*(theta*(1+g) + round_relative))*sqrt_upper(sum(u_j^2))
+
+to every component of `eta(u)`. The force may change within the hold. The flow proof
+stays valid, because its Picard inclusion uses the complete input box at every time and
+only needs an input that is bounded and measurable
+([argument](continuous-safety.md#continuous-picard-enclosure)). The linked membership estimator treats the mounting
+error and the bias as fixed over the flight, and lets the pointing part change in every
+hold. The simulated actuator turns the force by the full angle `p` about an axis that
+rotates at the target's spin rate. This is a bounded stand-in: the replayed bus attitude
+does not yet act on the simulated force.
+
+For `e = 0.0003 rad`, `r = 1e-5 rad/s`, `w = 0.05 rad/s` and `a = 0.05 rad/s²` the bound is
+`p = 0.00108 rad`. The recorded attitude replay of the closed central mission kept these
+limits for all eight chasers, with at most 0.0421 rad/s and 0.0221 rad/s². The largest
+command flown in that mission had 50,384 m/rad² in one component. The complete error for
+it, mounting and pointing together, is at most 158 m/rad². Tracking, collision and fuel
+admission charge 300 m/rad² in every hold, so they already covered the coupling in that
+mission. Its navigation filter did not, because it used the smaller bound without `p`.
 
 ## Parameter membership and integration boundary
 

@@ -13,6 +13,7 @@ from dataclasses import replace
 
 import numpy as np
 from orbexa.common.serialization import digest, plain
+from orbexa.control.pointing import ThrustPointingBound
 from orbexa.evidence.records.archive import (
     semantic_sha256,
 )
@@ -108,6 +109,7 @@ def complete_nonlinear_mission(
         complete.attitude_tracker.options,
         max_final_orientation_error_rad=0.01,
         max_final_spin_error_rad_s=0.001,
+        pointing=ThrustPointingBound.from_record(approach.metadata["thrust_pointing"]),
     )
     _require(
         float(approach.metadata["docking_position_tolerance"]) <= 0.04 + 1e-12,

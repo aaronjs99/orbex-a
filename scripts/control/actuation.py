@@ -53,6 +53,10 @@ class CommandDependentActuationPrior:
     M=R D gives M-I=(R-I)D+(D-I). With ||R-I||2<=theta,
     diagonal gain error <=g and bias <=b, each component error is bounded
     by theta*(1+g)*||u||2+g*abs(u_i)+b, plus declared rounding reserves.
+
+    ``pointing_rad`` bounds a further rotation P that may change at every time within a
+    hold: the applied input is P(t)*M*u plus the bias. ||P-I||2<=pointing_rad adds
+    ``pointing_error`` to every component.
     """
 
     gain_error: object = ".001"
@@ -61,6 +65,7 @@ class CommandDependentActuationPrior:
     round_relative: object = "1e-10"
     round_absolute: object = "1e-9"
     command_abs_limit: object = 100000
+    pointing_rad: object = 0
     declaration: str = "Prospective bounded synthetic diagonal gain/axis tilt/bias study prior; no device qualification"
 
     def __post_init__(self):
@@ -76,6 +81,7 @@ class CommandDependentActuationPrior:
             "round_relative",
             "round_absolute",
             "command_abs_limit",
+            "pointing_rad",
         ):
             value = exact(getattr(self, name))
             if value < 0:
@@ -106,11 +112,12 @@ class CommandDependentActuationPrior:
                     "round_relative",
                     "round_absolute",
                     "command_abs_limit",
+                    "pointing_rad",
                 )
             },
             declaration=self.declaration,
-            units="u and bias in m/rad^2; dimensionless gain and tilt in rad",
-            law="eta_i=theta*(1+g)*sqrt_upper(sum(u_j^2))+g*abs(u_i)+b+round_relative*norm_upper+round_absolute",
+            units="u and bias in m/rad^2; dimensionless gain, tilt and pointing in rad",
+            law="eta_i=(theta*(1+g)+p*((1+g)+2*(theta*(1+g)+round_relative)))*sqrt_upper(sum(u_j^2))+g*abs(u_i)+b+round_relative*norm_upper+round_absolute",
         )
 
     @cached_property
@@ -118,14 +125,24 @@ class CommandDependentActuationPrior:
         """Return the SHA-256 fingerprint of ``as_dict()`` (cached)."""
         return fingerprint(self.as_dict())
 
+    def pointing_error(self, norm):
+        """Return the bound on ||(P-I)*M*u||2 for an upper bound ``norm`` of ||u||2.
+
+        M is any matrix that ``validate_realization`` accepts. Its diagonal proxy has
+        norm at most 1+g and each residual row at most theta*(1+g)+round_relative, so
+        ||M||2 is at most their sum with a factor 2, which exceeds sqrt(3).
+        """
+        slope = self.tilt_rad * (1 + self.gain_error) + self.round_relative
+        return self.pointing_rad * (1 + self.gain_error + 2 * slope) * norm
+
     def error_for_component_limits(self, limits):
         """Return the per-component error bounds for command magnitude limits.
 
         Inputs: ``limits`` are three nonnegative bounds on the absolute command
         components, in command units.
         Outputs: a tuple of three exact bounds, each
-        ``(tilt*(1+g)+round_relative)*sqrt_upper(sum(limit^2)) + bias + round_absolute
-        + g*limit_i``. Raises ValueError when there are not three limits or one is
+        ``(tilt*(1+g)+round_relative)*sqrt_upper(sum(limit^2)) + pointing_error + bias
+        + round_absolute + g*limit_i``. Raises ValueError when there are not three limits or one is
         negative or above ``command_abs_limit``."""
         values = tuple(map(exact, limits))
         if len(values) != 3 or any(
@@ -135,6 +152,7 @@ class CommandDependentActuationPrior:
         norm = _sqrt_upper(sum(value * value for value in values))
         common = (
             (self.tilt_rad * (1 + self.gain_error) + self.round_relative) * norm
+            + self.pointing_error(norm)
             + self.bias_abs
             + self.round_absolute
         )
@@ -167,10 +185,15 @@ class CommandDependentActuationPrior:
         The test covers a superset of proper R*D realizations and avoids
         treating a rounded scipy rotation as exactly orthogonal.
         """
-        if type(realization) is not AffineActuatorRealization:
+        if type(realization) not in (
+            AffineActuatorRealization,
+            TurningActuatorRealization,
+        ):
             raise TypeError(
                 "A command-dependent prior requires the supported exact affine realization"
             )
+        if getattr(realization, "pointing_rad", 0) > self.pointing_rad:
+            raise ValueError("Simulated pointing error exceeds the declared bound")
         gamma = Fraction(16, 2**53) / (1 - Fraction(16, 2**53))
         tiny = Fraction(16, 2**1074) * (1 + 3 * self.command_abs_limit)
         diagonal = tuple(
@@ -276,3 +299,58 @@ class AffineActuatorRealization:
                 for row, b in zip(self.matrix, self.bias)
             ]
         )
+
+
+@dataclass(frozen=True)
+class TurningActuatorRealization(AffineActuatorRealization):
+    """A fixed affine actuator whose force direction also turns with the bus.
+
+    The force ``matrix @ command`` is rotated by ``pointing_rad`` (rad) about an axis
+    that turns with the anomaly at ``turn_rate`` (rad per rad of anomaly), as an attitude
+    error fixed in a spinning bus does. Each agent starts at its own phase.
+    """
+
+    pointing_rad: object = 0
+    turn_rate: float = 0.0
+
+    def __post_init__(self):
+        """Validate the affine part and store the pointing angle as an exact value.
+
+        Raises ValueError for a negative angle.
+        """
+        super().__post_init__()
+        object.__setattr__(self, "pointing_rad", exact(self.pointing_rad))
+        if self.pointing_rad < 0:
+            raise ValueError("A pointing angle cannot be negative")
+
+    @cached_property
+    def fingerprint(self):
+        """Return the SHA-256 fingerprint of the affine part and the turn (cached)."""
+        return fingerprint(
+            {
+                "matrix": tuple(tuple(map(str, row)) for row in self.matrix),
+                "bias": tuple(map(str, self.bias)),
+                "declaration": self.declaration,
+                "pointing_rad": str(self.pointing_rad),
+                "turn_rate": float(self.turn_rate),
+            }
+        )
+
+    def apply(self, agent, command, q):
+        """Return the turned force plus the bias as a float array of three entries.
+
+        Inputs: ``agent`` sets the phase, ``command`` is three command components and
+        ``q`` the anomaly (rad).
+        """
+        phase = int(fingerprint(str(agent))[:8], 16) / 2**32
+        angle = float(self.turn_rate) * float(q) + 2 * np.pi * phase
+        axis = np.array([np.cos(angle), np.sin(angle), 0.0])
+        bias = np.array([float(value) for value in self.bias])
+        force = super().apply(agent, command, q) - bias
+        tilt = float(self.pointing_rad) * (1 - 1e-9)
+        turned = (
+            np.cos(tilt) * force
+            + np.sin(tilt) * np.cross(axis, force)
+            + (1 - np.cos(tilt)) * (axis @ force) * axis
+        )
+        return turned + bias

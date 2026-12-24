@@ -146,7 +146,7 @@ files.
 | `mission/safety/{path,routes,turning,tracking,braking,proximity}.py` | Proposals: planned path, near retreats that turn with the target, far retreats, tracking laws and the radius that selects between them. A proposal has no authority until the complete plan is proved |
 | `mission/safety/{construction,search,planner,reuse,witness}.py` | Window-by-window proof of a route, search for the first proved one, preparation and reuse of a plan, and its archived witness |
 | `mission/execution/blackout.py` | Finite causal observation propagation while the installed backup executes |
-| `control/actuation.py`, `control/tubes/sensed.py` | Declared actuator support/realization, exact sensed sliding-tube algebra, stage checks, feedback evaluation and physical tube witnesses |
+| `control/actuation.py`, `control/pointing.py`, `control/tubes/sensed.py` | Declared actuator support/realization, thrust direction bound of a turning bus, exact sensed sliding-tube algebra, stage checks, feedback evaluation and physical tube witnesses |
 | `mission/execution/coordinator.py`, `mission/execution/contracts.py`, `mission/approach/state.py` | `NonlinearDenseExecutor`: admission, physical commit and failure ordering; explicit execution outcomes and controller estimate state |
 | `mission/execution/plant.py`, `mission/execution/sensing.py` | `NonlinearFleetPlant` proposes numerical motion; `MissionSensorDelivery` owns acquisition and delayed packet queues |
 | `mission/execution/bindings.py`, `mission/execution/nominal.py` | `PerformanceStageBindings` checks planning sources; `NominalTubePropagator` owns certified nominal flow/cache and tube endpoint transfer |

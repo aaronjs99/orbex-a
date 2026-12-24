@@ -137,6 +137,7 @@ Files: `mission/attached/{assembly/model,propulsion,detumbling}.py`, `mission/at
 - [x] Assembly observation interface: chaser-carried sensors produce bounded assembly pose/rate, and the carried state set bridges sensor gaps (`attached/assembly/observation.py`, declared by `completion.sensing`).
   - Detumbling from the recorded capture completed with gaps of 10, 60 and 120 s in the same 614 s as without gaps (issue 49, [guide](../../attached-flight.md)).
 - [ ] Coupled attitude/nozzle allocation for approach and attached flight. Charge an enclosed delivered-force error as actuator uncertainty in admission.
+  - The bound, its charge in the actuator prior and the check of the flown attitude are in place (`control/pointing.py`, [guide](../../nonlinear-navigation.md#thrust-direction-of-a-turning-bus)). Still open: a complete mission that declares it, and a simulated force that follows the simulated attitude.
 - [x] Run detumbling → disposal burn → coast → the descending whole-set 120 km bracket in one `MissionLifecycle` record.
 - [x] Gate: one closed record from 300 m release to entry for the central case.
   - Closed on 2026-12-24 by the run that closed W2 (study v14, commit `5457d82`), in one process without a resume. The record covers 17,856 s of flight (4.96 h) and took 7.9 h to compute. All five stages succeeded: approach, chaser attitude, attachment, detumbling and deorbit.
