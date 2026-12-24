@@ -397,6 +397,19 @@ class NonlinearMissionRunner:
         self._attempt_timing = None
         self.loop = None
 
+    def _fallback_window_s(self):
+        """Return the time (s) that the stored fallback plan still covers from now.
+
+        A lower bound on the physical time to the end of the proved plan, or None
+        before the first plan.
+        """
+        if self.executor.runtime is None:
+            return None
+        end = self.executor.runtime.active_fallback.certificate.end
+        return float(
+            self.clock.elapsed_bounds(exact(self.truth_target.current_q), end).lower[0]
+        )
+
     def _finish_attempt_timing(self, status, used_fallback=None):
         """Include refused tails, execution proofs and durable checkpoints."""
         row = self._attempt_timing
@@ -425,6 +438,7 @@ class NonlinearMissionRunner:
                 if planned is None
                 else now - planned,
                 "full_attempt_wall_s": full,
+                "fallback_window_at_start_s": row["fallback_window_s"],
                 "physical_outer_duration_s": (lower + upper) / 2,
                 "physical_outer_duration_bounds_s": (lower, upper),
                 "actual_committed_physical_duration_s": float(
@@ -945,6 +959,7 @@ class NonlinearMissionRunner:
                 "physical_start": self.truth_target.physical_time_at(
                     self.truth_target.current_q
                 ),
+                "fallback_window_s": self._fallback_window_s(),
             }
             estimate = self.navigation.estimate()
             self.preview.update_observation(estimate)
