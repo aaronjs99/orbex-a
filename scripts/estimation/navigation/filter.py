@@ -7,7 +7,12 @@ from __future__ import annotations
 
 from collections import deque
 
-from orbexa.common.intervals import IntervalBox, _sqrt_upper
+from orbexa.common.intervals import (
+    _ARB_LOCK,
+    IntervalBox,
+    _Arithmetic,
+    _sqrt_upper,
+)
 from orbexa.common.serialization import text_digest
 from orbexa.estimation.navigation.boxes import _product, intersect
 from orbexa.estimation.navigation.moments import _AccelerationMomentLedger
@@ -122,7 +127,25 @@ class BoundedNavigationFilter:
         self._accepted_packet_ids, self._packet_history = set(), ()
         self.packet_history_id = text_digest("")
         self.allowed_sensor_ids = set(sensor_fingerprints)
+        self.attitude_flow = None
         self.status, self.reason = "VALID", "Initial declared navigation prior"
+
+    def _coasted_rate(self, end):
+        """Return the body-rate box (rad/s) that the verified attitude flow proves.
+
+        Every motion that starts in the rate box at the last verification stays inside
+        the flow, so its enclosure at the anomaly ``end`` (rad) contains the true rate.
+        """
+        import flint
+
+        segment = self.attitude_flow.segment_at(end)
+        with _ARB_LOCK, flint.ctx.workprec(128):
+            ar = _Arithmetic(flint)
+            nominal = ar.box(segment.nominal_rate(end, end, ar))
+        return IntervalBox(
+            tuple(lo - e for lo, e in zip(nominal.lower, segment.rate_error)),
+            tuple(hi + e for hi, e in zip(nominal.upper, segment.rate_error)),
+        )
 
     def predict(self, flows_by_agent, target_flow):
         """Advance every agent and the target through one proved simultaneous hold.
@@ -134,7 +157,11 @@ class BoundedNavigationFilter:
         endpoints, moves q and the physical-time enclosure to the target flow's end,
         propagates the rotation estimate, and widens the rate box by
         target_acceleration_bound_rad_s2 times the elapsed physical time upper bound.
-        Raises ValueError when the filter is INCONSISTENT, flows do not cover exactly
+        After an attitude flow was verified, the rate box is also cut to the rates that
+        the flow proves. A gap in the pose measurements then grows the box only as fast
+        as the proved rotation spreads.
+        Raises ValueError when the filter is INCONSISTENT, the hold ends after the
+        verified attitude flow, flows do not cover exactly
         the filter's agents, any flow is unproven, or a flow or target flow does not
         match the retained prior, start anomaly, hold width, or model, clock and
         target fingerprints.
@@ -177,6 +204,7 @@ class BoundedNavigationFilter:
         end = self.q + first.hold_width[1]
         if any(flow.hold_width != first.hold_width for flow in flows_by_agent.values()):
             raise ValueError("Navigation fleet clocks must be simultaneous")
+        coasted = None if self.attitude_flow is None else self._coasted_rate(end)
         old_time, old_q = self.time, self.q
         self.history.append(
             {
@@ -207,6 +235,8 @@ class BoundedNavigationFilter:
             tuple(v - padding for v in self.omega.lower),
             tuple(v + padding for v in self.omega.upper),
         )
+        if coasted is not None:
+            self.omega = intersect(self.omega, coasted)
         self.reason = "Validated prediction; no observation narrowing"
         return self.estimate()
 
@@ -674,13 +704,15 @@ class BoundedNavigationFilter:
         return self.estimate()
 
     def verify_angular_acceleration_bound(self, attitude_certificate):
-        """Gate the pose-prediction hypothesis on an actual attitude inclusion."""
-        from orbexa.proofs.attitude import AttitudeFlowCertificate
+        """Gate the pose-prediction hypothesis on an actual attitude inclusion.
 
-        def refuse(reason):
-            """Set status INCONSISTENT with reason and raise ValueError(reason)."""
-            self.status, self.reason = "INCONSISTENT", reason
-            raise ValueError(reason)
+        Inputs: the attitude flow that starts from the retained pose and rate.
+        Outputs: record of the verified bound.
+        State: retains the flow for ``predict``. A refusal raises ValueError and changes
+        nothing: the retained boxes stay valid while the last verified flow lasts, so
+        only planning stops.
+        """
+        from orbexa.proofs.attitude import AttitudeFlowCertificate
 
         if (
             not isinstance(attitude_certificate, AttitudeFlowCertificate)
@@ -691,21 +723,22 @@ class BoundedNavigationFilter:
             != self.model.fingerprint
             or not attitude_certificate.initial_body_rate.contains(self.omega)
         ):
-            refuse(
+            raise ValueError(
                 "Angular-acceleration gate requires a same-model attitude inclusion containing the retained rate prior"
             )
         if (
             attitude_certificate.observed_rotation != self.rotation
             or attitude_certificate.observed_error != self.rotation_error
         ):
-            refuse(
+            raise ValueError(
                 "Attitude inclusion does not bind the retained observed rotation support"
             )
         maximum = attitude_certificate.angular_acceleration
         if maximum > self.acceleration_bound:
-            refuse(
+            raise ValueError(
                 "Declared target angular-acceleration bound is smaller than the admitted physical attitude inclusion"
             )
+        self.attitude_flow = attitude_certificate
         return {
             "status": "ANGULAR_ACCELERATION_BOUND_VERIFIED",
             "attitude_flow_id": attitude_certificate.fingerprint,

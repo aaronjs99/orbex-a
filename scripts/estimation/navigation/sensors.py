@@ -36,7 +36,7 @@ class SensorSuite:
         """Create the generator, its seeded RNG and, if keyed, the noise field.
 
         Inputs: profile: StudySensorProfile, default StudySensorProfile();
-        visibility: optional callable ``(relative_position_m,
+        visibility: optional callable ``(agent, relative_position_m,
         target_rotation)`` returning a record with ``visible``, such as a
         VisibilityGate. Without it every in-range sample is visible.
         State: sequence starts at 0, per-agent range biases are empty, no
@@ -188,7 +188,7 @@ class SensorSuite:
                 )
             distance = float(np.linalg.norm(state[:3]))
             if self.visibility is not None:
-                seen = self.visibility(state[:3], rotation).visible
+                seen = self.visibility(agent, state[:3], rotation).visible
                 self.outages.record(agent, time, seen)
                 if not seen:
                     continue

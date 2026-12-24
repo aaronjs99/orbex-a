@@ -86,20 +86,50 @@ in view when:
 
 - the segment from the chaser to it misses every component box, each dilated by
   its geometry uncertainty; and
-- it lies inside a cone of `field_of_view_half_angle_rad` about the line from
-  the chaser to the target centre of mass, when a cone is declared.
+- it lies inside a cone of `field_of_view_half_angle_rad`, when a cone is declared.
+
+`boresight` sets the cone axis. `target-center`, the default, is the line from the
+chaser to the target centre of mass, as for a camera on its own pointing mount.
+`docking-axis` is the inward normal of the chaser's pad. A camera fixed to the bus looks
+along it when the bus holds its mounting attitude, which is the attitude that the chaser
+attitude stage tracks during the whole approach.
 
 The chaser sees the target when at least `minimum_visible_fiducials` are in
 view. A hidden sample emits no range/bearing packet, so the filter sees a gap
 and propagates, as it does for a dropout. The fleet shares one target-pose
 measurement, and it stops while no chaser sees the target. GNSS packets are not
-gated. The cone assumes a sensor pointed at the target centre; chaser attitude
-is not used.
+gated. The gate assumes the mounting attitude itself, not the error with which
+the bus tracks it.
 
 Declare it with `sensor_visibility` in the study options. Without it every
 in-range sample is visible and the run is unchanged. With it, the run metadata
 records the declaration, each chaser's outage intervals and those of the target
 pose under `sensor_visibility`.
+
+The recorded closed central mission shows which camera is enough. The gate was evaluated
+afterwards at its 871 recorded update times, with occlusion included and one visible
+patch required:
+
+| Camera | Half-angle | Result |
+|---|---|---|
+| Fixed to the bus, along the docking axis | 18 deg or more | No chaser loses the target |
+| Fixed to the bus, along the docking axis | 15 deg | All eight lose it, 42 to 47 updates each |
+| Pointed at the target centre | 45 deg | No chaser loses the target |
+| Pointed at the target centre | 30 deg | Two chasers lose it, near the pads |
+| Pointed at the target centre | 20 deg | Four chasers lose it, for 108 to 167 updates |
+
+A camera fixed to the bus is therefore enough on this approach, because the chasers come
+in along the spin axis. With the replayed attitude in place of the mounting attitude, a
+30 deg camera never loses the target. A 25 deg camera loses it only at 3 updates at the
+start, while the bus turns out of its initial 31 deg misalignment.
+
+With a 0.05 rad camera along the docking axis, no chaser sees the target from the start.
+The filter then propagates the declared prior. Over four updates the half-width of the
+target's body rate grew from (0.0020, 0.0020, 0.0080) to (0.0024, 0.0026, 0.0082) rad/s,
+where the declared acceleration bound alone would add about 0.019 rad/s. The run then
+stopped, because the uncertainty of the chaser positions exceeded the error budget of the
+stored fallback plan. That was a flown run; the table above is only a check at
+recorded times.
 
 On the Envisat geometry all eight patches are on one face. From 3,000 random
 directions the target is visible from about half of them at 300 m and from
@@ -158,7 +188,7 @@ with the clock rate $\nu$ and the residual $\rho$ of the nominal attitude. The a
 
 The returned `AttitudeFlowCertificate` retains the polynomials, the bounds of every piece, the largest angular acceleration and the model/target/clock/source identities. `segment_at(q)` returns the piece at an anomaly and `rotation_box(start,end,arithmetic)` the bounds of the rotation entries over a window. `AttitudePoseBoundsProvider` in `orbexa.mission.safety.geometry` uses them for the occupied target geometry. Bounds that do not close give `UNRESOLVED` and supply no occupied-pose certificate. This is a continuous construction, not a maximum over sampled attitudes.
 
-Navigation can accept an explicit `initial_target_rate_box` instead of a zero-centered cube. `verify_angular_acceleration_bound(attitude_certificate)` requires the certificate to start from the retained same-model observed rotation/error and to cover the rate prior, compares its largest angular acceleration, and refuses/marks the navigation inconsistent if its declared acceleration support is insufficient. A successful short numerical attitude replay is not that gate.
+Navigation can accept an explicit `initial_target_rate_box` instead of a zero-centered cube. `verify_angular_acceleration_bound(attitude_certificate)` requires the certificate to start from the retained same-model observed rotation/error and to cover the rate prior, compares its largest angular acceleration, and refuses when its declared acceleration support is insufficient. A refusal stops planning for that update and leaves the retained boxes valid, because the last verified flow still covers the motion. The filter keeps that flow and cuts its predicted rate box to the rates that the flow proves, so a gap in the pose measurements widens the rate only as fast as the proved rotation spreads. Prediction beyond the end of the last verified flow raises an error. A successful short numerical attitude replay is not that gate.
 
 `orbexa.mission.safety.target_bounds.preview_error_bounds(attitude,preview,clock,chasers,query_anomalies)` bounds moving docking goals at the declared planning nodes. The physical attitude differs from the nominal one by at most the proved angle `phi`, which is `2*sin(phi/2)` in the operator norm, or 2 when `phi` reaches 3 rad. The distance between the nominal matrix and the numerical preview matrix is added:
 
