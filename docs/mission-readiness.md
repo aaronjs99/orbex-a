@@ -54,20 +54,19 @@ cannot tell the candidates apart. Constructed cases with enough information conf
 estimator's arithmetic. They show neither useful learning in the mission nor an
 advantage of adaptation.
 
-The [drag identifiability bound](drag-identifiability.md) shows that a better estimator
-could not have guaranteed more in the comparison. For the declared sensors and arc, the
-whole drag prior is worst-case indistinguishable for 135.6 s at ranges of 30 m or more:
-for any two candidates, an admissible measurement record exists that fits both. The
-comparison arms last 21 s near 300 m, so no estimator can guarantee a contraction on
-them. The 66 s history is covered only if it stayed more than about 4 m from the target;
-its closest range was not checked.
+The [drag identifiability bound](drag-identifiability.md) shows why. The declared thruster
+bias is larger than the acceleration difference between any two drag candidates. If the
+bias may drift every 0.24 s, one admissible measurement record fits the whole drag prior
+for 977.9 s at ranges of 2.1 m or more. The recorded central approach lasted 836.6 s and
+stayed beyond 2.19 m, so no estimator can guarantee a contraction on it under that
+assumption. For a bias that never changes, which the shipped estimator assumes, a numerical
+check reaches the same result, but it is not proved.
 
 The [completion plan](superpowers/plans/2026-11-24-completion.md) therefore lists drag
 identification on the approach (its item L9) as Bounded: a proved limit exists instead
-of a demonstrated result. The bound covers only arcs of at most 135.6 s. It says nothing
-about a longer part of the approach; the carrier transfer of the shipped study alone
-takes about 520 s. The long attached and coast arcs are also outside the bound, and they
-remain the place to identify drag.
+of a demonstrated result. A coast of the captured assembly gives no guaranteed
+contraction for the first 3372 s when only satellite navigation observes it. Longer
+attached and coast arcs are outside the bound, and they remain the place to identify drag.
 
 An online deadline must cover the complete command cycle: current observations, source
 checks, feedback, admission, dispatch and resource commitment. The package holds no executor

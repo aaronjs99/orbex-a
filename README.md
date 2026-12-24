@@ -116,7 +116,7 @@ witnesses, `approach/`, `completion/`, `study-metrics.json` and
 
 ```bash
 orbexa-figures mission data/nonlinear/central/adaptive-dynamic/<run id>
-orbexa-identifiability --config config/envisat.yaml --study config/nonlinear-study.json
+orbexa-identifiability --config config/envisat.yaml --study config/nonlinear-study.json --spacecraft config/spacecraft/envisat.json
 orbexa-results list
 orbexa-results show data/nonlinear/central/adaptive-dynamic/<run id>
 python serve.py
