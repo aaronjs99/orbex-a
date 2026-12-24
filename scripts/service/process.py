@@ -186,11 +186,11 @@ def _run_job(settings, parameters, directory, messages, run_event, launch_event)
             package = importlib.util.module_from_spec(spec)
             sys.modules["orbexa"] = package
             spec.loader.exec_module(package)
-            from orbexa.service.jobs.nonlinear import (
-                _execute_nonlinear_job as frozen_execute,
-            )
+            from orbexa.service.jobs.nonlinear import NonlinearMissionJob
 
-            frozen_execute(settings, parameters, directory, messages, run_event)
+            NonlinearMissionJob(
+                settings, parameters, directory, messages, run_event
+            ).run()
         except Exception as error:  # noqa: BLE001 - the browser gets the failure of the worker
             import traceback
 

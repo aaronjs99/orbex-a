@@ -169,7 +169,7 @@ files.
 | `service/{contracts,session,http}.py` | Typed live inputs, one worker/session owner and the bounded loopback HTTP adapter |
 | `service/{snapshot,process}.py`, `service/jobs/` | Coherent source/input freeze, isolated spawned lifetime and the nonlinear execution route |
 | `evidence/{artifacts,native}.py` | Shared durable/native evidence instrumentation, independent of HTTP |
-| `evidence/projections/studio.py`, `figures/renderers/lifecycle.py`, `figures/publishing/studio.py`, `figures/studio/` | `StudioDataset`, `LifecycleDataset`, `MissionStudio`: one recorded-data browser replay and synchronized approach/lifecycle views |
+| `evidence/projections/studio.py`, `figures/renderers/lifecycle.py`, `figures/renderers/contact.py`, `figures/publishing/studio.py`, `figures/studio/` | `StudioDataset`, `LifecycleDataset`, `FiniteContactReplay`, `MissionStudio`: one recorded-data browser replay and synchronized approach/lifecycle views |
 | `common/geometry/` | Distance, skew-matrix and rotation-matrix helpers |
 | `common/io/{configuration,data}.py` | Explicit YAML configuration and atomic data persistence |
 
