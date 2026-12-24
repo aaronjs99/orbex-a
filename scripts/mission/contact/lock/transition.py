@@ -165,77 +165,112 @@ def _pad_inventory(contact, count):
     }
 
 
-def _contact_history_provenance(contact, started):
-    """Seal acquired clocks/history; synthetic graphs require explicit scope."""
-    continuous = contact.audit["continuous_enclosure"]
-    last = continuous["step_records"][-1]
-    chain = continuous.get("proof_chain_sha256")
-    identity = lambda value: (
-        isinstance(value, str)
-        and len(value) == 64
-        and all(c in "0123456789abcdef" for c in value)
-    )
-    boundary = contact.final_target.time_s
-    if (
-        not np.isfinite(started)
-        or started != boundary
-        or any(state.time_s != started for state in contact.final_chasers.values())
-    ):
-        raise ValueError(
-            "Finite lock start must equal every carried contact physical endpoint clock"
-        )
-    elapsed = Fraction(continuous["exact_accepted_duration_s"])
-    if elapsed < 0:
-        raise ValueError("A carried contact duration cannot be negative")
-    declared = {
-        "exact_accepted_duration_s": str(elapsed),
-        "contact_proof_chain_sha256": chain,
-        "last_contact_proof_sha256": last.get("proof_sha256"),
-        "physical_boundary_time_s": boundary,
-        "terminal_boundary_identity": continuous.get("boundary_transfer", {}).get(
-            "identity"
-        ),
-        "physical_source_receipt": copy.deepcopy(
-            continuous.get("full_evidence_reference")
-        ),
-    }
-    supplied = continuous.get("history_scope") == "supplied_initial_graph_fixture"
-    if supplied:
-        if chain is not None:
+class ContactHistoryProvenance:
+    """Seal of the clocks and the history that a finite lock takes from its contact.
+
+    A synthetic initial graph must declare that scope explicitly.
+    """
+
+    def __init__(self, contact, started):
+        """Hold the contact result and the physical start time (s) of the lock."""
+        self.contact, self.started = contact, started
+        self.continuous = contact.audit["continuous_enclosure"]
+        self.last = self.continuous["step_records"][-1]
+        self.chain = self.continuous.get("proof_chain_sha256")
+        self.boundary = contact.final_target.time_s
+
+    def as_dict(self):
+        """Return the seal with its identity.
+
+        Raises ValueError when a clock, a proof hash or the declared scope disagrees.
+        """
+        elapsed = self._elapsed()
+        declared = {
+            "exact_accepted_duration_s": str(elapsed),
+            "contact_proof_chain_sha256": self.chain,
+            "last_contact_proof_sha256": self.last.get("proof_sha256"),
+            "physical_boundary_time_s": self.boundary,
+            "terminal_boundary_identity": self.continuous.get(
+                "boundary_transfer", {}
+            ).get("identity"),
+            "physical_source_receipt": copy.deepcopy(
+                self.continuous.get("full_evidence_reference")
+            ),
+        }
+        if self.continuous.get("history_scope") == "supplied_initial_graph_fixture":
+            declared.update(self._supplied_graph())
+        else:
+            declared.update(self._acquired_history(elapsed))
+        declared["identity"] = fingerprint(declared)
+        return declared
+
+    def _elapsed(self):
+        """Return the exact contact duration (s) after checking the endpoint clocks."""
+        if (
+            not np.isfinite(self.started)
+            or self.started != self.boundary
+            or any(
+                state.time_s != self.started
+                for state in self.contact.final_chasers.values()
+            )
+        ):
+            raise ValueError(
+                "Finite lock start must equal every carried contact physical endpoint clock"
+            )
+        elapsed = Fraction(self.continuous["exact_accepted_duration_s"])
+        if elapsed < 0:
+            raise ValueError("A carried contact duration cannot be negative")
+        return elapsed
+
+    def _supplied_graph(self):
+        """Return the fields of a caller-supplied initial graph."""
+        if self.chain is not None:
             raise ValueError(
                 "A supplied initial graph fixture cannot claim an acquired contact chain"
             )
-        declared.update(
-            scope="Explicit caller-supplied initial physical/auxiliary graph fixture; no acquired-contact history is claimed",
-            supplied_graph_identity=fingerprint(
+        return {
+            "scope": "Explicit caller-supplied initial physical/auxiliary graph fixture; no acquired-contact history is claimed",
+            "supplied_graph_identity": fingerprint(
                 {
-                    "initial": continuous["final_set"],
-                    "gaps": continuous.get("final_gap_sets"),
-                    "strains": continuous.get("final_strain_sets"),
-                    "rests": continuous.get("final_rest_sets"),
-                    "numerical": last["numerical_endpoint"],
+                    "initial": self.continuous["final_set"],
+                    "gaps": self.continuous.get("final_gap_sets"),
+                    "strains": self.continuous.get("final_strain_sets"),
+                    "rests": self.continuous.get("final_rest_sets"),
+                    "numerical": self.last["numerical_endpoint"],
                 }
             ),
-        )
-    else:
-        if continuous.get("history_scope") not in (
+        }
+
+    def _acquired_history(self, elapsed):
+        """Return the fields of a contact history acquired over ``elapsed`` seconds."""
+        if self.continuous.get("history_scope") not in (
             None,
             "acquired_contact_history",
-        ) or not identity(chain):
+        ) or not self._is_identity(self.chain):
             raise ValueError(
                 "Acquired contact history requires a valid complete chain identity; fixture scope must be explicit"
             )
-        proof = last.get("proof")
+        proof = self._last_proof(elapsed)
+        return {
+            "scope": "Value seal of the original same-event contact history; independent full-chain/source verification remains a separate evidence obligation",
+            "physical_contact_origin_time_s": self._origin(elapsed),
+            "physical_clock_rule": "ContactFleet.snapshot: original float origin + float(exact accepted duration); exact binary-float equality required",
+            "last_contact_source_files": copy.deepcopy(proof["source_files"]),
+        }
+
+    def _last_proof(self, elapsed):
+        """Return the last step proof after checking its hash and end time."""
+        proof = self.last.get("proof")
         if (
             not isinstance(proof, dict)
-            or not identity(last.get("proof_sha256"))
-            or fingerprint(proof) != last["proof_sha256"]
+            or not self._is_identity(self.last.get("proof_sha256"))
+            or fingerprint(proof) != self.last["proof_sha256"]
         ):
             raise ValueError(
                 "Acquired contact history requires its exact last complete proof body/hash"
             )
         if (
-            Fraction(last["exact_end_time_s"]) != elapsed
+            Fraction(self.last["exact_end_time_s"]) != elapsed
             or Fraction(proof["context"]["time_s"])
             + Fraction(proof["context"]["duration_s"])
             != elapsed
@@ -243,34 +278,39 @@ def _contact_history_provenance(contact, started):
             raise ValueError(
                 "Acquired contact history has inconsistent exact endpoint clocks"
             )
-        history = contact.history
+        return proof
+
+    def _origin(self, elapsed):
+        """Return the physical time (s) of the first sample after checking the clocks."""
+        history = self.contact.history
         if not history:
             raise ValueError(
                 "Acquired contact history requires its original physical clock origin"
             )
         origin = history[0]["time_s"]
-        expected = origin + float(elapsed)
         if (
             not np.isfinite(origin)
-            or expected != boundary
-            or history[-1]["time_s"] != boundary
+            or origin + float(elapsed) != self.boundary
+            or history[-1]["time_s"] != self.boundary
             or any(
                 row["target"]["time_s"] != row["time_s"]
                 for row in (history[0], history[-1])
             )
-            or contact.audit.get("elapsed_s", float(elapsed)) != float(elapsed)
+            or self.contact.audit.get("elapsed_s", float(elapsed)) != float(elapsed)
         ):
             raise ValueError(
                 "Acquired contact physical clocks disagree with the original float-mapped exact duration"
             )
-        declared.update(
-            scope="Value seal of the original same-event contact history; independent full-chain/source verification remains a separate evidence obligation",
-            physical_contact_origin_time_s=origin,
-            physical_clock_rule="ContactFleet.snapshot: original float origin + float(exact accepted duration); exact binary-float equality required",
-            last_contact_source_files=copy.deepcopy(proof["source_files"]),
+        return origin
+
+    @staticmethod
+    def _is_identity(value):
+        """Return whether a value is a lowercase SHA-256 hex digest."""
+        return (
+            isinstance(value, str)
+            and len(value) == 64
+            and all(c in "0123456789abcdef" for c in value)
         )
-    declared["identity"] = fingerprint(declared)
-    return declared
 
 
 def _planned_outputs(audit):
@@ -1100,9 +1140,9 @@ class FiniteLockTransition:
             environment."""
             return {
                 "source_files": _source_manifest(),
-                "contact_history_provenance": _contact_history_provenance(
+                "contact_history_provenance": ContactHistoryProvenance(
                     contact, fleet.started
-                ),
+                ).as_dict(),
                 "initial": contact.audit["continuous_enclosure"]["final_set"],
                 "initial_gap_sets": copy.deepcopy(
                     contact.audit["continuous_enclosure"].get("final_gap_sets")
