@@ -36,7 +36,7 @@ physical-speed gates.
 | ADTMPC | GEKKO/IPOPT nominal motion, dynamic tube and feedback bandwidth; sensing-aware held-input reserve | `control`, `solvers` |
 | Navigation | Bounded range/bearing, pose/rate and own-GNSS products with bias, acquisition time, latency and dropout | `estimation` |
 | Adaptation | Initial osculating eccentricity inference and nonlinear set-membership parameter exclusion | `estimation` |
-| Drag identifiability | Certified bound on when no estimator can separate drag candidates from an arc (`orbexa-identifiability`) | `estimation`, `cli` |
+| Drag identifiability | Certified bound on when no estimator can separate drag candidates from an arc, and a certificate of when a coast identifies drag (`orbexa-identifiability`) | `estimation`, `cli` |
 | Sensor visibility | Target-occlusion and field-of-view gating of range/bearing samples, with outage records | `estimation` |
 | Fleet equity | Equal-burden release layout and effort and fuel-sharing measures | `mission`, `common` |
 | Motion admission | Independent interval flows, every spacecraft component and peer, finite backup and fuel reservation | `control`, `mission` |
