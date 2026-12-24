@@ -24,10 +24,8 @@ from orbexa.mission.lifecycle.coordinator import (
     CompleteMissionResult,
 )
 from orbexa.mission.lifecycle.environment.point import NonlinearEnvironment
-from orbexa.mission.lifecycle.nonlinear.boundary import (
-    capture_truth_from_nonlinear,
-    verify_nonlinear_arrival,
-)
+from orbexa.mission.lifecycle.nonlinear.arrival import verify_nonlinear_arrival
+from orbexa.mission.lifecycle.nonlinear.boundary import capture_truth_from_nonlinear
 from orbexa.mission.lifecycle.nonlinear.contracts import (
     _require,
 )
