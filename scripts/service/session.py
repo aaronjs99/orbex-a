@@ -17,7 +17,7 @@ from orbexa.evidence.artifacts import _write_json
 from orbexa.service.contracts import LiveParameters, LiveServiceSettings
 from orbexa.service.process import _run_job, _WorkerTree
 from orbexa.service.records import LiveRecords
-from orbexa.service.snapshot import _freeze_job
+from orbexa.service.snapshot import JobSnapshot
 
 
 class LiveSimulationService:
@@ -172,7 +172,7 @@ class LiveSimulationService:
             directory.mkdir(exist_ok=False)
             _write_json(directory / "parameters.json", parameters.as_dict())
             try:
-                frozen_settings = _freeze_job(job_settings, directory)
+                frozen_settings = JobSnapshot(job_settings, directory).freeze()
             except (OSError, RuntimeError) as error:
                 _write_json(
                     directory / "job-status.json",

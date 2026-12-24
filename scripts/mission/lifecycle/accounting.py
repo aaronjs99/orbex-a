@@ -19,9 +19,7 @@ from orbexa.mission.lifecycle.nonlinear.contracts import (
 )
 from orbexa.mission.lifecycle.nonlinear.journal import (
     NonlinearJournalBinding,
-    bind_nonlinear_journal,
     verified_nonlinear_holds,
-    verify_nonlinear_timeline,
 )
 from orbexa.models.dynamics.reference_frame import exact
 
@@ -75,7 +73,7 @@ class NonlinearTranslationAccountant:
         expected_actuator_id,
         expected_sensor_id,
     ):
-        """Bind the approach to a full nonlinear journal and keep the bound fields.
+        """Bind the approach to a full nonlinear journal and keep the binding.
 
         Inputs:
             approach: recorded approach result the journal must belong to.
@@ -86,10 +84,9 @@ class NonlinearTranslationAccountant:
                 must carry.
 
         Outputs:
-            Sets model, clock, records, source_hash, journal_hash, actuator_id and
-            sensor_id from ``bind_nonlinear_journal``; its failures propagate.
+            Sets binding, a ``NonlinearJournalBinding``; its failures propagate.
         """
-        binding = bind_nonlinear_journal(
+        self.binding = NonlinearJournalBinding.from_approach(
             approach,
             model=model,
             clock=clock,
@@ -97,13 +94,6 @@ class NonlinearTranslationAccountant:
             expected_actuator_id=expected_actuator_id,
             expected_sensor_id=expected_sensor_id,
         )
-        self.model = binding.model
-        self.clock = binding.clock
-        self.records = binding.records
-        self.source_hash = binding.source_hash
-        self.journal_hash = binding.journal_hash
-        self.actuator_id = binding.actuator_id
-        self.sensor_id = binding.sensor_id
 
     def translation_budget(self, approach, *, options, attitude_tracker):
         """Return the conservative translation force and fuel debit of the journal.
@@ -125,16 +115,8 @@ class NonlinearTranslationAccountant:
             component bound or a per-hold force exceeds translation_force_n;
             timeline and hold verification failures propagate.
         """
-        binding = NonlinearJournalBinding(
-            self.model,
-            self.clock,
-            self.records,
-            self.source_hash,
-            self.journal_hash,
-            self.actuator_id,
-            self.sensor_id,
-        )
-        timeline = verify_nonlinear_timeline(approach, binding=binding)
+        binding = self.binding
+        timeline = binding.timeline(approach)
         ids, start, end = timeline.ids, timeline.start, timeline.end
         impulse, peak = dict.fromkeys(ids, Fraction(0)), dict.fromkeys(ids, Fraction(0))
         body_radii = {
@@ -147,8 +129,8 @@ class NonlinearTranslationAccountant:
             approach, binding=binding, timeline=timeline, body_radii=body_radii
         ):
             q0, q1 = hold.exact_start, hold.exact_end
-            duration = self.clock.elapsed_bounds(q0, q1)
-            rate = self.clock.interval_bounds((q0, q1))["rate_s_inv"].upper[0]
+            duration = binding.clock.elapsed_bounds(q0, q1)
+            rate = binding.clock.interval_bounds((q0, q1))["rate_s_inv"].upper[0]
             for key in ids:
                 box = hold.input_box(key)
                 u = tuple(max(abs(lo), abs(hi)) for lo, hi in zip(box.lower, box.upper))
@@ -173,19 +155,19 @@ class NonlinearTranslationAccountant:
                 peak[key] = max(peak[key], force)
         denominator = exact(STANDARD_GRAVITY) * exact(options.specific_impulse_s)
         fuel = {key: value / denominator for key, value in impulse.items()}
-        binding = {
-            "source_approach_sha256": self.source_hash,
-            "full_journal_sha256": self.journal_hash,
-            "full_journal_archive": self.records.as_dict()
-            if isinstance(self.records, NonlinearHoldArchive)
+        accounting = {
+            "source_approach_sha256": binding.source_hash,
+            "full_journal_sha256": binding.journal_hash,
+            "full_journal_archive": binding.records.as_dict()
+            if isinstance(binding.records, NonlinearHoldArchive)
             else None,
             "exact_start_anomaly": str(start),
             "exact_end_anomaly": str(end),
-            "holds": len(self.records),
-            "actuator_realization_id": self.actuator_id,
-            "sensor_profile_id": self.sensor_id,
-            "clock_fingerprint": self.clock.fingerprint,
-            "physical_truth_fingerprint": self.model.fingerprint,
+            "holds": len(binding.records),
+            "actuator_realization_id": binding.actuator_id,
+            "sensor_profile_id": binding.sensor_id,
+            "clock_fingerprint": binding.clock.fingerprint,
+            "physical_truth_fingerprint": binding.model.fingerprint,
             "decision_identities_verified": True,
             "complete_committed_clock_verified": True,
             "exact_impulse_upper_n_s": {
@@ -195,19 +177,19 @@ class NonlinearTranslationAccountant:
             "formula": "F1 <= m_initial_wet*nu_hold_upper^2*sqrt(3*sum(max(abs(u_lo),abs(u_hi))^2)); sum(F1*dt_hold_upper)/(g0*Isp)",
             "proof_scope": "Authenticated retained admission bookkeeping; independent interval witnesses are retained by the producer, not re-executed here",
         }
-        elapsed = self.clock.elapsed_bounds(start, end)
+        elapsed = binding.clock.elapsed_bounds(start, end)
         return NonlinearPropellantBudget(
             {
                 "method": "original-commanded-reference-clock-v1",
                 "physical_duration_s": elapsed.as_dict(),
                 "exact_start_anomaly": str(start),
                 "exact_end_anomaly": str(end),
-                "clock_fingerprint": self.clock.fingerprint,
+                "clock_fingerprint": binding.clock.fingerprint,
             },
             {key: _outward_float(value) for key, value in peak.items()},
             {key: _outward_float(value) for key, value in fuel.items()},
             float(options.input_component_bound),
             float(options.specific_impulse_s),
             float(options.translation_force_n),
-            binding,
+            accounting,
         )
