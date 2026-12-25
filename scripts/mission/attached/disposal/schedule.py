@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from numbers import Real
 
 import numpy as np
+from orbexa.mission.attached.assembly.model import positive
 from orbexa.models.dynamics.attitude import finite_vector
 
 
@@ -16,17 +17,21 @@ class ApoapsisBurnWindow:
     """Decide whether a sensed orbit state lies inside the apoapsis request window.
 
     With half_angle_rad of None the window is always active. minimum_eccentricity is the
-    dimensionless threshold below which the orbit is treated as near circular.
+    dimensionless threshold below which the orbit is treated as near circular. An orbit
+    whose perigee is below entry_radius_m (m) reaches the entry interface before the
+    next apoapsis, so the window stays active on it.
     """
 
     half_angle_rad: float | None = None
     minimum_eccentricity: float = 1e-8
+    entry_radius_m: float | None = None
 
     def __post_init__(self):
         """Validate and normalize the window settings.
 
         Raises ValueError if half_angle_rad is given and is not a finite real in (0,
-        pi], or if minimum_eccentricity is not a finite real strictly between 0 and 1.
+        pi], if minimum_eccentricity is not a finite real strictly between 0 and 1, or
+        if entry_radius_m is given and is not positive.
         """
         if self.half_angle_rad is not None:
             if isinstance(self.half_angle_rad, (bool, np.bool_)) or not isinstance(
@@ -47,13 +52,19 @@ class ApoapsisBurnWindow:
                 "Circular-orbit threshold must lie strictly between zero and one"
             )
         object.__setattr__(self, "minimum_eccentricity", value)
+        if self.entry_radius_m is not None:
+            object.__setattr__(
+                self,
+                "entry_radius_m",
+                positive(self.entry_radius_m, "Entry-interface radius"),
+            )
 
     def evaluate(self, position, velocity, mu):
         """Return the window status for a position, velocity and mu.
 
-        Always active without a half angle, and active for a near-circular orbit.
-        Otherwise active when the cosine of the true anomaly is at most -cos(half
-        angle).
+        Always active without a half angle, and active for a near-circular orbit or an
+        orbit whose perigee is below the entry radius. Otherwise active when the cosine
+        of the true anomaly is at most -cos(half angle).
 
         Inputs:
             position: position vector (m) in an inertial frame.
@@ -95,6 +106,16 @@ class ApoapsisBurnWindow:
                 "rule": "no_unique_apogee_for_near_circular_sensed_orbit",
                 "eccentricity": eccentricity,
             }
+        semilatus = float(np.dot(angular_momentum, angular_momentum)) / mu
+        if (
+            self.entry_radius_m is not None
+            and semilatus / (1 + eccentricity) < self.entry_radius_m
+        ):
+            return {
+                "active": True,
+                "rule": "perigee_below_entry_interface",
+                "eccentricity": eccentricity,
+            }
         cosine = float(
             np.clip(np.dot(r / radius, eccentricity_vector / eccentricity), -1.0, 1.0)
         )
@@ -112,6 +133,7 @@ class ApoapsisBurnWindow:
         return {
             "half_angle_rad": self.half_angle_rad,
             "minimum_eccentricity": self.minimum_eccentricity,
+            "entry_radius_m": self.entry_radius_m,
             "scope": "Numerical request schedule from the supplied sensed/planning state; each actual held wrench, load, fuel, state flow and entry event still requires independent admission",
         }
 

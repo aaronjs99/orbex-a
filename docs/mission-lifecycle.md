@@ -365,7 +365,9 @@ pointing policy, `+x` by default, unless a planner selects another one. Thrust
 does not start before the planned apoapsis time. It acts only while the pointing
 error is at most 0.02 rad and the pointing rate error at most 0.0005 rad/s, both
 by default. An optional `burn_window_half_angle_rad` also limits thrust to an arc
-around apoapsis; it is off by default. The Cartesian state, variable mass,
+around apoapsis; it is off by default. The limit ends when the perigee falls below the
+entry interface. From then on the assembly enters before it reaches another apoapsis,
+so the burn continues until it is complete. The Cartesian state, variable mass,
 attitude, force allocation, fuel, and actual perigee are integrated through the
 finite burn. No impulsive orbital velocity reset is used.
 
@@ -465,10 +467,11 @@ crossing is established in one of two ways:
   crossing for the whole set of possible states: one enclosed position set lies
   entirely above the interface, a later one lies entirely at or below it, and
   every swept set between them descends. A hold with propellant flow breaks the
-  series, because the COM position jumps when the fuel masses change. A crossing
-  inside such a hold is therefore not accepted. The holds are not cut at the
-  interface, so the last hold can end slightly below 120 km. That hold closes the
-  bracket; it is not a model of atmospheric flight.
+  series, because the COM position jumps when the fuel masses change. The stage
+  therefore starts the final coast before the first hold with propellant flow that
+  could end at or below the interface, even when the burn is not complete. The holds
+  are not cut at the interface, so the last hold can end slightly below 120 km. That
+  hold closes the bracket; it is not a model of atmospheric flight.
 - **State without an enclosure**, as in a direct call with one state. An event root
   locates the crossing, both in the coast and in the powered phase, and the run
   stops there.
