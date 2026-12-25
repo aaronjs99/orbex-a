@@ -155,9 +155,10 @@ class NonlinearMissionPlots:
             **kwargs: forwarded to the constructor.
 
         Outputs:
-            Raises ValueError if the lifecycle schema is not
-            orbexa.physical-mission-lifecycle.v1.
+            Raises ValueError if the lifecycle has an unknown schema or names another
+            approach file.
         """
+        from orbexa.evidence.records.lifecycle import MissionLifecycleStore
         from orbexa.evidence.records.results import MissionResultStore
 
         directory = Path(directory)
@@ -176,13 +177,12 @@ class NonlinearMissionPlots:
             and lifecycle_path.is_file()
             and "lifecycle" not in kwargs
         )
+        approach = MissionResultStore.load(path)
         if loaded_lifecycle:
-            with lifecycle_path.open(encoding="utf-8") as stream:
-                value = json.load(stream)
-            if value.get("schema") != "orbexa.physical-mission-lifecycle.v1":
-                raise ValueError("Unknown saved completion lifecycle schema")
-            kwargs["lifecycle"] = value["result"]
-        result = cls(MissionResultStore.load(path), output_dir, **kwargs)
+            kwargs["lifecycle"] = MissionLifecycleStore.load(
+                lifecycle_path, path, vars(approach)
+            )
+        result = cls(approach, output_dir, **kwargs)
         result.source = {
             "path": str(path.resolve()),
             "sha256": file_digest(path),
@@ -757,7 +757,10 @@ class NonlinearMissionPlots:
             )
         approach = _get(self.lifecycle, "approach")
         source = self.result if isinstance(self.result, Mapping) else vars(self.result)
-        if approach is None or semantic_sha256(approach) != semantic_sha256(source):
+        if approach is None or (
+            approach is not source
+            and semantic_sha256(approach) != semantic_sha256(source)
+        ):
             raise ValueError(
                 "Completion lifecycle must bind the exact plotted saved approach"
             )

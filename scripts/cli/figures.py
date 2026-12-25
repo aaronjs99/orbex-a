@@ -75,6 +75,7 @@ class FiguresCommand:
         Outputs: a summary with the output folder, written artifacts and the
         artifacts skipped for missing data.
         """
+        from orbexa.evidence.records.lifecycle import assembly_history
         from orbexa.figures.plots.nonlinear import NonlinearMissionPlots
         from orbexa.figures.renderers.lifecycle import LifecycleRenderer
 
@@ -82,7 +83,7 @@ class FiguresCommand:
         plots = NonlinearMissionPlots.from_directory(run, output / "plots")
         written = [str(path) for path, _label in plots.render()]
         skipped = dict(plots.skipped_artifacts)
-        if plots.lifecycle is None or not plots.lifecycle.get("assembly_history"):
+        if plots.lifecycle is None or not assembly_history(plots.lifecycle):
             skipped["lifecycle"] = "No recorded assembly states are available"
         else:
             lifecycle = LifecycleRenderer(output / "lifecycle")

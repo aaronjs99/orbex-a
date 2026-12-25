@@ -10,7 +10,7 @@ chaser keeps one command.
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
 | `projections/` | Views of a recorded mission: aligned samples and the data of the Studio. | `common/geometry`, `evidence/records`, `numpy` | `figures/publishing`, `mission/records`, `service` |
-| `records/` | Mission result record and the compressed archive of hold proofs. | `common`, `common/io`, `control/fallback`, `numpy`, `zstandard` | `evidence/projections`, `figures/plots`, `figures/publishing`, `figures/renderers`, `mission/lifecycle`, `mission/lifecycle/nonlinear`, +3 more |
+| `records/` | Mission result record, lifecycle record and the compressed archive of hold proofs. | `common`, `common/io`, `control/fallback`, `numpy`, `zstandard` | `cli`, `evidence/projections`, `figures/plots`, `figures/publishing`, `figures/renderers`, `mission/lifecycle`, +4 more |
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
 | `artifacts.py` | Writes JSON records atomically and flushes files and folders to disk. | none | `native`, `service`, `service/jobs`, `snapshots`, `studies` |
 | `computations.py` | Keeps the result of every step after the capture, so that a resumed run does not compute it again. A record is a pickle, which can run code when it loads, so continue only runs that your own machine wrote. | `common`, `numpy`, `zstandard` | `studies` |

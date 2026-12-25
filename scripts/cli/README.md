@@ -17,7 +17,7 @@ SciPy.
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
 | `__init__.py` | Sets `OPENBLAS_NUM_THREADS=1` for every command unless the environment already defines it. | none | none |
-| `figures.py` | `orbexa-figures`: renders the figures of one recorded run, or compares the arms of a study; it writes below `results/` by default. | `common`, `figures/data`, `figures/plots`, `figures/renderers` | none |
+| `figures.py` | `orbexa-figures`: renders the figures of one recorded run, or compares the arms of a study; it writes below `results/` by default. | `common`, `evidence/records`, `figures/data`, `figures/plots`, `figures/renderers` | none |
 | `identifiability.py` | `orbexa-identifiability`: computes, for each range to the target, the flight time up to which no estimator can guarantee to separate any two drag candidates of a study's prior (its declared drag intervals), with equal thruster inputs, with a drifting thruster bias and for a coast of the captured assembly; with a saved mission it also certifies the drag range that its coasts give. It writes below `results/` by default. | `common`, `estimation/membership`, `estimation/navigation`, `mission`, `models/configuration`, `studies` | none |
 | `results.py` | `orbexa-results`: indexes the runs below `data/` in `results/index.jsonl`, shows the outcome, host and deadline misses of one run, and deletes named runs. | `common`, `studies` | none |
 | `run_batch.py` | `orbexa-run-batch`: runs every selected arm of a study, several at a time, and continues the interrupted ones when it is started again; it writes below `data/nonlinear/<study id>/` by default. | `common`, `studies` | none |

@@ -10,6 +10,7 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -17,10 +18,9 @@ from pathlib import Path
 
 from orbexa.common.computation import compute_directly
 from orbexa.common.io.data import save_data
-from orbexa.evidence.records.results import (
-    ADTMPCMissionResult,
-    MissionResultStore,
-)
+from orbexa.common.serialization import file_digest
+from orbexa.evidence.records.lifecycle import MissionLifecycleStore
+from orbexa.evidence.records.results import ADTMPCMissionResult
 from orbexa.mission.approach.physical.attitude import (
     ChaserAttitudeResult,
     ChaserAttitudeTracker,
@@ -38,10 +38,9 @@ from orbexa.mission.lifecycle.accounting import NonlinearPropellantBudget
 from orbexa.mission.lifecycle.stages import (
     MissionLifecycle,
     MissionLifecycleResult,
-    MissionLifecycleStore,
 )
 
-COMPLETE_MISSION_SCHEMA = "orbexa.complete-mission.v1"
+COMPLETE_MISSION_SCHEMA = "orbexa.complete-mission.v2"
 
 
 def bind_approach_body_geometry(approach, chasers, default_chaser) -> dict:
@@ -198,7 +197,6 @@ class CompleteMissionResult:
             "completion_audit": self.completion_audit,
             "assumptions": list(self.assumptions),
             "records": {
-                "approach": "approach/mission_data.json",
                 "chaser_attitude": None
                 if self.attitude is None
                 else "chaser_attitude.json",
@@ -282,7 +280,6 @@ class CompleteMissionRunner:
             contact_initial_enclosure: passed to the lifecycle run.
             attitude_observations: callback passed to the attitude tracker.
         """
-        self._record("approach", approach)
         if not approach.success or not approach.metadata.get("mission_complete", False):
             return CompleteMissionResult(
                 False, f"approach_incomplete: {approach.message}", approach
@@ -375,24 +372,38 @@ class CompleteMissionRunner:
 
 
 class CompleteMissionStore:
-    """Atomically record completed stages into a newly reserved directory."""
+    """Atomically record completed stages into a newly reserved directory.
+
+    The lifecycle and the mission summary name the saved approach by its path and
+    SHA-256; they do not repeat it.
+    """
 
     filename = "complete_mission.json"
 
-    def __init__(self, output_dir: Path):
-        """Create the output directory; raise FileExistsError if it already exists."""
+    def __init__(self, output_dir: Path, approach_path: Path):
+        """Create the output directory and refer to the saved approach.
+
+        Inputs:
+            output_dir: new folder of the stage records.
+            approach_path: saved file of the approach that these stages continue.
+        Raises FileExistsError if the output directory already exists.
+        """
         self.directory = Path(output_dir)
         self.directory.mkdir(parents=True, exist_ok=False)
+        self.approach_reference = {
+            "path": Path(os.path.relpath(approach_path, self.directory)).as_posix(),
+            "sha256": file_digest(approach_path),
+        }
 
     def record(self, stage: str, result):
         """Save one stage result under the output directory.
 
         Raises OSError when a save fails and ValueError for an unknown stage name.
         """
-        if stage == "approach":
-            MissionResultStore.save(result, self.directory / "approach")
-        elif stage == "lifecycle":
-            MissionLifecycleStore.save(result, self.directory)
+        if stage == "lifecycle":
+            MissionLifecycleStore.save(
+                result.to_dict(), self.directory, self.approach_reference
+            )
         elif stage in ("translation_budget", "chaser_attitude"):
             if not save_data(self.directory / f"{stage}.json", result.to_dict()):
                 raise OSError(f"Could not save {stage} record")
@@ -406,7 +417,12 @@ class CompleteMissionStore:
         """
         path = self.directory / self.filename
         if not save_data(
-            path, {"schema": COMPLETE_MISSION_SCHEMA, "result": result.to_dict()}
+            path,
+            {
+                "schema": COMPLETE_MISSION_SCHEMA,
+                "approach": self.approach_reference,
+                "result": result.to_dict(),
+            },
         ):
             raise OSError("Could not save complete mission summary")
         return path

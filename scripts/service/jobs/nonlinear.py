@@ -218,7 +218,10 @@ class NonlinearMissionJob:
 
     def _complete(self, approach, runner, source):
         """Continue the approach through its later stages, store and return the result."""
-        store = CompleteMissionStore(self.directory / "completion")
+        store = CompleteMissionStore(
+            self.directory / "completion",
+            self.directory / "approach" / MissionResultStore.filename,
+        )
 
         def stage_sink(stage, result):
             """Store a completion stage result and queue a "stage" message."""
@@ -233,10 +236,6 @@ class NonlinearMissionJob:
             hold_records=source,
             stage_sink=stage_sink,
         )
-        # The early incomplete result deliberately performs no post-approach stage;
-        # retain its original source in the same result directory nevertheless.
-        if not approach.success or not approach.metadata.get("mission_complete", False):
-            store.record("approach", approach)
         store.finish(completion)
         return completion
 

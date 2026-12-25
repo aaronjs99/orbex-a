@@ -154,6 +154,7 @@ files.
 | `evidence/journal.py` | `ExecutionJournal` publishes durable events and retains acknowledged completed holds; later recorder failures preserve that prefix |
 | `mission/runner.py`, `mission/records/recorder.py` | Outer orchestration, arrival/deadline/dwell gates and `NonlinearMissionRecorder` with explicit truth/navigation/control-source histories |
 | `evidence/records/archive.py` | `NonlinearProofArchive`, `NonlinearHoldArchive`: durable staged/applied/failure witnesses, hash-bound lightweight indexes and lazy complete-hold iteration |
+| `evidence/records/results.py`, `evidence/records/lifecycle.py` | `MissionResultStore`, `MissionLifecycleStore`: files of the approach and of the later stages; the lifecycle file names its approach file by SHA-256 |
 | `studies/api.py`, `studies/request.py`, `evidence/source.py`, `cli/run_nonlinear.py` | Guarded study entry for new and resumed arms, prospective request/declaration, coherent source/input freezing and the claim of one run directory by one process |
 | `studies/batch.py`, `cli/run_batch.py` | `StudyBatch`: runs the open arms of a study in separate processes and continues them after an interruption |
 | `studies/catalog.py`, `cli/results.py` | `RunRecord`, `RunCatalog`: outcome, host, solver versions and deadline misses of the recorded runs, and removal of named runs |

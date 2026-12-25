@@ -38,14 +38,17 @@ that callback uses its declared central-gravity baseline.
 `CaptureModel`, `DetumblingSimulator`, and `DeorbitSimulator` are independently
 injectable stages. `MissionLifecycle` composes them, stops on failure, and keeps
 the stage results. `MissionLifecycleStore` writes `lifecycle_data.json` with
-schema `orbexa.physical-mission-lifecycle.v1`. No module selects an input path,
+schema `orbexa.physical-mission-lifecycle.v2`. No module selects an input path,
 output path, observed spacecraft identity, or mission dataset.
 
 `CompleteMissionRunner` adds upstream free-bus attitude control and translation
 propellant accounting. It accepts an injected physical approach runner or a
 saved successful approach. `CompleteMissionStore` reserves a new output directory
-and records completed stages atomically. Expected stage exceptions and ordinary
-rejected outcomes retain the last completed physical state and its history.
+and records completed stages atomically. The lifecycle file and the mission summary name
+the saved approach by its path and SHA-256. Files of version 1 repeat the whole approach
+and every assembly state; the figure command reads both versions. Expected stage
+exceptions and ordinary rejected outcomes retain the last completed physical state and its
+history.
 
 Positions and translational velocities during contact and after attachment use
 meters and meters per second in the retained fixed physical Earth-centered
@@ -531,7 +534,8 @@ every live job of `orbexa-serve-studio` run the nonlinear approach and then
 `complete_nonlinear_mission`, which uses the same class for the later stages.
 Every path keeps its assumptions in the output.
 
-`assembly_history` contains ordered SI state records with phase, time, COM
+`assembly_history` in `orbexa.evidence.records.lifecycle` joins the attachment state with
+the detumbling and deorbit records. It gives ordered SI state records with phase, time, COM
 position/velocity, quaternion, body rate, component fuel, current mass, COM
 offset, inertia, angular momentum, and rotational energy. Deorbit records add
 osculating elements, altitude and perigee altitude. Stage control records
