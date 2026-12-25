@@ -224,8 +224,9 @@ half-space limits and shear/moment norm limits define a convex strength set.
 When a nozzle is at its limit, many command vectors give the same wrench, and some
 hold large opposed forces on different chasers that only load the joints. The
 allocator therefore keeps the smallest command vector (Euclidean norm) that gives
-the wrench of the bounded least-squares solution. If this search does not converge,
-it keeps the first solution, and the load checks below still apply.
+the wrench of the bounded least-squares solution, up to a millionth of the nozzle
+limits. If this search finds no solution, it keeps the first one. The load checks
+below apply in both cases.
 
 After this bounded allocation and the fuel scaling, the allocator
 tests the zero-command and candidate loads. If zero is within the declared
