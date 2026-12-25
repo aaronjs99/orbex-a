@@ -53,7 +53,13 @@ These are limits, and the paper should state them as findings.
   `orbexa-identifiability --mission-record completion/lifecycle_data.json` computes this from the
   central mission ([method](drag-identifiability.md#certificate-that-drag-is-identified-on-a-coast)).
 
-The online deadline (L7) is a measured miss, not a proved limit. The ledger keeps it open.
+- **L7, online deadline.** The deadline is missed in every update. If a new plan comes only
+  every 12.5 s, about the time of one update, the stored plan keeps every hold safe, but
+  near the target the fleet moves away: from 8.8 m to 15.6 m in 60 updates. This is measured
+  in two trials of one mission, not a proved limit, and it assumes that a plan takes no time
+  ([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
+  Record: `rare-command-experiment-2026-12-24.json`, SHA-256
+  `490e65b5c96ac589d19e449f0c8ee48af24d86227b69e5724a29e24d6afcad0e`.
 
 ## Results without a record hash
 

@@ -152,8 +152,8 @@ Files: `mission/attached/{assembly/model,propulsion,detumbling}.py`, `mission/at
 
 Files: `mission/execution/{coordinator,plant}.py`, `evidence/journal.py`, `solvers/gekko/{tube,solver}.py`, optional `solvers/casadi/`.
 
-- [ ] Physical-time mode: the plant advances during the measured planner, proof and archive latency. A proposal is admitted only when it is aged to the current state, and a stale one is refused.
-- [ ] Profile the complete command cycle. Attack the largest costs first: per-agent proof parallelism, warm starts, cached geometry and incremental admission.
+- [x] Physical-time mode: not built, decided on 2026-12-25. Trials in the favorable case, where a plan is rare but takes no time, already lose the approach near the target ([timing](../../mission-readiness.md#identification-and-timing-remain-measurable-obligations), issue 52). A mode with the real delay cannot be expected to do better at the measured speed.
+- [x] Profile the complete command cycle. Attack the largest costs first: per-agent proof parallelism, warm starts, cached geometry and incremental admission.
   - Measured on 2026-11-25 with a capped central adaptive/dynamic run (`--steps 3`, one machine, no hardware claim): 3 updates take about 40 to 70 s wall, depending on machine load. Per update, planning and proof take 3.2 to 4.8 s and execution qualification takes 4.6, 10.2 and 13 s for updates 0, 1 and 2.
   - cProfile ranks `exact_record`/`fingerprint` (control/fallback/refuge.py) and `SpacecraftGeometry.fingerprint` (models/geometry/composite.py) highest, but both changes were tried and neither gave a reliable wall-clock gain (alternating base/new runs: 73.1 vs 67.1 s, then 66.9 vs 67.0 s). Both were dropped. cProfile overstates many small calls, so a profile rank alone is not a speed-up.
   - Superseded by the 153-update run below: the earlier 9-update check was too short to see growth.
@@ -173,7 +173,7 @@ Files: `mission/execution/{coordinator,plant}.py`, `evidence/journal.py`, `solve
   - Complete 45 m approach, recorded on 2026-12-24 (one central adaptive/dynamic run with one configuration, resumed once from its own saved state at update 465 after the process was stopped). All eight chasers reached a proved arrival after 470 updates, about 453 s of flight. All 3,752 native solves were accepted and fallback holds were flown only in update 0. An update took 13 to 18 s on average in blocks of 60, 34 s at most, on a machine that also ran other jobs. The proved upper bound on the translation fuel is 0.21 to 0.27 kg per chaser. Its shorter release does not close the L1 gate, which needs the 300 m case.
 - [x] Optional real-time proposal comparator (CasADi/RTI): decided against on 2026-12-24. The execution part of each update alone takes longer than the time that it covers, so no optimizer can close the gap ([timing](../../mission-readiness.md#identification-and-timing-remain-measurable-obligations), issue 55).
 - [x] Report the miss rate, the computer and the fallback coverage of every update (`orbexa-results show`). In the closed central run 870 of 870 updates were late, and the stored plan covered the wall time of each update after the first ([timing](../../mission-readiness.md#identification-and-timing-remain-measurable-obligations), issue 54).
-- [ ] Gate: report the deadline miss rate on the declared hardware, with fallback safety held on every missed hold. A full meet closes L7 as Demonstrated. Otherwise L7 closes as Bounded: measured latency plus proved fallback continuity.
+- [x] Gate, closed as Bounded on 2026-12-25: report the deadline miss rate on the declared hardware, with fallback safety held on every missed hold. A full meet closes L7 as Demonstrated. Otherwise L7 closes as Bounded: measured latency plus proved fallback continuity.
 
 ## W6 Sensor visibility (L8). Budget: 2 iterations
 
