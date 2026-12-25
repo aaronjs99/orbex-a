@@ -20,7 +20,7 @@ from orbexa.mission.attached.assembly.model import (
     positive,
 )
 from orbexa.models.dynamics.attitude import finite_vector
-from scipy.optimize import lsq_linear
+from scipy.optimize import lsq_linear, nnls
 
 
 def smallest_equivalent_commands(matrix, commands, limits):
@@ -28,30 +28,39 @@ def smallest_equivalent_commands(matrix, commands, limits):
 
     When a nozzle is at its limit, many commands give the same wrench. Some of them hold
     large opposed forces on different chasers, which only load the attachments. This
-    minimizes the sum of squared commands with the method of multipliers. It returns
-    ``commands`` unchanged when the wrench is not matched to 1e-9 in 30 iterations.
+    minimizes the sum of squared commands as a least-distance problem in the null space
+    of ``matrix``, solved by nonnegative least squares (Lawson and Hanson, "Solving
+    Least Squares Problems", chapter 23). A wrench at the edge of the reachable set has
+    almost no other solution. For it, the limits are widened by one part in a million
+    and the result is clipped, which changes the wrench by the same order. Without a
+    solution, ``commands`` is returned.
 
     Inputs:
         matrix: weighted wrench per unit command, one column per thruster.
         commands: feasible signed commands (N) that define the wrench.
         limits: largest absolute command (N) of each thruster.
     """
-    wrench, scale = matrix @ commands, 1e6
-    stacked = np.vstack([scale * matrix, np.eye(len(commands))])
-    shift = np.zeros(len(wrench))
-    for _ in range(30):
-        solution = lsq_linear(
-            stacked,
-            np.r_[scale * (wrench + shift), np.zeros(len(commands))],
-            bounds=(-limits, limits),
-            method="bvls",
-            tol=1e-14,
-            max_iter=200,
+    _, singular, rows = np.linalg.svd(matrix)
+    rank = int(np.sum(singular > 1e-9 * singular[0]))
+    needed = rows[:rank].T @ (rows[:rank] @ commands)
+    free = rows[rank:].T
+    target = np.r_[np.zeros(free.shape[1]), 1.0]
+    for widening in (0.0, 1e-6):
+        bounds = limits * (1 + widening)
+        system = np.vstack(
+            [np.hstack([-free.T, free.T]), np.r_[needed - bounds, -needed - bounds]]
         )
-        error = wrench - matrix @ solution.x
-        if np.linalg.norm(error) <= 1e-9 * (1 + np.linalg.norm(wrench)):
-            return min(solution.x, commands, key=np.linalg.norm)
-        shift += error
+        try:
+            multipliers, _ = nnls(system, target)
+        except RuntimeError:
+            continue
+        residual = target - system @ multipliers
+        if residual[-1] <= 0:
+            continue
+        candidate = needed - free @ (residual[:-1] / residual[-1])
+        if np.all(np.abs(candidate) <= bounds * (1 + 1e-7)):
+            candidate = np.clip(candidate, -limits, limits)
+            return min(candidate, commands, key=np.linalg.norm)
     return commands
 
 
