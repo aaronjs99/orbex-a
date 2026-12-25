@@ -66,9 +66,9 @@ record needs 6.4 GB of memory to read, and that computer ran out of memory.
 ## Mission of another spacecraft
 
 A synthetic 1,340 kg satellite with two chasers completed its mission on 2026-12-25, in
-one run without a resumption. It is a development case. `config/observer.yaml`,
-`config/spacecraft/observer.json` and `config/observer-study.json` are its exact inputs.
-The source is commit `c5a8970`.
+one run without a resumption. It is a development case. The source is commit `c5a8970`.
+Its inputs are `config/observer.yaml`, `config/spacecraft/observer.json` and
+`config/observer-study.json` as commit `f3628a9` added them.
 
 | File | SHA-256 |
 |---|---|
@@ -95,6 +95,44 @@ The source is commit `c5a8970`.
 The descending crossing of 120 km is proved for the whole state set. The burn ended at a
 perigee altitude of 80 km, and the perigee at the end of the record is 83.8 km, so the run
 reports the perigee target as not achieved. Every update was late, as in the central case.
+
+### The same satellite with thrust that turns with the buses
+
+In the mission above, the simulated thrust had the commanded direction exactly. Study
+`nonlinear-observer-2026-12-25-v2` declares `thrust_pointing`: each bus turns while it
+flies, the simulated thrust turns with it, and the actuator bound charges the direction
+error ([method](nonlinear-navigation.md#thrust-direction-of-a-turning-bus)). This mission
+completed on 2026-12-25 from commit `8fe850b`, after two resumptions from its own saved
+states. The three files in `config/` are now its exact inputs.
+
+| File | SHA-256 |
+|---|---|
+| `study-manifest.json` | `676632adaf66fa5fe0e9a1ea5f64153d9da3cf09254c9e9277b04567b7fee181` |
+| `source-manifest.json` | `59caa6b0d11558889ef5149ad4a599ba2f0515f705c344f6308364f11399ec93` |
+| `study-metrics.json` | `db9c16829560de430ee6d43cbcd61423cc2b309e465d4caf47d2c65dfdffb1ba` |
+| `nonlinear-certificates.jsonl.zst` | `d448faf80cd9484cbe7e09be541fac304bb2a50029334cfe41c70cebe1ceca1b` |
+| `approach/mission_data.json` | `a5e7f6b030e476eac35e34c257247a9de0b4820fdfd30b30f717a1bf7000e00f` |
+| `completion/chaser_attitude.json` | `98241cf9446682c57a134ae47278cc454e086d7874220fe20d083d193bbfc761` |
+| `completion/lifecycle_data.json` | `3b8e950f2b9dec31f8d5d92fa6a965205ddcf87299929fec1dcd8595ec122c8b` |
+| `completion/complete_mission.json` | `f12081043becfb61ff3e17baac7e773ad1b2e092505d31e074c858b9345533d4` |
+
+| Quantity | Value |
+|---|---|
+| Updates until arrival | 684 |
+| Updates that flew the stored plan | 1 (the first) |
+| Smallest sampled clearance to the target | 0.296 m |
+| Smallest sampled spacing | 1.525 m |
+| Largest bus rate, with a declared limit of 0.05 rad/s | 0.042 rad/s |
+| Largest bus angular acceleration, with a declared limit of 0.05 rad/s² | 0.022 rad/s² |
+| Burn | 75.8 N requested, 4,274 s, 210 m/s |
+| Fuel used in disposal | 111.1 kg of 199.4 kg |
+| Largest pad load | 0.49 of the declared capacity |
+| Flight time from release to the end | 17,627 s |
+
+The descending crossing of 120 km is proved for the whole state set. The burn ended at a
+perigee altitude of 80 km, and the perigee at the end of the record is 73.7 km. Both
+missions ended their burn on the osculating perigee, which changes along the orbit. The
+current version ends the burn on the perigee predicted at entry.
 
 ## Bounded results
 
@@ -124,4 +162,4 @@ These are limits, and the paper should state them as findings.
 The development comparison v6 and the results in the [history](history.md) are not supported by
 a record that this page can name. The paper should not use them as evidence for the current
 mission. The benefit of adaptation (L10) and robustness (L12) have no record yet. For other
-spacecraft (L11), only the two-chaser satellite above has one.
+spacecraft (L11), only the two-chaser satellite above has one, in two missions.

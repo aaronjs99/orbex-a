@@ -306,9 +306,10 @@ not a flexible-body model.
 
 ## Current evidence
 
-A synthetic 1,340 kg satellite with two chasers completed a mission from the release to
-the 120 km entry interface in one run. [The claims](claims.md#mission-of-another-spacecraft)
-give its numbers. To fly it again:
+A synthetic 1,340 kg satellite with two chasers completed two missions from the release
+to the 120 km entry interface. In the second one the simulated thrust turned with the
+simulated buses. [The claims](claims.md#mission-of-another-spacecraft) give the numbers of
+both. To fly the second one again:
 
 ```bash
 python run.py --config config/observer.yaml --spacecraft config/spacecraft/observer.json --study config/observer-study.json --case central --adaptation adaptive --bandwidth dynamic
