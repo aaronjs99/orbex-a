@@ -27,27 +27,41 @@ from scipy.spatial.transform import Rotation
 class PastNavigationAttitudeObserver:
     """Causal past accepted pose/rate prediction and bounded own-bus sensing."""
 
-    def __init__(self, approach, *, model, clock):
-        """Build the causal navigation predictor from the approach's saved history.
+    def __init__(self, prior, *, inertia_kg_m2, gravity_gradient, clock):
+        """Create a predictor without navigation records.
 
         The prediction model is the midpoint of the public declared nonlinear bounds,
-        not the point realization used by the physical continuation. Each VALID
-        navigation record becomes (physical-time upper end, midpoint time, state of
-        position, velocity, quaternion and rate, accepted packet count, exact q).
+        not the point realization used by the physical continuation.
 
         Inputs:
-            approach: recorded approach result with navigation history.
-            model: physical model (the public bounds are read from the metadata).
+            prior: public NonlinearModelBounds of the mission.
+            inertia_kg_m2: declared 3x3 target inertia in the body frame.
+            gravity_gradient: whether the target feels the gravity-gradient torque.
             clock: reference clock; its fingerprint must match every record.
-
-        Outputs:
-            Sets the model, inertia, gravity-gradient flag, records and counters.
-            Raises ValueError when the public model, clock, frame or model
-            fingerprint differs, or the records are empty or not ordered.
         """
         self.clock = clock
         # Prediction uses the public prior, never the independently chosen
         # point realization that is supplied to the physical continuation.
+        self.public_model_id, self.model = prior.fingerprint, prior.midpoint_model()
+        self.inertia = np.asarray(inertia_kg_m2, dtype=float)
+        self.gravity_gradient = bool(gravity_gradient)
+        self.par = parameters(self.model, FloatArithmetic())
+        self.records = []
+        self.calls, self.max_age_s, self.used_indices = 0, 0.0, set()
+        self.prior_calls = 0
+        self._cached = None
+
+    @classmethod
+    def from_approach(cls, approach, *, clock):
+        """Build the predictor from the saved navigation history of an approach.
+
+        Inputs:
+            approach: recorded approach result with navigation history.
+            clock: reference clock of that approach.
+
+        Raises ValueError when the public model, clock, frame or model fingerprint
+        differs, or the records are empty or not ordered.
+        """
         public = approach.metadata["nonlinear_physical_bounds"]
         atmosphere = ExponentialAtmosphere(
             **{
@@ -85,54 +99,62 @@ class PastNavigationAttitudeObserver:
             digest(prior.as_dict()) == digest(public),
             "public navigation model source changed",
         )
-        self.public_model_id, self.model = prior.fingerprint, prior.midpoint_model()
-        self.inertia = np.asarray(approach.target["inertia_kg_m2"], dtype=float)
-        self.gravity_gradient = bool(approach.target.get("gravity_gradient", False))
-        self.par = parameters(self.model, FloatArithmetic())
-        self.records = []
+        observer = cls(
+            prior,
+            inertia_kg_m2=approach.target["inertia_kg_m2"],
+            gravity_gradient=approach.target.get("gravity_gradient", False),
+            clock=clock,
+        )
         for record in approach.metadata["navigation_history"]:
-            if record.get("status") != "VALID":
-                continue
-            _require(
-                record["clock_fingerprint"] == clock.fingerprint
-                and record["model_fingerprint"] == self.public_model_id
-                and record["frame"] == "reference-orbit-frame-v1",
-                "navigation model, clock or frame source changed",
-            )
-            box, ephemeris = (
-                _box(record["physical_time_box"], 1),
-                _box(record["target_ephemeris_box"], 6),
-            )
-            rate = _box(record["target_angular_velocity_box"], 3)
-            q = exact(record["exact_q"])
-            rotation = np.asarray(clock.point(q).rotation) @ np.asarray(
-                record["target_orientation_matrix"], dtype=float
-            )
-            state = np.r_[
-                [
-                    float((lo + hi) / 2)
-                    for lo, hi in zip(ephemeris.lower, ephemeris.upper)
-                ],
-                Rotation.from_matrix(rotation).as_quat(),
-                [float((lo + hi) / 2) for lo, hi in zip(rate.lower, rate.upper)],
-            ]
-            self.records.append(
-                (
-                    float(box.upper[0]),
-                    float((box.lower[0] + box.upper[0]) / 2),
-                    state,
-                    int(record.get("accepted_packet_count", 0)),
-                    str(q),
-                )
-            )
+            observer.add(record)
         _require(
-            self.records
-            and all(a[0] <= b[0] for a, b in zip(self.records, self.records[1:])),
+            observer.records,
             "ordered accepted past navigation history is required",
         )
-        self.calls, self.max_age_s, self.used_indices = 0, 0.0, set()
-        self.prior_calls = 0
-        self._cached = None
+        return observer
+
+    def add(self, record):
+        """Append one saved navigation record; a record that is not VALID is skipped.
+
+        A record becomes (physical-time upper end, midpoint time, state of position,
+        velocity, quaternion and rate, accepted packet count, exact q). Raises
+        ValueError when its model, clock or frame differs or it is older than the last.
+        """
+        if record.get("status") != "VALID":
+            return
+        _require(
+            record["clock_fingerprint"] == self.clock.fingerprint
+            and record["model_fingerprint"] == self.public_model_id
+            and record["frame"] == "reference-orbit-frame-v1",
+            "navigation model, clock or frame source changed",
+        )
+        box, ephemeris = (
+            _box(record["physical_time_box"], 1),
+            _box(record["target_ephemeris_box"], 6),
+        )
+        rate = _box(record["target_angular_velocity_box"], 3)
+        q = exact(record["exact_q"])
+        rotation = np.asarray(self.clock.point(q).rotation) @ np.asarray(
+            record["target_orientation_matrix"], dtype=float
+        )
+        state = np.r_[
+            [float((lo + hi) / 2) for lo, hi in zip(ephemeris.lower, ephemeris.upper)],
+            Rotation.from_matrix(rotation).as_quat(),
+            [float((lo + hi) / 2) for lo, hi in zip(rate.lower, rate.upper)],
+        ]
+        _require(
+            not self.records or self.records[-1][0] <= float(box.upper[0]),
+            "ordered accepted past navigation history is required",
+        )
+        self.records.append(
+            (
+                float(box.upper[0]),
+                float((box.lower[0] + box.upper[0]) / 2),
+                state,
+                int(record.get("accepted_packet_count", 0)),
+                str(q),
+            )
+        )
 
     def _rhs(self, time_s, state):
         """Return the time derivative of the target state used for prediction.
@@ -167,6 +189,28 @@ class PastNavigationAttitudeObserver:
             0.5 * np.r_[q[3] * w + np.cross(q[:3], w), -q[:3] @ w],
             body_rate_derivative(w, self.inertia, torque),
         ]
+
+    @staticmethod
+    def own_bus(number, time_s, true):
+        """Return the measured attitude and rate of one bus.
+
+        The measurement is the true value turned by 0.0003 rad and shifted by 1e-5 rad/s
+        about an axis that depends on the place ``number`` of the chaser in the fleet
+        and on ``time_s`` (s). ``true`` and the result hold ``quaternion_body_to_eci``
+        and ``angular_velocity_body_rad_s``.
+        """
+        phase = 0.7 * number + 0.03 * time_s
+        direction = np.array((np.cos(phase), np.sin(phase), 0.0))
+        rotation = Rotation.from_quat(
+            true["quaternion_body_to_eci"]
+        ) * Rotation.from_rotvec(0.0003 * direction)
+        return {
+            "quaternion_body_to_eci": rotation.as_quat(),
+            "angular_velocity_body_rad_s": np.asarray(
+                true["angular_velocity_body_rad_s"]
+            )
+            + 1e-5 * direction,
+        }
 
     def __call__(self, time_s, snapshot):
         """Return the predicted target attitude and perturbed own-bus sensing.
@@ -223,18 +267,7 @@ class PastNavigationAttitudeObserver:
             "chasers": {},
         }
         for number, (key, sensed) in enumerate(snapshot["chasers"].items()):
-            phase = 0.7 * number + 0.03 * time_s
-            direction = np.array((np.cos(phase), np.sin(phase), 0.0))
-            rotation = Rotation.from_quat(
-                sensed["quaternion_body_to_eci"]
-            ) * Rotation.from_rotvec(0.0003 * direction)
-            result["chasers"][key] = {
-                "quaternion_body_to_eci": rotation.as_quat(),
-                "angular_velocity_body_rad_s": np.asarray(
-                    sensed["angular_velocity_body_rad_s"]
-                )
-                + 1e-5 * direction,
-            }
+            result["chasers"][key] = self.own_bus(number, time_s, sensed)
         self.calls += 1
         self.prior_calls += int(packets == 0)
         self.max_age_s = max(self.max_age_s, time_s - self.records[index][1])

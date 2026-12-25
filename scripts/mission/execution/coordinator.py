@@ -148,7 +148,7 @@ class NonlinearDenseExecutor:
             self.actuator, "fingerprint", None
         ):
             raise TypeError(
-                "Use a pure actuator realization with apply(agent,command,q) and fingerprint"
+                "Use an actuator realization with begin_hold(q,h), apply(agent,command,q) and fingerprint"
             )
         self.actuation_prior = actuation_prior or CommandDependentActuationPrior()
         if type(self.actuation_prior) is not CommandDependentActuationPrior:
@@ -2044,6 +2044,7 @@ class NonlinearDenseExecutor:
                         "physical_flow_id": flows[key].fingerprint,
                         "source_observation_id": observations[key].fingerprint,
                     }
+            self.actuator.begin_hold(q, h)
             self._stage_admitted_hold(
                 outcome,
                 q,

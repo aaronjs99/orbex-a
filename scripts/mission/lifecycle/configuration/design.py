@@ -226,6 +226,17 @@ class SpacecraftMissionDesign:
             docking_standoff=self.com_standoff_m,
         )
 
+    def attitude_tracker(self):
+        """Return the attitude feedback of the chasers with the declared nozzles."""
+        return ChaserAttitudeTracker(
+            default_chaser=self.chaser,
+            actuators=ChaserAttitudeActuators(
+                moment_arm_m=self.attitude_moment_arm_m,
+                nozzle_force_limit_n=self.attitude_nozzle_force_n,
+                specific_impulse_s=self.specific_impulse_s,
+            ),
+        )
+
     def completion_runner(
         self,
         *,
@@ -256,14 +267,6 @@ class SpacecraftMissionDesign:
         )
 
         profile = MissionCompletionProfile.from_declaration(completion_profile)
-        tracker = ChaserAttitudeTracker(
-            default_chaser=self.chaser,
-            actuators=ChaserAttitudeActuators(
-                moment_arm_m=self.attitude_moment_arm_m,
-                nozzle_force_limit_n=self.attitude_nozzle_force_n,
-                specific_impulse_s=self.specific_impulse_s,
-            ),
-        )
         return CompleteMissionRunner(
             options=CompleteMissionOptions(
                 input_component_bound=input_component_bound,
@@ -272,7 +275,7 @@ class SpacecraftMissionDesign:
                 specific_impulse_s=self.specific_impulse_s,
                 finite_contact=profile.contact,
             ),
-            attitude_tracker=tracker,
+            attitude_tracker=self.attitude_tracker(),
             capture_options=CaptureOptions(arm_reach_m=self.arm_reach_m),
             detumbling=DetumblingSimulator(
                 options=profile.detumbling,

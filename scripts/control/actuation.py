@@ -187,7 +187,7 @@ class CommandDependentActuationPrior:
         """
         if type(realization) not in (
             AffineActuatorRealization,
-            TurningActuatorRealization,
+            BusActuatorRealization,
         ):
             raise TypeError(
                 "A command-dependent prior requires the supported exact affine realization"
@@ -288,6 +288,9 @@ class AffineActuatorRealization:
             }
         )
 
+    def begin_hold(self, q, h):
+        """Do nothing: this actuator is the same in every hold."""
+
     def apply(self, agent, command, q):
         """Return ``matrix @ command + bias`` as a float array of three entries.
 
@@ -302,19 +305,20 @@ class AffineActuatorRealization:
 
 
 @dataclass(frozen=True)
-class TurningActuatorRealization(AffineActuatorRealization):
-    """A fixed affine actuator whose force direction also turns with the bus.
+class BusActuatorRealization(AffineActuatorRealization):
+    """A fixed affine actuator whose nozzles turn with the simulated bus of each agent.
 
-    The force ``matrix @ command`` is rotated by ``pointing_rad`` (rad) about an axis
-    that turns with the anomaly at ``turn_rate`` (rad per rad of anomaly), as an attitude
-    error fixed in a spinning bus does. Each agent starts at its own phase.
+    ``bus`` flies the attitudes: ``begin_hold(q, h)`` prepares a hold,
+    ``turn(agent, q)`` gives the rotation of the thrust from its commanded direction and
+    ``fingerprint`` names the declared motion. ``pointing_rad`` (rad) is the largest
+    rotation that the actuation prior allows.
     """
 
     pointing_rad: object = 0
-    turn_rate: float = 0.0
+    bus: object = None
 
     def __post_init__(self):
-        """Validate the affine part and store the pointing angle as an exact value.
+        """Validate the affine part and store the largest rotation as an exact value.
 
         Raises ValueError for a negative angle.
         """
@@ -325,32 +329,30 @@ class TurningActuatorRealization(AffineActuatorRealization):
 
     @cached_property
     def fingerprint(self):
-        """Return the SHA-256 fingerprint of the affine part and the turn (cached)."""
+        """Return the SHA-256 fingerprint of the affine part and the bus (cached)."""
         return fingerprint(
             {
                 "matrix": tuple(tuple(map(str, row)) for row in self.matrix),
                 "bias": tuple(map(str, self.bias)),
                 "declaration": self.declaration,
                 "pointing_rad": str(self.pointing_rad),
-                "turn_rate": float(self.turn_rate),
+                "bus": self.bus.fingerprint,
             }
         )
+
+    def begin_hold(self, q, h):
+        """Fly the buses through the hold of width ``h`` that starts at anomaly ``q``."""
+        self.bus.begin_hold(q, h)
 
     def apply(self, agent, command, q):
         """Return the turned force plus the bias as a float array of three entries.
 
-        Inputs: ``agent`` sets the phase, ``command`` is three command components and
-        ``q`` the anomaly (rad).
+        Inputs: ``agent`` names the bus, ``command`` is three command components and
+        ``q`` the anomaly (rad) within the hold begun last. Raises ValueError when the
+        bus turns the force further than ``pointing_rad``.
         """
-        phase = int(fingerprint(str(agent))[:8], 16) / 2**32
-        angle = float(self.turn_rate) * float(q) + 2 * np.pi * phase
-        axis = np.array([np.cos(angle), np.sin(angle), 0.0])
+        turn = self.bus.turn(agent, float(q))
+        if np.linalg.norm(turn - np.eye(3)) > np.sqrt(2) * float(self.pointing_rad):
+            raise ValueError("Simulated bus turns the thrust beyond its declared limit")
         bias = np.array([float(value) for value in self.bias])
-        force = super().apply(agent, command, q) - bias
-        tilt = float(self.pointing_rad) * (1 - 1e-9)
-        turned = (
-            np.cos(tilt) * force
-            + np.sin(tilt) * np.cross(axis, force)
-            + (1 - np.cos(tilt)) * (axis @ force) * axis
-        )
-        return turned + bias
+        return turn @ (super().apply(agent, command, q) - bias) + bias

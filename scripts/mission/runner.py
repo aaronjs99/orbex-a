@@ -17,7 +17,7 @@ import numpy as np
 from orbexa.common.host import host_error
 from orbexa.common.intervals import IntervalBox
 from orbexa.common.serialization import fingerprint
-from orbexa.control.actuation import TurningActuatorRealization
+from orbexa.control.actuation import BusActuatorRealization
 from orbexa.control.fallback.records import PerformanceAttempt
 from orbexa.control.terminal.contact import (
     ContactReachPolicy,
@@ -30,12 +30,16 @@ from orbexa.estimation.navigation.boxes import half_widths
 from orbexa.estimation.navigation.filter import BoundedNavigationFilter
 from orbexa.estimation.navigation.sensors import SensorSuite
 from orbexa.estimation.navigation.visibility import VisibilityGate
+from orbexa.mission.approach.physical.flight import BusAttitudeFlight
 from orbexa.mission.approach.planning import PlanningStep
 from orbexa.mission.approach.state import CoupledMissionState
 from orbexa.mission.execution.coordinator import (
     AffineActuatorRealization,
     CommandDependentActuationPrior,
     NonlinearDenseExecutor,
+)
+from orbexa.mission.lifecycle.nonlinear.observers import (
+    PastNavigationAttitudeObserver,
 )
 from orbexa.mission.planning import (
     NonlinearMissionPlanner,
@@ -299,13 +303,29 @@ class NonlinearMissionRunner:
             ),
         )
         self.pointing_allowance_rad = self._pointing_allowance_rad()
+        self.bus_flight = (
+            None
+            if self.options.thrust_pointing is None
+            else BusAttitudeFlight(
+                design.attitude_tracker(),
+                PastNavigationAttitudeObserver(
+                    self.model,
+                    inertia_kg_m2=template.inertia,
+                    gravity_gradient=template.gravity_gradient,
+                    clock=self.clock,
+                ),
+                self.truth_target,
+                self.clock,
+                {c.chaser_id: c.docking_normal_body for c in self.chasers},
+            )
+        )
         actuator = (
             AffineActuatorRealization(*realization)
-            if self.options.thrust_pointing is None
-            else TurningActuatorRealization(
+            if self.bus_flight is None
+            else BusActuatorRealization(
                 *realization,
                 pointing_rad=self.pointing_allowance_rad,
-                turn_rate=float(np.linalg.norm(case.spin_vector)) / nu,
+                bus=self.bus_flight,
             )
         )
         self.adaptation = NonlinearMissionAdaptation(
@@ -401,7 +421,7 @@ class NonlinearMissionRunner:
             attitude_encloser=self.attitude_encloser,
         )
         self.executor.successor_preparer = self.safety.prepare_successor
-        self.recorder.record_navigation(self.navigation.estimate())
+        self._record_navigation(self.navigation.estimate())
         self.arrival_events = []
         self.first_terminal_entry_q = None
         self.arrival_deadline_missed = False
@@ -409,6 +429,12 @@ class NonlinearMissionRunner:
         self.update_wall_timing = []
         self._attempt_timing = None
         self.loop = None
+
+    def _record_navigation(self, estimate):
+        """Record a navigation estimate and show it to the attitude feedback."""
+        self.recorder.record_navigation(estimate)
+        if self.bus_flight is not None:
+            self.bus_flight.observe(self.recorder.navigation[-1])
 
     def _pointing_allowance_rad(self):
         """Return the thrust direction error (rad) charged for the bus attitude.
@@ -1177,7 +1203,7 @@ class NonlinearMissionRunner:
                     valid = False
             self.recorder.arrays.record_belief(self.adaptation.belief)
             estimate = self.navigation.estimate()
-            self.recorder.record_navigation(estimate)
+            self._record_navigation(estimate)
             self.preview.update_observation(estimate)
             completed = self._terminal(estimate, phase)
             valid &= outcome.success
@@ -1241,7 +1267,10 @@ class NonlinearMissionRunner:
                 None
                 if self.options.thrust_pointing is None
                 else self.options.thrust_pointing.as_dict()
-                | {"allowance_rad": float(self.pointing_allowance_rad)}
+                | {
+                    "allowance_rad": float(self.pointing_allowance_rad),
+                    "flight": self.bus_flight.as_dict(),
+                }
             ),
             sensor_visibility=(
                 None

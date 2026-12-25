@@ -191,8 +191,10 @@ default. These also need an explanation:
   the fallback tubes wider.
 - `thrust_pointing`: when declared, the actuator bound also charges the thrust direction
   error that comes from the attitude of the bus. Its four fields limit the error of the
-  measured attitude and rate, the body rate and the angular acceleration. The chaser
-  attitude stage fails when the flown attitude breaks a limit. When omitted, only the
+  measured attitude and rate, the body rate and the angular acceleration. The simulated
+  thrust then turns with the simulated bus, and the mission stops when it turns further
+  than the charged error. The chaser attitude stage fails when the replayed attitude
+  breaks a limit. When omitted, the thrust keeps its commanded direction and only the
   fixed mounting error `actuator_axis_error_rad` is charged. The complete actuator error
   at the largest allowed command must stay below
   `fallback_actuator_error_m_per_rad2`. A study that declares `thrust_pointing` needs a

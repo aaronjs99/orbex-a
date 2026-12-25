@@ -306,9 +306,17 @@ stays valid, because its Picard inclusion uses the complete input box at every t
 only needs an input that is bounded and measurable
 ([argument](continuous-safety.md#continuous-picard-enclosure)). The linked membership estimator treats the mounting
 error and the bias as fixed over the flight, and lets the pointing part change in every
-hold. The simulated actuator turns the force by the full angle `p` about an axis that
-rotates at the target's spin rate. This is a bounded stand-in: the replayed bus attitude
-does not yet act on the simulated force.
+hold.
+
+The simulated force follows the simulated bus. `BusAttitudeFlight`
+(`mission/approach/physical/flight.py`) flies the attitude of every chaser during the
+approach, with the feedback, the sensor errors and the time grid of the
+[attitude replay](chaser-attitude.md) with full tanks. At the start of a hold the command
+is resolved into bus axes with the measured attitude, extrapolated to the middle of the
+hold. `BusActuatorRealization` then turns the force with the true attitude for the rest of
+the hold. If the turn exceeds `p`, the mission stops. The thrust does not act on the
+attitude: the nozzles of the attitude control are separate torque couples, and the
+translation thrust is assumed to pass through the center of mass.
 
 For `e = 0.0003 rad`, `r = 1e-5 rad/s`, `w = 0.05 rad/s` and `a = 0.05 rad/s²` the bound is
 `p = 0.00108 rad`. The recorded attitude replay of the closed central mission kept these
