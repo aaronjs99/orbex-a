@@ -16,7 +16,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Patch
 from orbexa.common.serialization import file_digest
-from orbexa.figures.data.effects import PAIRS, FactorEffects, FlownApproach
+from orbexa.figures.data.effects import (
+    PAIRS,
+    FactorEffects,
+    FlownApproach,
+    ForcingBudget,
+)
 from orbexa.figures.plots.canvas import artifact_subplots
 from orbexa.figures.plots.nonlinear import reference_density_coefficient
 from orbexa.figures.style import _STYLE
@@ -191,8 +196,8 @@ class MatchedNonlinearComparison:
 
         Outputs:
             Dict with the arm key (case, adaptation, bandwidth), parsed manifests,
-            metrics, flown positions, SHA-256 digests and whether the approach
-            binding was verified.
+            metrics, flown positions, tube forcing, SHA-256 digests and whether the
+            approach binding was verified.
             Raises ValueError on any mismatch or missing required file content.
         """
         source_path, study_path = (
@@ -316,11 +321,12 @@ class MatchedNonlinearComparison:
                     "Resolved sensor seed must equal its explicitly declared independent case seed"
                 )
         approach_path = directory / "approach" / "mission_data.json"
-        binding_verified, flown = False, None
+        binding_verified, flown, forcing = False, None, None
         if approach_path.is_file():
             payload = _read(approach_path)
             approach = payload.get("result", payload)
             flown = FlownApproach.from_record(approach)
+            forcing = ForcingBudget.from_record(approach)
             metadata = approach.get("metadata", {})
             binding = metadata.get("study_source_binding")
             if binding is not None:
@@ -371,6 +377,7 @@ class MatchedNonlinearComparison:
             "declaration": declaration,
             "metrics": metrics,
             "flown": flown,
+            "forcing": forcing,
             "source_sha256": file_digest(source_path),
             "metrics_sha256": file_digest(directory / "study-metrics.json"),
             "study_sha256": None if study is None else file_digest(study_path),
@@ -974,7 +981,7 @@ class MatchedNonlinearComparison:
         )
 
     def _effects(self):
-        """Plot the bandwidth of every arm and the motion that each factor changes.
+        """Plot bandwidths, motion differences and the sources of the tube forcing.
 
         Saves nonlinear_comparison_effects.png and writes the numbers behind it to
         nonlinear-comparison-effects.json. Arms without a saved approach are left out.
@@ -987,15 +994,15 @@ class MatchedNonlinearComparison:
         )
         figure, axes = artifact_subplots(
             len(self.case_ids),
-            2,
-            figsize=(14, 1.6 + 3.1 * len(self.case_ids)),
+            3,
+            figsize=(18, 1.6 + 3.1 * len(self.case_ids)),
             squeeze=False,
         )
         figure.suptitle(
             str(self.report["study_id"]) + " — effect of each factor on the approach",
             fontsize=14,
         )
-        for case, (left, right) in zip(self.case_ids, axes):
+        for case, (left, middle, right) in zip(self.case_ids, axes):
             for number, arm in enumerate(ARMS):
                 series = effects.bandwidth((case, *arm))
                 if series is not None:
@@ -1010,25 +1017,34 @@ class MatchedNonlinearComparison:
                 if series is not None:
                     time, gap = series
                     moved = gap > 0
-                    right.semilogy(
+                    middle.semilogy(
                         time[moved], gap[moved], color=_PAIR_COLORS[number], label=name
                     )
+            forcing = self.records[(case, *ARMS[0])]["forcing"]
+            if forcing is not None:
+                updates, shares = forcing.history()
+                for source, share in shares.items():
+                    right.semilogy(updates, share, label=source)
             left.set(title=case + ": median tube bandwidth", ylabel="1/rad")
-            right.set(title=case + ": largest position difference", ylabel="m")
-            for axis in (left, right):
+            middle.set(title=case + ": largest position difference", ylabel="m")
+            right.set(title=case + ": sources of the tube forcing", ylabel="share")
+            right.set_xlabel("Update")
+            for axis in (left, middle):
                 axis.set_xlabel("Physical time (s)")
+            for axis in (left, middle, right):
                 axis.grid(True, alpha=0.6)
                 if axis.lines:
                     axis.legend(fontsize=8)
         figure.text(
             0.02,
             0.01,
-            "Right: two arms that differ only in the named factor, at equal reference "
-            "anomaly. Simulated positions, largest over the chasers.",
+            "Middle: two arms that differ only in the named factor, at equal reference "
+            "anomaly; simulated positions, largest over the chasers. Right: median "
+            "shares in the plans of the adaptive / dynamic arm.",
             fontsize=8,
         )
         self._save(
             figure,
             "nonlinear_comparison_effects.png",
-            "Median tube bandwidth per arm and the largest position difference between arms that differ in one factor.",
+            "Median tube bandwidth per arm, the largest position difference between arms that differ in one factor and the sources of the tube forcing.",
         )
