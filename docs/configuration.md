@@ -284,9 +284,15 @@ not a flexible-body model.
 
 ## Current evidence
 
-Two different synthetic spacecraft, with two and three chasers, have been tried. For
-each one the program loaded the declaration and installed a complete first fallback
-plan with the spacecraft's own target mass, inertia and propulsion. These results cover
-the interface and the first proof only. The two declarations are not part of this
-repository. Their full approach, attachment, detumbling and disposal missions remain
-unverified. See [mission readiness](mission-readiness.md).
+Two different synthetic spacecraft, with two and three chasers, have been flown in
+development runs with their own target mass, inertia and propulsion. The two-chaser
+mission completed its approach; the three-chaser mission stalled near its patches. The
+two declarations are not part of this repository, and no complete mission is recorded.
+Two properties of a declaration mattered:
+
+- Patches in one row need enough distance. At 1.8 m the fallback search often found no
+  route that keeps the neighbors apart.
+- The spin limit after capture (`rate_tolerance_rad_s`) must be one that the gyros can
+  prove. Two gyros with an error of 1e-5 rad/s each did not prove a limit of 1e-5.
+
+See [mission readiness](mission-readiness.md).
