@@ -9,8 +9,8 @@ from dataclasses import dataclass
 
 import numpy as np
 from orbexa.mission.attached.assembly.model import positive
+from orbexa.mission.attached.disposal.orbit import orbital_elements
 from orbexa.mission.attached.disposal.schedule import ApoapsisBurnWindow
-from orbexa.mission.attached.disposal.simulator import orbital_elements
 from orbexa.models.dynamics.attitude import finite_vector
 from scipy.integrate import solve_ivp
 
@@ -61,8 +61,8 @@ class FiniteBurnThrottlePlanner:
         Builds an apoapsis state from the current orbit, allocates a static force along
         the planned body axis for each capacity fraction, and integrates two-body motion
         with total mass and a retrograde-transverse thrust while the burn window is
-        active. Integration stops at the target perigee, the entry radius or the owner
-        fuel reserve. The candidate that predicts the target perigee with the least fuel
+        active. Integration stops at the aimed perigee, the entry radius or the owner
+        fuel reserve. The candidate that predicts the aimed perigee with the least fuel
         used (ties by shorter duration) is selected. Nothing is committed to the mission
         state.
 
@@ -114,7 +114,7 @@ class FiniteBurnThrottlePlanner:
             raise ValueError(
                 "Operational burn reference exceeds the installed static capacity witness"
             )
-        target_radius = assembly.earth_radius_m + options.target_perigee_altitude_m
+        target_radius = assembly.earth_radius_m + options.aimed_perigee_altitude_m
         entry_radius = assembly.earth_radius_m + options.entry_interface_altitude_m
         rows, accepted = [], []
         for fraction in self.capacity_fractions:
