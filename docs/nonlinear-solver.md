@@ -26,19 +26,23 @@ The eight largest named residuals and their stage/component context are saved in
 once for both. The IPOPT options below apply to both, and every candidate passes the
 same residual check. The records name the backend, and a run directory keeps every
 program that was solved: the APMonitor files, or the CasADi program with its starting
-values, bounds and solution.
+values, bounds and solution. `casadi.Function.deserialize` reads the decompressed text of
+`program.casadi.gz` as a function of the variables that returns the cost and the
+constraint residuals.
 
 The two were compared on 25 December 2026 by solving each program of two recorded
-missions twice. The programs had 231 variables and 511 or 588 constraints.
+missions twice. The programs had 165 or 231 variables and 370 to 588 constraints.
 
 | Mission | Solves | Largest cost difference | Largest position difference | Mean time, GEKKO | Mean time, CasADi |
 |---|---|---|---|---|---|
-| Two chasers, updates 538 to 540 | 6 | 3.5e-7 | 2.5e-7 m | 2.8 s | 1.0 s |
-| Eight chasers, updates 44 and 45 | 16 | 3.2e-7 | 7.2e-8 m | 15.7 s | 1.2 s |
+| Eight chasers in transfer, updates 44 and 45 | 16 | 3.2e-7 | 7.2e-8 m | 15.7 s | 1.2 s |
+| Two chasers in transfer and deployment, updates 538 to 540 | 6 | 3.5e-7 | 2.5e-7 m | 2.8 s | 1.0 s |
+| Two chasers in docking, from update 642 | 12 | 3.3e-7 | 3.7e-7 m | 1.8 s | 0.7 s |
 
-Both backends solved every program. The times are wall-clock times on a four-core machine
-that was flying other missions as well. One CasADi solve used 0.3 to 0.4 s of processor
-time. CasADi expressions are not safe across threads, so its solves run one after
+Both backends solved every program. The programs of the last row include the contact
+limits. The times are wall-clock times on a four-core machine that was flying other
+missions as well. One CasADi solve used 0.3 to 0.4 s of processor time, and 0.2 s in
+docking. CasADi expressions are not safe across threads, so its solves run one after
 another, while GEKKO solves of different chasers run side by side.
 
 ## Hard bounds and fixed bandwidth
@@ -46,7 +50,7 @@ another, while GEKKO solves of different chasers run side by side.
 IPOPT normally relaxes user variable bounds before optimization. Its final
 reported constraint violation can exclude violations of the original unrelaxed
 bounds. Both maintained backends therefore set native
-`bound_relax_factor 0` on every attempt and records that option. This preserves
+`bound_relax_factor 0` on every attempt and record that option. This preserves
 the intended hard bounds; it does not weaken the independent residual gate.
 See the [official IPOPT option definition](https://coin-or.github.io/Ipopt/OPTIONS.html#OPT_bound_relax_factor).
 

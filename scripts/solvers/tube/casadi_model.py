@@ -8,6 +8,7 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+import gzip
 import json
 import shutil
 import tempfile
@@ -20,6 +21,11 @@ try:
     import casadi
 except ImportError:
     casadi = None
+
+
+def _limits(values):
+    """Return limits for a JSON record, with None where there is no limit."""
+    return [None if np.isinf(value) else value for value in values]
 
 
 class CasadiModel(TubeModel):
@@ -142,8 +148,9 @@ class CasadiModel(TubeModel):
                 },
             },
         )
-        casadi.Function("tube", [point], [self.cost, rows]).save(
-            str(self._folder / "program.casadi")
+        program = casadi.Function("tube", [point], [self.cost, rows]).serialize()
+        (self._folder / "program.casadi.gz").write_bytes(
+            gzip.compress(program.encode(), 6, mtime=0)
         )
         lower, upper = map(list, zip(*self.bounds))
         solution = solver(
@@ -156,9 +163,9 @@ class CasadiModel(TubeModel):
                 {
                     "status": self.status,
                     "initial": self.initial,
-                    "lower": lower,
-                    "upper": upper,
-                    "row_upper": self.row_upper,
+                    "lower": _limits(lower),
+                    "upper": _limits(upper),
+                    "row_upper": _limits(self.row_upper),
                     "solution": optimum.tolist(),
                 }
             ),
