@@ -323,7 +323,8 @@ def drag(state, radius, par, arithmetic, sigma):
     relative = tuple(v - a - b for v, a, b in zip(state[3:], air_rotation, par["wind"]))
     speed = arithmetic.sqrt(sum(arithmetic.square(value) for value in relative))
     density = par["rho0"] * arithmetic.exp(-(radius - par["r0"]) / par["h"])
-    return tuple(-sigma * density * speed * v / 2 for v in relative)
+    factor = -sigma * density * speed
+    return tuple(factor * v / 2 for v in relative)
 
 
 def acceleration(state, model, par, arithmetic, sigma):

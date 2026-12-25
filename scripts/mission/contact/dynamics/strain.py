@@ -12,7 +12,6 @@ from orbexa.mission.contact.dynamics.rotation import intersect
 from orbexa.proofs.numerics.rigid_interval import (
     quaternion_conjugate,
     quaternion_product,
-    square,
     subtract,
 )
 
@@ -65,17 +64,17 @@ def potential_box(model, diag):
     ar, options = model.ar, model.o
     value = ar.scalar(0)
     for row in diag["rows"]:
-        value += ar.scalar(Fraction(options.compression_stiffness_n_m) / 2) * square(
-            row["compression"], ar
+        value += ar.scalar(Fraction(options.compression_stiffness_n_m) / 2) * ar.square(
+            row["compression"]
         )
         value += (
             row["activation"]
             / 2
             * (
                 ar.scalar(options.bond_stiffness_n_m)
-                * sum(square(x, ar) for x in row["deformation"])
+                * sum(ar.square(x) for x in row["deformation"])
                 + ar.scalar(options.bond_rotational_stiffness_nm_rad)
-                * sum(square(x, ar) for x in row["strain_angle"])
+                * sum(ar.square(x) for x in row["strain_angle"])
             )
         )
     box = ar.box((value,))

@@ -60,20 +60,6 @@ def inverse3(a):
     )
 
 
-def square(value, ar):
-    """Return an interval enclosing the square of ``value`` using its box endpoints.
-
-    If the box contains zero, the result encloses [0, u] and its rounded radius can
-    put the low end slightly below zero.
-    ``ar`` is the arithmetic providing ``box`` and ``interval``.
-    """
-    box = ar.box((value,))
-    lo, hi = box.lower[0], box.upper[0]
-    return ar.interval(
-        (0 if lo <= 0 <= hi else min(lo * lo, hi * hi), max(lo * lo, hi * hi))
-    )
-
-
 def norm(vector, ar):
     """Return an interval enclosing the Euclidean norm of ``vector``.
 

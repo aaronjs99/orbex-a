@@ -367,13 +367,6 @@ class AttachmentLoadEncloser:
             )
             return ar.box((ar.scalar(squared).sqrt(),)).upper[0]
 
-        def square(value):
-            """Return an interval enclosure of the square of an interval value."""
-            lo, hi = ar.box((value,)).lower[0], ar.box((value,)).upper[0]
-            return ar.interval(
-                (0 if lo <= 0 <= hi else min(lo * lo, hi * hi), max(lo * lo, hi * hi))
-            )
-
         def symmetric(radius):
             """Return a 3-vector of intervals [-radius, radius]."""
             return tuple(ar.interval((-radius, radius)) for _ in range(3))
@@ -468,17 +461,18 @@ class AttachmentLoadEncloser:
             tuple(tuple(m * value for value in row) for row in matrix)
             for m, matrix in zip(masses, specific)
         )
+        squares = [tuple(map(ar.square, x)) for x in offsets]
         inertia = tuple(
             tuple(
                 sum(
                     local[i][j]
                     + m
                     * (
-                        sum(square(x[k]) for k in range(3) if k != i)
+                        sum(squared[k] for k in range(3) if k != i)
                         if i == j
                         else -x[i] * x[j]
                     )
-                    for m, x, local in zip(masses, offsets, inertias)
+                    for m, x, squared, local in zip(masses, offsets, squares, inertias)
                 )
                 for j in range(3)
             )
@@ -491,7 +485,7 @@ class AttachmentLoadEncloser:
             for j in range(3)
         )
         _, p0, v0 = map(ar.vector, boxes)
-        r0sq = sum(square(x) for x in p0)
+        r0sq = sum(map(ar.square, p0))
         if ar.box((r0sq,)).lower[0] <= 0:
             raise _ProofUnresolved("initial assembly radius is not proved positive")
         radial_lower = ar.box((r0sq.sqrt(),)).lower[0]

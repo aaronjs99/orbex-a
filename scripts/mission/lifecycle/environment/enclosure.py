@@ -19,7 +19,7 @@ from orbexa.common.layout import PACKAGE_ROOT
 from orbexa.common.serialization import file_digest, fingerprint
 from orbexa.models.dynamics.reference_frame import FloatArithmetic
 from orbexa.models.dynamics.relative import drag, parameters, radial
-from orbexa.proofs.numerics.rigid_interval import norm_upper, square
+from orbexa.proofs.numerics.rigid_interval import norm_upper
 
 _SOURCE = {
     name: file_digest(PACKAGE_ROOT / name)
@@ -49,15 +49,16 @@ class _ForceArithmetic:
         The hull is clipped to nonnegative values before endpoint roots are taken.
         Raises _ProofUnresolved when the whole enclosure is negative.
         """
-        ar = self.arithmetic
-        box = ar.box((value,))
-        if box.upper[0] < 0:
+        if not value.is_finite():
+            raise _ProofUnresolved("Arb returned a nonfinite enclosure")
+        lower, upper = value.lower(), value.upper()
+        if upper < 0:
             raise _ProofUnresolved(
                 "nonnegative force norm has no nonnegative enclosure"
             )
-        lo = ar.box((ar.scalar(max(0, box.lower[0])).sqrt(),)).lower[0]
-        hi = ar.box((ar.scalar(box.upper[0]).sqrt(),)).upper[0]
-        return ar.interval((lo, hi))
+        low = self.scalar(0) if lower < 0 else lower.sqrt().lower()
+        high = upper.sqrt().upper()
+        return low if low == high else low.union(high)
 
     @staticmethod
     def exp(value):
@@ -65,8 +66,8 @@ class _ForceArithmetic:
         return value.exp()
 
     def square(self, value):
-        """Return the rigid-interval square of ``value``."""
-        return square(value, self.arithmetic)
+        """Return a ball enclosing the square of ``value``."""
+        return self.arithmetic.square(value)
 
 
 @dataclass(frozen=True)
@@ -162,10 +163,10 @@ class NonlinearEnvironmentEnclosure:
         radius = radial(position, self.model, arithmetic)
         projected = sum(x * y for x, y in zip(position, par["axis"]))
         factor = 3 * par["j2"] * par["mu"] * par["re"] ** 2 / 2
+        radial_factor = 5 * ar.square(projected) / radius**2 - 1
+        axial_factor, divisor = 2 * projected, radius**5
         j2 = tuple(
-            factor
-            * ((5 * square(projected, ar) / radius**2 - 1) * x - 2 * projected * k)
-            / radius**5
+            factor * (radial_factor * x - axial_factor * k) / divisor
             for x, k in zip(position, par["axis"])
         )
         sigma = par["sigma_target" if name == "target" else "sigma_chaser"]

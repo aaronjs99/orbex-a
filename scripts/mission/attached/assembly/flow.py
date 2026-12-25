@@ -29,7 +29,6 @@ from orbexa.proofs.numerics.rigid_interval import (
     quaternion_product,
     quaternion_rotation,
     scale,
-    square,
     subtract,
     transpose,
 )
@@ -335,6 +334,7 @@ class _AssemblyField:
             sum(m * p[j] for m, p in zip(masses, positions)) / total for j in range(3)
         )
         offsets = tuple(subtract(p, center) for p in positions)
+        squares = [tuple(map(ar.square, offset)) for offset in offsets]
         inertia = tuple(
             tuple(
                 sum(
@@ -342,12 +342,14 @@ class _AssemblyField:
                     * (
                         specific[i][j]
                         + (
-                            sum(square(offset[k], ar) for k in range(3) if k != i)
+                            sum(squared[k] for k in range(3) if k != i)
                             if i == j
                             else -offset[i] * offset[j]
                         )
                     )
-                    for m, specific, offset in zip(masses, specifics, offsets)
+                    for m, specific, offset, squared in zip(
+                        masses, specifics, offsets, squares
+                    )
                 )
                 for j in range(3)
             )
@@ -380,8 +382,10 @@ class _AssemblyField:
             + new
         )
 
-    def evaluate(self, values):
+    def evaluate(self, values, mass_properties):
         """Return the packed-state time derivative over an interval state set.
+
+        ``mass_properties`` is the result of that method for the fuel in ``values``.
 
         Includes central gravity, held nozzle force and torque, optional environment
         differences about a common reference, and optional gravity gradient. The fuel
@@ -398,9 +402,9 @@ class _AssemblyField:
             values[10:13],
             values[13:],
         )
-        masses, total, center, offsets, inertia = self.mass_properties(fuel)
+        masses, total, center, offsets, inertia = mass_properties
         rotation = quaternion_rotation(q)
-        radius2 = sum(square(x, ar) for x in p)
+        radius2 = sum(ar.square(x) for x in p)
         if not radius2 > 0:
             raise _ProofUnresolved(
                 "assembly orbital set includes the gravity singularity"
@@ -556,9 +560,15 @@ class AssemblyFlowEncloser:
                             tuple(x - Fraction(1, 10**18) for x in endpoint.lower),
                             tuple(x + Fraction(1, 10**18) for x in endpoint.upper),
                         )
+                        tanks = None
                         for _ in range(self.max_picard_iterations):
                             iterations += 1
-                            field = model.evaluate(ar.vector(trial))
+                            values = ar.vector(trial)
+                            # The fuel is constant between the depletion steps.
+                            if tanks != trial.slice(13, trial.dimension):
+                                tanks = trial.slice(13, trial.dimension)
+                                properties = model.mass_properties(values[13:])
+                            field = model.evaluate(values, properties)
                             image = ar.box(
                                 add(start, scale(ar.interval((0, step)), field))
                             )
