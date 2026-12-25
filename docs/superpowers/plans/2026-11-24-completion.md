@@ -107,14 +107,16 @@ Files: `install_dependencies.sh`, `INSTALL.md`.
 
 Files: `control/fallback/{refuge,plan,fuel,runtime}.py`, `mission/safety/{candidates,planner,resources}.py`, `mission/runner.py`.
 
-- [ ] Rank the reserve overbounds from W1 by contribution. Tighten the largest valid ones: command-specific suffix reserve, attitude-allocation slack and terminal-hold reserve.
-- [ ] Expand the renewal candidates: earlier renewal before the expiry margin, mixed staging/terminal successors and shorter-hold successors. Keep the first-refusal-continues selection.
-- [ ] Add a renewal-horizon monitor. When the remaining finite window falls below the proved renewal search time, preempt performance in favour of renewal.
+- [x] Rank and tighten the reserve overbounds: not needed, decided on 2026-12-25. In the central, lower and upper approaches no renewal was refused, and at least 4.4 kg of the 10 kg fallback fuel was left for every chaser (issue 42).
+- [ ] Expand the renewal candidates (issue 43; the three Envisat approaches do not need it, but a synthetic upper stage with three patches in one row stalled without it): earlier renewal before the expiry margin, mixed staging/terminal successors and shorter-hold successors. Keep the first-refusal-continues selection.
+- [x] Renewal-horizon monitor: not needed, decided on 2026-12-25. The stored plan always covered at least 26 s more in the central, lower and upper approaches (issue 44).
 - [x] Gate: the central-case adaptive/dynamic run reaches the terminal set for all 8 chasers. Record the zero-expiry, fuel and update count.
   - Closed on 2026-12-24 by the central adaptive/dynamic run from 300 m (study v14, commit `5457d82`), in one process without a resume. The terminal set was reached with all eight chasers after 870 updates and 27,840 fleet holds, about 837 s of flight. All 6,952 native solves were accepted, fallback holds were flown only in update 0 (32 holds), and the run recorded no failure event, so no plan expired. The whole set entered before the deadline and stayed for the five required updates, with a proved position bound of at most 30.2 mm of the 40 mm limit. The smallest sampled center distance between chasers was 1.48 m (limit 1.3 m).
   - The proved upper bound on the translation fuel is 0.32 to 0.41 kg per chaser, 2.94 kg for all eight. It is a bound from the applied inputs, not measured fuel, and it excludes attitude fuel.
   - An update took 11.5 s in the median and 25.7 s at most, or 11.9 s and 36.9 s with the snapshots between updates, 3.3 h in total. Every update missed physical time (issue 53).
   - An earlier run (study v13) arrived after the same number of updates, holds and solves, but its record was lost with its computer. For this run the summary, the fuel record and the hashes of the full record are kept in the owner's Drive. The full record of several GB is only on the computer that made it.
+
+  - The lower and the upper case of the same study reached the terminal set on 2026-12-25, after 870 and 869 updates. Fallback holds were flown only in update 0. Both runs were resumed after interruptions of the computer.
 
 ## W3 Contact, lock and handoff (L2, L3). Budget: 4 iterations
 
@@ -184,6 +186,7 @@ Files: `estimation/navigation/{sensors,records,filter}.py`, `models/geometry/com
   - The shared target pose now stops while no chaser sees the target (issue 58).
   - Blackouts of 1, 2 and 4 s near 300 m: the position half-width grew from 5.2 to 8.4 mm in the longest one and was back at the level of the run without blackouts about 4 s later (issue 59).
 - [ ] Gate: the central case runs end to end with visibility on. Record the outage durations.
+  - Approach, 2026-12-25: complete after 870 updates with occlusion by the target's components checked and no limit on the field of view. No sample was hidden, so the proof archive is identical, byte for byte, to that of the central run without the check.
 
 ## W7 Identification (L9). Budget: 3 iterations
 
@@ -236,6 +239,8 @@ Baseline at `0fd25e6`: 278 of 340 Python files need `ruff format`. `ruff check` 
 - [ ] Choose a tuned fixed bandwidth on development cases only. Declare the held-out cases before running them.
 - [ ] Run the full matched factorial: adaptive/frozen × dynamic/tuned-fixed, for the central case and each held-out case. Include every failure.
 - [ ] Run complete missions for both synthetic spacecraft.
+  - First attempts, 2026-12-25. The two-chaser satellite arrived after 684 updates. Contact was then refused because the contact point differed from the declared point by one rounding step; this is fixed. With the fix, detumbling reached a proved spin bound of 1.03e-5 rad/s at best, above the limit of 1e-5: the bound of each gyro is 1e-5, and two gyros do not narrow it enough. The next runs declare 2e-5.
+  - The upper stage with three patches 1.8 m apart stalled 2 to 3 m from its patches. In updates 564 to 571, 710 to 734 and 890 to 894 most renewals found no route that keeps the chasers apart, and after each stored plan the fleet closed only about 2 mm per update. The next run places the patches 2.4 m apart.
 - [ ] Run the robustness sweep: spin, drag truth, noise, dropout, visibility and actuator error.
 - [ ] Audit: matching source and input hashes, the complete grid, and the archived journals.
 

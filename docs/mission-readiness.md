@@ -17,17 +17,17 @@ means neither. Every closed state below holds for the central study case only.
 
 | ID | Obligation | Status | What is recorded | Closing gate | Evidence |
 |---|---|---|---|---|---|
-| L1 | Finite fallback renewal across the approach | Demonstrated | All eight chasers reached the terminal set after 870 updates; no plan expired | All chasers reach the whole-set terminal standoff set with no expiry | [plan W1 and W2](superpowers/plans/2026-11-24-completion.md) |
+| L1 | Finite fallback renewal across the approach | Demonstrated | All eight chasers reached the terminal set after 870 updates; no plan expired. The approaches of the lower and upper cases also arrived | All chasers reach the whole-set terminal standoff set with no expiry | [plan W1 and W2](superpowers/plans/2026-11-24-completion.md) |
 | L2 | Handoff from approach to contact | Demonstrated | Contact started from the proved endpoint of the same run | Contact starts from the authenticated endpoint of the L1 run | [plan W3](superpowers/plans/2026-11-24-completion.md) |
 | L3 | Continuous contact and load bounds, lock impulse | Demonstrated | All eight attachments and one finite lock were admitted | All attachments complete under whole-step contact and load bounds | [finite contact](finite-contact.md) |
 | L4 | Sensing after capture | Demonstrated | Chaser sensors drove detumbling and disposal; detumbling also completed with sensor gaps up to 120 s | A bounded assembly observer that handles gaps drives detumbling | [attached flight](attached-flight.md) |
 | L5 | Coupled attitude and thrust | Open | A proved bound charges the thrust direction error of a turning bus. The error charged for collision, tracking and fuel in the recorded mission already covers it; the navigation of that mission did not charge it | The error of the delivered body-frame force is enclosed and charged at admission | [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus), issue 50 |
 | L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,856 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
 | L7 | Online deadline | Bounded | The deadline is missed: 870 of 870 updates took longer than the time that they cover, 11.5 s in the median for about 0.96 s. With a new plan only every 12.5 s the stored fallback plan kept every hold safe in two trials, but near the target the fleet moved away | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations) |
-| L8 | Sensor visibility | Open | Field of view and occlusion are modeled, and gaps up to 4 s were flown on a 40-update prefix | The central case completes with visibility on | [navigation](nonlinear-navigation.md) |
+| L8 | Sensor visibility | Open | The central approach arrived with the occlusion check on; no sample was hidden and no field of view was declared. Gaps up to 4 s were flown on a 40-update prefix | The central case completes with visibility on | [navigation](nonlinear-navigation.md) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Open | Development comparisons of 22 updates only | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
-| L11 | Other spacecraft | Open | Two synthetic spacecraft install a first fallback plan | Both complete a mission, or the cause that stops them is recorded | issue 68 |
+| L11 | Other spacecraft | Open | A synthetic satellite with two chasers completed its approach; an upper stage with three chasers stalled 2 to 3 m from its patches | Both complete a mission, or the cause that stops them is recorded | issue 68 |
 | L12 | Robustness | Open | No held-out variation | A held-out sweep over spin, drag, sensing and actuator error | issue 69 |
 
 Flexible appendages, hardware qualification, atmospheric demise and regulatory approval
@@ -150,9 +150,11 @@ outputs, the complete archives, the measured packets, the links between certific
 the exact fuel and effort ledgers. It did not rerun every interval differential proof.
 These cases informed development and are not held out.
 
-Two different synthetic spacecraft, with two and three chasers, install a first complete
-fallback plan with their own mass, inertia and propulsion. Their declarations are not
-part of this repository, and their complete missions remain unverified.
+Two different synthetic spacecraft, with two and three chasers, have been flown in
+development runs. The first completed its approach. The second stalled 2 to 3 m from its
+patches, because its fallback search could not keep three chasers in one row apart. The
+[completion plan](superpowers/plans/2026-11-24-completion.md) records the causes. Their
+declarations are not part of this repository, and no complete mission is recorded.
 [Mission configuration](configuration.md) describes the geometry, hardware, sensing,
 deployment and completion inputs.
 

@@ -22,6 +22,31 @@ closed on 2026-12-24. The paths are relative to the run folder.
 | `completion/lifecycle_data.json` | `46b3449abe74189c6f06ed13c670fd59abcccb5531ec053873e84e073e3e0d5f` |
 | `completion/complete_mission.json` | `aa4185b142ba606e0da192242a6bcd04a1a51e78ee52dc22efd24ed9fc0de715` |
 
+## Approaches of the other cases
+
+The approaches of the lower and the upper case of the same study arrived on 2026-12-25.
+Their later stages are not recorded here. Both are development cases of the study, not
+held-out cases. Both runs were resumed from their own saved states.
+
+| Case | File | SHA-256 |
+|---|---|---|
+| Lower | `study-manifest.json` | `9749aed130ceec7f5602c5adefe0f6eb7589bfefef2a649407a0ea7b1e762174` |
+| Lower | `nonlinear-certificates.jsonl.zst` | `7ac56c3b34d6ed83c62c1a92e6cf2f1b47dc5efc40b244513d9dd7c73a73f385` |
+| Lower | `approach/mission_data.json` | `e742937110cf81f4e519e68f90b571af6e135f77f94b3d32176f18dd4e91c84a` |
+| Upper | `study-manifest.json` | `99ce504409912af84ed96055b5f1cb5e52689c97daa1764e70d0dc686aada48e` |
+| Upper | `nonlinear-certificates.jsonl.zst` | `fd2ff94f208fe53b8156cd5a8c0b8fc31887700b2cb166535a70c0b2724d3a92` |
+| Upper | `approach/mission_data.json` | `4d6e934ebbd537e2dc3356b021c703b23117d1816d68d8c26badc9b3084ba36d` |
+
+| Quantity | Central | Lower | Upper |
+|---|---|---|---|
+| Updates until arrival | 870 | 870 | 869 |
+| Flight time | 836.6 s | 836.6 s | 835.6 s |
+| Updates that flew the stored plan | 1 (the first) | 1 (the first) | 1 (the first) |
+| Shortest remaining plan | 26 s | 26 s | 26 s |
+| Smallest fallback fuel left of 10 kg | 4.48 kg | 4.50 kg | 4.45 kg |
+| Smallest sampled clearance to the target | 0.193 m | 0.195 m | 0.201 m |
+| Smallest sampled spacing | 1.484 m | 1.487 m | 1.480 m |
+
 ## Results of simulated flight
 
 `orbexa-figures mission RUN` writes the figures into `plots/` and `lifecycle/`.
