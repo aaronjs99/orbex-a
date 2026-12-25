@@ -157,6 +157,7 @@ files.
 | `studies/catalog.py`, `cli/results.py` | `RunRecord`, `RunCatalog`: outcome, host, solver versions and deadline misses of the recorded runs, and removal of named runs |
 | `studies/execution.py`, `studies/records.py`, `studies/metrics.py` | `StudyArmExecution`, `StudyTelemetry`, atomic records and outcome metrics; setup, approach, completion, resumption and failure retention remain separate stages |
 | `evidence/snapshots.py`, `common/pickling.py` | `MissionSnapshotStore`: saved mission state from which another process continues a stopped run; process-bound objects are stored by name |
+| `evidence/computations.py`, `common/computation.py` | `ComputationJournal`: results of the steps after the capture, which a resumed run takes in the same order instead of computing them again |
 | `mission/lifecycle/nonlinear/coordinator.py`, `mission/lifecycle/nonlinear/contracts.py` | Physical lifecycle composition and shared completion contracts/source identity |
 | `mission/lifecycle/nonlinear/arrival.py`, `mission/lifecycle/nonlinear/boundary.py`, `mission/lifecycle/nonlinear/journal.py`, `mission/lifecycle/accounting.py` | Arrival/contact-boundary authentication, complete-hold authentication and translation fuel accounting |
 | `mission/lifecycle/environment/point.py`, `mission/lifecycle/nonlinear/observers.py` | Physical environment and causal attitude/contact observations |

@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 import numpy as np
+from orbexa.common.computation import compute_directly
 from orbexa.common.serialization import digest, plain
 from orbexa.control.pointing import ThrustPointingBound
 from orbexa.evidence.records.archive import (
@@ -51,7 +52,7 @@ class NonlinearCompletion:
         self.model, self.clock = runner.truth_model, runner.clock
         self.design = runner.design
 
-    def run(self, stage_sink=None):
+    def run(self, stage_sink=None, compute=compute_directly):
         """Verify the approach, run the later stages and return them with their audit."""
         approach, model, clock = self.approach, self.model, self.clock
         _require(
@@ -65,7 +66,7 @@ class NonlinearCompletion:
             "declared vehicle differs from the saved approach",
         )
         capture_truth = capture_truth_from_nonlinear(approach, model=model, clock=clock)
-        stages = self._stages(stage_sink)
+        stages = self._stages(stage_sink, compute)
         _require(
             float(approach.metadata["docking_position_tolerance"])
             <= self.POSITION_ENCLOSURE_M + 1e-12,
@@ -114,7 +115,7 @@ class NonlinearCompletion:
         }
         return replace(result, completion_audit=audit)
 
-    def _stages(self, stage_sink):
+    def _stages(self, stage_sink, compute):
         """Return the stage runner of the vehicle with the contact admission limits."""
         approach = self.approach
         accountant = NonlinearTranslationAccountant(
@@ -135,6 +136,7 @@ class NonlinearCompletion:
             stage_sink=stage_sink,
             translation_accountant=accountant,
             completion_profile=self.runner.options.completion,
+            compute=compute,
         )
         stages.capture_options = replace(
             stages.capture_options,
@@ -169,7 +171,15 @@ class NonlinearCompletion:
 class NonlinearMissionCompleter:
     """Continue a saved approach through attitude, contact and disposal."""
 
-    def __call__(self, approach, nonlinear_runner, *, hold_records, stage_sink=None):
+    def __call__(
+        self,
+        approach,
+        nonlinear_runner,
+        *,
+        hold_records,
+        stage_sink=None,
+        compute=compute_directly,
+    ):
         """Run actual saved approach -> observed attitude -> finite contact -> disposal.
 
         Incomplete approaches remain incomplete.
@@ -180,6 +190,8 @@ class NonlinearMissionCompleter:
                 design of the approach.
             hold_records: full admitted hold journal of the approach.
             stage_sink: optional callback receiving each stage result.
+            compute: caller of the expensive steps after the capture
+                (``common.computation``).
 
         Outputs:
             CompleteMissionResult with the completion audit. Raises ValueError when the
@@ -190,7 +202,7 @@ class NonlinearMissionCompleter:
                 False, "nonlinear_approach_incomplete: " + approach.message, approach
             )
         return NonlinearCompletion(approach, nonlinear_runner, hold_records).run(
-            stage_sink
+            stage_sink, compute
         )
 
 

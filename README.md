@@ -99,7 +99,8 @@ python run.py --resume data/nonlinear/central/adaptive-dynamic/<run id>
 
 The resumed run uses its own frozen source and inputs. It drops what was recorded
 after the last snapshot, computes it again and adds an entry to
-`resumptions.json`. It refuses a finished run, a run that another process is
+`resumptions.json`. After the capture, it takes the recorded results of the finished steps
+and continues with the next one. It refuses a finished run, a run that another process is
 still writing, and different Python, package or solver versions. Snapshots are
 pickled, so resume only directories your own machine wrote. A full disk or missing
 memory also stops a run without a result once it has a snapshot, so it can be

@@ -17,6 +17,7 @@ from pathlib import Path
 
 from orbexa.common.host import host_error
 from orbexa.common.serialization import file_digest
+from orbexa.evidence.computations import ComputationJournal
 from orbexa.evidence.snapshots import MissionSnapshotStore
 from orbexa.evidence.source import (
     RunDirectoryClaim,
@@ -33,10 +34,12 @@ class StudyArmExecution:
 
     The mission state is saved while the arm runs, so an arm whose process was killed
     can be resumed by another one. Saving takes about ``snapshot_time_share`` of the
-    wall time: the state and the time to save it grow with the mission.
+    wall time: the state and the time to save it grow with the mission. After the
+    capture, a journal keeps the result of every step until the mission is recorded.
     """
 
     archive_filename = "nonlinear-certificates.jsonl.zst"
+    journal_filename = "completion-steps.bin"
     snapshot_time_share = 0.05
 
     def __init__(
@@ -78,6 +81,7 @@ class StudyArmExecution:
         self.error = None
         self.resumptions = []
         self.snapshots = MissionSnapshotStore(self.directory)
+        self.journal = ComputationJournal(self.directory / self.journal_filename)
 
     def run(self):
         """Prepare, run the approach, complete the mission, and return the summary.
@@ -438,6 +442,7 @@ class StudyArmExecution:
             nonlinear_runner=self.runner,
             hold_records=self.source,
             stage_sink=partial(self.telemetry.stage_completed, self.store),
+            compute=self.journal,
         )
         if (
             self.completion.translation_budget is None
@@ -485,6 +490,7 @@ class StudyArmExecution:
         ):
             self.store.record("approach", self.approach)
         self.store.finish(self.completion)
+        self.journal.discard()
 
     def _retain_failure(self, exception):
         """Keep a failure: write the traceback and save the approach prefix if possible.

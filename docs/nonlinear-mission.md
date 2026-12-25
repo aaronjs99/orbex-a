@@ -321,13 +321,24 @@ prefixes remain aborted evidence rather than complete proof archives.
 
 A run can also continue after its process stops. `MissionSnapshotStore` saves the
 whole mission state between two updates, with the archive's length, entry count
-and rolling payload identity at that moment. A study saves one after every fifth
-update and after the last one. The command `python run.py --resume RUN_DIR`
+and rolling payload identity at that moment. A study saves
+one in about 5% of the run time and one after the last update. The command `python run.py --resume RUN_DIR`
 continues the run from its last snapshot. It copies exactly those entries into a
 new frame, refuses if their identity differs, and drops every later entry.
 The next update then starts from the saved state, so the archive holds one
 uninterrupted sequence of holds and the closed reader's checks do not change.
 Each resumption is listed in `resumptions.json` and in the result metadata.
+
+The stages after the arrival are not in a snapshot. A resumed run starts them again from
+the arrival. It computes the chaser attitudes, the contact and the lock anew. For
+detumbling and disposal, `ComputationJournal` keeps the result of every load proof,
+allocation, plan and proved step in `completion-steps.bin`, in the order of the calls. The
+resumed run takes a recorded result only while its own call has the same function, state
+and numbers. From the first difference, or from a damaged record, it drops the rest and
+computes. The file grows by about 20 kB per step and is deleted when the mission is
+recorded. The number of environment evaluations in the completion audit counts only those
+of the last process.
+
 An operating-system or memory error is a failure of the computer and not a mission
 outcome. A proof service that runs out of time is not such an error. Once a
 snapshot exists, a failure of the computer stops the process without a published

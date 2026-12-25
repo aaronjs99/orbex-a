@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, is_dataclass
 from pathlib import Path
 
+from orbexa.common.computation import compute_directly
 from orbexa.common.io.data import save_data
 from orbexa.mission.attached.assembly.observation import (
     AssemblySensorBounds,
@@ -106,17 +107,20 @@ class MissionLifecycle:
         deorbit: DeorbitSimulator | None = None,
         propulsion_factory: Callable | None = None,
         sensing: AssemblySensorBounds | None = None,
+        compute=compute_directly,
     ):
         """Store the stage models, using defaults for those not supplied.
 
         ``sensing`` declares the sensors that observe the assembly in detumbling and in
         the deorbit. Without it each stage creates its own default observer.
+        ``compute`` calls the expensive steps of both stages (``common.computation``).
         """
         self.capture = capture or CaptureModel()
         self.detumbling = detumbling or DetumblingSimulator()
         self.deorbit = deorbit or DeorbitSimulator()
         self.propulsion_factory = propulsion_factory or ThrusterSystem.for_assembly
         self.sensing = sensing
+        self.compute = compute
 
     def configuration(self):
         """Return the options and policies of each stage as a dict.
@@ -267,7 +271,11 @@ class MissionLifecycle:
         detumbling = None
         try:
             detumbling = self.detumbling.run(
-                attachment.assembly, attachment.state, propulsion, observer=observer
+                attachment.assembly,
+                attachment.state,
+                propulsion,
+                observer=observer,
+                compute=self.compute,
             )
             loads = attachment.assembly.attachment_history_audit(
                 propulsion, detumbling.controls, detumbling.history
@@ -319,6 +327,7 @@ class MissionLifecycle:
                 detumbling.final_state,
                 propulsion,
                 observer=observer,
+                compute=self.compute,
             )
             loads = attachment.assembly.attachment_history_audit(
                 propulsion, deorbit.controls, deorbit.history

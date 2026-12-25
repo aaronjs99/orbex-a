@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 
 import numpy as np
+from orbexa.common.computation import compute_directly
 from orbexa.mission.attached.assembly.model import (
     STANDARD_GRAVITY,
     AssemblyState,
@@ -345,6 +346,7 @@ class DeorbitSimulator:
         propulsion=None,
         observer=None,
         entry_monitor=None,
+        compute=compute_directly,
     ):
         """Propagate a zero-thrust coast and append its samples to history.
 
@@ -383,6 +385,7 @@ class DeorbitSimulator:
                 propulsion=propulsion,
                 observer=observer,
                 entry_monitor=entry_monitor,
+                compute=compute,
             )
         mass, _, inertia = assembly.mass_properties(initial.fuel_kg)
         values = np.r_[
@@ -489,6 +492,7 @@ class DeorbitSimulator:
         propulsion,
         entry_monitor,
         observer=None,
+        compute=compute_directly,
     ):
         """Zero-nozzle coasts retain the same admitted set and joint-load gates."""
         if propulsion is None:
@@ -545,7 +549,8 @@ class DeorbitSimulator:
                     self.options.coast_sample_step_s,
                     duration - elapsed,
                 )
-                loads = assembly.attachment_load_enclosure(
+                loads = compute(
+                    assembly.attachment_load_enclosure,
                     state,
                     propulsion,
                     commands,
@@ -556,7 +561,8 @@ class DeorbitSimulator:
                     raise ValueError(
                         "Carried zero-thrust coast loads not proven: " + loads.reason
                     )
-                next_state, integration = assembly.advance_with_audit(
+                next_state, integration = compute(
+                    assembly.advance_with_audit,
                     state,
                     hold,
                     zero,
@@ -590,6 +596,7 @@ class DeorbitSimulator:
         propulsion: ThrusterSystem,
         *,
         observer=None,
+        compute=compute_directly,
     ) -> DeorbitResult:
         """Run the deorbit and return a DeorbitResult with history, controls and audit.
 
@@ -611,6 +618,8 @@ class DeorbitSimulator:
             propulsion: installed thruster system.
             observer: optional state observer; a bounded observer is created when the
                 initial state has an enclosure.
+            compute: caller of the planners, allocations and proved steps, which may
+                keep their results (``common.computation``).
         """
         options, state = self.options, initial
         burn_window = ApoapsisBurnWindow(options.burn_window_half_angle_rad)
@@ -757,6 +766,7 @@ class DeorbitSimulator:
                 propulsion=propulsion,
                 observer=observer,
                 entry_monitor=entry_monitor,
+                compute=compute,
             )
             coasts.append(drift)
             if drift.get("refusal"):
@@ -820,6 +830,7 @@ class DeorbitSimulator:
             propulsion=propulsion,
             observer=observer,
             entry_monitor=entry_monitor,
+            compute=compute,
         )
         coasts.append(drift)
         if drift.get("refusal"):
@@ -870,8 +881,12 @@ class DeorbitSimulator:
             if not callable(getattr(pointing_policy, "with_thrust_axis", None)):
                 return finish(False, "deorbit_pointing_policy_cannot_use_selected_axis")
             try:
-                plan = self.burn_axis_planner.select(
-                    assembly, planning_state, propulsion, options.control_step_s
+                plan = compute(
+                    self.burn_axis_planner.select,
+                    assembly,
+                    planning_state,
+                    propulsion,
+                    options.control_step_s,
                 )
             except (ValueError, RuntimeError, ArithmeticError, ImportError) as error:
                 audit["refused_axis_plan"] = {
@@ -900,8 +915,13 @@ class DeorbitSimulator:
                     "deorbit_throttle_requires_coupled_axis_plan_without_force_override",
                 )
             try:
-                throttle = self.burn_throttle_planner.select(
-                    assembly, planning_state, propulsion, plan, options
+                throttle = compute(
+                    self.burn_throttle_planner.select,
+                    assembly,
+                    planning_state,
+                    propulsion,
+                    plan,
+                    options,
                 )
             except (ValueError, RuntimeError, ArithmeticError, ImportError) as error:
                 audit["refused_throttle_plan"] = {
@@ -1014,8 +1034,8 @@ class DeorbitSimulator:
             fire = burn_start is not None and aligned and window_request["active"]
             force = axis * (burn_force if fire else 0.0)
             try:
-                allocation = propulsion.allocate(
-                    assembly, state, force, torque, duration
+                allocation = compute(
+                    propulsion.allocate, assembly, state, force, torque, duration
                 )
             except (ValueError, RuntimeError, ArithmeticError, ImportError) as error:
                 audit.setdefault("refused_holds", []).append(
@@ -1049,7 +1069,8 @@ class DeorbitSimulator:
                 """
                 if dt <= 0:
                     return state, None
-                return assembly.advance_with_audit(
+                return compute(
+                    assembly.advance_with_audit,
                     state,
                     dt,
                     allocation.force_body_n,
@@ -1317,6 +1338,7 @@ class DeorbitSimulator:
             propulsion=propulsion,
             observer=observer,
             entry_monitor=entry_monitor,
+            compute=compute,
         )
         coasts.append(drift)
         if drift.get("refusal"):
