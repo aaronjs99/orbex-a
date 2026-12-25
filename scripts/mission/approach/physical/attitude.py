@@ -514,6 +514,68 @@ class ChaserAttitudeTracker:
             state[:4] /= norm
         return state[:4].copy(), state[4:7].copy(), state[7:10].copy(), float(state[10])
 
+    def initial_state(self, target_rotation, mount):
+        """Return a bus at rest, off its mounting attitude by the declared misalignment.
+
+        Inputs: body-to-ECI matrix of the target and the ``mounting_frame`` of the bus.
+        """
+        return ChaserAttitudeInitialState(
+            (
+                Rotation.from_matrix(target_rotation @ mount)
+                * Rotation.from_rotvec(
+                    self.options.initial_misalignment_rotvec_rad.copy()
+                )
+            ).as_quat(),
+            np.zeros(3),
+        )
+
+    def feedback(self, target, measured, mount, inertia):
+        """Return the nozzle allocation that turns one bus toward its mounting attitude.
+
+        Inputs:
+            target: observed body-to-ECI matrix, body rate (rad/s) and body angular
+                acceleration (rad/s^2) of the target.
+            measured: mapping with the observed ``quaternion_body_to_eci`` and
+                ``angular_velocity_body_rad_s`` of the bus.
+            mount: ``mounting_frame`` of the bus.
+            inertia: bus inertia (kg m^2) that the controller assumes.
+        Outputs: the dict of ``ChaserAttitudeActuators.allocate``. Raises ValueError for
+        a zero or nonfinite observation.
+        """
+        observed_target, observed_rate, observed_acceleration = target
+        quaternion = finite_vector(
+            measured["quaternion_body_to_eci"], "Observed bus quaternion", 4
+        )
+        if np.linalg.norm(quaternion) == 0:
+            raise ValueError("Observed bus quaternion cannot be zero")
+        omega = finite_vector(
+            measured["angular_velocity_body_rad_s"],
+            "Observed bus angular velocity",
+            3,
+        )
+        actual = _rotation(quaternion)
+        desired = observed_target @ mount
+        transport = actual.T @ desired
+        desired_rate = mount.T @ observed_rate
+        desired_acceleration = mount.T @ observed_acceleration
+        difference = desired.T @ actual - actual.T @ desired
+        attitude_error = 0.5 * np.array(
+            [difference[2, 1], difference[0, 2], difference[1, 0]]
+        )
+        transported_rate = transport @ desired_rate
+        rate_error = omega - transported_rate
+        acceleration = (
+            -(self.options.natural_frequency_rad_s**2) * attitude_error
+            - 2
+            * self.options.damping_ratio
+            * self.options.natural_frequency_rad_s
+            * rate_error
+            - np.cross(omega, transported_rate)
+            + transport @ desired_acceleration
+        )
+        requested = inertia @ acceleration + np.cross(omega, inertia @ omega)
+        return self.actuators.allocate(requested)
+
     def track(
         self,
         approach,
@@ -604,6 +666,28 @@ class ChaserAttitudeTracker:
             # The synthetic sensors sit on their bound, so rounding is allowed for.
             "passed": all(
                 observed[name] <= declared[name] * (1 + 1e-9) for name in declared
+            ),
+        }
+
+    @staticmethod
+    def _flight_difference(approach, key, quaternion, rate):
+        """Compare the end of a replay with the bus attitude flown in the approach.
+
+        Inputs: end ``quaternion`` and body ``rate`` (rad/s) of the replayed bus ``key``.
+        Outputs: the angle (rad) and the rate difference (rad/s) to the attitude that
+        turned the simulated thrust, or None when the approach flew no bus attitude.
+        """
+        flight = (approach.metadata.get("thrust_pointing") or {}).get("flight")
+        if flight is None:
+            return None
+        flown = flight["final_states"][key]
+        turn = Rotation.from_quat(flown["quaternion_body_to_eci"]).inv()
+        return {
+            "orientation_rad": float(
+                (turn * Rotation.from_quat(quaternion)).magnitude()
+            ),
+            "rate_rad_s": float(
+                np.linalg.norm(rate - flown["angular_velocity_body_rad_s"])
             ),
         }
 
@@ -747,15 +831,7 @@ class ChaserAttitudeTracker:
             )
             fuel[key] = initial_fuel[key] = prop.fuel_kg - debit
             if initial_states is None:
-                initial = ChaserAttitudeInitialState(
-                    (
-                        Rotation.from_matrix(rotations[0] @ mounts[key])
-                        * Rotation.from_rotvec(
-                            self.options.initial_misalignment_rotvec_rad.copy()
-                        )
-                    ).as_quat(),
-                    np.zeros(3),
-                )
+                initial = self.initial_state(rotations[0], mounts[key])
             else:
                 initial = initial_states[key]
                 if not isinstance(initial, ChaserAttitudeInitialState):
@@ -848,40 +924,12 @@ class ChaserAttitudeTracker:
             )
             for key in ids:
                 measured = observation["chasers"][key]
-                quaternion = finite_vector(
-                    measured["quaternion_body_to_eci"], "Observed bus quaternion", 4
+                allocation = allocations[key] = self.feedback(
+                    (observed_target, observed_rate, observed_acceleration),
+                    measured,
+                    mounts[key],
+                    inertias[key],
                 )
-                if np.linalg.norm(quaternion) == 0:
-                    raise ValueError("Observed bus quaternion cannot be zero")
-                omega = finite_vector(
-                    measured["angular_velocity_body_rad_s"],
-                    "Observed bus angular velocity",
-                    3,
-                )
-                actual = _rotation(quaternion)
-                desired = observed_target @ mounts[key]
-                transport = actual.T @ desired
-                desired_rate = mounts[key].T @ observed_rate
-                desired_acceleration = mounts[key].T @ observed_acceleration
-                difference = desired.T @ actual - actual.T @ desired
-                attitude_error = 0.5 * np.array(
-                    [difference[2, 1], difference[0, 2], difference[1, 0]]
-                )
-                transported_rate = transport @ desired_rate
-                rate_error = omega - transported_rate
-                acceleration = (
-                    -(self.options.natural_frequency_rad_s**2) * attitude_error
-                    - 2
-                    * self.options.damping_ratio
-                    * self.options.natural_frequency_rad_s
-                    * rate_error
-                    - np.cross(omega, transported_rate)
-                    + transport @ desired_acceleration
-                )
-                requested = inertias[key] @ acceleration + np.cross(
-                    omega, inertias[key] @ omega
-                )
-                allocation = allocations[key] = self.actuators.allocate(requested)
                 used = allocation["fuel_flow_kg_s"] * hold
                 if used > fuel[key] + 1e-14:
                     message = f"{key}: insufficient_attitude_propellant"
@@ -956,6 +1004,9 @@ class ChaserAttitudeTracker:
             bus_audit[key] = {
                 "passed": passed,
                 "pointing": pointing,
+                "difference_from_flight": self._flight_difference(
+                    approach, key, q, omega
+                ),
                 "final_orientation_error_rad": history["orientation_error_rad"][-1],
                 "final_spin_error_rad_s": history["spin_error_rad_s"][-1],
                 "initial_orientation_error_rad": history["orientation_error_rad"][0],

@@ -83,8 +83,8 @@ class NonlinearCompletion:
             target_mass_kg=self.design.target_mass_kg,
             chasers=chasers,
         )
-        attitude_observer = PastNavigationAttitudeObserver(
-            approach, model=model, clock=clock
+        attitude_observer = PastNavigationAttitudeObserver.from_approach(
+            approach, clock=clock
         )
         contact_observer = BiasedContactObserver()
         result = stages.complete(
