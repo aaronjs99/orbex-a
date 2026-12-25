@@ -99,8 +99,9 @@ median is not enough to establish the complete physical deadline.
 A faster optimizer alone cannot meet the deadline. In the central mission of 2026-12-24
 one IPOPT solve took 0.77 s in the median and 2.7 s at most, with eight solves running
 at the same time. The execution part alone took at least 3.3 s in every update, for
-about 0.96 s of flight. So the package adds no second optimizer for speed; the proofs
-are what would have to become faster.
+about 0.96 s of flight. The [CasADi backend](nonlinear-solver.md#backends) solves the same
+program several times faster and shortens a study, but the deadline stays out of reach
+until the proofs become faster as well.
 
 Each update also records how long the stored fallback plan still covers when the update
 starts. In the central mission of 2026-12-24 that time was longer than the wall time of
