@@ -14,7 +14,7 @@ it after an interruption. It also indexes and compares the recorded runs. See
 | `catalog.py` | Reads the manifests and results of recorded runs into one entry each: status, host, solver versions, update times, deadline misses and fallback coverage. | `common`, `evidence` | `batch`, `cli` |
 | `coasts.py` | Certifies drag identification on the arcs between the disposal burns of a saved mission. | `estimation/membership`, `proofs`, `numpy` | `cli` |
 | `execution.py` | Runs the approach of one arm and then the stages after it, saves snapshots in about 5% of the run time and one after the last update, and records a failure together with the approach flown so far. | `common`, `estimation/navigation`, `evidence`, `evidence/records`, `metrics`, `mission`, +8 more | `api` |
-| `metrics.py` | Metrics of one arm: status, safety, tubes, effort, fuel, the main numbers of detumbling and disposal, and every refusal, also when the arm failed. | `common`, `evidence/records`, `numpy` | `execution` |
+| `metrics.py` | Metrics of one arm: status, safety, tubes, effort, sensor gaps, fuel, the main numbers of detumbling and disposal, and every refusal, also when the arm failed. | `common`, `evidence/records`, `numpy` | `execution` |
 | `records.py` | Writes JSON records atomically, and publishes progress only after the proof archive is flushed to disk. | `evidence`, `numpy` | `execution` |
 | `request.py` | Inputs of one arm and the options that a case changes, checked before any numerical module is loaded. | `common` | `api`, `execution` |
 | `table.py` | Puts the main numbers of several recorded runs side by side in one Markdown table. | none | `cli` |

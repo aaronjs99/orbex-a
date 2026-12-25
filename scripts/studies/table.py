@@ -82,6 +82,7 @@ class RunTable:
         errors = [row["final_position_error_m"] for row in metrics["tracking"].values()]
         fuel = (metrics["fuel_bound"] or {}).get("translation_fuel_debit_kg") or {}
         eccentricity = metrics["set_width"].get("eccentricity") or {}
+        gaps = metrics.get("visibility_gaps")
         return {
             "Updates of the approach": (metrics.get("updates"), "d", ""),
             "Flight time of the approach": (
@@ -111,6 +112,13 @@ class RunTable:
                 eccentricity.get("final"),
                 ".2e",
                 "",
+            ),
+            "Longest time without the target in view": (
+                None
+                if gaps is None
+                else max((gap["longest_s"] for gap in gaps.values()), default=0.0),
+                ".1f",
+                " s",
             ),
             "Largest translation fuel bound": (
                 max(fuel.values(), default=None),
