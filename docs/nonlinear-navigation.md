@@ -104,7 +104,8 @@ the bus tracks it.
 Declare it with `sensor_visibility` in the study options. Without it every
 in-range sample is visible and the run is unchanged. With it, the run metadata
 records the declaration, each chaser's outage intervals and those of the target
-pose under `sensor_visibility`.
+pose under `sensor_visibility`. `study-metrics.json` gives the number, total and longest
+duration of these gaps under `visibility_gaps`.
 
 The recorded closed central mission shows which camera is enough. The gate was evaluated
 afterwards at its 871 recorded update times, with occlusion included and one visible

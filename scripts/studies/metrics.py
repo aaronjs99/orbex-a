@@ -202,6 +202,29 @@ class ApproachHistoryMetrics:
                 }
         return tracking
 
+    def visibility_gaps(self):
+        """Return the times without a view of the target, or None if not declared.
+
+        Outputs: for each chaser, and for the shared target pose under
+        ``target_pose``, the number, total and longest duration (s) of its gaps. A gap
+        that is still open ends with the last recorded time of the approach.
+        """
+        metadata = self.approach.metadata
+        record = metadata.get("sensor_visibility")
+        if record is None:
+            return None
+        gaps = {
+            key: [end - start for start, end in intervals]
+            for key, intervals in record["outages"]["closed_s"].items()
+        }
+        for key, start in record["outages"]["open_since_s"].items():
+            end = metadata["elapsed_time_seconds"][-1]
+            gaps.setdefault(key, []).append(max(end - start, 0.0))
+        return {
+            key: {"count": len(row), "total_s": sum(row), "longest_s": max(row)}
+            for key, row in gaps.items()
+        }
+
     def command_sources(self):
         """Count the recorded fleet holds by the source of their command."""
         from orbexa.evidence.records.archive import HOLD_INDEX_SCHEMA
@@ -427,6 +450,7 @@ class StudyMetricsCollector:
             "effort": {},
             "effort_equity": None,
             "tracking": {},
+            "visibility_gaps": None,
             "fuel_bound": None,
             "fuel_equity": None,
             "command_source_counts": {},
@@ -508,6 +532,7 @@ class StudyMetricsCollector:
                 "scope": "Sharing of the per-chaser applied squared-input integral",
             },
             "tracking": history.tracking(),
+            "visibility_gaps": history.visibility_gaps(),
             "command_source_counts": history.command_sources(),
         }
 
