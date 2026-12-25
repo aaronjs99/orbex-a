@@ -2,10 +2,10 @@
 
 The central study case is recorded as a complete sensed nonlinear mission, from the 300 m
 payload release through all eight attachments, detumbling and disposal to the descending
-120 km crossing. It completed twice in simulation: on 2026-12-24, and on 2026-12-25 with
-thrust that turns with the buses. This is not a statement about other cases, real-time
-operation or hardware. The main open items are the online deadline and the held-out
-cases. The [Mission Studio](https://orbex-a.aaronjs.me/studio/) keeps
+120 km crossing. It completed three times in simulation: on 2026-12-24, and twice on
+2026-12-25 with thrust that turns with the buses, the second time with a declared camera.
+This is not a statement about other cases, real-time operation or hardware. The main open
+items are the online deadline and the held-out cases. The [Mission Studio](https://orbex-a.aaronjs.me/studio/) keeps
 recorded outcomes separate from explanatory figures.
 
 ## Obligation ledger
@@ -25,7 +25,7 @@ is about the central cases of two other spacecraft.
 | L5 | Coupled attitude and thrust | Demonstrated | A proved bound charges the thrust direction error of a turning bus in every hold. The central case completed a mission in which the simulated thrust turned with the simulated buses. The fuel of the attitude control before contact is a simulated value, at most 0.0032 kg per chaser, not a proved bound | The error of the delivered body-frame force is enclosed and charged at admission | [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus), [record](claims.md#record-of-the-central-mission) |
 | L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,864 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
 | L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. With a new plan only every 12.5 s the stored fallback plan kept every hold safe in two trials, but near the target the fleet moved away | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations) |
-| L8 | Sensor visibility | Open | The central approach arrived with the occlusion check on; no sample was hidden and no field of view was declared. Gaps up to 4 s were flown on a 40-update prefix | The central case completes with visibility on | [navigation](nonlinear-navigation.md) |
+| L8 | Sensor visibility | Demonstrated | The central case completed a mission with a 30 deg camera fixed to each bus and occlusion checked. No sample was hidden, so the mission holds no gap. Gaps up to 4 s were flown on a 40-update prefix only | The central case completes with visibility on | [navigation](nonlinear-navigation.md#sensor-visibility), [record](claims.md#the-same-mission-with-a-declared-camera) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Open | Development comparisons of 22 updates only. Three held-out cases are declared in `config/heldout-study.json`; none has run | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
 | L11 | Other spacecraft | Demonstrated | A synthetic satellite with two chasers completed two missions and a synthetic upper stage with three chasers completed one, each from the release to the whole-set crossing | Both complete a mission, or the cause that stops them is recorded | [satellite](claims.md#mission-of-another-spacecraft), [upper stage](claims.md#mission-of-an-upper-stage) |

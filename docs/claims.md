@@ -50,6 +50,28 @@ the crossing is 79.5 km, so the run reports the perigee target of 80 km as achie
 attitude control used at most 0.0032 kg of fuel per chaser before contact. That is a
 simulated value, not a proved bound.
 
+### The same mission with a declared camera
+
+Study `nonlinear-envisat-2026-12-25-v17-camera` has the same inputs and adds one option,
+`sensor_visibility` with `minimum_visible_fiducials` 1, `field_of_view_half_angle_rad`
+0.5236 and `boresight` `docking-axis`: a 30 deg camera fixed to the bus. The view of the
+target can also be blocked by its own components. The mission completed on 2026-12-25 from
+the same commit, in one run without a resumption.
+
+| File | SHA-256 |
+|---|---|
+| `study-manifest.json` | `0bedc77de5d2bc924d1a07fb8214f46a80c126ab86cf3980dcbf0560c1d3163e` |
+| `source-manifest.json` | `abed86fa9f8770d2181c5f7743267163e6f308c51d239530b8014f7bf9c27ed0` |
+| `study-metrics.json` | `687a260af4d0e2eb4976ef32106f9bdc6b0b922b8757d90429c97976a231e110` |
+| `nonlinear-certificates.jsonl.zst` | `3b338f4a6db690d770de5213d5a10530e81f65adbd9e8516ea9586445e64cf21` |
+| `approach/mission_data.json` | `461e89ff4585d8b4c735724601d011d632ca70791bae75bb9e10c8d6fce52b5a` |
+| `completion/lifecycle_data.json` | `c6134d0cb393ca04ea7d63f9cf858a5a165753b7f7e47f4b7159825e2ded2157` |
+| `completion/complete_mission.json` | `30d33368752ae1cfc8158cb76d75ce8a1f92575b4d59813103bf7dde78b70374` |
+
+No chaser lost the target at any sample, so the record holds no gap. The motion is that of
+the mission without the camera: the two proof archives are equal, byte for byte. This also
+shows that a second run of the same case repeats the first one exactly on this computer.
+
 ### The earlier version
 
 Study `nonlinear-envisat-2026-12-24-v14` flew the same case on 2026-12-24 with thrust that
@@ -111,6 +133,7 @@ All figures were rendered from the record of study v17 on 2026-12-25. The comman
 | L5 | The simulated thrust turns with the simulated buses. Every hold charges the bound on the direction error, and no bus breaks a limit of that bound. | `chaser_attitude.json`: `audit` | none |
 | L6 | One record covers 17,864 s from the release to the whole-set crossing of 120 km. | `complete_mission.json`: `result` | `lifecycle/` |
 | L7 | Every update is late: 8.3 s in the median for about 0.96 s of flight. From the second update on, the stored plan covers more time than the update takes. | `orbexa-results show RUN` | `nonlinear_execution_timeline.png` |
+| L8 | With a 30 deg camera fixed to each bus, no chaser loses sight of the target at any sample of the approach. | `approach/mission_data.json` of the camera mission: `sensor_visibility.outages` | none |
 
 ## Mission of another spacecraft
 
