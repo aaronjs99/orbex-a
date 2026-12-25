@@ -63,6 +63,39 @@ record needs 6.4 GB of memory to read, and that computer ran out of memory.
 | L6 | One record covers 17,856 s from the release to the whole-set crossing of 120 km. | `complete_mission.json`: `result` | `lifecycle/` |
 | L7 | Every update is late: 11.5 s in the median for about 0.96 s of flight. From the second update on, the stored plan covers more time than the update takes. | `orbexa-results show RUN` | `nonlinear_execution_timeline.png` |
 
+## Mission of another spacecraft
+
+A synthetic 1,340 kg satellite with two chasers completed its mission on 2026-12-25, in
+one run without a resumption. It is a development case. `config/observer.yaml`,
+`config/spacecraft/observer.json` and `config/observer-study.json` are its exact inputs.
+The source is commit `c5a8970`.
+
+| File | SHA-256 |
+|---|---|
+| `study-manifest.json` | `dd21275d5ceed15d1b18b2f6cac33a24f9bbce1a3cb45a2db1a9d72de90cedaf` |
+| `source-manifest.json` | `71c59102e1a6ed2124919448aa612501ed8aeed54b3855d4cab72c50a82eaa99` |
+| `nonlinear-certificates.jsonl.zst` | `4f0ee0405eed0da8ee31df82bbbc18e5a799e0cee8d16f18764d448911f5d02d` |
+| `approach/mission_data.json` | `311576866be75f855847ae87909e31421adbd64778bfb6e826d779e75ff9ac15` |
+| `completion/lifecycle_data.json` | `4811757e94fcc9f9338883efef9cf4cc614a6294ada5cb11573a2317236d80bb` |
+| `completion/complete_mission.json` | `c2fd18673cf14a7e87003fe174bf4abab016448183e46ba7e9b5ef8923639fb7` |
+
+| Quantity | Value |
+|---|---|
+| Updates until arrival | 684 |
+| Flight time of the approach | 657.7 s |
+| Updates that flew the stored plan | 1 (the first) |
+| Smallest sampled clearance to the target | 0.296 m |
+| Smallest sampled spacing | 1.525 m |
+| Detumbling, from 0.042 rad/s to a proved dwell below 2e-5 rad/s | 559 s |
+| Burn | 87.8 N requested, 3,932 s, 207 m/s |
+| Fuel used in disposal | 114.1 kg of 199.4 kg |
+| Largest pad load | 0.74 of the declared capacity |
+| Flight time from release to the end | 17,652 s |
+
+The descending crossing of 120 km is proved for the whole state set. The burn ended at a
+perigee altitude of 80 km, and the perigee at the end of the record is 83.8 km, so the run
+reports the perigee target as not achieved. Every update was late, as in the central case.
+
 ## Bounded results
 
 These are limits, and the paper should state them as findings.
@@ -90,5 +123,5 @@ These are limits, and the paper should state them as findings.
 
 The development comparison v6 and the results in the [history](history.md) are not supported by
 a record that this page can name. The paper should not use them as evidence for the current
-mission. The benefit of adaptation (L10), other spacecraft (L11) and robustness (L12) have no
-record yet.
+mission. The benefit of adaptation (L10) and robustness (L12) have no record yet. For other
+spacecraft (L11), only the two-chaser satellite above has one.

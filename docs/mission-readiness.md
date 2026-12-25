@@ -27,7 +27,7 @@ means neither. Every closed state below holds for the central study case only.
 | L8 | Sensor visibility | Open | The central approach arrived with the occlusion check on; no sample was hidden and no field of view was declared. Gaps up to 4 s were flown on a 40-update prefix | The central case completes with visibility on | [navigation](nonlinear-navigation.md) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Open | Development comparisons of 22 updates only | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
-| L11 | Other spacecraft | Open | A synthetic satellite with two chasers completed its approach; an upper stage with three chasers stalled 2 to 3 m from its patches | Both complete a mission, or the cause that stops them is recorded | issue 68 |
+| L11 | Other spacecraft | Open | A synthetic satellite with two chasers completed its mission in one run; an upper stage with three chasers completed detumbling in a test copy and has no complete mission | Both complete a mission, or the cause that stops them is recorded | issue 68 |
 | L12 | Robustness | Open | No held-out variation | A held-out sweep over spin, drag, sensing and actuator error | issue 69 |
 
 Flexible appendages, hardware qualification, atmospheric demise and regulatory approval
@@ -151,10 +151,13 @@ the exact fuel and effort ledgers. It did not rerun every interval differential 
 These cases informed development and are not held out.
 
 Two different synthetic spacecraft, with two and three chasers, have been flown in
-development runs. The first completed its approach. The second stalled 2 to 3 m from its
-patches, because its fallback search could not keep three chasers in one row apart. The
-[completion plan](superpowers/plans/2026-11-24-completion.md) records the causes. Their
-declarations are not part of this repository, and no complete mission is recorded.
+development runs. The first completed its mission in one run; [the claims](claims.md) give
+its record. The second stalled 2 to 3 m from its patches, because its fallback search could
+not keep three chasers in one row apart. With wider patches it arrived, and a copy of that
+run completed contact, lock and detumbling. The
+[completion plan](superpowers/plans/2026-11-24-completion.md) records the causes. The
+declaration of the satellite is in `config/`; that of the upper stage is not part of this
+repository.
 [Mission configuration](configuration.md) describes the geometry, hardware, sensing,
 deployment and completion inputs.
 

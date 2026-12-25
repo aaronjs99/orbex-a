@@ -14,6 +14,11 @@ replaces `target.docking_standoff` and `target.inertia`. Sensing and parameter p
 come from the study options, not from the YAML. A run copies its three input files to
 `inputs/` and saves the resolved study options in `study-manifest.json` before motion.
 
+`observer.yaml`, `observer-study.json` and `spacecraft/observer.json` declare the same
+mission for another target: a synthetic 1,340 kg satellite and two chasers. They are the
+exact input files of the run that [the claims](../docs/claims.md) record. Its study
+differs from the Envisat study only in its identity and in the spin limit after capture.
+
 The profile uses one payload cluster 300 m from the target, 1.8 m spacing and a
 fixed reference clock. Its bandwidth of 1000/rad is the initial value of the
 dynamic arms and the constant value of the fixed arms. The terminal COM position
@@ -60,6 +65,8 @@ It does not establish arrival for every target.
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
 | `envisat.yaml` | Orbital constants, MPC cost and constraints, native GEKKO/IPOPT settings and the execution grid. | `models/configuration` loads it | `run.py`, `serve.py`, `orbexa-run-nonlinear`, `orbexa-serve-studio`, `orbexa-identifiability` |
+| `observer.yaml` | The orbit and controller settings for a small synthetic satellite with two chasers. | `models/configuration` loads it | `run.py` with `--config` |
+| `observer-study.json` | The study profile for that satellite. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `nonlinear-study.json` | The prospective study profile: explicit options and the independently selected truth and noise cases. | `studies/request.py` validates it for a run | `run.py`, `orbexa-run-nonlinear`, `orbexa-identifiability` |
-| `spacecraft/` | The complete target geometry JSON: components, attachment patches, mass and inertia. | `models/geometry` | `run.py`, `serve.py`, `mission/lifecycle/configuration` |
+| `spacecraft/` | The complete target geometry JSON files: components, attachment patches, mass and inertia. | `models/geometry` | `run.py`, `serve.py`, `mission/lifecycle/configuration` |
 

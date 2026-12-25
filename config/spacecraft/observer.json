@@ -1,0 +1,375 @@
+{
+  "schema": "orbexa.spacecraft-mission.v1",
+  "description": "Small observation satellite. Synthetic target with 2 attachment areas; the chaser hardware is the default one and the gains fit the inertia of the captured assembly.",
+  "geometry": {
+    "schema": "orbexa.spacecraft-geometry.v1",
+    "geometry_id": "synthetic-observer-v1",
+    "frame": "target_body_COM",
+    "components": [
+      {
+        "id": "bus",
+        "center_m": [
+          -0.013433,
+          0.0,
+          0.06791
+        ],
+        "half_extents_m": [
+          1.2,
+          0.9,
+          0.9
+        ],
+        "rotation_component_to_body": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "uncertainty_m": 0.02,
+        "role": "bus",
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "dimension_status": "Synthetic design value; no real spacecraft",
+          "placement_status": "Synthetic fixed deployed pose",
+          "uncertainty_status": "Declared study radius"
+        }
+      },
+      {
+        "id": "wing_left",
+        "center_m": [
+          -0.013433,
+          3.1,
+          -0.13209
+        ],
+        "half_extents_m": [
+          0.6,
+          1.8,
+          0.03
+        ],
+        "rotation_component_to_body": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "uncertainty_m": 0.02,
+        "role": "solar_array",
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "dimension_status": "Synthetic design value; no real spacecraft",
+          "placement_status": "Synthetic fixed deployed pose",
+          "uncertainty_status": "Declared study radius"
+        }
+      },
+      {
+        "id": "wing_right",
+        "center_m": [
+          -0.013433,
+          -3.1,
+          -0.13209
+        ],
+        "half_extents_m": [
+          0.6,
+          1.8,
+          0.03
+        ],
+        "rotation_component_to_body": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "uncertainty_m": 0.02,
+        "role": "solar_array",
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "dimension_status": "Synthetic design value; no real spacecraft",
+          "placement_status": "Synthetic fixed deployed pose",
+          "uncertainty_status": "Declared study radius"
+        }
+      },
+      {
+        "id": "yoke_left",
+        "center_m": [
+          -0.013433,
+          1.1,
+          -0.13209
+        ],
+        "half_extents_m": [
+          0.08,
+          0.2,
+          0.08
+        ],
+        "rotation_component_to_body": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "uncertainty_m": 0.02,
+        "role": "deployment_structure",
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "dimension_status": "Synthetic design value; no real spacecraft",
+          "placement_status": "Synthetic fixed deployed pose",
+          "uncertainty_status": "Declared study radius"
+        }
+      },
+      {
+        "id": "yoke_right",
+        "center_m": [
+          -0.013433,
+          -1.1,
+          -0.13209
+        ],
+        "half_extents_m": [
+          0.08,
+          0.2,
+          0.08
+        ],
+        "rotation_component_to_body": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "uncertainty_m": 0.02,
+        "role": "deployment_structure",
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "dimension_status": "Synthetic design value; no real spacecraft",
+          "placement_status": "Synthetic fixed deployed pose",
+          "uncertainty_status": "Declared study radius"
+        }
+      },
+      {
+        "id": "camera",
+        "center_m": [
+          0.286567,
+          0.0,
+          -1.18209
+        ],
+        "half_extents_m": [
+          0.35,
+          0.35,
+          0.35
+        ],
+        "rotation_component_to_body": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "uncertainty_m": 0.02,
+        "role": "instrument_envelope",
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "dimension_status": "Synthetic design value; no real spacecraft",
+          "placement_status": "Synthetic fixed deployed pose",
+          "uncertainty_status": "Declared study radius"
+        }
+      }
+    ],
+    "attachment_patches": [
+      {
+        "id": "top_01",
+        "component_id": "bus",
+        "point_body_m": [
+          -0.813433,
+          0.0,
+          0.96791
+        ],
+        "normal_body": [
+          0,
+          0,
+          1
+        ],
+        "tangent_u_body": [
+          1,
+          0,
+          0
+        ],
+        "tangent_v_body": [
+          0,
+          1,
+          0
+        ],
+        "half_extents_m": [
+          0.22,
+          0.2
+        ],
+        "margin_m": 0.03,
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "status": "Synthetic attachment area on the upper bus face",
+          "structural_load_qualification": "Not established"
+        }
+      },
+      {
+        "id": "top_02",
+        "component_id": "bus",
+        "point_body_m": [
+          0.786567,
+          0.0,
+          0.96791
+        ],
+        "normal_body": [
+          0,
+          0,
+          1
+        ],
+        "tangent_u_body": [
+          1,
+          0,
+          0
+        ],
+        "tangent_v_body": [
+          0,
+          1,
+          0
+        ],
+        "half_extents_m": [
+          0.22,
+          0.2
+        ],
+        "margin_m": 0.03,
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "status": "Synthetic attachment area on the upper bus face",
+          "structural_load_qualification": "Not established"
+        }
+      }
+    ],
+    "metadata": {
+      "object": "Small observation satellite",
+      "fidelity": "Synthetic spacecraft of oriented boxes; it represents no real vehicle",
+      "mass_properties": {
+        "nominal_mass_kg": 1340.0,
+        "inertia_kg_m2": [
+          [
+            1504.246,
+            0.0,
+            21.278
+          ],
+          [
+            0.0,
+            1009.292,
+            0.0
+          ],
+          [
+            21.278,
+            0.0,
+            1679.013
+          ]
+        ],
+        "inertia_about": "center_of_mass",
+        "status": "Solid boxes of uniform density with the declared masses"
+      },
+      "sources": [
+        {
+          "id": "synthetic",
+          "kind": "declared",
+          "title": "Synthetic design of this project"
+        }
+      ]
+    }
+  },
+  "vehicle_design": {
+    "chaser": {
+      "dry_mass_kg": 30,
+      "fuel_kg": 100,
+      "body_radius_m": 0.55,
+      "gripper_offset_m": 0.8
+    },
+    "com_standoff_m": 0.85,
+    "arm_reach_m": 0.1,
+    "translation_force_n": 100,
+    "attitude_nozzle_force_n": 3,
+    "attitude_moment_arm_m": 0.4,
+    "specific_impulse_s": 300,
+    "detumbling_gain_nm_s": 31,
+    "pointing_attitude_gain_nm": 8,
+    "pointing_rate_gain_nm_s": 125
+  }
+}
