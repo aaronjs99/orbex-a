@@ -106,4 +106,26 @@ def load_declaration(path, selected):
         raise ValueError(
             "The explicit selected case must occur exactly once in the predeclared study"
         )
+    if any(not isinstance(case.get("options", {}), dict) for case in value["cases"]):
+        raise ValueError("The options of a case must name the study options it changes")
     return value
+
+
+def case_declaration(declaration, selected):
+    """Separate one declared case into its study options and its physical truth.
+
+    Inputs:
+        declaration: study returned by ``load_declaration``.
+        selected: case identifier in that study.
+    Outputs:
+        Tuple of two new dicts: the study options with the ``options`` of the case
+        written over them, and the case without its ``options``. A group of options,
+        such as ``sensor``, keeps the members that the case does not name.
+    """
+    case = dict(next(row for row in declaration["cases"] if row["case_id"] == selected))
+    options = dict(declaration["options"])
+    for name, value in case.pop("options", {}).items():
+        group = options.get(name)
+        merge = isinstance(group, dict) and isinstance(value, dict)
+        options[name] = group | value if merge else value
+    return options, case

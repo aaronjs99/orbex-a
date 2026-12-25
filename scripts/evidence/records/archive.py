@@ -159,18 +159,49 @@ class _ClosedZstdReader(io.RawIOBase):
         super().close()
 
 
-class _FilePrefix:
-    """Read no more than the first bytes of an open binary file."""
+class _RecordedEntries:
+    """Decode the complete lines in the first bytes of an unfinished Zstd archive.
 
-    def __init__(self, raw, length):
-        """Store the open file and the number of bytes (from its position) to read."""
-        self._raw, self._left = raw, length
+    ``stream_reader`` drops the text that the decoder still holds when the file ends
+    inside a frame. The decompression object returns all of it.
+    """
 
-    def read(self, size):
-        """Return up to size bytes, and an empty block after the last one."""
-        block = self._raw.read(min(size, self._left))
-        self._left -= len(block)
-        return block
+    _block_bytes = 64 * 1024
+
+    def __call__(self, path, length, maximum_entry_bytes):
+        """Yield each line that ends within the first ``length`` bytes of the file.
+
+        Inputs:
+            path: archive file; bytes after ``length`` are not read.
+            length: recorded length of the file (bytes).
+            maximum_entry_bytes: largest accepted line, including its line end.
+        Outputs:
+            Yields bytes that end with a line feed. Raises ValueError for damaged
+            compressed data or a longer line.
+        """
+        zstd = _zstandard()
+        decoder = zstd.ZstdDecompressor(
+            max_window_size=ZSTD_WINDOW_BYTES
+        ).decompressobj()
+        rest = b""
+        with Path(path).open("rb") as raw:
+            while block := raw.read(min(self._block_bytes, length)):
+                length -= len(block)
+                try:
+                    text = decoder.decompress(block)
+                except zstd.ZstdError as error:
+                    raise ValueError(
+                        "Interrupted nonlinear archive is damaged in its recorded entries"
+                    ) from error
+                *lines, rest = (rest + text).split(b"\n")
+                if any(len(line) >= maximum_entry_bytes for line in (*lines, rest)):
+                    raise ValueError(
+                        "Interrupted nonlinear archive has an entry above its byte budget"
+                    )
+                yield from (line + b"\n" for line in lines)
+
+
+_recorded_entries = _RecordedEntries()
 
 
 def _open_archive_binary(path):
@@ -378,34 +409,18 @@ class NonlinearProofArchive:
             ValueError if an entry is damaged, missing or out of order, or if the
             rolling identity of the copied entries differs from the recorded one.
         """
-        zstd = _zstandard()
-        with Path(source).open("rb") as raw:
-            stream = io.BufferedReader(
-                zstd.ZstdDecompressor(max_window_size=ZSTD_WINDOW_BYTES).stream_reader(
-                    _FilePrefix(raw, position["bytes"])
-                ),
-                buffer_size=1024 * 1024,
-            )
-            for sequence in range(position["entries"]):
-                try:
-                    line = stream.readline(self.maximum_entry_bytes + 1)
-                except zstd.ZstdError as error:
-                    raise ValueError(
-                        "Interrupted nonlinear archive is damaged in its recorded entries"
-                    ) from error
-                header = _ENTRY_HEADER.match(line)
-                if (
-                    header is None
-                    or int(header["sequence"]) != sequence
-                    or not line.endswith(b"\n")
-                ):
-                    raise ValueError(
-                        "Interrupted nonlinear archive does not hold its recorded entries"
-                    )
-                self.stream.write(line.rstrip(b"\r\n").decode("ascii"))
-                self.stream.write("\n")
-                self.stream.flush()
-                self._rolling.update(header["identity"])
+        lines = _recorded_entries(source, position["bytes"], self.maximum_entry_bytes)
+        for sequence in range(position["entries"]):
+            line = next(lines, b"")
+            header = _ENTRY_HEADER.match(line)
+            if header is None or int(header["sequence"]) != sequence:
+                raise ValueError(
+                    "Interrupted nonlinear archive does not hold its recorded entries"
+                )
+            self.stream.write(line.rstrip(b"\r\n").decode("ascii"))
+            self.stream.write("\n")
+            self.stream.flush()
+            self._rolling.update(header["identity"])
         self.entries = position["entries"]
         self.holds = position["completed_holds"]
         self.kinds = dict(position["event_kinds"])

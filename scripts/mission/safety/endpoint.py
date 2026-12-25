@@ -55,6 +55,7 @@ class ProspectiveFleetEndpoint:
     target_flow: TargetEphemerisCertificate
     observations: object
     contexts: object
+    actuator_error_abs: object
     acceleration_disturbance: IntervalBox
     plant_fingerprint: str
     target_model_fingerprint: str
@@ -70,6 +71,7 @@ class ProspectiveFleetEndpoint:
         target_flow,
         observations,
         contexts,
+        actuator_error_abs,
         model,
         clock,
         acceleration_disturbance=None,
@@ -77,6 +79,8 @@ class ProspectiveFleetEndpoint:
     ):
         """Build an endpoint using the identities of model and clock.
 
+        actuator_error_abs is the input error per axis (m/rad^2) that the fallback
+        plans cover.
         acceleration_disturbance defaults to the zero point box. Raises as __post_init__
         does, or if the clock domain does not contain [start_q, end_q].
         """
@@ -85,6 +89,7 @@ class ProspectiveFleetEndpoint:
             target_flow,
             observations,
             contexts,
+            actuator_error_abs,
             IntervalBox.point((0, 0, 0))
             if acceleration_disturbance is None
             else acceleration_disturbance,
@@ -103,11 +108,13 @@ class ProspectiveFleetEndpoint:
         target hold must be a proved same-model, same-clock ephemeris of positive width
         with a complete physical-time chain. Each flow must be proved, match its
         context, contain its observation and use the declared held-input request with a
-        half-width of at least 300 on every axis. Raises ValueError (TypeError for wrong
+        half-width of at least actuator_error_abs on every axis. Raises ValueError (TypeError for wrong
         types) on any mismatch.
         """
         for name in ("flows", "observations", "contexts"):
             object.__setattr__(self, name, _named(getattr(self, name), name))
+        bound = tuple(map(exact, self.actuator_error_abs))
+        object.__setattr__(self, "actuator_error_abs", bound)
         ids = tuple(key for key, _ in self.contexts)
         if not ids or any(
             set(dict(getattr(self, name))) != set(ids)
@@ -227,10 +234,11 @@ class ProspectiveFleetEndpoint:
                 raw.get("exact_lower", ()), raw.get("exact_upper", ())
             )
             if applied.dimension != 3 or any(
-                (hi - lo) / 2 < 300 for lo, hi in zip(applied.lower, applied.upper)
+                (hi - lo) / 2 < least
+                for lo, hi, least in zip(applied.lower, applied.upper, bound)
             ):
                 raise ValueError(
-                    "Prospective successors require full global +/-300 input uncertainty"
+                    "Prospective successors require the input uncertainty that the fallback plans cover"
                 )
             request = HeldInputRequest(
                 flow.initial_state,
@@ -303,7 +311,7 @@ class ProspectiveFleetEndpoint:
             "target_endpoint": self.target_flow.endpoint.as_dict(),
             "physical_time_endpoint": self.target_flow.physical_time_endpoint.as_dict(),
             "acceleration_disturbance": self.acceleration_disturbance.as_dict(),
-            "global_actuator_error_abs": ("300",) * 3,
+            "global_actuator_error_abs": tuple(map(str, self.actuator_error_abs)),
             "scope": "Prospective proved endpoint sets; no future sensor packet or navigation observation is asserted",
         }
         if self.fuel_budget is not None:

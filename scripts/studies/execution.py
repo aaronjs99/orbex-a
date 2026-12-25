@@ -26,7 +26,11 @@ from orbexa.evidence.source import (
 )
 from orbexa.studies.metrics import collect_study_metrics
 from orbexa.studies.records import StudyTelemetry, write_record
-from orbexa.studies.request import STUDY_SCHEMA, load_declaration
+from orbexa.studies.request import (
+    STUDY_SCHEMA,
+    case_declaration,
+    load_declaration,
+)
 
 
 class StudyArmExecution:
@@ -190,14 +194,19 @@ class StudyArmExecution:
         from orbexa.models.configuration.model import SimulationConfig
 
         self.declaration = load_declaration(self.study_path, self.case)
-        options_record = dict(self.declaration["options"])
+        options_record, _ = case_declaration(self.declaration, self.case)
         options_record.pop("scope", None)
         if "sensor" in options_record:
             sensor = dict(options_record["sensor"])
             sensor.pop("scope", None)
             options_record["sensor"] = StudySensorProfile(**sensor)
         self.options = NonlinearStudyOptions(**options_record)
-        cases = [IndependentTruthCase(**record) for record in self.declaration["cases"]]
+        cases = [
+            IndependentTruthCase(
+                **case_declaration(self.declaration, row["case_id"])[1]
+            )
+            for row in self.declaration["cases"]
+        ]
         self.selected_case = next(
             value for value in cases if value.case_id == self.case
         )

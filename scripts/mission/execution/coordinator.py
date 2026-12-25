@@ -547,6 +547,13 @@ class NonlinearDenseExecutor:
                 key: value.certificate.spec.context
                 for key, value in controllers.items()
             },
+            actuator_error_abs=map(
+                max,
+                *(
+                    value.certificate.spec.actuator_error_abs
+                    for value in controllers.values()
+                ),
+            ),
             acceleration_disturbance=self.runtime.acceleration_disturbance,
             model=self.model,
             clock=self.clock,

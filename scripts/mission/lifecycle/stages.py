@@ -5,7 +5,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import copy
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, is_dataclass
 from pathlib import Path
@@ -49,7 +48,8 @@ class MissionLifecycleResult:
         """Return the result as a dict with stage records, assembly history and units.
 
         The assembly history joins the attachment state with the detumbling and
-        deorbit records after their initial entries.
+        deorbit records after their initial entries. The dict shares its records with
+        the result, because a copy of an Envisat mission needs gigabytes of memory.
         """
         history = []
         if self.capture.state is not None:
@@ -65,13 +65,13 @@ class MissionLifecycleResult:
                 for record in self.detumbling.history[1:]
             )
         if self.deorbit is not None:
-            history.extend(copy.deepcopy(self.deorbit.history[1:]))
+            history.extend(self.deorbit.history[1:])
         return {
             "success": self.success,
             "message": self.message,
-            "approach": copy.deepcopy(self.approach),
-            "configuration": copy.deepcopy(self.configuration),
-            "failure": copy.deepcopy(self.failure),
+            "approach": self.approach,
+            "configuration": self.configuration,
+            "failure": self.failure,
             "attachment": self.capture.to_dict(),
             "detumbling": None
             if self.detumbling is None
@@ -233,7 +233,7 @@ class MissionLifecycle:
             return MissionLifecycleResult(
                 False,
                 message,
-                approach.to_dict(),
+                dict(vars(approach)),
                 attachment,
                 configuration=configuration,
                 failure=failure("attachment", error),
@@ -242,7 +242,7 @@ class MissionLifecycle:
             return MissionLifecycleResult(
                 False,
                 attachment.message,
-                approach.to_dict(),
+                dict(vars(approach)),
                 attachment,
                 configuration=configuration,
             )
@@ -250,7 +250,7 @@ class MissionLifecycle:
             return MissionLifecycleResult(
                 False,
                 "finite_contact_report_missing",
-                approach.to_dict(),
+                dict(vars(approach)),
                 attachment,
                 configuration=configuration,
             )
@@ -260,7 +260,7 @@ class MissionLifecycle:
             return MissionLifecycleResult(
                 False,
                 f"propulsion_setup_rejected: {type(error).__name__}: {error}",
-                approach.to_dict(),
+                dict(vars(approach)),
                 attachment,
                 configuration=configuration,
                 failure=failure("propulsion_setup", error),
@@ -288,7 +288,7 @@ class MissionLifecycle:
                 return MissionLifecycleResult(
                     False,
                     "detumbling_attachment_capacity_exceeded",
-                    approach.to_dict(),
+                    dict(vars(approach)),
                     attachment,
                     detumbling,
                     propulsion=propulsion,
@@ -303,7 +303,7 @@ class MissionLifecycle:
             return MissionLifecycleResult(
                 False,
                 f"detumbling_{cause}: {type(error).__name__}: {error}",
-                approach.to_dict(),
+                dict(vars(approach)),
                 attachment,
                 detumbling,
                 propulsion=propulsion,
@@ -314,7 +314,7 @@ class MissionLifecycle:
             return MissionLifecycleResult(
                 False,
                 detumbling.message,
-                approach.to_dict(),
+                dict(vars(approach)),
                 attachment,
                 detumbling,
                 propulsion=propulsion,
@@ -340,7 +340,7 @@ class MissionLifecycle:
                 return MissionLifecycleResult(
                     False,
                     "deorbit_attachment_capacity_exceeded",
-                    approach.to_dict(),
+                    dict(vars(approach)),
                     attachment,
                     detumbling,
                     deorbit,
@@ -356,7 +356,7 @@ class MissionLifecycle:
             return MissionLifecycleResult(
                 False,
                 f"deorbit_{cause}: {type(error).__name__}: {error}",
-                approach.to_dict(),
+                dict(vars(approach)),
                 attachment,
                 detumbling,
                 deorbit,
@@ -367,7 +367,7 @@ class MissionLifecycle:
         return MissionLifecycleResult(
             deorbit.success,
             deorbit.message,
-            approach.to_dict(),
+            dict(vars(approach)),
             attachment,
             detumbling,
             deorbit,

@@ -107,6 +107,21 @@ memory also stops a run without a result once it has a snapshot, so it can be
 resumed when there is room. Before the first snapshot, such a failure is the
 run's result.
 
+To run many arms, use the installed command `orbexa-run-batch`. It takes the arms of a
+study in their declared order and keeps `--jobs` of them running:
+
+```bash
+orbexa-run-batch --config config/envisat.yaml --spacecraft config/spacecraft/envisat.json --study config/heldout-study.json --jobs 2
+```
+
+Every arm writes to `data/nonlinear/<study id>/<case>/<adaptation>-<bandwidth>/`, with
+its printed output in the `.log` file beside it. Start the same command again after an
+interruption: it leaves every arm with a result alone, resumes the interrupted ones and
+starts the rest. `--cases` and `--arms` select a part of the study, for example to share
+it between computers. New arms use the source of the checkout, so do not change the
+checkout before all arms have started. An Envisat mission needs up to about 4.5 GB of
+memory near its end.
+
 Before motion, each new run copies its Python source to `runtime/` and its three
 input files to `inputs/`, and records their hashes in `source-manifest.json`. It
 also writes the resolved study declaration to `study-manifest.json`. A resumed run

@@ -62,6 +62,8 @@ class NonlinearStudyOptions:
     actuator_gain_error: float = 0.001
     actuator_axis_error_rad: float = 0.001
     actuator_bias_m_per_rad2: float = 0.2
+    # Largest input error per axis that every fallback plan covers.
+    fallback_actuator_error_m_per_rad2: float = 300.0
     # None charges no thrust direction error from the attitude of the bus.
     thrust_pointing: ThrustPointingBound | None = None
     maximum_updates: int = 1200
@@ -332,6 +334,8 @@ class NonlinearStudyOptions:
             result.pop("near_target_radius_m")
         if self.planning_period_updates == 1:
             result.pop("planning_period_updates")
+        if self.fallback_actuator_error_m_per_rad2 == 300.0:
+            result.pop("fallback_actuator_error_m_per_rad2")
         # Old saved cohorts keep their exact declarations and identities.
         if self.membership_policy == "independent-holds-v1":
             for name in (

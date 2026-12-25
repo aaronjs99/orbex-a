@@ -1,0 +1,215 @@
+{
+  "schema": "orbexa.nonlinear-study.v1",
+  "study_id": "nonlinear-envisat-robustness-2026-12-25",
+  "options": {
+    "release_distance_m": 300.0,
+    "release_pitch_m": 1.8,
+    "carrier_transfer_duration_rad": 0.54,
+    "near_refuge_extra_holds": [
+      1536,
+      2048
+    ],
+    "nominal_spin_deg_s": 2.4,
+    "initial_position_radius_m": 0.005,
+    "initial_velocity_radius_m_s": 0.005,
+    "lambda_per_rad": 150.0,
+    "initial_bandwidth_per_rad": 1000.0,
+    "bandwidth_bounds_per_rad": [
+      160.0,
+      1200.0
+    ],
+    "bandwidth_rate_per_rad2": 6000.0,
+    "precontact_position_tolerance_m": 0.04,
+    "precontact_velocity_tolerance_m_per_rad": 9.0,
+    "observation_position_floor_m": 0.0015,
+    "observation_velocity_floor_m_per_rad": 0.5,
+    "nominal_position_transfer_budget_m": 1e-09,
+    "nominal_velocity_transfer_budget_m_per_rad": 1e-08,
+    "sliding_peak_padding_m_per_rad": 1e-06,
+    "position_peak_padding_m": 1e-07,
+    "actuator_gain_error": 0.001,
+    "actuator_axis_error_rad": 0.001,
+    "actuator_bias_m_per_rad2": 0.2,
+    "maximum_updates": 1200,
+    "planning_workers": 8,
+    "initial_orbit_conditioning": "enabled",
+    "membership_policy": "linked-affine-window-v1",
+    "membership_window_holds": 8,
+    "membership_max_nuisance_cells": 2,
+    "membership_max_flow_evaluations_per_candidate": 256,
+    "rendezvous_horizon_steps": 8,
+    "docking_horizon_steps": 6,
+    "terminal_activation_distance_m": 0.02,
+    "initial_target_orientation_error": 0.02,
+    "target_rate_bound_rad_s": 0.08,
+    "target_acceleration_bound_rad_s2": 0.0005,
+    "controller_parameter_prior": {
+      "eccentricity": [
+        0.0003,
+        0.0017
+      ],
+      "alpha": [
+        8e-10,
+        4e-09
+      ],
+      "beta": [
+        1.8e-09,
+        9e-09
+      ]
+    },
+    "target_sigma_prior_m2_kg": [
+      0.008,
+      0.04
+    ],
+    "chaser_sigma_prior_m2_kg": [
+      0.018,
+      0.09
+    ],
+    "fallback_fuel_reserve_kg": 10.0,
+    "sensor": {
+      "range_noise_m": 0.0005,
+      "range_noise_relative": 2e-05,
+      "bearing_component_noise": 3e-05,
+      "range_bias_m": 0.0005,
+      "target_rotation_operator_error": 0.001,
+      "target_rate_error_rad_s": 0.0001,
+      "max_latency_s": 0.05,
+      "dropout_probability": 0.0,
+      "acquisition_period_s": 0.05,
+      "randomness_policy": "physical-slot-keyed-v1",
+      "acquisition_epoch_s": 0.0,
+      "noise_time_quantum_s": 1e-09,
+      "minimum_range_m": 0.01,
+      "maximum_range_m": 1000.0,
+      "gnss_position_error_m": 1.0,
+      "gnss_velocity_error_m_s": 0.005,
+      "dropout_bursts_s": [],
+      "seed": 0,
+      "declaration": "Illustrative processed COM range/bearing and target-pose study products; no device qualification",
+      "scope": "Processed synthetic products; no raw image/point-cloud or feature-association claim"
+    },
+    "scope": "Prospective bounded synthetic model, sensor products and vehicle study; no flight qualification",
+    "near_feedback_subdivisions": 4,
+    "completion": {
+      "deorbit": {
+        "control_step_s": 2.0,
+        "max_burn_s": 21600.0,
+        "burn_window_half_angle_rad": 0.8,
+        "entry_interface_altitude_m": 120000.0,
+        "coast_sample_step_s": 30.0,
+        "target_perigee_altitude_m": 80000.0,
+        "max_coast_orbits": 2.0
+      },
+      "detumbling": {
+        "dwell_s": 30.0,
+        "max_duration_s": 1200.0,
+        "control_step_s": 1.0,
+        "rate_tolerance_rad_s": 1e-05
+      },
+      "contact": {
+        "max_duration_s": 60.0,
+        "lock_duration_s": 0.25,
+        "max_step_s": 0.005
+      }
+    }
+  },
+  "cases": [
+    {
+      "case_id": "reference",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.024,
+      "chaser_sigma_m2_kg": 0.054,
+      "target_spin_deg_s": 2.4,
+      "seed": 105449308
+    },
+    {
+      "case_id": "slow-spin",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.024,
+      "chaser_sigma_m2_kg": 0.054,
+      "target_spin_deg_s": 1.987,
+      "seed": 74311041
+    },
+    {
+      "case_id": "fast-spin",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.024,
+      "chaser_sigma_m2_kg": 0.054,
+      "target_spin_deg_s": 2.813,
+      "seed": 1708170427
+    },
+    {
+      "case_id": "low-drag",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.0096,
+      "chaser_sigma_m2_kg": 0.0216,
+      "target_spin_deg_s": 2.4,
+      "seed": 1052789480
+    },
+    {
+      "case_id": "high-drag",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.0384,
+      "chaser_sigma_m2_kg": 0.0864,
+      "target_spin_deg_s": 2.4,
+      "seed": 733946771
+    },
+    {
+      "case_id": "sensor-noise",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.024,
+      "chaser_sigma_m2_kg": 0.054,
+      "target_spin_deg_s": 2.4,
+      "seed": 1963392967,
+      "options": {
+        "sensor": {
+          "range_noise_m": 0.00075,
+          "range_noise_relative": 3e-05,
+          "bearing_component_noise": 4.5e-05,
+          "range_bias_m": 0.00075
+        }
+      }
+    },
+    {
+      "case_id": "dropout",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.024,
+      "chaser_sigma_m2_kg": 0.054,
+      "target_spin_deg_s": 2.4,
+      "seed": 1817200379,
+      "options": {
+        "sensor": {
+          "dropout_probability": 0.05
+        }
+      }
+    },
+    {
+      "case_id": "visibility",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.024,
+      "chaser_sigma_m2_kg": 0.054,
+      "target_spin_deg_s": 2.4,
+      "seed": 1855791324,
+      "options": {
+        "sensor_visibility": {
+          "minimum_visible_fiducials": 1,
+          "field_of_view_half_angle_rad": 0.5
+        }
+      }
+    },
+    {
+      "case_id": "actuator-error",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.024,
+      "chaser_sigma_m2_kg": 0.054,
+      "target_spin_deg_s": 2.4,
+      "seed": 445827502,
+      "options": {
+        "actuator_gain_error": 0.002,
+        "actuator_axis_error_rad": 0.002,
+        "fallback_actuator_error_m_per_rad2": 550.0
+      }
+    }
+  ],
+  "description": "Robustness sweep around one reference case, one change at a time. The options are those of study nonlinear-envisat-2026-12-24-v14 except where a case names others. The reference takes the middle of each declared prior interval; the spin and drag cases take the points at 5 and 95 percent. The other cases raise the range and bearing errors by half, lose 5 percent of the measurements at random, limit the camera to a cone of 0.5 rad half-angle with occlusion, or double the gain and pointing errors of the thrusters and widen the input error that the fallback plans cover to 550 m/rad^2; the controller is told the larger error bounds. Noise seeds are independent. The sweep uses the adaptive arm with a dynamic tube. Before the declaration, the cases were only started for at most two updates to check that they start. With the usual fallback bound of 300 m/rad^2 the doubled thruster error was refused there. Every outcome counts, failures included."
+}
