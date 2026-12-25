@@ -241,6 +241,8 @@ Baseline at `0fd25e6`: 278 of 340 Python files need `ruff format`. `ruff check` 
 - [ ] Run complete missions for both synthetic spacecraft.
   - First attempts, 2026-12-25. The two-chaser satellite arrived after 684 updates. Contact was then refused because the contact point differed from the declared point by one rounding step; this is fixed. With the fix, detumbling reached a proved spin bound of 1.03e-5 rad/s at best, above the limit of 1e-5: the bound of each gyro is 1e-5, and two gyros do not narrow it enough. The next runs declare 2e-5.
   - The upper stage with three patches 1.8 m apart stalled 2 to 3 m from its patches. In updates 564 to 571, 710 to 734 and 890 to 894 most renewals found no route that keeps the chasers apart, and after each stored plan the fleet closed only about 2 mm per update. The next run places the patches 2.4 m apart.
+  - The two-chaser satellite completed its mission on 2026-12-25, in one run of 684 updates and 17,652 s of flight. `docs/claims.md` gives the record.
+  - With patches 2.4 m apart, the upper stage arrived after 708 updates. In a copy of the run, a lock of 0.5 s and detumbling passed. Its first turn toward the burn direction then overloaded the pads, because the declared pointing gains were too high. The next run declares lower gains and a burn limit of 24 h.
 - [ ] Run the robustness sweep: spin, drag truth, noise, dropout, visibility and actuator error.
 - [ ] Audit: matching source and input hashes, the complete grid, and the archived journals.
 

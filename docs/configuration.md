@@ -284,15 +284,27 @@ not a flexible-body model.
 
 ## Current evidence
 
-Two different synthetic spacecraft, with two and three chasers, have been flown in
-development runs with their own target mass, inertia and propulsion. The two-chaser
-mission completed its approach; the three-chaser mission stalled near its patches. The
-two declarations are not part of this repository, and no complete mission is recorded.
-Two properties of a declaration mattered:
+A synthetic 1,340 kg satellite with two chasers completed a mission from the release to
+the 120 km entry interface in one run. [The claims](claims.md#mission-of-another-spacecraft)
+give its numbers. To fly it again:
+
+```bash
+python run.py --config config/observer.yaml --spacecraft config/spacecraft/observer.json --study config/observer-study.json --case central --adaptation adaptive --bandwidth dynamic
+```
+
+A synthetic 2,810 kg upper stage with three chasers has no complete mission yet. Its
+declaration is not part of this repository. These properties of a declaration mattered:
 
 - Patches in one row need enough distance. At 1.8 m the fallback search often found no
   route that keeps the neighbors apart.
 - The spin limit after capture (`rate_tolerance_rad_s`) must be one that the gyros can
   prove. Two gyros with an error of 1e-5 rad/s each did not prove a limit of 1e-5.
+- The pointing gains must ask for a torque that the pads can carry. With a gain of
+  38 N m/rad, the first turn of the upper stage asked for 80 N m. The load limits cut this
+  to about 2 N m, and the turn overshot until the spin itself overloaded the pads. With
+  1.6 N m/rad and 290 N m s/rad, the same turn settled.
+- The upper stage locked with a `lock_duration_s` of 0.5 s. With 0.25 s, the load
+  check of the lock refused one pad.
+- `max_burn_s` must cover the coasts between the burns. The upper stage needs about 10 h.
 
 See [mission readiness](mission-readiness.md).
