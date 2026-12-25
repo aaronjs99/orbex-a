@@ -16,6 +16,7 @@ mission:
   terminal_activation_distance: 0.035
 
 solver:
+  backend: casadi
   remote: false
   disp: false
   max_iter: 1200

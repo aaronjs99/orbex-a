@@ -1,6 +1,6 @@
 {
   "schema": "orbexa.nonlinear-study.v1",
-  "study_id": "nonlinear-envisat-heldout-2026-12-25",
+  "study_id": "nonlinear-envisat-heldout-2026-12-25-v2",
   "options": {
     "release_distance_m": 300.0,
     "release_pitch_m": 1.8,
@@ -30,6 +30,13 @@
     "actuator_gain_error": 0.001,
     "actuator_axis_error_rad": 0.001,
     "actuator_bias_m_per_rad2": 0.2,
+    "fallback_actuator_error_m_per_rad2": 500.0,
+    "thrust_pointing": {
+      "attitude_error_rad": 0.0003,
+      "rate_error_rad_s": 1e-05,
+      "body_rate_rad_s": 0.05,
+      "angular_acceleration_rad_s2": 0.05
+    },
     "maximum_updates": 1200,
     "planning_workers": 8,
     "initial_orbit_conditioning": "enabled",
@@ -139,5 +146,5 @@
       "seed": 43034918
     }
   ],
-  "description": "Held-out comparison of the four arms on cases that no development run used. The options are those of study nonlinear-envisat-2026-12-24-v14 without a change. The fixed arms hold 1000/rad, which a development bound screen selected before these cases existed. Eccentricity, both drag descriptors and target spin are independent uniform draws from the middle 90 percent of the declared prior intervals, made with numpy.random.default_rng(20261225) in case order and rounded; the last draw of each case is its noise seed. The cases were drawn once and not exchanged. Before the declaration, three arms of the first case were started for two updates to check that they start. Every outcome counts, failures included."
+  "description": "Held-out comparison of the four arms on cases that no development run used. The options are those of study nonlinear-envisat-2026-12-25-v17 without a change. The fixed arms hold 1000/rad, which a development bound screen selected before these cases existed. Eccentricity, both drag descriptors and target spin are independent uniform draws from the middle 90 percent of the declared prior intervals, made with numpy.random.default_rng(20261225) in case order and rounded; the last draw of each case is its noise seed. The cases were drawn once and not exchanged. This version replaces the options of study v14, which had no thrust pointing, before any result of an arm was known; the cases are the same. Before the declaration, one arm of each case was started for two updates to check that it starts. Every outcome counts, failures included."
 }

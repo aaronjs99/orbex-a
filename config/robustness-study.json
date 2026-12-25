@@ -1,6 +1,6 @@
 {
   "schema": "orbexa.nonlinear-study.v1",
-  "study_id": "nonlinear-envisat-robustness-2026-12-25",
+  "study_id": "nonlinear-envisat-robustness-2026-12-25-v2",
   "options": {
     "release_distance_m": 300.0,
     "release_pitch_m": 1.8,
@@ -30,6 +30,13 @@
     "actuator_gain_error": 0.001,
     "actuator_axis_error_rad": 0.001,
     "actuator_bias_m_per_rad2": 0.2,
+    "fallback_actuator_error_m_per_rad2": 500.0,
+    "thrust_pointing": {
+      "attitude_error_rad": 0.0003,
+      "rate_error_rad_s": 1e-05,
+      "body_rate_rad_s": 0.05,
+      "angular_acceleration_rad_s2": 0.05
+    },
     "maximum_updates": 1200,
     "planning_workers": 8,
     "initial_orbit_conditioning": "enabled",
@@ -207,9 +214,9 @@
       "options": {
         "actuator_gain_error": 0.002,
         "actuator_axis_error_rad": 0.002,
-        "fallback_actuator_error_m_per_rad2": 550.0
+        "fallback_actuator_error_m_per_rad2": 750.0
       }
     }
   ],
-  "description": "Robustness sweep around one reference case, one change at a time. The options are those of study nonlinear-envisat-2026-12-24-v14 except where a case names others. The reference takes the middle of each declared prior interval; the spin and drag cases take the points at 5 and 95 percent. The other cases raise the range and bearing errors by half, lose 5 percent of the measurements at random, limit the camera to a cone of 0.5 rad half-angle with occlusion, or double the gain and pointing errors of the thrusters and widen the input error that the fallback plans cover to 550 m/rad^2; the controller is told the larger error bounds. Noise seeds are independent. The sweep uses the adaptive arm with a dynamic tube. Before the declaration, the cases were only started for at most two updates to check that they start. With the usual fallback bound of 300 m/rad^2 the doubled thruster error was refused there. Every outcome counts, failures included."
+  "description": "Robustness sweep around one reference case, one change at a time. The options are those of study nonlinear-envisat-2026-12-25-v17 except where a case names others. The reference takes the middle of each declared prior interval; the spin and drag cases take the points at 5 and 95 percent. The other cases raise the range and bearing errors by half, lose 5 percent of the measurements at random, limit the camera to a cone of 0.5 rad half-angle with occlusion, or double the gain and pointing errors of the thrusters and widen the input error that the fallback plans cover to 750 m/rad^2; the controller is told the larger error bounds. Noise seeds are independent. The sweep uses the adaptive arm with a dynamic tube. This version replaces the options of study v14, which had no thrust pointing, before any result was known; the cases are the same except for the wider fallback bound of the doubled thruster error. Before the declaration, the cases were only started for at most two updates to check that they start. Every outcome counts, failures included."
 }

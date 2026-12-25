@@ -2,7 +2,7 @@
 
 Adaptive dynamic-tube model predictive control (ADTMPC) optimizes the nominal path
 of a chaser, its tube and its feedback bandwidth together in one nonlinear
-program. IPOPT solves it, through GEKKO by default or through CasADi. A success flag
+program. IPOPT solves it, through GEKKO or through CasADi. A success flag
 from this backend is necessary but insufficient. Every equation and inequality of the model
 (dynamics, tube, epigraph, geometry, input, state and terminal constraints) is
 recorded by name, and its residual is read back for the returned candidate. An
@@ -16,8 +16,10 @@ The eight largest named residuals and their stage/component context are saved in
 ## Backends
 
 `solver.backend` in the mission configuration selects how the program reaches IPOPT.
+`config/envisat.yaml` and `config/stage.yaml` name `casadi`; a configuration without the
+option uses `gekko`.
 
-- `gekko`, the default, writes a model file and starts APMonitor, a separate program
+- `gekko` writes a model file and starts APMonitor, a separate program
   that reads the file and calls its own IPOPT.
 - `casadi` builds the same expressions in memory, derives exact first and second
   derivatives and calls IPOPT in the mission process. It needs the `casadi` extra.

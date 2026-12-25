@@ -2,7 +2,7 @@
 
 The current sensed nonlinear mission uses three explicit inputs:
 
-- `envisat.yaml`: orbital constants, MPC cost/constraints, IPOPT settings and execution grid. `solver.backend` is `gekko` unless the file names `casadi`, which solves the same program faster ([comparison](../docs/nonlinear-solver.md#backends)).
+- `envisat.yaml`: orbital constants, MPC cost/constraints, IPOPT settings and execution grid. `solver.backend` is `casadi`, which solves the same program faster than `gekko` ([comparison](../docs/nonlinear-solver.md#backends)); a file without this option uses `gekko`.
 - `spacecraft/envisat.json`: eleven occupied components, eight attachment patches, target mass and inertia.
 - `nonlinear-study.json`: the study options and the independently selected truth and noise cases. The command line selects one case and one arm: adaptive or frozen belief, and dynamic or fixed bandwidth.
 
