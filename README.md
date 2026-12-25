@@ -12,9 +12,9 @@ patch layouts and vehicle designs enter through
 [explicit mission configuration](docs/configuration.md).
 
 **Start with [mission readiness](docs/mission-readiness.md).** It says what works,
-what the recorded evidence shows and what is still open. One complete simulated
-mission is recorded, for the central study case. Real-time operation remains
-unverified.
+what the recorded evidence shows and what is still open. Complete simulated
+missions are recorded for the central study case and for two other spacecraft.
+Real-time operation remains unverified.
 
 [Nonlinear mission theory](docs/nonlinear-mission.md) connects the equations and
 assumptions. The commanded reference orbit frame has a fixed clock; it is not

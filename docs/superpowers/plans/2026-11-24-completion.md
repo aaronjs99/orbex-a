@@ -123,7 +123,7 @@ Files: `control/fallback/{refuge,plan,fuel,runtime}.py`, `mission/safety/{candid
 Files: `mission/lifecycle/nonlinear/{boundary,coordinator}.py`, `mission/contact/{simulator,capture,enclosure}.py`, `mission/contact/lock/transition.py`, `control/terminal/contact.py`.
 
 - [x] Wire `orbexa-run-nonlinear` so that it continues straight into completion from the authenticated approach journal. The manual terminal path and its analytical controller are removed.
-- [x] Carry the remaining tube, fuel and clock uncertainty through the contact chart. No separate re-sampling. The attitude fuel use stays a replayed value until issue 50 bounds it.
+- [x] Carry the remaining tube, fuel and clock uncertainty through the contact chart. No separate re-sampling. The attitude fuel stays a simulated value without a proved bound (at most 0.0032 kg per chaser in the central mission of study v17).
 - [x] Close the rigid-lock impulse certificate: bound the momentum jump and the pad load over the lock transition interval.
 - [x] Record the assembly mass and inertia after each of the eight engagements. The coupled contact flow carries each bus's own mass and inertia, and one joint lock makes all joints rigid.
 - [x] Gate: eight certified attachments start from L1's run endpoint.
@@ -138,8 +138,8 @@ Files: `mission/attached/{assembly/model,propulsion,detumbling}.py`, `mission/at
 
 - [x] Assembly observation interface: chaser-carried sensors produce bounded assembly pose/rate, and the carried state set bridges sensor gaps (`attached/assembly/observation.py`, declared by `completion.sensing`).
   - Detumbling from the recorded capture completed with gaps of 10, 60 and 120 s in the same 614 s as without gaps (issue 49, [guide](../../attached-flight.md)).
-- [ ] Coupled attitude/nozzle allocation for approach and attached flight. Charge an enclosed delivered-force error as actuator uncertainty in admission.
-  - The bound, its charge in the actuator prior and the check of the flown attitude are in place (`control/pointing.py`, [guide](../../nonlinear-navigation.md#thrust-direction-of-a-turning-bus)). Since 2026-12-25 the simulated force also follows the simulated attitude (`mission/approach/physical/flight.py`). Still open: a complete mission that declares it.
+- [x] Coupled attitude/nozzle allocation for approach and attached flight. Charge an enclosed delivered-force error as actuator uncertainty in admission.
+  - The bound, its charge in the actuator prior and the check of the flown attitude are in place (`control/pointing.py`, [guide](../../nonlinear-navigation.md#thrust-direction-of-a-turning-bus)). Since 2026-12-25 the simulated force also follows the simulated attitude (`mission/approach/physical/flight.py`). Closed on 2026-12-25 by the central mission of study v17 (869 updates, 17,864 s, [record](../../claims.md#record-of-the-central-mission)), in one process without a resume. After capture, the proved flow of the assembly turns the thrust with every attitude in its state set, so no separate charge is needed. The attitude fuel before contact stays a simulated value.
 - [x] Run detumbling → disposal burn → coast → the descending whole-set 120 km bracket in one `MissionLifecycle` record.
 - [x] Gate: one closed record from 300 m release to entry for the central case.
   - Closed on 2026-12-24 by the run that closed W2 (study v14, commit `5457d82`), in one process without a resume. The record covers 17,856 s of flight (4.96 h) and took 7.9 h to compute. All five stages succeeded: approach, chaser attitude, attachment, detumbling and deorbit.

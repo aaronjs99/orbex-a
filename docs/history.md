@@ -14,6 +14,7 @@ design decisions. They are not evidence for the current mission; that evidence i
 | 2026-11-24 | Restructure into layers. The analytical mission and its entry points were removed; they remain in the Git history. |
 | 2026-12-23 | First complete approach, from 45 m. Contact is joined to the approach. |
 | 2026-12-24 | First complete mission, from 300 m to the 120 km crossing (study v14). |
+| 2026-12-25 | The same case completed with thrust that turns with the buses (study v17). A satellite with two chasers and an upper stage with three completed their missions. |
 
 ## Analytical comparison of 14 October 2026
 

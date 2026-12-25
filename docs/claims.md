@@ -7,13 +7,56 @@ says what each result does not show.
 
 ## Record of the central mission
 
-Study `nonlinear-envisat-2026-12-24-v14`, case `central`, adaptive estimate, dynamic tube,
-closed on 2026-12-24. The paths are relative to the run folder. Its inputs are
-`config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/nonlinear-study.json`
-as commit `532d3c5` has them. The current files declare study
-`nonlinear-envisat-2026-12-25-v17`, which adds [thrust that turns with the
-buses](nonlinear-navigation.md#thrust-direction-of-a-turning-bus) and solves with CasADi.
-No complete mission of that version is recorded here yet.
+Study `nonlinear-envisat-2026-12-25-v17`, case `central`, adaptive estimate, dynamic tube,
+completed on 2026-12-25 from commit `4598a03`, in one run without a resumption. The paths
+are relative to the run folder. Its inputs are `config/envisat.yaml`,
+`config/spacecraft/envisat.json` and `config/nonlinear-study.json`. The simulated thrust
+[turned with the simulated buses](nonlinear-navigation.md#thrust-direction-of-a-turning-bus),
+the bound on the direction error was charged in every hold, and CasADi solved the planning
+problem.
+
+| File | SHA-256 |
+|---|---|
+| `study-manifest.json` | `2c1f10350f79d95039c8478b44ebfa9b466e0e66e15dde48f7494a4ccd0dea3b` |
+| `source-manifest.json` | `974cd36795d4b58f544e0c33d505e3c05bb03614d122fabff6c61248fd6ff1e1` |
+| `study-metrics.json` | `0a748e790d3278e2d999f122ac7b4a5ee6c055e49680217ace271dc9d1e005c7` |
+| `run-result.json` | `8839e6917f8d9560e105ece5b92213a5376ef344a5e16b8108763a77154b9453` |
+| `nonlinear-certificates.jsonl.zst` | `3b338f4a6db690d770de5213d5a10530e81f65adbd9e8516ea9586445e64cf21` |
+| `approach/mission_data.json` | `0c78c30a4a41f5780a57fc5438d1182524b8efed46f0f14587ed0e9758b4d5d4` |
+| `completion/chaser_attitude.json` | `57ae99829f4f15b086b4c28486ecb467af1ac13bf84bdb6ba8d9ebdf17144652` |
+| `completion/lifecycle_data.json` | `331166f140ab1f5855b6347d40f121cccdcdb666fcc8f03a13e24b117daa45e0` |
+| `completion/complete_mission.json` | `f097675de36cb63feeb7c6fb86819205d1d0734df9f9647f42a31a9af403e3cb` |
+
+| Quantity | Study v17 | Study v14 |
+|---|---|---|
+| Updates until arrival | 869 | 870 |
+| Flight time of the approach | 835.6 s | 836.6 s |
+| Updates that flew the stored plan | 1 (the first) | 1 (the first) |
+| Shortest remaining plan | 26 s | 26 s |
+| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.48 kg |
+| Smallest sampled clearance to the target | 0.197 m | 0.193 m |
+| Smallest sampled spacing | 1.487 m | 1.484 m |
+| Largest bus rate, with a declared limit of 0.05 rad/s | 0.042 rad/s | 0.042 rad/s |
+| Largest bus angular acceleration, with a declared limit of 0.05 rad/s² | 0.022 rad/s² | 0.022 rad/s² |
+| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.32 to 0.41 kg |
+| Fuel used in disposal | 614.9 kg of 795.6 kg | 617 kg of 796 kg |
+| Largest pad load | 0.78 of the declared capacity | 0.79 of the declared capacity |
+| Median time of an update | 8.3 s | 11.5 s |
+| Flight time from release to the end | 17,864 s | 17,856 s |
+
+In study v17, detumbling took 614 s, from 0.042 rad/s to a proved dwell below 1e-5 rad/s.
+The disposal requested 416 N in three arcs of 4,545 s in total and 210 m/s. The perigee at
+the crossing is 79.5 km, so the run reports the perigee target of 80 km as achieved. The
+attitude control used at most 0.0032 kg of fuel per chaser before contact. That is a
+simulated value, not a proved bound.
+
+### The earlier version
+
+Study `nonlinear-envisat-2026-12-24-v14` flew the same case on 2026-12-24 with thrust that
+had the commanded direction exactly, and solved with GEKKO. Its inputs are the three files
+as commit `532d3c5` has them. The bus rates in the table come from its attitude replay.
+The limits on [drag identification](drag-identifiability.md) and the trials with rare plans
+were computed from this study.
 
 | File | SHA-256 |
 |---|---|
@@ -29,9 +72,9 @@ No complete mission of that version is recorded here yet.
 
 ## Approaches of the other cases
 
-The approaches of the lower and the upper case of the same study arrived on 2026-12-25.
-Their later stages are not recorded here. Both are development cases of the study, not
-held-out cases. Both runs were resumed from their own saved states.
+The approaches of the lower and the upper case of study v14 arrived on 2026-12-25. Their
+later stages are not recorded here. Both are development cases, not held-out cases. Both
+runs were resumed from their own saved states.
 
 | Case | File | SHA-256 |
 |---|---|---|
@@ -55,18 +98,19 @@ held-out cases. Both runs were resumed from their own saved states.
 ## Results of simulated flight
 
 `orbexa-figures mission RUN` writes the figures into `plots/` and `lifecycle/`.
-All figures were rendered from this record on 2026-12-25. The command needed 7.1 GB of
-memory, because this record stores the states of the assembly twice.
+All figures were rendered from the record of study v17 on 2026-12-25. The command needed
+3.5 GB of memory.
 
 | ID | Result | File and field | Figure |
 |---|---|---|---|
-| L1 | All eight chasers arrive after 870 updates and 836.6 s; no stored plan expires. | `study-metrics.json`: `updates`, `approach_physical_elapsed_s` | `nonlinear_execution_timeline.png` |
-| L1 | All 27,840 fleet holds of the approach are proved before they are flown. | `study-metrics.json`: `continuous_execution` | `nonlinear_execution_timeline.png` |
-| L1 | The smallest clearance to the target is 0.193 m and the smallest spacing is 1.484 m, sampled along the motion. | `study-metrics.json`: `safety` | none |
+| L1 | All eight chasers arrive after 869 updates and 835.6 s; no stored plan expires. | `study-metrics.json`: `updates`, `approach_physical_elapsed_s` | `nonlinear_execution_timeline.png` |
+| L1 | All 27,808 fleet holds of the approach are proved before they are flown. | `study-metrics.json`: `continuous_execution` | `nonlinear_execution_timeline.png` |
+| L1 | The smallest clearance to the target is 0.197 m and the smallest spacing is 1.487 m, sampled along the motion. | `study-metrics.json`: `safety` | none |
 | L2, L3 | Contact starts from the proved end of the approach. All eight attachments and one finite lock are admitted. | `lifecycle_data.json`: `attachment` | `nonlinear_finite_contact.png` |
 | L4 | Detumbling and disposal use the sensors of the chasers. | `lifecycle_data.json`: `detumbling`, `deorbit` | `lifecycle/` |
-| L6 | One record covers 17,856 s from the release to the whole-set crossing of 120 km. | `complete_mission.json`: `result` | `lifecycle/` |
-| L7 | Every update is late: 11.5 s in the median for about 0.96 s of flight. From the second update on, the stored plan covers more time than the update takes. | `orbexa-results show RUN` | `nonlinear_execution_timeline.png` |
+| L5 | The simulated thrust turns with the simulated buses. Every hold charges the bound on the direction error, and no bus breaks a limit of that bound. | `chaser_attitude.json`: `audit` | none |
+| L6 | One record covers 17,864 s from the release to the whole-set crossing of 120 km. | `complete_mission.json`: `result` | `lifecycle/` |
+| L7 | Every update is late: 8.3 s in the median for about 0.96 s of flight. From the second update on, the stored plan covers more time than the update takes. | `orbexa-results show RUN` | `nonlinear_execution_timeline.png` |
 
 ## Mission of another spacecraft
 
@@ -205,5 +249,4 @@ These are limits, and the paper should state them as findings.
 
 The development comparison v6 and the results in the [history](history.md) are not supported by
 a record that this page can name. The paper should not use them as evidence for the current
-mission. The benefit of adaptation (L10) and robustness (L12) have no record yet. For other
-spacecraft (L11), only the two-chaser satellite above has one, in two missions.
+mission. The benefit of adaptation (L10) and robustness (L12) have no record yet.
