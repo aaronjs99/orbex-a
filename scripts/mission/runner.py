@@ -1016,6 +1016,7 @@ class NonlinearMissionRunner:
             }
             estimate = self.navigation.estimate()
             self.preview.update_observation(estimate)
+            self.scenario.reference.rejoin(phase, self.state, self.chasers)
             phase = self.scenario.reference.select_phase(
                 phase, self.state, self.chasers
             )

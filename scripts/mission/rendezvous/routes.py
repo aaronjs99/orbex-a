@@ -94,12 +94,15 @@ class CompositeAttachmentPlanner:
         clearance_m,
         minimum_pair_separation_m,
         route_buffer_m=0.05,
+        fallback_tube_radius_m=0.0,
     ):
         """Build the enlarged component boxes and the clear waypoint set.
 
+        A moving chaser passes standing ones with room for two tubes of
+        ``fallback_tube_radius_m`` where the routes allow it. Lengths are in m.
         Raises TypeError when geometry is not a SpacecraftGeometry and ValueError for
         an invalid radius, clearance, buffer or a pair separation below twice the bus
-        radius. Lengths are in m.
+        radius.
         """
         from orbexa.models.geometry.composite import SpacecraftGeometry
 
@@ -119,6 +122,10 @@ class CompositeAttachmentPlanner:
             raise ValueError("Route pair separation must enclose both finite buses")
         self.padding = self.body_radius + self.tube_radius + self.clearance
         self.pair_radius = self.minimum_pair + 2 * self.tube_radius
+        self.fallback_pair_radius = self.minimum_pair + 2 * max(
+            self.tube_radius,
+            _positive(fallback_tube_radius_m, "Route fallback tube radius", zero=True),
+        )
         self._edge_cache = {}
         self._components = []
         candidates = []
@@ -204,6 +211,26 @@ class CompositeAttachmentPlanner:
         self._edge_cache[key] = True
         return True
 
+    def roomy_route(self, start, goal, normal, stationary_points):
+        """Return a simple route with room for the fallback tubes, or None.
+
+        The candidates are the straight line and a flight at the height of ``start``
+        above the patch, followed by the descent along the unit ``normal``.
+        """
+        above = goal + max((start - goal) @ normal, 0.0) * normal
+        for route in (np.array([start, goal]), np.array([start, above, goal])):
+            if all(
+                self.segment_clear(first, last)
+                and all(
+                    segment_point_distance(first, last, point)
+                    > self.fallback_pair_radius
+                    for point in stationary_points
+                )
+                for first, last in itertools.pairwise(route)
+            ):
+                return route
+        return None
+
     def shortest_route(self, start, goal, stationary_points=()):
         """Shortest path in this finite graph; None means search failure only."""
         start, goal = _point(start, "Release point"), _point(goal, "Staging point")
@@ -272,9 +299,8 @@ class CompositeAttachmentPlanner:
 
         Patches with a clear corridor between their staging and final points are
         candidates; the matching minimizes the summed route length, and is rejected
-        when selected final or staging points are within the pair radius.
-        Routes are then planned one at a time, shortest first, with the other chasers
-        held at their current points.
+        when selected final or staging points are within the pair radius. ``sequence``
+        then plans the routes.
         Inputs: initial_points_body_m is an (n, 3) array in m; com_standoff_m and
         staging_offset_m are normal distances (m) with staging larger; patch_ids
         optionally restricts the patches.
@@ -341,26 +367,44 @@ class CompositeAttachmentPlanner:
                         raise ValueError(
                             "Selected attachment/staging points need a more widely separated explicit patch subset"
                         )
-        positions, remaining, routes = starts.copy(), set(range(len(starts))), []
+        return self.sequence(
+            starts, {index: candidates[col] for index, col in assignment.items()}
+        )
+
+    def sequence(self, starts, targets):
+        """Route the chasers one at a time while the others stand.
+
+        Chasers whose route leaves room for the fallback tubes go first, then the
+        others with the shortest route that keeps the pair radius. Shorter routes go
+        before longer ones.
+        Inputs: ``starts`` is an (n, 3) array of body-frame points (m) and ``targets``
+        maps every chaser to its patch, final point and staging point.
+        Outputs: a tuple of AttachmentRoute sorted by chaser index. Raises ValueError
+        when the search is exhausted.
+        """
+        positions, remaining, routes = (
+            np.array(starts, dtype=float),
+            set(targets),
+            [],
+        )
         while remaining:
             available = []
             for index in sorted(remaining):
-                patch, final, goal = candidates[assignment[index]]
-                route = self.shortest_route(
-                    starts[index],
-                    goal,
-                    [p for i, p in enumerate(positions) if i != index],
-                )
+                patch, _, goal = targets[index]
+                others = [p for i, p in enumerate(positions) if i != index]
+                normal = np.asarray(patch.normal_body, dtype=float)
+                route = self.roomy_route(starts[index], goal, normal, others)
+                tight = route is None
+                if tight:
+                    route = self.shortest_route(starts[index], goal, others)
                 if route is not None:
-                    available.append((self.length(route), index, route))
+                    available.append((tight, self.length(route), index, route))
             if not available:
                 raise ValueError(
                     "The finite sequential fleet route search exhausted its graph; no dynamic or physical infeasibility is inferred"
                 )
-            length, index, waypoints = min(
-                available, key=lambda item: (item[0], item[1])
-            )
-            patch, final, goal = candidates[assignment[index]]
+            _, length, index, waypoints = min(available, key=lambda item: item[:3])
+            patch, final, goal = targets[index]
             patch_index = next(
                 i
                 for i, original in enumerate(self.geometry.attachment_patches)
@@ -384,3 +428,21 @@ class CompositeAttachmentPlanner:
             positions[index] = goal
             remaining.remove(index)
         return tuple(sorted(routes, key=lambda route: route.chaser_index))
+
+    def resequence(self, positions_body_m, routes):
+        """Route a displaced fleet to the staging points of its present routes.
+
+        Inputs: ``positions_body_m`` holds one body-frame point (m) per chaser. Outputs
+        and errors are those of ``sequence``.
+        """
+        return self.sequence(
+            np.asarray(positions_body_m, dtype=float),
+            {
+                route.chaser_index: (
+                    self.geometry.attachment_patch(route.patch_id),
+                    route.final_com_point_body_m,
+                    route.staging_point_body_m,
+                )
+                for route in routes
+            },
+        )

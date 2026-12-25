@@ -291,7 +291,8 @@ class FarRoutes(RouteFamily):
 
     The first routes stop the velocity differences quickly and the shared velocity
     slowly. The others stop every chaser on its own. Each duration follows from a
-    target acceleration and is a whole number of windows.
+    target acceleration and is a whole number of windows. A target acceleration above
+    ``usable`` times the limit of the law is reduced to that value.
     """
 
     shapes = FAR_WIDE, FAR_MEDIUM
@@ -307,6 +308,7 @@ class FarRoutes(RouteFamily):
         (FAR_MEDIUM.label, 63000.0),
     )
     outward_m = 2.0
+    usable = 0.95
 
     @property
     def maximum_hold(self):
@@ -316,18 +318,27 @@ class FarRoutes(RouteFamily):
     def batches(self, laws):
         """Yield the (FleetLaws, route) pairs of one departure after the other."""
         laws = {law.label: law for law in laws}
+        limits = {
+            label: self.usable * float(min(law.reference_acceleration_limit))
+            for label, law in laws.items()
+            if min(law.reference_acceleration_limit) > 0
+        }
         for departure in self.departures():
-            routes = [
-                *((FAR_WIDE.label, route) for route in self._coordinated(departure)),
-                *(
-                    (label, self._independent(departure, acceleration))
-                    for label, acceleration in self.independent
-                ),
+            routes = []
+            if FAR_WIDE.label in limits:
+                routes += [
+                    (FAR_WIDE.label, route)
+                    for route in self._coordinated(departure, limits[FAR_WIDE.label])
+                ]
+            routes += [
+                (label, self._independent(departure, min(target, limits[label])))
+                for label, target in self.independent
+                if label in limits
             ]
             yield tuple(
                 (FleetLaws.uniform(laws[label], route.references), route)
                 for label, route in routes
-                if label in laws and route is not None
+                if route is not None
             )
 
     def _duration(self, speed, acceleration):
@@ -338,28 +349,34 @@ class FarRoutes(RouteFamily):
         window = self.transition * self.setting.dense_hold
         return -(-Fraction(3 * speed / acceleration) // window) * window
 
-    def _coordinated(self, departure):
-        """Yield the routes with separate shared and relative braking."""
+    def _coordinated(self, departure, limit):
+        """Yield the routes with separate shared and relative braking.
+
+        Their target accelerations together stay below ``limit`` (m/rad^2).
+        """
         dense = self.setting.dense_hold
+        scale = min(
+            1.0, limit / (self.shared_acceleration + self.relative_acceleration)
+        )
         states = np.asarray(list(departure.states.values()), dtype=float)
         shared = states[:, 3:].mean(axis=0)
         spread = np.linalg.norm(states[:, 3:] - shared, axis=1).max()
         shortest = self.shortest * dense
         common = max(
             shortest,
-            self._duration(np.linalg.norm(shared), self.shared_acceleration),
+            self._duration(np.linalg.norm(shared), scale * self.shared_acceleration),
         )
         relative = max(
             self.transition * dense,
-            self._duration(spread, self.relative_acceleration),
+            self._duration(spread, scale * self.relative_acceleration),
         )
         center = states[:, :3].mean(axis=0)
         distance = np.linalg.norm(center)
         if distance <= 1e-12:
             center, distance = states[0, :3], np.linalg.norm(states[0, :3])
         window, tried = self.transition * dense, set()
-        for scale in self.retimings:
-            duration = max(shortest, -(-common * scale // window) * window)
+        for retiming in self.retimings:
+            duration = max(shortest, -(-common * retiming // window) * window)
             if duration in tried:
                 continue
             tried.add(duration)
@@ -380,7 +397,7 @@ class FarRoutes(RouteFamily):
                     **arguments,
                 )
             yield self.route(
-                f"coordinated braking, duration scale {scale}", departure, pieces
+                f"coordinated braking, duration scale {retiming}", departure, pieces
             )
 
     def _independent(self, departure, acceleration):

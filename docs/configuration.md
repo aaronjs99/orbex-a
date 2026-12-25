@@ -126,7 +126,10 @@ After the carrier transfer, each chaser flies to its staging point, `staging_off
 (2 m by default) in front of its patch. Docking starts once every chaser passes the
 staging checks. Their tolerances are `staging_position_tolerance_m` and
 `staging_velocity_tolerance_m_per_rad` in `options.deployment`, 0.2 m and 15 m/rad when
-omitted. The orbit/controller YAML keys `mission.rendezvous_standoff`,
+omitted. In the same group, `rejoin_distance_m` (0.1 m) is the distance from the reference
+at which the fleet gets a [new one](deployment.md#return-after-a-fallback), and
+`fallback_tube_radius_m` (0.11 m) sets the room that a moving chaser leaves for the
+fallback tubes of its neighbors. The orbit/controller YAML keys `mission.rendezvous_standoff`,
 `mission.rendezvous_capture_radius`, `mission.rendezvous_position_tolerance` and
 `mission.rendezvous_velocity_tolerance` do not affect these missions. Only the
 generic `MissionReferencePolicy`, which no mission command uses, reads them.
@@ -315,7 +318,9 @@ A synthetic 2,810 kg upper stage with three chasers has no complete mission yet.
 declaration is not part of this repository. These properties of a declaration mattered:
 
 - Patches in one row need enough distance. At 1.8 m the fallback search often found no
-  route that keeps the neighbors apart.
+  route that keeps the neighbors apart, and the approach stalled. The routes now leave
+  more room there, and the fleet returns to its reference after a fallback
+  ([guide](deployment.md#return-after-a-fallback)). Wider spacing is still easier.
 - The spin limit after capture (`rate_tolerance_rad_s`) must be one that the gyros can
   prove. Two gyros with an error of 1e-5 rad/s each did not prove a limit of 1e-5.
 - The pointing gains must ask for a torque that the pads can carry. With a gain of

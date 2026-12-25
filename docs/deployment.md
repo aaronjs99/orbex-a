@@ -73,5 +73,44 @@ model. These values are not flown.
 
 `CompositeAttachmentPlanner` matches chasers to patches by the smallest summed
 route length. These lengths ignore the other chasers. The sequential plan then routes
-one chaser at a time around its stationary peers, shortest available route first. So
-final lengths can exceed the matched ones.
+one chaser at a time around its stationary peers. So final lengths can exceed the matched
+ones.
+
+A route that passes close to a standing chaser leaves no room for the tubes of a
+[fallback plan](fleet-fallback.md). The planner therefore first tries two simple routes:
+the straight line, and a flight at constant height above the patch followed by the descent
+along its normal. It takes the first that stays clear of the target and passes every
+standing chaser at more than the minimum spacing plus twice `fallback_tube_radius_m`
+(0.11 m by default, 1.52 m in total). A chaser without such a route takes the shortest
+one that keeps the normal reference spacing. Chasers with room go first, then the shorter
+route.
+
+## Return after a fallback
+
+A fallback moves the fleet away from its reference. The performance controller follows a
+nearby reference well, but it closes a remaining distance with a time constant of about
+1 rad (16 minutes), because its position and velocity weights are equal in these units.
+With a fixed schedule one interruption could therefore stop the approach.
+
+At the start of every update before docking, the mission compares the nominal position
+of each chaser with its reference. If one is further away than `rejoin_distance_m`
+(0.1 m by default), `CompositePatchDeployment.rejoin` starts a new reference at the
+present states:
+
+- During the carrier transfer, the schedule stays. The offset of each chaser in position
+  and velocity fades to zero as a quintic, so the fleet catches up with the schedule.
+- After the transfer, chasers away from their staging points get new routes from where
+  they are, one after the other. The velocity that they still have fades to zero. If the
+  search finds no routes, the fleet returns to the old schedule instead.
+
+The speed and acceleration limits of the reference also limit the return, on top of the
+schedule. The record keeps every change under `deployment.rejoins`. Like the routes, the
+return is a proposal: every hold still needs its own admission.
+
+In the recorded approaches without a fallback, the largest distance from the reference
+was 0.024 m, so nothing changes there. Two development runs show the difference:
+
+| Run | Before | With the return |
+|---|---|---|
+| Upper stage with patches 1.8 m apart, from update 1055 | The fleet closed 1.8 m by about 2 mm per update | All chasers at their staging points after 38 updates, docking started, 17 mm from the docked state after 145 updates; no fallback hold |
+| Two-chaser satellite with input limits of 64,000 m/rad², from update 248 | 68.8 m behind the schedule, with fallback holds in every update since 124; the stored plan ran out at update 261 | Back on the schedule at update 420, 3 mm away; no fallback hold. The far braking limited to its law was part of this change |

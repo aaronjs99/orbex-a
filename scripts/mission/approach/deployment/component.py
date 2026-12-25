@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 from orbexa.mission.approach.fleet import FleetInitializer
 from orbexa.mission.approach.models import ChaserConfig
+from orbexa.mission.approach.references.returning import FleetReturn
 from orbexa.mission.rendezvous.carrier import CarrierTransferReference
 from orbexa.mission.rendezvous.routes import (
     CompositeAttachmentPlanner,
@@ -40,7 +41,10 @@ class CompositeDeploymentOptions:
     control feasibility. A common carrier/release mechanism is not simulated.
     carrier_center_lvlh_m is a historical name: it holds coordinates (m) in the
     commanded reference-orbit frame. Without a release_direction_body the deployment
-    takes the direction from the target's spin axis.
+    takes the direction from the target's spin axis. A moving chaser passes standing
+    ones with room for two fallback tubes of fallback_tube_radius_m where the routes
+    allow it. A fleet with a chaser further than rejoin_distance_m from its reference
+    gets a new reference that starts at its present state.
     """
 
     release_direction_body: tuple[float, float, float] | None = None
@@ -52,6 +56,8 @@ class CompositeDeploymentOptions:
     staging_offset_m: float = 2.0
     route_buffer_m: float = 0.08
     reference_tube_radius_m: float = 0.025
+    fallback_tube_radius_m: float = 0.11
+    rejoin_distance_m: float = 0.1
     reference_speed_m_per_rad: float = 2000.0
     reference_acceleration_m_per_rad2: float = 50000.0
     minimum_segment_duration_rad: float = 0.008
@@ -104,13 +110,13 @@ class CompositeDeploymentOptions:
             "minimum_segment_duration_rad",
             "staging_position_tolerance_m",
             "staging_velocity_tolerance_m_per_rad",
+            "rejoin_distance_m",
         ):
             object.__setattr__(self, name, _positive(getattr(self, name), name))
-        object.__setattr__(
-            self,
-            "reference_tube_radius_m",
-            _positive(self.reference_tube_radius_m, "Reference tube radius", zero=True),
-        )
+        for name in ("reference_tube_radius_m", "fallback_tube_radius_m"):
+            object.__setattr__(
+                self, name, _positive(getattr(self, name), name, zero=True)
+            )
         if self.attachment_patch_ids is not None:
             ids = tuple(self.attachment_patch_ids)
             if (
@@ -148,6 +154,9 @@ class CompositePatchDeployment:
     Sequential movement keeps all other reference points fixed in target-body
     coordinates; rotations preserve their pair distances. Actual trajectories
     still require the nonlinear controller and whole-fleet swept admission.
+
+    A fallback moves the fleet away from this reference. ``rejoin`` then gives a new
+    reference that starts at the present states.
     """
 
     def __init__(self, config, target, *, body_radius_m, options=None):
@@ -191,6 +200,7 @@ class CompositePatchDeployment:
             clearance_m=config.mission.target_barrier_clearance,
             minimum_pair_separation_m=config.mpc.min_chaser_separation,
             route_buffer_m=self.options.route_buffer_m,
+            fallback_tube_radius_m=self.options.fallback_tube_radius_m,
         )
         direction = self.release_direction()
         if self.options.release_center_body_m is None:
@@ -245,11 +255,31 @@ class CompositePatchDeployment:
             staging_offset_m=self.options.staging_offset_m,
             patch_ids=self.options.attachment_patch_ids,
         )
-        self.schedule, clock = {}, self.transfer_anomaly
-        for route in sorted(self.routes, key=lambda value: value.release_order):
+        self.schedule, self._staging_anomaly = self._timetable(
+            self.routes, self.transfer_anomaly
+        )
+        self.fleet_return, self.rejoins = None, []
+        # A preview target answers past anomalies only until its next observation.
+        self.release_states = tuple(
+            self.kinematics(index, 0.0)[0] for index in range(self.count)
+        )
+        self.release_center_lvlh_m = (
+            self.rotation_kinematics(0.0)[0] @ self.release_center
+        )
+
+    def _timetable(self, routes, clock):
+        """Return the segments of every chaser from ``clock`` (rad) on and their end.
+
+        The chasers move one after the other in release order. A segment without length
+        is left out. Raises ValueError if the target's anomaly domain ends too early.
+        """
+        schedule = {}
+        for route in sorted(routes, key=lambda value: value.release_order):
             segments = []
             for first, last in zip(route.waypoints_body_m, route.waypoints_body_m[1:]):
                 length = float(np.linalg.norm(last - first))
+                if length == 0:
+                    continue
                 duration = max(
                     self.options.minimum_segment_duration_rad,
                     1.875 * length / self.options.reference_speed_m_per_rad,
@@ -261,20 +291,80 @@ class CompositePatchDeployment:
                 )
                 segments.append((clock, clock + duration, first.copy(), last.copy()))
                 clock += duration
-            self.schedule[route.chaser_index] = tuple(segments)
-        self._staging_anomaly = float(clock)
-        domain = getattr(target, "anomaly_domain", None)
-        if domain is not None and not domain[0] <= 0 < self.staging_anomaly < domain[1]:
+            schedule[route.chaser_index] = tuple(segments)
+        domain = getattr(self.target, "anomaly_domain", None)
+        if domain is not None and not domain[0] <= 0 < clock < domain[1]:
             raise ValueError(
-                f"Target domain must extend beyond the complete staged reference ({self.staging_anomaly:.9g} rad)"
+                f"Target domain must extend beyond the complete staged reference ({clock:.9g} rad)"
             )
-        # A preview target answers past anomalies only until its next observation.
-        self.release_states = tuple(
-            self.kinematics(index, 0.0)[0] for index in range(self.count)
+        return schedule, float(clock)
+
+    def rejoin(self, anomaly, states):
+        """Start a new reference at the present states of a displaced fleet.
+
+        Nothing changes while every chaser is within ``rejoin_distance_m`` of its
+        reference. Otherwise the offsets of the fleet fade to zero. After the transfer,
+        chasers away from their staging points also get new routes from where they are,
+        one after the other; if the route search finds none, the old schedule stays.
+        Inputs: ``anomaly`` (rad) and ``states``, one 6-vector (m, m/rad) per chaser in
+        the reference-orbit frame.
+        Outputs: the record of the change, also kept in ``rejoins``, or None.
+        """
+        states, limit = np.asarray(states, dtype=float), self.options.rejoin_distance_m
+        distance = max(
+            np.linalg.norm(state[:3] - self.kinematics(index, anomaly)[0][:3])
+            for index, state in enumerate(states)
         )
-        self.release_center_lvlh_m = (
-            self.rotation_kinematics(0.0)[0] @ self.release_center
+        if distance <= limit:
+            return None
+        close, refusal = anomaly >= self.transfer_anomaly, None
+        if close:
+            rotation, derivative, _ = self.rotation_kinematics(anomaly)
+            states = np.stack(
+                [
+                    states[:, :3] @ rotation,
+                    states[:, 3:] @ rotation + states[:, :3] @ derivative,
+                ],
+                axis=1,
+            )
+            goals = np.array([route.staging_point_body_m for route in self.routes])
+            staged = np.linalg.norm(states[:, 0] - goals, axis=1) <= limit
+            try:
+                routes = self.planner.resequence(
+                    np.where(staged[:, None], goals, states[:, 0]), self.routes
+                )
+                self.schedule, self._staging_anomaly = self._timetable(routes, anomaly)
+                self.routes = routes
+            except ValueError as error:
+                refusal = str(error)
+            reference = [
+                self.body_kinematics(index, anomaly)[:2] for index in range(self.count)
+            ]
+        else:
+            states = states.reshape(self.count, 2, 3)
+            reference = [
+                self._scheduled(index, anomaly)[0].reshape(2, 3)
+                for index in range(self.count)
+            ]
+        self.fleet_return = FleetReturn.plan(
+            anomaly,
+            states - np.array(reference),
+            speed=self.options.reference_speed_m_per_rad,
+            acceleration=self.options.reference_acceleration_m_per_rad2,
+            minimum_duration=self.options.minimum_segment_duration_rad,
+            body_fixed=close,
         )
+        self.rejoins.append(
+            {
+                "anomaly": float(anomaly),
+                "largest_distance_m": float(distance),
+                "return_duration_rad": self.fleet_return.duration,
+                "rerouted": close and refusal is None,
+                "route_refusal": refusal,
+                "staging_anomaly": self.staging_anomaly,
+            }
+        )
+        return self.rejoins[-1]
 
     def release_direction(self):
         """Return the unit body-frame direction from the target to the release centre.
@@ -326,9 +416,9 @@ class CompositePatchDeployment:
         """Return one chaser's scheduled body-frame position, velocity and acceleration.
 
         Position is in the target body frame (m); velocity and acceleration are
-        derivatives with respect to anomaly (rad). Holds the initial position up to
-        the first segment start, follows a quintic profile along each segment and
-        holds the staging point afterwards.
+        derivatives with respect to anomaly (rad). Holds the first point up to the
+        first segment start, follows a quintic profile along each segment and holds the
+        staging point afterwards.
         Raises ValueError for an index outside the fleet or a non-finite anomaly.
         """
         if (
@@ -340,8 +430,8 @@ class CompositePatchDeployment:
         if not np.isfinite(anomaly):
             raise ValueError("Composite reference anomaly must be finite")
         route, segments = self.routes[index], self.schedule[index]
-        if anomaly <= segments[0][0]:
-            return self.initial_body_positions[index].copy(), np.zeros(3), np.zeros(3)
+        if segments and anomaly <= segments[0][0]:
+            return segments[0][2].copy(), np.zeros(3), np.zeros(3)
         for start, end, first, last in segments:
             if anomaly < end:
                 progress, rate, acceleration = _quintic(anomaly - start, end - start)
@@ -353,11 +443,31 @@ class CompositePatchDeployment:
         """Return one chaser's state and its anomaly derivative at anomaly (rad).
 
         Outputs, in the commanded reference-orbit frame: the 6-vector of position
-        and velocity, and the 6-vector of velocity and acceleration. Before
-        transfer_anomaly the carrier transfer reference supplies them; afterwards the
-        body-frame route is rotated into that frame.
+        and velocity, and the 6-vector of velocity and acceleration. They follow the
+        schedule and the return to it after the last rejoin.
+        """
+        back = self.fleet_return
+        if back is None:
+            return self._scheduled(index, anomaly)
+        offset = back.kinematics(index, anomaly)
+        if back.body_fixed:
+            return self._scheduled(index, anomaly, offset)
+        state, rate = self._scheduled(index, anomaly)
+        return state + offset[:2].ravel(), rate + offset[1:].ravel()
+
+    def _scheduled(self, index, anomaly, offset=None):
+        """Return the state and rate of the schedule in the reference-orbit frame.
+
+        Before transfer_anomaly the carrier transfer reference supplies them; afterwards
+        the body-frame route is rotated into that frame. ``offset`` holds body-frame
+        additions to the position, velocity and acceleration of the route.
         """
         point, velocity, acceleration = self.body_kinematics(index, anomaly)
+        if offset is not None:
+            point, velocity, acceleration = (
+                value + added
+                for value, added in zip((point, velocity, acceleration), offset)
+            )
         rotation, derivative, second = self.rotation_kinematics(float(anomaly))
         if self.carrier_transfer is not None and anomaly < self.transfer_anomaly:
             return self.carrier_transfer.kinematics(
@@ -414,6 +524,7 @@ class CompositePatchDeployment:
                 "common_direction_position": self.release_center_lvlh_m.tolist(),
                 "initial_pitch_m": float(self.release_pitch),
                 "staging_anomaly": self.staging_anomaly,
+                "rejoins": [dict(record) for record in self.rejoins],
                 "assignment_strategy": "component_visibility_route_length_matching_then_sequential_fleet_screening",
                 "route_order": [
                     route.chaser_index

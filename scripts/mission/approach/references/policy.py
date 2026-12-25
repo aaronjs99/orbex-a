@@ -72,6 +72,18 @@ class MissionReferencePolicy:
             return MissionPhase("docking", "docking")
         return phase
 
+    def rejoin(
+        self,
+        phase: MissionPhase,
+        state: CoupledMissionState,
+        chasers: Sequence[ChaserConfig],
+    ) -> dict[str, Any] | None:
+        """Adapt the reference to a displaced fleet and return the record, if any.
+
+        This policy recomputes its reference from the current states, so it does nothing.
+        """
+        return None
+
     def scenario_metadata(self) -> dict[str, Any]:
         """Extra scenario provenance supplied by an injected policy."""
         return {}
