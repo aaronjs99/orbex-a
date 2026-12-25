@@ -17,7 +17,9 @@ Note: Requires casadi package. Install with: pip install casadi
 Copyright: Aaron John Sabu
 """
 
+import threading
 import time
+import traceback
 from typing import Any
 
 import numpy as np
@@ -34,14 +36,20 @@ from orbexa.common.contracts import MPCProblem, SolverResult
 from orbexa.solvers.base import SolverBase
 from orbexa.solvers.constraints import affine_rows, bound_arrays
 from orbexa.solvers.proposals import AffinePrediction
+from orbexa.solvers.tube.casadi_model import CasadiModel
+from orbexa.solvers.tube.program import DynamicTubeProgram
 
 
 class CasadiSolver(SolverBase):
     """
     CasADi-based MPC solver using multiple shooting.
 
-    The shooting equations are the problem's one-interval maps. Affine constraints
-    and bounds apply at every node.
+    A problem with a dynamic_tube entry goes to DynamicTubeProgram, which reads its
+    own options. For any other problem the shooting equations are the one-interval maps
+    of the problem, and affine constraints and bounds apply at every node.
+
+    CasADi expressions share constants without a thread lock. ``solve_problem``
+    therefore lets one thread at a time build, solve and release a problem.
 
     Configuration options:
         nlp_solver (str): NLP solver. Default: "ipopt"
@@ -54,6 +62,7 @@ class CasadiSolver(SolverBase):
     """
 
     supported_features = frozenset({"affine_constraints"})
+    _one_thread = threading.Lock()
 
     def __init__(self, config: dict[str, Any] | None = None):
         """Read the solver options from config.
@@ -79,10 +88,31 @@ class CasadiSolver(SolverBase):
         self._opti = None
         self._states = None
         self._controls = None
+        self._dynamic_tube = None
+
+    def features(self, problem: MPCProblem) -> frozenset[str]:
+        """Return the features of the tube program or those of a plain problem."""
+        if problem.extra_params.get("dynamic_tube") is not None:
+            return DynamicTubeProgram.supported_features
+        return self.supported_features
+
+    def solve_problem(self, problem: MPCProblem) -> SolverResult:
+        """Set up, solve and release one problem while no other thread uses CasADi."""
+        with self._one_thread:
+            try:
+                return super().solve_problem(problem)
+            except Exception as error:
+                # The frames of the error would keep expressions beyond the lock.
+                traceback.clear_frames(error.__traceback__)
+                raise
 
     def setup(self, problem: MPCProblem) -> None:
-        """Set up CasADi Opti problem."""
+        """Set up the tube program or a CasADi Opti problem."""
         super().setup(problem)
+        if problem.extra_params.get("dynamic_tube") is not None:
+            self._dynamic_tube = DynamicTubeProgram(problem, self.config, CasadiModel)
+            self._is_setup = True
+            return
         prediction = AffinePrediction.from_problem(problem)
         num_inputs = problem.num_inputs
         intervals = problem.num_steps - 1
@@ -176,6 +206,9 @@ class CasadiSolver(SolverBase):
                 success=False, message="Solver not set up. Call setup() first."
             )
 
+        if self._dynamic_tube is not None:
+            return self._dynamic_tube.solve()
+
         start_time = time.time()
 
         try:
@@ -212,6 +245,9 @@ class CasadiSolver(SolverBase):
 
     def cleanup(self) -> None:
         """Clean up CasADi problem."""
+        if self._dynamic_tube is not None:
+            self._dynamic_tube.cleanup()
+            self._dynamic_tube = None
         self._opti = None
         self._states = None
         self._controls = None

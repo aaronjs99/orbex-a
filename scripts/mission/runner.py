@@ -1107,13 +1107,13 @@ class NonlinearMissionRunner:
                     failed = PerformanceAttempt(
                         "SENSOR_PRIMING",
                         "Initial delayed observations are acquired during certified holding",
-                        solver_id="gekko-ipopt",
+                        solver_id=self.scenario.solver_id,
                     )
                 elif (update - 1) % self.options.planning_period_updates:
                     failed = PerformanceAttempt(
                         "BETWEEN_PLANS",
                         "The declared planning period keeps this update on the stored fallback plan",
-                        solver_id="gekko-ipopt",
+                        solver_id=self.scenario.solver_id,
                     )
                 else:
                     planning = self.planner.plan(
@@ -1127,11 +1127,11 @@ class NonlinearMissionRunner:
                         failed = PerformanceAttempt(
                             "SOLVER_FAILED",
                             "; ".join(planning.messages),
-                            solver_id="gekko-ipopt",
+                            solver_id=self.scenario.solver_id,
                         )
             except (ValueError, ArithmeticError) as error:
                 failed = PerformanceAttempt(
-                    "PLANNING_REFUSED", str(error), solver_id="gekko-ipopt"
+                    "PLANNING_REFUSED", str(error), solver_id=self.scenario.solver_id
                 )
             if planning is None:
                 planning = PlanningStep(

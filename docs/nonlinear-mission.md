@@ -51,7 +51,7 @@ torques.
 The nominal plan follows the Carter–Humi surrogate, a simplified model of
 relative motion with quadratic drag. A nonlinear program (NLP) optimizes this
 plan, its dynamic tube and the feedback bandwidth together. The arms with a fixed
-bandwidth keep that value constant. GEKKO builds the program and IPOPT solves it.
+bandwidth keep that value constant. IPOPT solves the program, through GEKKO or CasADi.
 An interval calculation with Arb, from the `python-flint` package, bounds the
 complete nonlinear-minus-surrogate residual over the prospective regional domain.
 The optimizer is restricted to that domain; the executed nonlinear sweep must also

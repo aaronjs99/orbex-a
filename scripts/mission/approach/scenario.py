@@ -65,8 +65,8 @@ class MissionScenario:
     """Compose supported truth, target, fleet, reference, safety and estimator dependencies.
 
     Controller construction is deferred until execution. An injected factory
-    receives the explicit coupled GEKKO backend and cannot silently select an
-    ordinary MPC backend. Custom targets retain responsibility for supplying
+    receives the backend declared in the configuration and cannot silently select
+    another one. Custom targets retain responsibility for supplying
     geometry and collision data supported by that formulation.
     """
 
@@ -87,7 +87,6 @@ class MissionScenario:
         horizon_steps: int | None = None,
         actuation_steps: int | None = None,
         approximation: str = "nonlinear",
-        solver_backend: str = "gekko",
     ):
         """Store the mission dependencies, building defaults for omitted ones.
 
@@ -189,7 +188,16 @@ class MissionScenario:
             raise ValueError("Coupled ADTMPC actuation_steps must be the integer one")
         self.actuation_steps = None if actuation_steps is None else int(actuation_steps)
         self.approximation = approximation
-        self.solver_backend = solver_backend
+
+    @property
+    def solver_backend(self) -> str:
+        """Return the declared backend of the tube program."""
+        return self.config.solver.backend
+
+    @property
+    def solver_id(self) -> str:
+        """Return the name of the backend and its optimizer in the records."""
+        return f"{self.solver_backend}-ipopt"
 
     def scenario_metadata(self) -> dict[str, Any]:
         """Record optional scenario policy without coupling the recorder to it."""
@@ -206,14 +214,13 @@ class MissionScenario:
     def require_coupled_execution(self) -> None:
         """Raise ValueError unless the scenario supports coupled ADTMPC execution.
 
-        Requires the nonlinear approximation with the gekko backend, tube.run_tube
-        enabled, every actuation step count equal to one, and a docking goal clear of
-        the target (component clearance for geometry targets, standoff for the
-        cylinder).
+        Requires the nonlinear approximation, tube.run_tube enabled, every actuation
+        step count equal to one, and a docking goal clear of the target (component
+        clearance for geometry targets, standoff for the cylinder).
         """
-        if self.approximation != "nonlinear" or self.solver_backend != "gekko":
+        if self.approximation != "nonlinear":
             raise ValueError(
-                "ADTMPC missions require the nonlinear GEKKO coupled dynamic-tube controller"
+                "ADTMPC missions require the nonlinear coupled dynamic-tube controller"
             )
         if not self.config.tube.run_tube:
             raise ValueError(
@@ -252,17 +259,18 @@ class MissionScenario:
             )
 
     def create_controller(self) -> CoupledController:
-        """Return a controller from the factory, built with the gekko backend.
+        """Return a controller from the factory, built with the declared backend.
 
         Raises ValueError if require_coupled_execution fails or the controller does
-        not report solver_backend "gekko".
+        not report that backend.
         """
         self.require_coupled_execution()
         controller = self.controller_factory(
-            solver_backend="gekko", solver_config=self.config.solver.options()
+            solver_backend=self.solver_backend,
+            solver_config=self.config.solver.options(),
         )
-        if getattr(controller, "solver_backend", None) != "gekko":
+        if getattr(controller, "solver_backend", None) != self.solver_backend:
             raise ValueError(
-                "The coupled controller factory must explicitly retain solver_backend='gekko'"
+                "The coupled controller factory must retain the declared solver backend"
             )
         return controller

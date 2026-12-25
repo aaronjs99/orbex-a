@@ -2,7 +2,7 @@
 
 The current sensed nonlinear mission uses three explicit inputs:
 
-- `envisat.yaml`: orbital constants, MPC cost/constraints, native GEKKO/IPOPT and execution grid.
+- `envisat.yaml`: orbital constants, MPC cost/constraints, IPOPT settings and execution grid. `solver.backend` is `gekko` unless the file names `casadi`, which solves the same program faster ([comparison](../docs/nonlinear-solver.md#backends)).
 - `spacecraft/envisat.json`: eleven occupied components, eight attachment patches, target mass and inertia.
 - `nonlinear-study.json`: the study options and the independently selected truth and noise cases. The command line selects one case and one arm: adaptive or frozen belief, and dynamic or fixed bandwidth.
 
@@ -70,7 +70,7 @@ Both files state how their cases were chosen. No result of either study is recor
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `envisat.yaml` | Orbital constants, MPC cost and constraints, native GEKKO/IPOPT settings and the execution grid. | `models/configuration` loads it | `run.py`, `serve.py`, `orbexa-run-nonlinear`, `orbexa-serve-studio`, `orbexa-identifiability` |
+| `envisat.yaml` | Orbital constants, MPC cost and constraints, IPOPT settings and the execution grid. | `models/configuration` loads it | `run.py`, `serve.py`, `orbexa-run-nonlinear`, `orbexa-serve-studio`, `orbexa-identifiability` |
 | `observer.yaml` | The orbit and controller settings for a small synthetic satellite with two chasers. | `models/configuration` loads it | `run.py` with `--config` |
 | `observer-study.json` | The study profile for that satellite. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `heldout-study.json` | Three held-out cases for the comparison of the four arms. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |

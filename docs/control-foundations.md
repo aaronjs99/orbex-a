@@ -184,7 +184,7 @@ valid terminal, uncertainty-update and continuation arguments.
 
 Collision avoidance around a bus, panels and appendages is nonconvex. A
 single convex corridor can discard useful routes, and an empty corridor does
-not prove the full mission impossible. Native GEKKO/IPOPT keeps the declared
+not prove the full mission impossible. Native IPOPT keeps the declared
 nonlinear formulation. A proposal can improve initialization; it cannot
 declare physical feasibility or change the constraints.
 
@@ -291,8 +291,8 @@ For example, a one-axis ±1 input limit, ancillary reserve 0.1 and actuator
 error bound 0.2 leave at most ±0.7 for the nominal command. Putting actuator
 error only in the error-tube forcing does not reserve this hardware authority.
 The dedicated `applied_actuator_input_error_abs` field makes the two roles
-explicit. The CasADi and SciPy backends have no tube formulation and refuse any
-problem that declares a dynamic tube.
+explicit. The SciPy backend has no tube formulation and refuses any problem that
+declares a dynamic tube.
 
 ## 6. Adaptation: a set of possible truths, not a fitted truth
 

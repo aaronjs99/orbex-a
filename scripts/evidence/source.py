@@ -19,7 +19,15 @@ from orbexa.common.serialization import file_digest
 def runtime_environment():
     """Read installed dependency identities without importing scientific code."""
     packages = {}
-    for name in ("numpy", "scipy", "gekko", "python-flint", "PyYAML", "zstandard"):
+    for name in (
+        "numpy",
+        "scipy",
+        "gekko",
+        "casadi",
+        "python-flint",
+        "PyYAML",
+        "zstandard",
+    ):
         try:
             packages[name] = importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:
@@ -239,6 +247,10 @@ class StudySourceFreezer:
                 )
             frozen[name] = str(target)
         recorded, current = manifest["runtime_environment"], runtime_environment()
+        # An older run did not record every package that this source reads.
+        current["packages"] = {
+            name: current["packages"].get(name) for name in recorded["packages"]
+        }
         for name in ("python", "packages", "native_gekko_executable"):
             if current[name] != recorded[name]:
                 raise RuntimeError(

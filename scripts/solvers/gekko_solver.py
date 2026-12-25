@@ -10,7 +10,7 @@
 # *                                                         *
 # ***********************************************************/
 
-"""solver.py: GEKKO solver backend for MPC optimization.
+"""gekko_solver.py: GEKKO solver backend for MPC optimization.
 
 Copyright: Aaron John Sabu
 """
@@ -31,6 +31,8 @@ from orbexa.solvers.constraints import (
     target_poses,
 )
 from orbexa.solvers.proposals import AffinePrediction
+from orbexa.solvers.tube.gekko_model import GekkoModel
+from orbexa.solvers.tube.program import DynamicTubeProgram
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +53,7 @@ class GekkoSolver(SolverBase):
     """
     GEKKO-based MPC solver.
 
-    A problem with a dynamic_tube entry goes to GekkoDynamicTube. Any other problem is
+    A problem with a dynamic_tube entry goes to DynamicTubeProgram. Any other problem is
     solved by multiple shooting on its one-interval maps, with the bounds and every
     declared constraint applied at each node.
 
@@ -63,9 +65,7 @@ class GekkoSolver(SolverBase):
         disp (bool): Display solver output. Default: False
     """
 
-    supported_features = frozenset(
-        {"affine_constraints", "dynamic_tube", "pairwise_constraints", "target_params"}
-    )
+    supported_features = DynamicTubeProgram.supported_features
 
     def __init__(self, config: dict[str, Any] | None = None):
         """Read the GEKKO options from config and clear the model state.
@@ -94,9 +94,7 @@ class GekkoSolver(SolverBase):
         self.cleanup()
         super().setup(problem)
         if problem.extra_params.get("dynamic_tube") is not None:
-            from orbexa.solvers.gekko.tube import GekkoDynamicTube
-
-            self._dynamic_tube = GekkoDynamicTube(problem, self.config)
+            self._dynamic_tube = DynamicTubeProgram(problem, self.config, GekkoModel)
             self._is_setup = True
             return
         logger.debug(

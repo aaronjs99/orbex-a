@@ -469,7 +469,7 @@ class NonlinearMissionRecorder:
         }
         metadata = {
             "model_version": "nonlinear-reference-relative-v1",
-            "controller": "coupled-dynamic-tube-gekko",
+            "controller": f"coupled-dynamic-tube-{self.scenario.solver_backend}",
             "state_frame": "reference-orbit-frame-v1",
             "reference_clock": self.clock.as_dict(),
             "reference_clock_fingerprint": self.clock.fingerprint,
@@ -570,7 +570,7 @@ class NonlinearMissionRecorder:
         return ADTMPCMissionResult(
             mission="multi",
             approximation="nonlinear",
-            solver_backend="gekko",
+            solver_backend=self.scenario.solver_backend,
             success=bool(
                 valid
                 and completed

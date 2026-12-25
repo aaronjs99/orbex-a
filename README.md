@@ -33,7 +33,7 @@ physical-speed gates.
 | Physical translation | Cartesian central gravity, inclined J2 and co-rotating vector quadratic drag | `models` |
 | Target rotation | Quaternion/Euler rigid-body dynamics with gravity-gradient torque | `models` |
 | Validated enclosures | Arb Picard flows, held-input proofs, rotation and attitude bounds | `proofs` |
-| ADTMPC | GEKKO/IPOPT nominal motion, dynamic tube and feedback bandwidth; sensing-aware held-input reserve | `control`, `solvers` |
+| ADTMPC | Nominal motion in IPOPT (through GEKKO or CasADi), dynamic tube and feedback bandwidth; sensing-aware held-input reserve | `control`, `solvers` |
 | Navigation | Bounded range/bearing, pose/rate and own-GNSS products with bias, acquisition time, latency and dropout | `estimation` |
 | Adaptation | Initial osculating eccentricity inference and nonlinear set-membership parameter exclusion | `estimation` |
 | Drag identifiability | Certified bound on when no estimator can separate drag candidates from an arc, and a certificate of when a coast identifies drag (`orbexa-identifiability`) | `estimation`, `cli` |
@@ -56,7 +56,7 @@ only from itself and from the packages before it in this order: `common`, `model
 - Python 3.10 or later.
 - NumPy, SciPy, GEKKO (with IPOPT), Matplotlib and PyYAML.
 - `certification` extra: python-flint (Arb) and zstandard. A mission run needs both. Without python-flint every certified step refuses; without zstandard the proof archive cannot be written.
-- `studio` extra: the theory renderer. `video` extra: a local video encoder. `casadi` extra: an optional proposal backend. `all` installs the four extras.
+- `studio` extra: the theory renderer. `video` extra: a local video encoder. `casadi` extra: a faster way to solve the same planning problem, chosen with `solver.backend`. `all` installs the four extras.
 - ROS 2 is optional. `package.xml` makes the package an `ament_python` package.
 
 ## Installation

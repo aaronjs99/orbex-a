@@ -2,8 +2,8 @@
 
 Adaptive dynamic-tube model predictive control (ADTMPC) optimizes the nominal path
 of a chaser, its tube and its feedback bandwidth together in one nonlinear
-program. GEKKO builds the program and IPOPT solves it. A success flag from this
-backend is necessary but insufficient. Every equation and inequality of the model
+program. IPOPT solves it, through GEKKO by default or through CasADi. A success flag
+from this backend is necessary but insufficient. Every equation and inequality of the model
 (dynamics, tube, epigraph, geometry, input, state and terminal constraints) is
 recorded by name, and its residual is read back for the returned candidate. An
 epigraph constraint keeps an auxiliary variable above an absolute value or a norm.
@@ -13,11 +13,39 @@ limits. A violation above `1e-8` is rejected. The contact limits get no toleranc
 The eight largest named residuals and their stage/component context are saved in
 `solver_info` as `largest_constraint_residuals`.
 
+## Backends
+
+`solver.backend` in the mission configuration selects how the program reaches IPOPT.
+
+- `gekko`, the default, writes a model file and starts APMonitor, a separate program
+  that reads the file and calls its own IPOPT.
+- `casadi` builds the same expressions in memory, derives exact first and second
+  derivatives and calls IPOPT in the mission process. It needs the `casadi` extra.
+
+`solvers/tube/program.py` states the equations, the acceptance checks and the retries
+once for both. The IPOPT options below apply to both, and every candidate passes the
+same residual check. The records name the backend, and a run directory keeps every
+program that was solved: the APMonitor files, or the CasADi program with its starting
+values, bounds and solution.
+
+The two were compared on 25 December 2026 by solving each program of two recorded
+missions twice. The programs had 231 variables and 511 or 588 constraints.
+
+| Mission | Solves | Largest cost difference | Largest position difference | Mean time, GEKKO | Mean time, CasADi |
+|---|---|---|---|---|---|
+| Two chasers, updates 538 to 540 | 6 | 3.5e-7 | 2.5e-7 m | 2.8 s | 1.0 s |
+| Eight chasers, updates 44 and 45 | 16 | 3.2e-7 | 7.2e-8 m | 15.7 s | 1.2 s |
+
+Both backends solved every program. The times are wall-clock times on a four-core machine
+that was flying other missions as well. One CasADi solve used 0.3 to 0.4 s of processor
+time. CasADi expressions are not safe across threads, so its solves run one after
+another, while GEKKO solves of different chasers run side by side.
+
 ## Hard bounds and fixed bandwidth
 
 IPOPT normally relaxes user variable bounds before optimization. Its final
 reported constraint violation can exclude violations of the original unrelaxed
-bounds. The maintained ADTMPC backend therefore sets native
+bounds. Both maintained backends therefore set native
 `bound_relax_factor 0` on every attempt and records that option. This preserves
 the intended hard bounds; it does not weaken the independent residual gate.
 See the [official IPOPT option definition](https://coin-or.github.io/Ipopt/OPTIONS.html#OPT_bound_relax_factor).
@@ -49,13 +77,13 @@ retained residual approximately `2.08e-14`. This is evidence about that saved
 problem, not a guarantee of success on every future nonlinear program.
 
 When bandwidth is fixed by equal bounds or zero permitted change, its values
-are GEKKO parameters, rather than equal-bound optimization variables with
+are parameters, rather than equal-bound optimization variables with
 redundant zero-rate inequalities. The initial bandwidth must satisfy the declared
 bounds; it is never clipped to make an inconsistent initial tube appear feasible.
 Adaptive bandwidth remains an optimization variable.
 
 The prescribed initial nominal state and initial `Phi`/`Omega` box are also
-GEKKO parameters. Their finite values, nonnegative tube components and complete
+parameters. Their finite values, nonnegative tube components and complete
 initial state-box bounds are validated before construction. Future states,
 tubes and adaptive bandwidths remain decisions with the same objective and
 hard constraints. This removes redundant initial equalities and the artificial
@@ -139,7 +167,7 @@ actuator limits remain unchanged. `solver_info["attempts"]` lists every attempt.
 
 Ordinary direct backend calls clean their temporary local models after success or
 failure. The instrumented nonlinear study and live-service controller deliberately
-retain actual native attempt directories under the run's `native/` archive,
+retain the working directories of every attempt under the run's `native/` archive,
 including failures and cold retries. The attempt journal `native-attempts.jsonl`
 records the outcome of each attempt and the SHA-256 digest of every file in its
 directory. The source and input digests of the run are in `source-manifest.json`

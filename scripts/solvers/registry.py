@@ -7,7 +7,7 @@ from typing import Any
 
 from orbexa.solvers.base import SolverBase
 from orbexa.solvers.casadi_solver import CASADI_AVAILABLE, CasadiSolver
-from orbexa.solvers.gekko.solver import GekkoSolver
+from orbexa.solvers.gekko_solver import GekkoSolver
 from orbexa.solvers.scipy_solver import ScipySolver
 
 SOLVER_REGISTRY = {
