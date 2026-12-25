@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from orbexa.control.tubes.steady import SteadyTube
 
 PAIRS = (
     ("bandwidth, adaptive", ("adaptive", "dynamic"), ("adaptive", "fixed")),
@@ -132,6 +133,77 @@ class ForcingBudget:
         }
 
 
+@dataclass(frozen=True)
+class PlannedTubes:
+    """First stage of every saved plan, with axes plan and component.
+
+    Plans of all chasers follow each other in the same order in every arm.
+
+    Inputs:
+        start: chaser name and start anomaly (rad) of each plan.
+        bandwidth: feedback bandwidth (1/rad).
+        radius: sliding tube radius (m/rad).
+        base: thruster and model error (m/rad^2).
+        measurement: forcing by the measurement error (m/rad^2).
+        sliding_gain: gain of the position error (1/rad).
+        hold: reference anomaly (rad) during which one command is held.
+    """
+
+    start: list[tuple[str, float]]
+    bandwidth: np.ndarray
+    radius: np.ndarray
+    base: np.ndarray
+    measurement: np.ndarray
+    sliding_gain: np.ndarray
+    hold: float
+
+    @classmethod
+    def from_record(cls, approach):
+        """Return the first stages of the saved plans, or None if there is none."""
+        plans = [
+            (key, plan)
+            for key, history in sorted(approach.get("tube_profiles", {}).items())
+            for plan in history
+        ]
+        if not plans:
+            return None
+        stages = [plan["stage_forcing"] for _, plan in plans]
+        return cls(
+            [(key, plan["start_anom"]) for key, plan in plans],
+            np.array([plan["bandwidth"][0] for _, plan in plans]),
+            np.array([plan["phi"][0] for _, plan in plans]),
+            np.array([stage["base_forcing"][0] for stage in stages]),
+            np.array([stage["measurement_forcing"][0] for stage in stages]),
+            np.array([plan["lambda_gain"] for _, plan in plans]),
+            plans[0][1]["hold_width"],
+        )
+
+    def steady(self, other):
+        """Fit the steady tube model to two arms that differ in bandwidth.
+
+        The measurement forcing grows linearly with the bandwidth, so two bandwidths
+        with the same measurement error give both of its parts.
+
+        Outputs:
+            The model of the common plans, and a mask over this arm's plans that
+            selects them. Plans with less than 1/rad between the bandwidths are left
+            out.
+        """
+        rows = {start: index for index, start in enumerate(other.start)}
+        match = np.array([rows.get(start, -1) for start in self.start])
+        step = self.bandwidth - other.bandwidth[match]
+        used = (match >= 0) & np.all(np.abs(step) >= 1, axis=1)
+        measurement = self.measurement[used]
+        slope = (measurement - other.measurement[match[used]]) / step[used]
+        return SteadyTube(
+            self.base[used],
+            measurement - slope * self.bandwidth[used],
+            slope,
+            self.sliding_gain[used],
+            self.hold,
+        ), used
+
+
 class FactorEffects:
     """Bandwidth of every arm and the motion that each factor changes."""
 
@@ -155,14 +227,54 @@ class FactorEffects:
         flown = [self.records[(case, *arm)]["flown"] for arm in (first, second)]
         return None if None in flown else flown[0].difference(flown[1])
 
+    def best_bandwidth(self, case, adaptation):
+        """Return what an unlimited bandwidth would give in the steady tube model.
+
+        Outputs:
+            The least, median and largest best bandwidth (1/rad), the median and
+            largest cut of the sliding radius below its value at the declared upper
+            bound, and the median and 95% quantile of the relative difference between
+            the model and the recorded radius of the dynamic arm. None without both
+            arms.
+        """
+        dynamic, fixed = (
+            self.records[(case, adaptation, bandwidth)]["tubes"]
+            for bandwidth in ("dynamic", "fixed")
+        )
+        if dynamic is None or fixed is None:
+            return None
+        model, used = dynamic.steady(fixed)
+        if not np.any(used):
+            return None
+        best = model.best_bandwidth()
+        upper = self._upper(self.records[(case, adaptation, "dynamic")])
+        cut = 1 - model.radius(np.maximum(best, upper)) / model.radius(upper)
+        error = np.abs(model.radius(dynamic.bandwidth[used]) / dynamic.radius[used] - 1)
+        return {
+            "best_bandwidth_per_rad": {
+                "least": float(best.min()),
+                "median": float(np.median(best)),
+                "largest": float(best.max()),
+            },
+            "cut_of_sliding_radius_above_upper_bound": {
+                "median": float(np.median(cut)),
+                "largest": float(cut.max()),
+            },
+            "difference_of_model_and_record": {
+                "median": float(np.median(error)),
+                "quantile_95_percent": float(np.quantile(error, 0.95)),
+            },
+        }
+
     def summary(self, cases):
         """Return the numbers behind the effect plot for every case.
 
         Outputs:
             Per arm the median bandwidth (1/rad), the share of its values within
             0.1% of the declared upper bound and the sources of the tube forcing;
-            per pair of arms the largest position difference (m) and its time (s).
-            Missing records give None.
+            per pair of arms the largest position difference (m) and its time (s);
+            per estimate the bandwidth that would make the tubes smallest. Missing
+            records give None.
         """
         return {
             case: {
@@ -179,6 +291,10 @@ class FactorEffects:
                 "pairs": {
                     name: self._largest(self.motion(case, first, second))
                     for name, first, second in PAIRS
+                },
+                "steady_tubes": {
+                    adaptation: self.best_bandwidth(case, adaptation)
+                    for adaptation in ("adaptive", "frozen")
                 },
             }
             for case in cases
@@ -197,11 +313,15 @@ class FactorEffects:
         history = cls._history(row)
         if history is None:
             return None
-        upper = row["study"]["resolved_options"]["bandwidth_bounds_per_rad"][1]
         return {
             "median_per_rad": float(np.median(history)),
-            "share_at_upper_bound": float(np.mean(history >= 0.999 * upper)),
+            "share_at_upper_bound": float(np.mean(history >= 0.999 * cls._upper(row))),
         }
+
+    @staticmethod
+    def _upper(row):
+        """Return the declared upper bound (1/rad) of the bandwidth."""
+        return row["study"]["resolved_options"]["bandwidth_bounds_per_rad"][1]
 
     @staticmethod
     def _largest(series):

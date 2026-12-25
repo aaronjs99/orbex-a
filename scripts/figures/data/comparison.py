@@ -21,6 +21,7 @@ from orbexa.figures.data.effects import (
     FactorEffects,
     FlownApproach,
     ForcingBudget,
+    PlannedTubes,
 )
 from orbexa.figures.plots.canvas import artifact_subplots
 from orbexa.figures.plots.nonlinear import reference_density_coefficient
@@ -196,7 +197,7 @@ class MatchedNonlinearComparison:
 
         Outputs:
             Dict with the arm key (case, adaptation, bandwidth), parsed manifests,
-            metrics, flown positions, tube forcing, SHA-256 digests and whether the
+            metrics, flown positions, tube data, SHA-256 digests and whether the
             approach binding was verified.
             Raises ValueError on any mismatch or missing required file content.
         """
@@ -321,12 +322,13 @@ class MatchedNonlinearComparison:
                     "Resolved sensor seed must equal its explicitly declared independent case seed"
                 )
         approach_path = directory / "approach" / "mission_data.json"
-        binding_verified, flown, forcing = False, None, None
+        binding_verified, flown, forcing, tubes = False, None, None, None
         if approach_path.is_file():
             payload = _read(approach_path)
             approach = payload.get("result", payload)
             flown = FlownApproach.from_record(approach)
             forcing = ForcingBudget.from_record(approach)
+            tubes = PlannedTubes.from_record(approach)
             metadata = approach.get("metadata", {})
             binding = metadata.get("study_source_binding")
             if binding is not None:
@@ -378,6 +380,7 @@ class MatchedNonlinearComparison:
             "metrics": metrics,
             "flown": flown,
             "forcing": forcing,
+            "tubes": tubes,
             "source_sha256": file_digest(source_path),
             "metrics_sha256": file_digest(directory / "study-metrics.json"),
             "study_sha256": None if study is None else file_digest(study_path),
