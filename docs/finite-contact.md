@@ -221,7 +221,13 @@ At fixed assembly state $z$, each joint wrench is affine in the signed nozzle
 commands $c$: $w_i(c)=b_i(z)+B_i(z)c$. The bias retains the actual environment,
 gravity gradient, angular velocity and component inertia. Tensile/compressive
 half-space limits and shear/moment norm limits define a convex strength set.
-After the ordinary hardware-bounded allocation and fuel scaling, the allocator
+When a nozzle is at its limit, many command vectors give the same wrench, and some
+hold large opposed forces on different chasers that only load the joints. The
+allocator therefore keeps the smallest command vector (Euclidean norm) that gives
+the wrench of the bounded least-squares solution. If this search does not converge,
+it keeps the first solution, and the load checks below still apply.
+
+After this bounded allocation and the fuel scaling, the allocator
 tests the zero-command and candidate loads. If zero is within the declared
 0.98 utilization reserve, bisection finds a common scale $0\le\gamma\le1$
 with every $w_i(\gamma c)$ within that reserve. It then independently recomputes

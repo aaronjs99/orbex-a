@@ -23,6 +23,38 @@ from orbexa.models.dynamics.attitude import finite_vector
 from scipy.optimize import lsq_linear
 
 
+def smallest_equivalent_commands(matrix, commands, limits):
+    """Return the smallest bounded commands with the same weighted wrench.
+
+    When a nozzle is at its limit, many commands give the same wrench. Some of them hold
+    large opposed forces on different chasers, which only load the attachments. This
+    minimizes the sum of squared commands with the method of multipliers. It returns
+    ``commands`` unchanged when the wrench is not matched to 1e-9 in 30 iterations.
+
+    Inputs:
+        matrix: weighted wrench per unit command, one column per thruster.
+        commands: feasible signed commands (N) that define the wrench.
+        limits: largest absolute command (N) of each thruster.
+    """
+    wrench, scale = matrix @ commands, 1e6
+    stacked = np.vstack([scale * matrix, np.eye(len(commands))])
+    shift = np.zeros(len(wrench))
+    for _ in range(30):
+        solution = lsq_linear(
+            stacked,
+            np.r_[scale * (wrench + shift), np.zeros(len(commands))],
+            bounds=(-limits, limits),
+            method="bvls",
+            tol=1e-14,
+            max_iter=200,
+        )
+        error = wrench - matrix @ solution.x
+        if np.linalg.norm(error) <= 1e-9 * (1 + np.linalg.norm(wrench)):
+            return min(solution.x, commands, key=np.linalg.norm)
+        shift += error
+    return commands
+
+
 @dataclass(frozen=True)
 class Thruster:
     """Fixed body-frame nozzle pair on one assembly element.
@@ -468,8 +500,9 @@ class ThrusterSystem:
     def allocate(self, assembly, state, force_body_n, torque_body_nm, duration_s):
         """Return the bounded least-squares allocation of a force and torque request.
 
-        Solves a weighted bounded least squares over the active thrusters, then scales
-        all commands together so no tank is emptied during the hold. When attachment
+        Solves a weighted bounded least squares over the active thrusters and keeps the
+        smallest commands with that wrench. Then scales all commands together so no tank
+        is emptied during the hold. When attachment
         limits are declared, applies the pre-motion joint-load dilation and the
         whole-hold backoff; on refusal the commands are zero and success is False with a
         message. Residuals, flow and the saturation flag are computed from the final
@@ -503,8 +536,9 @@ class ThrusterSystem:
             limits = np.array([thruster.max_force_n for thruster in self.thrusters])[
                 active
             ]
+            weighted = weights[:, None] * matrix[:, active]
             solution = lsq_linear(
-                weights[:, None] * matrix[:, active],
+                weighted,
                 weights * np.r_[force, torque],
                 bounds=(-limits, limits),
                 method="bvls",
@@ -512,7 +546,15 @@ class ThrusterSystem:
                 max_iter=100,
             )
             if solution.success and np.all(np.isfinite(solution.x)):
-                commands[active] = solution.x
+                # Without an iteration, no bound is active and the least-squares
+                # solution already has the smallest norm. The solver can pass a limit
+                # by one rounding step, which the load proof refuses.
+                smallest = (
+                    smallest_equivalent_commands(weighted, solution.x, limits)
+                    if solution.nit
+                    else solution.x
+                )
+                commands[active] = np.clip(smallest, -limits, limits)
             else:
                 success, message = (
                     False,
