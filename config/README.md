@@ -67,7 +67,8 @@ It does not establish arrival for every target.
 The first declares three cases that no development run used, for the comparison of the
 four arms. The second declares one reference case and eight cases that each change one
 thing: spin, drag, sensor noise, lost measurements, the camera's view or thruster error.
-Both files state how their cases were chosen. No result of either study is recorded yet.
+Both files state how their cases were chosen. The [claims](../docs/claims.md) record the
+first held-out case; the other results are not recorded yet.
 `bandwidth-study.json` repeats the first held-out case with a wider bandwidth range and
 states the result that was predicted before the run.
 
