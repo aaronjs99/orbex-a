@@ -321,6 +321,19 @@ declaration is not part of this repository. These properties of a declaration ma
   route that keeps the neighbors apart, and the approach stalled. The routes now leave
   more room there, and the fleet returns to its reference after a fallback
   ([guide](deployment.md#return-after-a-fallback)). Wider spacing is still easier.
+- The input limits must leave room for the feedback of a fallback plan. Each tracking law
+  keeps a part of the limit for sensing, sampling and actuator errors, and the reference
+  can use only the rest. For the satellite, in m/rad² and with an actuator allowance of
+  300, this rest is:
+
+  | Input limit | Far laws | Narrow near laws | Closest law |
+  |---|---|---|---|
+  | 100,000 | 64,400 to 66,800 | 44,750 to 57,750 | 27,450 |
+  | 80,000 | 44,400 to 46,800 | 24,750 to 37,750 | 7,450 |
+  | 64,000 | 28,400 to 30,800 | 8,750 to 21,750 | none |
+
+  At 64,000 the satellite had no fallback route from 24 m on. At 100,000 it completed its
+  mission.
 - The spin limit after capture (`rate_tolerance_rad_s`) must be one that the gyros can
   prove. Two gyros with an error of 1e-5 rad/s each did not prove a limit of 1e-5.
 - The pointing gains must ask for a torque that the pads can carry. With a gain of
