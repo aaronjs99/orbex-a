@@ -83,6 +83,12 @@ class RunTable:
         fuel = (metrics["fuel_bound"] or {}).get("translation_fuel_debit_kg") or {}
         eccentricity = metrics["set_width"].get("eccentricity") or {}
         gaps = metrics.get("visibility_gaps")
+        bandwidth = [
+            value
+            for chaser in (metrics.get("bandwidth") or {}).values()
+            for node in chaser["history_per_rad"]
+            for value in node
+        ]
         return {
             "Updates of the approach": (metrics.get("updates"), "d", ""),
             "Flight time of the approach": (
@@ -106,6 +112,11 @@ class RunTable:
                 max((r for r in radii if r is not None), default=None),
                 ".3f",
                 " m",
+            ),
+            "Median tube bandwidth": (
+                median(bandwidth) if bandwidth else None,
+                ",.0f",
+                " /rad",
             ),
             "Largest final position error": (max(errors, default=None), ".4f", " m"),
             "Final width of the eccentricity range": (

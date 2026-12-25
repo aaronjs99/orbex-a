@@ -58,8 +58,10 @@ without both it is reported as skipped.
 
 `orbexa-figures comparison NAME ARM...` renders a matched comparison of study
 arms into `results/comparisons/NAME/`. It refuses arms whose sources,
-declarations or grid do not match. Figures are always regenerated from recorded
-data and never committed.
+declarations or grid do not match. `nonlinear-comparison-effects.json` holds the
+tube bandwidth of every arm and the largest position difference between two arms
+that differ in one factor. Figures are always regenerated from recorded data and
+never committed.
 
 ## ROS 2
 

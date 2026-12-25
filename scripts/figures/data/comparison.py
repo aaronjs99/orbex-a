@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Patch
 from orbexa.common.serialization import file_digest
+from orbexa.figures.data.effects import PAIRS, FactorEffects, FlownApproach
 from orbexa.figures.plots.canvas import artifact_subplots
 from orbexa.figures.plots.nonlinear import reference_density_coefficient
 from orbexa.figures.style import _STYLE
@@ -27,6 +28,7 @@ ARMS = (
     ("frozen", "fixed"),
 )
 _COLORS = ("#0072B2", "#56B4E9", "#D55E00", "#D99B00")
+_PAIR_COLORS = ("#6D8B24", "#CC79A7", "#8754A1", "#564B42")
 
 
 def _read(path):
@@ -189,7 +191,8 @@ class MatchedNonlinearComparison:
 
         Outputs:
             Dict with the arm key (case, adaptation, bandwidth), parsed manifests,
-            metrics, SHA-256 digests and whether the approach binding was verified.
+            metrics, flown positions, SHA-256 digests and whether the approach
+            binding was verified.
             Raises ValueError on any mismatch or missing required file content.
         """
         source_path, study_path = (
@@ -313,10 +316,11 @@ class MatchedNonlinearComparison:
                     "Resolved sensor seed must equal its explicitly declared independent case seed"
                 )
         approach_path = directory / "approach" / "mission_data.json"
-        binding_verified = False
+        binding_verified, flown = False, None
         if approach_path.is_file():
             payload = _read(approach_path)
             approach = payload.get("result", payload)
+            flown = FlownApproach.from_record(approach)
             metadata = approach.get("metadata", {})
             binding = metadata.get("study_source_binding")
             if binding is not None:
@@ -366,6 +370,7 @@ class MatchedNonlinearComparison:
             "study": study,
             "declaration": declaration,
             "metrics": metrics,
+            "flown": flown,
             "source_sha256": file_digest(source_path),
             "metrics_sha256": file_digest(directory / "study-metrics.json"),
             "study_sha256": None if study is None else file_digest(study_path),
@@ -577,9 +582,10 @@ class MatchedNonlinearComparison:
 
         Outputs:
             Writes nonlinear-comparison-verification.json always. Raises ValueError
-            without plotting if the report is not matched. Otherwise writes four PNG
-            figures and nonlinear-comparison-plots.json, and returns the list of
-            (path, label) artifacts.
+            without plotting if the report is not matched. Otherwise writes five PNG
+            figures, nonlinear-comparison-effects.json and
+            nonlinear-comparison-plots.json, and returns the list of (path, label)
+            artifacts.
         """
         report = self.verify()
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -598,6 +604,7 @@ class MatchedNonlinearComparison:
             self._metrics()
             self._widths()
             self._success_times()
+            self._effects()
         manifest = {
             "verification_sha256": file_digest(path),
             "artifacts": [
@@ -964,4 +971,64 @@ class MatchedNonlinearComparison:
             figure,
             "nonlinear_comparison_time_to_success.png",
             "Full-mission success times only; every failed, capped or unknown arm remains explicitly unavailable.",
+        )
+
+    def _effects(self):
+        """Plot the bandwidth of every arm and the motion that each factor changes.
+
+        Saves nonlinear_comparison_effects.png and writes the numbers behind it to
+        nonlinear-comparison-effects.json. Arms without a saved approach are left out.
+        """
+        effects = FactorEffects(self.records)
+        (self.output_dir / "nonlinear-comparison-effects.json").write_text(
+            json.dumps(effects.summary(self.case_ids), indent=2, allow_nan=False)
+            + "\n",
+            encoding="utf-8",
+        )
+        figure, axes = artifact_subplots(
+            len(self.case_ids),
+            2,
+            figsize=(14, 1.6 + 3.1 * len(self.case_ids)),
+            squeeze=False,
+        )
+        figure.suptitle(
+            str(self.report["study_id"]) + " — effect of each factor on the approach",
+            fontsize=14,
+        )
+        for case, (left, right) in zip(self.case_ids, axes):
+            for number, arm in enumerate(ARMS):
+                series = effects.bandwidth((case, *arm))
+                if series is not None:
+                    left.plot(
+                        *series,
+                        color=_COLORS[number],
+                        linestyle="-" if arm[0] == "adaptive" else "--",
+                        label=" / ".join(arm),
+                    )
+            for number, (name, first, second) in enumerate(PAIRS):
+                series = effects.motion(case, first, second)
+                if series is not None:
+                    time, gap = series
+                    moved = gap > 0
+                    right.semilogy(
+                        time[moved], gap[moved], color=_PAIR_COLORS[number], label=name
+                    )
+            left.set(title=case + ": median tube bandwidth", ylabel="1/rad")
+            right.set(title=case + ": largest position difference", ylabel="m")
+            for axis in (left, right):
+                axis.set_xlabel("Physical time (s)")
+                axis.grid(True, alpha=0.6)
+                if axis.lines:
+                    axis.legend(fontsize=8)
+        figure.text(
+            0.02,
+            0.01,
+            "Right: two arms that differ only in the named factor, at equal reference "
+            "anomaly. Simulated positions, largest over the chasers.",
+            fontsize=8,
+        )
+        self._save(
+            figure,
+            "nonlinear_comparison_effects.png",
+            "Median tube bandwidth per arm and the largest position difference between arms that differ in one factor.",
         )
