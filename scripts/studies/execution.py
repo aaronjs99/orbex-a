@@ -428,11 +428,11 @@ class StudyArmExecution:
         Runs ``complete_nonlinear_mission``. If no translation budget results and
         more than one anomaly sample exists, attempts a whole-prefix budget; on
         ValueError, RuntimeError, ArithmeticError or ImportError it writes
-        ``fuel-bound-refused.json`` with status UNAVAILABLE. Records the approach in the
-        store when it was unsuccessful or incomplete, then finishes the store.
+        ``fuel-bound-refused.json`` with status UNAVAILABLE. Then finishes the store.
         """
         from dataclasses import replace
 
+        from orbexa.evidence.records.results import MissionResultStore
         from orbexa.mission.approach.physical.attitude import ChaserAttitudeTracker
         from orbexa.mission.lifecycle.accounting import (
             NonlinearTranslationAccountant,
@@ -445,7 +445,10 @@ class StudyArmExecution:
             complete_nonlinear_mission,
         )
 
-        self.store = CompleteMissionStore(self.directory / "completion")
+        self.store = CompleteMissionStore(
+            self.directory / "completion",
+            self.directory / "approach" / MissionResultStore.filename,
+        )
         self.completion = complete_nonlinear_mission(
             self.approach,
             nonlinear_runner=self.runner,
@@ -494,10 +497,6 @@ class StudyArmExecution:
                         "scope": "No zero consumption or successful whole-prefix accounting inferred",
                     },
                 )
-        if not self.approach.success or not self.approach.metadata.get(
-            "mission_complete"
-        ):
-            self.store.record("approach", self.approach)
         self.store.finish(self.completion)
         self.journal.discard()
 

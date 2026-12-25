@@ -7,10 +7,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, is_dataclass
-from pathlib import Path
 
 from orbexa.common.computation import compute_directly
-from orbexa.common.io.data import save_data
 from orbexa.mission.attached.assembly.observation import (
     AssemblySensorBounds,
     BoundedAssemblyObserver,
@@ -22,8 +20,6 @@ from orbexa.mission.attached.disposal.simulator import (
 )
 from orbexa.mission.attached.propulsion import ThrusterSystem
 from orbexa.mission.contact.capture import CaptureModel, CaptureResult
-
-LIFECYCLE_SCHEMA = "orbexa.physical-mission-lifecycle.v1"
 
 
 @dataclass(frozen=True)
@@ -45,27 +41,11 @@ class MissionLifecycleResult:
     failure: dict = field(default_factory=dict)
 
     def to_dict(self):
-        """Return the result as a dict with stage records, assembly history and units.
+        """Return the result as a dict with the approach, the stage records and units.
 
-        The assembly history joins the attachment state with the detumbling and
-        deorbit records after their initial entries. The dict shares its records with
-        the result, because a copy of an Envisat mission needs gigabytes of memory.
+        The dict shares its records with the result, because a copy of an Envisat
+        mission needs gigabytes of memory.
         """
-        history = []
-        if self.capture.state is not None:
-            history.append(
-                dict(
-                    self.capture.assembly.state_record(self.capture.state),
-                    phase="attachment",
-                )
-            )
-        if self.detumbling is not None:
-            history.extend(
-                dict(record, phase="detumbling")
-                for record in self.detumbling.history[1:]
-            )
-        if self.deorbit is not None:
-            history.extend(self.deorbit.history[1:])
         return {
             "success": self.success,
             "message": self.message,
@@ -80,7 +60,6 @@ class MissionLifecycleResult:
             "propulsion": None
             if self.propulsion is None
             else self.propulsion.to_dict(),
-            "assembly_history": history,
             "units": {
                 "time": "s",
                 "position": "m ECI",
@@ -374,24 +353,3 @@ class MissionLifecycle:
             propulsion,
             configuration,
         )
-
-
-class MissionLifecycleStore:
-    """Write the lifecycle record file."""
-
-    filename = "lifecycle_data.json"
-
-    @staticmethod
-    def save(result: MissionLifecycleResult, output_dir: Path) -> Path:
-        """Write the result to lifecycle_data.json under ``output_dir``.
-
-        Outputs:
-            Path of the file. Raises OSError when the save fails.
-        """
-        path = Path(output_dir) / MissionLifecycleStore.filename
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if not save_data(
-            path, {"schema": LIFECYCLE_SCHEMA, "result": result.to_dict()}
-        ):
-            raise OSError(f"Could not save mission lifecycle to {path}")
-        return path

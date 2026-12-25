@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 from orbexa.common.io.data import convert_numpy_to_list
 from orbexa.common.serialization import fingerprint
+from orbexa.evidence.records.lifecycle import assembly_history
 from orbexa.figures.renderers.contact import FiniteContactReplay
 
 
@@ -19,25 +20,27 @@ class LifecycleDataset:
     """Physical assembly histories with explicit fixture/mission provenance."""
 
     def __init__(self, result):
-        """Store the lifecycle result converted to plain lists and dicts.
+        """Store the lifecycle result as plain lists and dicts.
 
         Inputs:
-            result: lifecycle result object with ``to_dict``, or a mapping.
+            result: live lifecycle result object with ``to_dict``, or the mapping of a
+                saved one.
         """
-        # Match persistence's recursive NumPy conversion before hashing or
-        # projecting live records, including arrays nested in approach metadata.
-        self.result = convert_numpy_to_list(
-            result.to_dict() if hasattr(result, "to_dict") else dict(result)
+        # A live record holds arrays that a saved one has as lists.
+        self.result = (
+            convert_numpy_to_list(result.to_dict())
+            if hasattr(result, "to_dict")
+            else result
         )
 
     def to_dict(self):
         """Return the replay dataset projected from the recorded lifecycle result.
 
-        Reads the approach, assembly history, attachment, detumbling, deorbit and
-        configuration records, and derives altitude and osculating perigee
-        altitude in m from the recorded positions and velocities. Nothing is
-        interpolated. The flag of a stage is False when the lifecycle refused it, even
-        if its own result succeeded, and None when it was not reached.
+        Reads the approach, attachment, detumbling, deorbit and configuration records,
+        and derives altitude and osculating perigee altitude in m from the recorded
+        positions and velocities. Nothing is interpolated. The flag of a stage is False
+        when the lifecycle refused it, even if its own result succeeded, and None when
+        it was not reached.
 
         Outputs:
             Dict with schema orbexa.lifecycle.studio.v1 and approach and lifecycle
@@ -48,10 +51,16 @@ class LifecycleDataset:
         r = self.result
         from orbexa.evidence.records.results import ADTMPCMissionResult
 
-        source_approach = ADTMPCMissionResult.from_dict(r["approach"]).to_dict()
+        source_approach = vars(ADTMPCMissionResult.from_dict(r["approach"]))
         approach_digest = fingerprint(source_approach)
-        lifecycle_digest = fingerprint(r)
-        history = r.get("assembly_history", [])
+        # The parts are hashed one by one: the text of a whole mission has gigabytes.
+        lifecycle_digest = fingerprint(
+            {
+                key: approach_digest if key == "approach" else fingerprint(value)
+                for key, value in r.items()
+            }
+        )
+        history = assembly_history(r)
         if not history:
             raise ValueError("No recorded assembly states are available")
         times = np.array([x["time_s"] for x in history], dtype=float)
