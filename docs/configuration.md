@@ -315,13 +315,20 @@ both. To fly the second one again:
 python run.py --config config/observer.yaml --spacecraft config/spacecraft/observer.json --study config/observer-study.json --case central --adaptation adaptive --bandwidth dynamic
 ```
 
-A synthetic 2,810 kg upper stage with three chasers has no complete mission yet. Its
-declaration is not part of this repository. These properties of a declaration mattered:
+A synthetic 2,810 kg upper stage with three chasers completed one mission, also to the
+120 km entry interface ([record](claims.md#mission-of-an-upper-stage)). To fly it again:
+
+```bash
+python run.py --config config/stage.yaml --spacecraft config/spacecraft/stage.json --study config/stage-study.json --case central --adaptation adaptive --bandwidth dynamic
+```
+
+These properties of a declaration mattered:
 
 - Patches in one row need enough distance. At 1.8 m the fallback search often found no
   route that keeps the neighbors apart, and the approach stalled. The routes now leave
   more room there, and the fleet returns to its reference after a fallback
-  ([guide](deployment.md#return-after-a-fallback)). Wider spacing is still easier.
+  ([guide](deployment.md#return-after-a-fallback)). With both changes the upper stage
+  also arrived at 1.8 m, after 728 updates. The shipped declaration uses 2.4 m.
 - The input limits must leave room for the feedback of a fallback plan. Each tracking law
   keeps a part of the limit for sensing, sampling and actuator errors, and the reference
   can use only the rest. For the satellite, in m/rad² and with an actuator allowance of

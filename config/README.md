@@ -18,6 +18,9 @@ come from the study options, not from the YAML. A run copies its three input fil
 mission for another target: a synthetic 1,340 kg satellite and two chasers. They are the
 exact input files of the run that [the claims](../docs/claims.md) record. Its study
 differs from the Envisat study only in its identity and in the spin limit after capture.
+`stage.yaml`, `stage-study.json` and `spacecraft/stage.json` do the same for a synthetic
+2,810 kg upper stage and three chasers. Its study also declares a longer lock and a
+longer time limit for the burns.
 
 The profile uses one payload cluster 300 m from the target, 1.8 m spacing and a
 fixed reference clock. Its bandwidth of 1000/rad is the initial value of the
@@ -73,6 +76,8 @@ Both files state how their cases were chosen. No result of either study is recor
 | `envisat.yaml` | Orbital constants, MPC cost and constraints, IPOPT settings and the execution grid. | `models/configuration` loads it | `run.py`, `serve.py`, `orbexa-run-nonlinear`, `orbexa-serve-studio`, `orbexa-identifiability` |
 | `observer.yaml` | The orbit and controller settings for a small synthetic satellite with two chasers. | `models/configuration` loads it | `run.py` with `--config` |
 | `observer-study.json` | The study profile for that satellite. | `studies/request.py` validates it for a run | `run.py` with `--study` |
+| `stage.yaml` | The orbit and controller settings for a synthetic upper stage with three chasers. | `models/configuration` loads it | `run.py` with `--config` |
+| `stage-study.json` | The study profile for that upper stage. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `heldout-study.json` | Three held-out cases for the comparison of the four arms. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
 | `robustness-study.json` | One reference case and eight cases with one change each. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
 | `nonlinear-study.json` | The prospective study profile: explicit options and the independently selected truth and noise cases. | `studies/request.py` validates it for a run | `run.py`, `orbexa-run-nonlinear`, `orbexa-identifiability` |
