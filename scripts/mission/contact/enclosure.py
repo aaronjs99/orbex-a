@@ -47,7 +47,6 @@ from orbexa.proofs.numerics.rigid_interval import (
     quaternion_rotation,
     rotation_vector,
     scale,
-    square,
     subtract,
     transpose,
 )
@@ -481,7 +480,7 @@ class _ContactField:
             )
             slip = matvec(projector, u)
             slip_length = (
-                sum(square(x, ar) for x in slip)
+                sum(ar.square(x) for x in slip)
                 + ar.scalar(o.friction_regularization_m_s) ** 2
             ).sqrt()
             friction_raw = scale(

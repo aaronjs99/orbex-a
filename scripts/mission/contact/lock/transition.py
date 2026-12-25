@@ -44,7 +44,6 @@ from orbexa.proofs.numerics.rigid_interval import (
     quaternion_product,
     quaternion_rotation,
     scale,
-    square,
     subtract,
     transpose,
 )
@@ -614,7 +613,7 @@ class _LockField:
                     local[i][j]
                     + m
                     * (
-                        sum(square(r[k], ar) for k in range(3) if k != i)
+                        sum(ar.square(r[k]) for k in range(3) if k != i)
                         if i == j
                         else -r[i] * r[j]
                     )
@@ -768,7 +767,7 @@ class _LockField:
                 ),
             ),
         )
-        reference_radius2 = sum(square(x, ar) for x in p)
+        reference_radius2 = sum(ar.square(x) for x in p)
         if not reference_radius2 > 0:
             raise _ProofUnresolved(
                 "finite lock COM set reaches the gravity singularity"
@@ -783,7 +782,7 @@ class _LockField:
         ):
             position = add(p, matvec(rotation, offset))
             velocity = add(v, matvec(rotation, add(cross(w, offset), rdot)))
-            radius2 = sum(square(x, ar) for x in position)
+            radius2 = sum(ar.square(x) for x in position)
             if not radius2 > 0:
                 raise _ProofUnresolved(
                     "finite lock component set reaches the gravity singularity"

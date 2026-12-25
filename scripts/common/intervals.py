@@ -283,16 +283,6 @@ class _ArbArithmetic:
             v + self.arb(0, (v.rad() * fraction + padding).upper()) for v in balls
         )
 
-
-class _Arithmetic(_ArbArithmetic):
-    """Arb arithmetic with the elementary functions used by the flow proofs."""
-
-    sqrt = staticmethod(lambda value: value.sqrt())
-    exp = staticmethod(lambda value: value.exp())
-    expm1 = staticmethod(lambda value: value.expm1())
-    sin = staticmethod(lambda value: value.sin())
-    cos = staticmethod(lambda value: value.cos())
-
     def square(self, value):
         """Return a ball enclosing the square of a ball.
 
@@ -304,12 +294,17 @@ class _Arithmetic(_ArbArithmetic):
             raise _ProofUnresolved("Arb returned a nonfinite enclosure")
         lower, upper = value.lower(), value.upper()
         if lower == upper:
-            return self._square_point(lower)
+            return lower * lower
         near, far = (lower, upper) if abs(lower) < abs(upper) else (upper, lower)
-        low = self.arb(0) if lower <= 0 <= upper else self._square_point(near)
-        return low.union(self._square_point(far))
+        low = self.arb(0) if lower <= 0 <= upper else near * near
+        return low.union(far * far)
 
-    def _square_point(self, ball):
-        """Return the ball of the squared value of an exact ball."""
-        numerator, denominator = self.exact_ratio(ball)
-        return self.arb(numerator**2) / self.arb(denominator**2)
+
+class _Arithmetic(_ArbArithmetic):
+    """Arb arithmetic with the elementary functions used by the flow proofs."""
+
+    sqrt = staticmethod(lambda value: value.sqrt())
+    exp = staticmethod(lambda value: value.exp())
+    expm1 = staticmethod(lambda value: value.expm1())
+    sin = staticmethod(lambda value: value.sin())
+    cos = staticmethod(lambda value: value.cos())
