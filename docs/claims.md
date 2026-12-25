@@ -134,6 +134,45 @@ perigee altitude of 80 km, and the perigee at the end of the record is 73.7 km. 
 missions ended their burn on the osculating perigee, which changes along the orbit. The
 current version ends the burn on the perigee predicted at entry.
 
+## Mission of an upper stage
+
+A synthetic 2,810 kg spent upper stage with three chasers completed its mission on
+2026-12-25, in one run without a resumption. It is a development case of study
+`nonlinear-stage-2026-12-25-v2`. The source is commit `4598a03`. The inputs are
+`config/stage.yaml`, `config/spacecraft/stage.json` and `config/stage-study.json`. The
+simulated thrust turned with the simulated buses, and CasADi solved the planning problem.
+
+| File | SHA-256 |
+|---|---|
+| `study-manifest.json` | `4f4e2eba41bcf7d720c5582afaad3dd27c8eb1b20af1b8ff57d42e6c2a8c3c8e` |
+| `source-manifest.json` | `9b433763cdc10834a08bf4f8c877d114bff8873f286b40ed6986c8ceeabe2f5d` |
+| `study-metrics.json` | `bf2f53cde8f6ec8918083d569f2c4bac04e633fa596ef05240d1fb2c42d09600` |
+| `nonlinear-certificates.jsonl.zst` | `4a49a4034db09f41efb29ce1c52edc8eff24786d2ec0036e150453b387ade695` |
+| `approach/mission_data.json` | `bc4ad02becbc66fa0a0fe62c01e18cacc9847a409767d670ef6a4374fbf469e3` |
+| `completion/chaser_attitude.json` | `b4919a2159329e5f3024cea3965f30c498d5c5eddc7f02ffe1d7701fbaca04ad` |
+| `completion/lifecycle_data.json` | `c0a2c9539079626c228baf9d089718549df9f960a2cecc6a57f668c85a0c893e` |
+| `completion/complete_mission.json` | `ea70550fd9d4a18c681c168b3472f19feaa8a186ea8ee257bc4a9d8996922fe8` |
+
+| Quantity | Value |
+|---|---|
+| Updates until arrival | 708 |
+| Flight time of the approach | 680.7 s |
+| Updates that flew the stored plan | 1 (the first) |
+| Smallest sampled clearance to the target | 0.296 m |
+| Smallest sampled spacing | 1.697 m |
+| Largest bus rate, with a declared limit of 0.05 rad/s | 0.042 rad/s |
+| Largest bus angular acceleration, with a declared limit of 0.05 rad/s² | 0.022 rad/s² |
+| Detumbling, from 0.042 rad/s to a proved dwell below 2e-5 rad/s | 853 s |
+| Burns | 61.8 N requested, seven arcs, 10,424 s in total, 209 m/s |
+| Fuel used in disposal | 226.9 kg of 299.0 kg |
+| Largest pad load | 0.22 of the declared capacity |
+| Flight time from release to the end | 40,820 s |
+
+The descending crossing of 120 km is proved for the whole state set. The perigee at the
+crossing is 79.5 km, so the run reports the perigee target of 80 km as achieved. Every
+update was late: 3.2 s in the median for about 0.96 s of flight, with four missions on one
+computer.
+
 ## Bounded results
 
 These are limits, and the paper should state them as findings.

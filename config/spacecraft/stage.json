@@ -1,0 +1,331 @@
+{
+  "schema": "orbexa.spacecraft-mission.v1",
+  "description": "Spent upper stage. Synthetic target with 3 attachment areas; the chaser hardware is the default one and the gains fit the inertia of the captured assembly.",
+  "geometry": {
+    "schema": "orbexa.spacecraft-geometry.v1",
+    "geometry_id": "synthetic-stage-v1",
+    "frame": "target_body_COM",
+    "components": [
+      {
+        "id": "bus",
+        "center_m": [
+          0.316192,
+          -0.019217,
+          0.0
+        ],
+        "half_extents_m": [
+          3.0,
+          1.2,
+          1.2
+        ],
+        "rotation_component_to_body": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "uncertainty_m": 0.02,
+        "role": "tank",
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "dimension_status": "Synthetic design value; no real spacecraft",
+          "placement_status": "Synthetic fixed deployed pose",
+          "uncertainty_status": "Declared study radius"
+        }
+      },
+      {
+        "id": "engine",
+        "center_m": [
+          -3.433808,
+          -0.019217,
+          0.0
+        ],
+        "half_extents_m": [
+          0.75,
+          0.6,
+          0.6
+        ],
+        "rotation_component_to_body": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "uncertainty_m": 0.02,
+        "role": "engine",
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "dimension_status": "Synthetic design value; no real spacecraft",
+          "placement_status": "Synthetic fixed deployed pose",
+          "uncertainty_status": "Declared study radius"
+        }
+      },
+      {
+        "id": "adapter",
+        "center_m": [
+          3.516192,
+          -0.019217,
+          0.0
+        ],
+        "half_extents_m": [
+          0.2,
+          0.7,
+          0.7
+        ],
+        "rotation_component_to_body": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "uncertainty_m": 0.02,
+        "role": "launch_interface",
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "dimension_status": "Synthetic design value; no real spacecraft",
+          "placement_status": "Synthetic fixed deployed pose",
+          "uncertainty_status": "Declared study radius"
+        }
+      },
+      {
+        "id": "avionics",
+        "center_m": [
+          1.316192,
+          1.330783,
+          0.0
+        ],
+        "half_extents_m": [
+          0.4,
+          0.15,
+          0.3
+        ],
+        "rotation_component_to_body": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "uncertainty_m": 0.02,
+        "role": "instrument_envelope",
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "dimension_status": "Synthetic design value; no real spacecraft",
+          "placement_status": "Synthetic fixed deployed pose",
+          "uncertainty_status": "Declared study radius"
+        }
+      }
+    ],
+    "attachment_patches": [
+      {
+        "id": "top_01",
+        "component_id": "bus",
+        "point_body_m": [
+          -2.083808,
+          -0.019217,
+          1.2
+        ],
+        "normal_body": [
+          0,
+          0,
+          1
+        ],
+        "tangent_u_body": [
+          1,
+          0,
+          0
+        ],
+        "tangent_v_body": [
+          0,
+          1,
+          0
+        ],
+        "half_extents_m": [
+          0.22,
+          0.2
+        ],
+        "margin_m": 0.03,
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "status": "Synthetic attachment area on the upper bus face",
+          "structural_load_qualification": "Not established"
+        }
+      },
+      {
+        "id": "top_02",
+        "component_id": "bus",
+        "point_body_m": [
+          0.316192,
+          -0.019217,
+          1.2
+        ],
+        "normal_body": [
+          0,
+          0,
+          1
+        ],
+        "tangent_u_body": [
+          1,
+          0,
+          0
+        ],
+        "tangent_v_body": [
+          0,
+          1,
+          0
+        ],
+        "half_extents_m": [
+          0.22,
+          0.2
+        ],
+        "margin_m": 0.03,
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "status": "Synthetic attachment area on the upper bus face",
+          "structural_load_qualification": "Not established"
+        }
+      },
+      {
+        "id": "top_03",
+        "component_id": "bus",
+        "point_body_m": [
+          2.716192,
+          -0.019217,
+          1.2
+        ],
+        "normal_body": [
+          0,
+          0,
+          1
+        ],
+        "tangent_u_body": [
+          1,
+          0,
+          0
+        ],
+        "tangent_v_body": [
+          0,
+          1,
+          0
+        ],
+        "half_extents_m": [
+          0.22,
+          0.2
+        ],
+        "margin_m": 0.03,
+        "provenance": {
+          "source_ids": [
+            "synthetic"
+          ],
+          "status": "Synthetic attachment area on the upper bus face",
+          "structural_load_qualification": "Not established"
+        }
+      }
+    ],
+    "metadata": {
+      "object": "Spent upper stage",
+      "fidelity": "Synthetic spacecraft of oriented boxes; it represents no real vehicle",
+      "mass_properties": {
+        "nominal_mass_kg": 2810.0,
+        "inertia_kg_m2": [
+          [
+            2404.562,
+            -71.074,
+            0.0
+          ],
+          [
+            -71.074,
+            14045.897,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            14116.859
+          ]
+        ],
+        "inertia_about": "center_of_mass",
+        "status": "Solid boxes of uniform density with the declared masses"
+      },
+      "sources": [
+        {
+          "id": "synthetic",
+          "kind": "declared",
+          "title": "Synthetic design of this project"
+        }
+      ]
+    }
+  },
+  "vehicle_design": {
+    "chaser": {
+      "dry_mass_kg": 30,
+      "fuel_kg": 100,
+      "body_radius_m": 0.55,
+      "gripper_offset_m": 0.8
+    },
+    "com_standoff_m": 0.85,
+    "arm_reach_m": 0.1,
+    "translation_force_n": 100,
+    "attitude_nozzle_force_n": 3,
+    "attitude_moment_arm_m": 0.4,
+    "specific_impulse_s": 300,
+    "detumbling_gain_nm_s": 150,
+    "pointing_attitude_gain_nm": 1.6,
+    "pointing_rate_gain_nm_s": 290
+  }
+}

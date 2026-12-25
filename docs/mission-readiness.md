@@ -13,7 +13,8 @@ recorded outcomes separate from explanatory figures.
 This is the only list of what the project still has to show. An obligation closes in one
 of two states. **Demonstrated** means that a closed record, bound to its source, meets
 the gate. **Bounded** means that a proof or a measured limit is recorded instead. **Open**
-means neither. Every closed state below holds for the central study case only.
+means neither. Every closed state from L1 to L9 holds for the central study case only. L11
+is about the central cases of two other spacecraft.
 
 | ID | Obligation | Status | What is recorded | Closing gate | Evidence |
 |---|---|---|---|---|---|
@@ -27,7 +28,7 @@ means neither. Every closed state below holds for the central study case only.
 | L8 | Sensor visibility | Open | The central approach arrived with the occlusion check on; no sample was hidden and no field of view was declared. Gaps up to 4 s were flown on a 40-update prefix | The central case completes with visibility on | [navigation](nonlinear-navigation.md) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Open | Development comparisons of 22 updates only. Three held-out cases are declared in `config/heldout-study.json`; none has run | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
-| L11 | Other spacecraft | Open | A synthetic satellite with two chasers completed two missions; an upper stage with three chasers completed detumbling in a test copy and has no complete mission | Both complete a mission, or the cause that stops them is recorded | issue 68 |
+| L11 | Other spacecraft | Demonstrated | A synthetic satellite with two chasers completed two missions and a synthetic upper stage with three chasers completed one, each from the release to the whole-set crossing | Both complete a mission, or the cause that stops them is recorded | [satellite](claims.md#mission-of-another-spacecraft), [upper stage](claims.md#mission-of-an-upper-stage) |
 | L12 | Robustness | Open | Nine cases are declared in `config/robustness-study.json`; none has run | A held-out sweep over spin, drag, sensing and actuator error | issue 69 |
 
 Flexible appendages, hardware qualification, atmospheric demise and regulatory approval
