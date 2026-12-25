@@ -1314,10 +1314,20 @@ class ContactStepEncloser:
                         member.id + ": whole-step pad footprint not proven"
                     )
                 margins.append(margin)
-            same_face = np.array_equal(
-                member.normal_body, patch.normal_body
-            ) and np.array_equal(member.surface_anchor_body_m, patch.point_body_m)
-            face_gap = row["gap"] if same_face else _dot(point_delta, patch_normal)
+            # The contact anchor can differ from the declared point by rounding.
+            # With one normal, the exact offset keeps the tight tracked gap.
+            if np.array_equal(member.normal_body, patch.normal_body):
+                offset = sum(
+                    (Fraction(float(a)) - Fraction(float(b))) * Fraction(float(n))
+                    for a, b, n in zip(
+                        member.surface_anchor_body_m,
+                        patch.point_body_m,
+                        patch.normal_body,
+                    )
+                )
+                face_gap = row["gap"] + ar.scalar(offset)
+            else:
+                face_gap = _dot(point_delta, patch_normal)
             if lower(face_gap) < -Fraction(o.max_compression_m) * normup(patch_normal):
                 raise _ProofUnresolved(
                     member.id + ": selected-face compliant travel not proven"
