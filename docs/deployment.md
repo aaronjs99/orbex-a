@@ -114,3 +114,8 @@ was 0.024 m, so nothing changes there. Two development runs show the difference:
 |---|---|---|
 | Upper stage with patches 1.8 m apart, from update 1055 | The fleet closed 1.8 m by about 2 mm per update | All chasers at their staging points after 38 updates, docking started, 17 mm from the docked state after 145 updates; no fallback hold |
 | Two-chaser satellite with input limits of 64,000 m/rad², from update 248 | 68.8 m behind the schedule, with fallback holds in every update since 124; the stored plan ran out at update 261 | Back on the schedule at update 420, 3 mm away; no fallback hold. The far braking limited to its law was part of this change |
+
+The satellite run also shows a limit. From update 424, 24 m from the target, its renewals
+were refused again. With 64,000 m/rad² the tracking laws for the near region can hardly
+brake ([what the input limits must cover](configuration.md#current-evidence)). A return
+cannot replace that authority.
