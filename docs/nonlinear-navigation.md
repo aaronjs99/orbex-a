@@ -320,12 +320,16 @@ attitude: the nozzles of the attitude control are separate torque couples, and t
 translation thrust is assumed to pass through the center of mass.
 
 For `e = 0.0003 rad`, `r = 1e-5 rad/s`, `w = 0.05 rad/s` and `a = 0.05 rad/s²` the bound is
-`p = 0.00108 rad`. The recorded attitude replay of the closed central mission kept these
-limits for all eight chasers, with at most 0.0421 rad/s and 0.0221 rad/s². The largest
-command flown in that mission had 50,384 m/rad² in one component. The complete error for
-it, mounting and pointing together, is at most 158 m/rad². Tracking, collision and fuel
-admission charge 300 m/rad² in every hold, so they already covered the coupling in that
-mission. Its navigation filter did not, because it used the smaller bound without `p`.
+`p = 0.00108 rad`. The central mission of study v17 declares these limits, charges the bound
+in every hold and allows 500 m/rad² for the complete actuator error. All eight chasers kept
+the limits, with at most 0.0421 rad/s and 0.0221 rad/s²
+([record](claims.md#record-of-the-central-mission)).
+
+Study v14 flew the same case without `thrust_pointing`. Its largest command had
+50,384 m/rad² in one component, and the complete error for it, mounting and pointing
+together, is at most 158 m/rad². Tracking, collision and fuel admission charged
+300 m/rad² in every hold, so they already covered the coupling. The navigation filter did
+not, because it used the smaller bound without `p`.
 
 ## Parameter membership and integration boundary
 

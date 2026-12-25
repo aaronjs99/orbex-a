@@ -1,11 +1,11 @@
 # Mission readiness
 
-One complete sensed nonlinear mission is recorded, from the 300 m payload release
-through all eight attachments, detumbling and disposal to the descending 120 km
-crossing. It is a simulation of the central study case with one configuration, closed on
-2026-12-24. It is not a statement about other cases, real-time operation or hardware. The
-main open items are the online deadline, the attitude and thrust coupling, and the
-held-out cases. The [Mission Studio](https://orbex-a.aaronjs.me/studio/) keeps
+The central study case is recorded as a complete sensed nonlinear mission, from the 300 m
+payload release through all eight attachments, detumbling and disposal to the descending
+120 km crossing. It completed twice in simulation: on 2026-12-24, and on 2026-12-25 with
+thrust that turns with the buses. This is not a statement about other cases, real-time
+operation or hardware. The main open items are the online deadline and the held-out
+cases. The [Mission Studio](https://orbex-a.aaronjs.me/studio/) keeps
 recorded outcomes separate from explanatory figures.
 
 ## Obligation ledger
@@ -18,13 +18,13 @@ is about the central cases of two other spacecraft.
 
 | ID | Obligation | Status | What is recorded | Closing gate | Evidence |
 |---|---|---|---|---|---|
-| L1 | Finite fallback renewal across the approach | Demonstrated | All eight chasers reached the terminal set after 870 updates; no plan expired. The approaches of the lower and upper cases also arrived | All chasers reach the whole-set terminal standoff set with no expiry | [plan W1 and W2](superpowers/plans/2026-11-24-completion.md) |
+| L1 | Finite fallback renewal across the approach | Demonstrated | All eight chasers reached the terminal set after 869 updates; no plan expired. The approaches of the lower and upper cases also arrived | All chasers reach the whole-set terminal standoff set with no expiry | [plan W1 and W2](superpowers/plans/2026-11-24-completion.md) |
 | L2 | Handoff from approach to contact | Demonstrated | Contact started from the proved endpoint of the same run | Contact starts from the authenticated endpoint of the L1 run | [plan W3](superpowers/plans/2026-11-24-completion.md) |
 | L3 | Continuous contact and load bounds, lock impulse | Demonstrated | All eight attachments and one finite lock were admitted | All attachments complete under whole-step contact and load bounds | [finite contact](finite-contact.md) |
 | L4 | Sensing after capture | Demonstrated | Chaser sensors drove detumbling and disposal; detumbling also completed with sensor gaps up to 120 s | A bounded assembly observer that handles gaps drives detumbling | [attached flight](attached-flight.md) |
-| L5 | Coupled attitude and thrust | Open | A proved bound charges the thrust direction error of a turning bus. The error charged for collision, tracking and fuel in the recorded mission already covers it; the navigation of that mission did not charge it. A two-chaser satellite completed a mission in which the simulated thrust turned with the simulated buses and the bound was charged. The Envisat case with eight chasers has not completed one | The error of the delivered body-frame force is enclosed and charged at admission | [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus), [record](claims.md#the-same-satellite-with-thrust-that-turns-with-the-buses), issue 50 |
-| L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,856 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
-| L7 | Online deadline | Bounded | The deadline is missed: 870 of 870 updates took longer than the time that they cover, 11.5 s in the median for about 0.96 s. With a new plan only every 12.5 s the stored fallback plan kept every hold safe in two trials, but near the target the fleet moved away | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations) |
+| L5 | Coupled attitude and thrust | Demonstrated | A proved bound charges the thrust direction error of a turning bus in every hold. The central case completed a mission in which the simulated thrust turned with the simulated buses. The fuel of the attitude control before contact is a simulated value, at most 0.0032 kg per chaser, not a proved bound | The error of the delivered body-frame force is enclosed and charged at admission | [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus), [record](claims.md#record-of-the-central-mission) |
+| L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,864 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
+| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. With a new plan only every 12.5 s the stored fallback plan kept every hold safe in two trials, but near the target the fleet moved away | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations) |
 | L8 | Sensor visibility | Open | The central approach arrived with the occlusion check on; no sample was hidden and no field of view was declared. Gaps up to 4 s were flown on a 40-update prefix | The central case completes with visibility on | [navigation](nonlinear-navigation.md) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Open | Development comparisons of 22 updates only. Three held-out cases are declared in `config/heldout-study.json`; none has run | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
@@ -46,12 +46,12 @@ contains neither the code of these checks nor their records.
 |---|---|---|
 | Independent feedback | None in the package. Earlier versions held unused classes that prepared a fallback plan in a separate process; they were removed and remain in the Git history. The mission runner plans and simulates in turn, without a deadline. | One closed sensed run of the removed classes executed 2,200 fleet holds over 66.09 s. It continued past the expiry of the original plan with an independently rebuilt extension. It still missed the physical time limit of 30 ms per hold. |
 | Bounded navigation | The filter bounds the velocity with several earlier positions and the history of admitted accelerations. A measurement that contradicts the bounds marks the filter `INCONSISTENT` permanently. | Checks pass for analytic histories, dropped history, changed caches and unsupported histories. The physical bounds on the sensor errors and the time stamps stay as declared. |
-| Near-target fallback | The held command already contains the reference acceleration, so the two largely cancel in the tracking error. The error bound uses this; it is smaller and still valid. Near the target, the feedback uses the declared shorter hold. Optional longer stopping maneuvers are tried only after the first durations have given no plan. | Complete fallback plans pass the component, peer, input, entry and fuel checks at staging, at the terminal set and in a declared case that closes at 0.5 m/s near the target. These plans were installed. They are not docking trajectories that were flown. A development run from a 45 m release flew 258 updates and staged one of eight chasers; from update 252 it flew mostly fallback holds and stalled, because the turning reflector sweeps past the fixed holding points. Retreats near the target now turn with it. A complete run with these retreats fell back again at update 337, when the last chaser came in beside its staged neighbors. Every chaser now has its own tracking law on a fallback route. A continuation from update 320 with this change staged all eight chasers and entered docking without a fallback hold. A complete central run from 45 m then brought all eight chasers to a proved arrival after 470 updates; fallback holds were flown only in update 0. The central run from 300 m did the same after 870 updates, with a proved translation fuel bound of 0.32 to 0.41 kg per chaser. This is one case with one configuration, computed slower than physical time; its contact and later stages are not part of this evidence. |
+| Near-target fallback | The held command already contains the reference acceleration, so the two largely cancel in the tracking error. The error bound uses this; it is smaller and still valid. Near the target, the feedback uses the declared shorter hold. Optional longer stopping maneuvers are tried only after the first durations have given no plan. | Complete fallback plans pass the component, peer, input, entry and fuel checks at staging, at the terminal set and in a declared case that closes at 0.5 m/s near the target. These plans were installed. They are not docking trajectories that were flown. A development run from a 45 m release flew 258 updates and staged one of eight chasers; from update 252 it flew mostly fallback holds and stalled, because the turning reflector sweeps past the fixed holding points. Retreats near the target now turn with it. A complete run with these retreats fell back again at update 337, when the last chaser came in beside its staged neighbors. Every chaser now has its own tracking law on a fallback route. A continuation from update 320 with this change staged all eight chasers and entered docking without a fallback hold. A complete central run from 45 m then brought all eight chasers to a proved arrival after 470 updates; fallback holds were flown only in update 0. The central run from 300 m did the same after 869 updates, with a proved translation fuel bound of 0.34 to 0.43 kg per chaser. This is one case, computed slower than physical time; its contact and later stages are not part of this evidence. |
 | Control cadence | When an executed hold is shorter than the planned hold, the certified error budget for the nominal endpoint shrinks in the same proportion. | Nominal motions pass for a quarter, a half and irregular parts of the hold; the transfer over the full hold is unchanged. Invalid widths, negative decay rates, excess defects and excess tube peaks are refused. This removes one known cause of refused performance commands, not every obstacle to progress. |
 | Mixed fleets | When any fallback route under test comes close to the target, the geometry checks of the whole fleet use the observed target attitude. The far tracking laws stay in use until all chasers start close. | A declared mixed case passes that the envelope over all target rotations refused. The hashes of the plans and witnesses for all-far, staging and terminal cases are unchanged. |
 | Contact and lock | The terminal set enters contact in coordinates relative to the target, with an interval for the fuel of every chaser. The measured adhesive force, moment and strain stay correlated through each held prediction. The search for an enclosure keeps the uncertainty that it starts with and grows only to cover new motion. A finite lock brakes the remaining motion before a rigid attachment is counted. | Component checks pass for the change of frame, momentum and work, an overload inside a hold, the force-and-moment state, containment of the trial set and the finite lock. Contact boundaries that earlier checks refused are proved with the same load limits. The completion path goes from a synthetic arrival through contact and lock with one chaser and shortened dwells. The arrival of the 45 m run was completed from its saved record with newer code: all eight chasers passed contact and the finite lock, and detumbling ended with a proved dwell. The 300 m run did the same from its own endpoint, in a copy of the run resumed after its last update: contact speed is proved at most 6.5 mm/s of the 10 mm/s limit. The closed 300 m record contains the same stages in one run. The pads and the lock are declared models, not tested hardware. |
-| Attached flight | The enclosures of state, geometry, inertia and load continue from one hold to the next. Sensors on the chasers observe the assembly. | Component checks pass for controlled and coasting continuation and for the test of rate and dwell on the whole set, under the declared mechanism and sensor model. In the closed 300 m record, the attached flight ran for 10,010 proved holds. The pad loads stayed within 79% of the declared capacity in detumbling and 74% in the deorbit; they are checked at the start and end of each control step and at recorded coast states, not continuously between them. |
-| Entry crossing | The whole set of possible states must pass from above to below the entry altitude while the assembly descends in a coast. A crossing found numerically for one trajectory is not enough. | The closed 300 m record passes: every state in the set is above 120 km and descending at one instant, and below it one second later. Three burns near apoapsis used 617 kg of the 796 kg of fuel on board. Nothing below the crossing is modeled. |
+| Attached flight | The enclosures of state, geometry, inertia and load continue from one hold to the next. Sensors on the chasers observe the assembly. | Component checks pass for controlled and coasting continuation and for the test of rate and dwell on the whole set, under the declared mechanism and sensor model. In the closed 300 m record, the attached flight ran for 10,196 proved holds. The pad loads stayed within 78% of the declared capacity in detumbling and 74% in the deorbit; they are checked at the start and end of each control step and at recorded coast states, not continuously between them. |
+| Entry crossing | The whole set of possible states must pass from above to below the entry altitude while the assembly descends in a coast. A crossing found numerically for one trajectory is not enough. | The closed 300 m record passes: every state in the set is above 120 km and descending at one instant, and below it one second later. Three burns near apoapsis used 615 kg of the 796 kg of fuel on board. Nothing below the crossing is modeled. |
 
 [Claims and records](claims.md) lists the hash of every file of the central record.
 
@@ -70,7 +70,7 @@ comparison below, its short observation window removes no drag candidate.
 The [drag identifiability bound](drag-identifiability.md) shows why. The declared thruster
 bias is larger than the acceleration difference between any two drag candidates. If the
 bias may drift every 0.24 s, one admissible measurement record fits the whole drag prior
-for 977.9 s at ranges of 2.1 m or more. The recorded central approach lasted 836.6 s and
+for 977.9 s at ranges of 2.1 m or more. The central approach of study v14 lasted 836.6 s and
 stayed beyond 2.19 m, so no estimator can guarantee a contraction on it under that
 assumption. For a bias that never changes, which the shipped estimator assumes, a numerical
 check reaches the same result, but it is not proved.
@@ -97,20 +97,20 @@ measurements and the storage of evidence. An update counts as a miss when it tak
 longer than the physical time that it covers. A faster message transfer, solver or
 median is not enough to establish the complete physical deadline.
 
-A faster optimizer alone cannot meet the deadline. In the central mission of 2026-12-24
-one IPOPT solve took 0.77 s in the median and 2.7 s at most, with eight solves running
-at the same time. The execution part alone took at least 3.3 s in every update, for
-about 0.96 s of flight. The [CasADi backend](nonlinear-solver.md#backends) solves the same
-program several times faster and shortens a study, but the deadline stays out of reach
-until the proofs become faster as well.
+A faster optimizer alone cannot meet the deadline. The central mission of 2026-12-25 used
+the [CasADi backend](nonlinear-solver.md#backends), which solves the program several times
+faster than GEKKO. Planning with its proofs still took 1.9 s in the median and at least
+1.7 s. The execution part alone took 6.3 s in the median and at least 3.1 s, for about
+0.96 s of flight. The deadline stays out of reach until the proofs become faster.
 
 Each update also records how long the stored fallback plan still covers when the update
-starts. In the central mission of 2026-12-24 that time was longer than the wall time of
-the update in all 869 updates after the first. The smallest difference was 0.8 s (26.4 s
-of plan for 25.7 s of computing), and the median ratio was 4.2. The first update has no
+starts. In the central mission of 2026-12-25 that time was longer than the wall time of
+the update in all 868 updates after the first. The smallest difference was 1.5 s (26.5 s
+of plan for 24.9 s of computing), and the median ratio was 5.7. The first update has no
 plan yet. One late update could therefore be bridged by a plan that was already proved.
-This is a comparison of recorded times, not a flight in physical time. The computer of
-that run was not recorded; newer runs record it. `orbexa-results show` prints the miss rate,
+This is a comparison of recorded times, not a flight in physical time. The computer
+had four logical processors (Intel Xeon at 2.3 GHz) and ran other missions at the same
+time. `orbexa-results show` prints the miss rate,
 the smallest difference and the computer of a run.
 
 A second experiment of 2026-12-24 shows what rare plans do to the approach. Two saved
