@@ -25,6 +25,11 @@ from orbexa.mission.attached.disposal.entry import (
     EntryInterfaceMonitor,
     radial_status,
 )
+from orbexa.mission.attached.disposal.flight import EntryPerigee, ThrustFreeFlight
+from orbexa.mission.attached.disposal.orbit import (
+    orbital_elements,
+    time_to_apoapsis_s,
+)
 from orbexa.mission.attached.disposal.schedule import (
     ApoapsisBurnWindow,
     bounded_hold_duration,
@@ -32,7 +37,6 @@ from orbexa.mission.attached.disposal.schedule import (
 )
 from orbexa.mission.attached.propulsion import ThrusterSystem
 from orbexa.models.dynamics.attitude import finite_vector
-from scipy.integrate import solve_ivp
 from scipy.optimize import brentq
 from scipy.spatial.transform import Rotation
 
@@ -51,69 +55,6 @@ def _rate_within(state, limit):
         sum(max(abs(lo), abs(hi)) ** 2 for lo, hi in zip(angular.lower, angular.upper))
         <= Fraction(float(limit)) ** 2
     )
-
-
-def orbital_elements(position_eci_m, velocity_eci_m_s, mu_m3_s2=3.986004418e14):
-    """Osculating two-body invariants from an actual Cartesian state."""
-    r = finite_vector(position_eci_m, "Orbital position", 3)
-    v = finite_vector(velocity_eci_m_s, "Orbital velocity", 3)
-    mu = positive(mu_m3_s2, "Gravitational parameter")
-    radius = np.linalg.norm(r)
-    if radius == 0:
-        raise ValueError("Orbital radius cannot be zero")
-    h = np.cross(r, v)
-    h_norm = np.linalg.norm(h)
-    if h_norm == 0:
-        raise ValueError("Radial degenerate orbits are unsupported")
-    eccentricity_vector = np.cross(v, h) / mu - r / radius
-    e = float(np.linalg.norm(eccentricity_vector))
-    energy = float(np.dot(v, v) / 2 - mu / radius)
-    axis = None if energy == 0 else -mu / (2 * energy)
-    p = h_norm**2 / mu
-    apogee = p / (1 - e) if energy < 0 and e < 1 else None
-    return {
-        "specific_energy_j_kg": energy,
-        "specific_angular_momentum_m2_s": h_norm,
-        "angular_momentum_direction_eci": (h / h_norm).tolist(),
-        "eccentricity": e,
-        "eccentricity_vector_eci": eccentricity_vector.tolist(),
-        "semi_major_axis_m": axis,
-        "perigee_radius_m": float(p / (1 + e)),
-        "apogee_radius_m": apogee,
-        "radius_m": float(radius),
-        "radial_velocity_m_s": float(np.dot(r, v) / radius),
-    }
-
-
-def time_to_apoapsis_s(position, velocity, mu):
-    """Return the time (s) until the next apoapsis for an inertial state.
-
-    Solves Kepler's equation from the Cartesian state; returns 0.0 for an orbit with
-    eccentricity below 1e-8 or when the state is within 1e-9 rad of apoapsis in mean
-    anomaly.
-
-    Inputs:
-        position: position vector (m) in an inertial frame.
-        velocity: velocity vector (m/s) in the same frame.
-        mu: gravitational parameter (m^3/s^2).
-
-    Raises ValueError if the orbit is not a bound ellipse.
-    """
-    elements = orbital_elements(position, velocity, mu)
-    a, e = elements["semi_major_axis_m"], elements["eccentricity"]
-    if a is None or a <= 0 or e >= 1:
-        raise ValueError("Apoapsis maneuver requires a bound elliptic orbit")
-    if e < 1e-8:
-        return 0.0
-    radius = np.linalg.norm(position)
-    cosine = np.clip((1 - radius / a) / e, -1, 1)
-    sine = np.dot(position, velocity) / (e * np.sqrt(mu * a))
-    eccentric_anomaly = np.arctan2(sine, cosine)
-    mean_anomaly = eccentric_anomaly - e * np.sin(eccentric_anomaly)
-    delta = float((np.pi - mean_anomaly) % (2 * np.pi))
-    if 2 * np.pi - delta < 1e-9:
-        delta = 0.0
-    return delta / np.sqrt(mu / a**3)
 
 
 @dataclass(frozen=True)
@@ -228,9 +169,12 @@ class DeorbitOptions:
 
     Altitudes are in m, durations in s, angles in rad, rates in rad/s and burn_force_n
     in N (None selects the planned force). max_coast_orbits is in orbital periods.
+    The burn aims perigee_margin_m below the target perigee altitude, because its cutoff
+    uses an estimated state.
     """
 
     target_perigee_altitude_m: float = 80000.0
+    perigee_margin_m: float = 500.0
     entry_interface_altitude_m: float = 120000.0
     control_step_s: float = 2.0
     coast_sample_step_s: float = 30.0
@@ -249,9 +193,10 @@ class DeorbitOptions:
     def __post_init__(self):
         """Validate the options and require a target perigee below the entry interface.
 
-        Every field that is not None must be positive (the target perigee altitude may
-        be zero). Raises ValueError otherwise, if the burn window half angle is invalid,
-        or if the target perigee altitude is not below the entry interface altitude.
+        Every field that is not None must be positive (the target perigee altitude and
+        its margin may be zero). Raises ValueError otherwise, if the burn window half
+        angle is invalid, or if the target perigee altitude is not below the entry
+        interface altitude.
         """
         ApoapsisBurnWindow(self.burn_window_half_angle_rad)
         for name, value in vars(self).items():
@@ -260,13 +205,21 @@ class DeorbitOptions:
                     self,
                     name,
                     positive(
-                        value, name, allow_zero=name == "target_perigee_altitude_m"
+                        value,
+                        name,
+                        allow_zero=name
+                        in ("target_perigee_altitude_m", "perigee_margin_m"),
                     ),
                 )
         if self.target_perigee_altitude_m >= self.entry_interface_altitude_m:
             raise ValueError(
                 "Target perigee must lie below the declared entry interface"
             )
+
+    @property
+    def aimed_perigee_altitude_m(self):
+        """Return the perigee altitude that ends the burn, in m."""
+        return self.target_perigee_altitude_m - self.perigee_margin_m
 
 
 @dataclass(frozen=True)
@@ -300,8 +253,9 @@ class DeorbitSimulator:
     """Simulate an apoapsis finite-burn deorbit ending at the entry interface.
 
     run coasts to apoapsis, aligns the thrust axis, burns in held control steps until
-    the target perigee or the entry interface is reached, then coasts to the entry
-    interface. Optional planners select the thrust axis and throttle.
+    the orbit will have the aimed perigee at the entry interface, or the interface is
+    reached, then coasts to the entry interface. Optional planners select the thrust
+    axis and throttle.
     """
 
     def __init__(
@@ -317,6 +271,8 @@ class DeorbitSimulator:
         Defaults to DeorbitOptions() and ThrustPointingPolicy() when not supplied.
         """
         self.options = options or DeorbitOptions()
+        self.flight = ThrustFreeFlight(self.options)
+        self.entry_perigee = EntryPerigee(self.options)
         self.pointing_policy = pointing_policy or ThrustPointingPolicy()
         self.burn_axis_planner = burn_axis_planner
         self.burn_throttle_planner = burn_throttle_planner
@@ -387,58 +343,7 @@ class DeorbitSimulator:
                 entry_monitor=entry_monitor,
                 compute=compute,
             )
-        mass, _, inertia = assembly.mass_properties(initial.fuel_kg)
-        values = np.r_[
-            initial.position_eci_m,
-            initial.velocity_eci_m_s,
-            initial.quaternion_body_to_eci,
-            initial.angular_velocity_body_rad_s,
-        ]
-
-        def rhs(elapsed, state):
-            """Return the packed-state derivative with zero thrust and torque.
-
-            The independent variable is the elapsed time (s) since the coast start; the
-            packed state is position, velocity, quaternion and body rate.
-            """
-            return assembly.derivative(
-                state,
-                mass,
-                inertia,
-                np.zeros(3),
-                np.zeros(3),
-                time_s=initial.time_s + elapsed,
-                fuel_kg=initial.fuel_kg,
-            )[0]
-
-        def entry(_, state):
-            """Return the geocentric altitude minus the entry-interface altitude (m)."""
-            return (
-                np.linalg.norm(state[:3])
-                - assembly.earth_radius_m
-                - self.options.entry_interface_altitude_m
-            )
-
-        entry.terminal, entry.direction = True, -1
-        solution = solve_ivp(
-            rhs,
-            (0.0, duration),
-            values,
-            method="DOP853",
-            rtol=self.options.coast_rtol,
-            atol=np.r_[
-                np.full(3, 1e-4), np.full(3, 1e-7), np.full(4, 1e-12), np.full(3, 1e-13)
-            ],
-            max_step=self.options.coast_sample_step_s,
-            dense_output=True,
-            events=entry,
-        )
-        if (
-            not solution.success
-            or solution.sol is None
-            or not np.all(np.isfinite(solution.y))
-        ):
-            raise RuntimeError(f"Deorbit coast integration failed: {solution.message}")
+        solution = self.flight(assembly, initial, duration)
         end = float(solution.t[-1])
         samples = np.r_[
             np.arange(
@@ -607,10 +512,11 @@ class DeorbitSimulator:
         steps held allocations, applying the burn only while aligned and inside the burn
         window. Each hold is checked against the burn-time limit, the body-rate limit
         and, when declared, the attachment loads; a refused step ends the run
-        unsuccessfully. Held steps are cut at the target perigee predicted from the
-        feedback state and, without an enclosure, at the entry interface. A final coast
-        continues to the entry interface. With an enclosure, holds are not cut at the
-        interface, and success requires a proven entry-interface certificate.
+        unsuccessfully. The burn is cut when a predicted thrust-free flight from the
+        feedback state has the aimed perigee at the entry interface. Without an
+        enclosure, holds are also cut at the entry interface. A final coast continues to
+        the entry interface. With an enclosure, holds are not cut at the interface, and
+        success requires a proven entry-interface certificate.
 
         Inputs:
             assembly: attached assembly model.
@@ -650,6 +556,7 @@ class DeorbitSimulator:
         audit = {
             "entry_interface_altitude_m": options.entry_interface_altitude_m,
             "target_perigee_altitude_m": options.target_perigee_altitude_m,
+            "aimed_perigee_altitude_m": options.aimed_perigee_altitude_m,
             "terminal_scope": "descending entry-interface handoff; no below-interface entry, heating, breakup, demise or impact propagation",
             "dynamics": (
                 "central-gravity Cartesian ECI and controlled rigid-body attitude; "
@@ -793,6 +700,7 @@ class DeorbitSimulator:
             )
         ra = initial_elements["apogee_radius_m"]
         rp = assembly.earth_radius_m + options.target_perigee_altitude_m
+        aimed = assembly.earth_radius_m + options.aimed_perigee_altitude_m
         current_apo_speed = initial_elements["specific_angular_momentum_m2_s"] / ra
         transfer_axis = (ra + rp) / 2
         desired_apo_speed = np.sqrt(assembly.mu_m3_s2 * (2 / ra - 1 / transfer_axis))
@@ -1098,9 +1006,22 @@ class DeorbitSimulator:
                     allocation.fuel_flow_kg_s,
                 )
 
+            arrival_perigee = None
             try:
                 next_state, angular_audit = propagate(duration)
                 predicted = predict(duration)
+                # Only thrust moves the perigee at entry, and the prediction flies a
+                # whole period while the orbit stays above the interface.
+                if (
+                    fire
+                    and orbital_elements(
+                        predicted.position_eci_m,
+                        predicted.velocity_eci_m_s,
+                        assembly.mu_m3_s2,
+                    )["perigee_radius_m"]
+                    < entry_radius
+                ):
+                    arrival_perigee = self.entry_perigee(assembly, predicted)
             except (ValueError, RuntimeError, ArithmeticError, ImportError) as error:
                 audit.setdefault("refused_holds", []).append(
                     {
@@ -1119,12 +1040,7 @@ class DeorbitSimulator:
                 next_state.velocity_eci_m_s,
                 assembly.mu_m3_s2,
             )
-            planned_orbit = orbital_elements(
-                predicted.position_eci_m, predicted.velocity_eci_m_s, assembly.mu_m3_s2
-            )
-            perigee_reached = (
-                burn_start is not None and planned_orbit["perigee_radius_m"] <= rp
-            )
+            perigee_reached = arrival_perigee is not None and arrival_perigee <= aimed
             entry_reached = (
                 np.linalg.norm(next_state.position_eci_m)
                 <= assembly.earth_radius_m + options.entry_interface_altitude_m
@@ -1132,47 +1048,32 @@ class DeorbitSimulator:
             )
             perigee_time, entry_time = None, None
             if perigee_reached:
-                previous_rp = orbital_elements(
-                    feedback_state.position_eci_m,
-                    feedback_state.velocity_eci_m_s,
-                    assembly.mu_m3_s2,
-                )["perigee_radius_m"]
-                if previous_rp > rp:
 
-                    def perigee_event(dt):
-                        """Return predicted perigee radius after dt (s) minus target.
+                def perigee_event(dt):
+                    """Return the entry perigee after dt (s) of thrust minus the aim (m)."""
+                    return self.entry_perigee(assembly, predict(dt)) - aimed
 
-                        The result is in m.
-                        """
-                        candidate = predict(dt)
-                        return (
-                            orbital_elements(
-                                candidate.position_eci_m,
-                                candidate.velocity_eci_m_s,
-                                assembly.mu_m3_s2,
-                            )["perigee_radius_m"]
-                            - rp
-                        )
-
-                    try:
-                        perigee_time = brentq(perigee_event, 0, duration, xtol=1e-7)
-                    except (
-                        ValueError,
-                        RuntimeError,
-                        ArithmeticError,
-                        ImportError,
-                    ) as error:
-                        audit["refused_perigee_preview"] = {
-                            "time_s": state.time_s,
-                            "applied": False,
-                            "exception_type": type(error).__name__,
-                            "message": str(error),
-                        }
-                        return finish(
-                            False, "deorbit_perigee_preview_refused: " + str(error)
-                        )
-                else:
-                    perigee_time = 0.0
+                try:
+                    perigee_time = (
+                        brentq(perigee_event, 0, duration, xtol=1e-7)
+                        if perigee_event(0) > 0
+                        else 0.0
+                    )
+                except (
+                    ValueError,
+                    RuntimeError,
+                    ArithmeticError,
+                    ImportError,
+                ) as error:
+                    audit["refused_perigee_preview"] = {
+                        "time_s": state.time_s,
+                        "applied": False,
+                        "exception_type": type(error).__name__,
+                        "message": str(error),
+                    }
+                    return finish(
+                        False, "deorbit_perigee_preview_refused: " + str(error)
+                    )
             if entry_reached and entry_monitor is None:
                 try:
                     entry_time = brentq(

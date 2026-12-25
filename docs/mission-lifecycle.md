@@ -427,11 +427,11 @@ request. With the defaults, the largest of these forces is at most 0.6175 of the
 coupled capacity. A Cartesian two-body preview starts at the predicted
 osculating apoapsis, applies retrograde **transverse** thrust, decreases total
 mass and uses the operational allocator's static owner-specific fuel rates.
-Each preview stops at the first perigee goal, descending entry, burn-duration
+Each preview stops at the first aimed perigee, descending entry, burn-duration
 cap or owner fuel reserve. The declared reserve is 10% of the fuel that each
 owner holds at planning. Selection minimizes predicted fuel among candidates
-reaching the perigee goal, and saves every candidate including refused previews.
-If no candidate reaches the goal, no burn is authorized. The preview does not
+reaching the aimed perigee, and saves every candidate including refused previews.
+If no candidate reaches it, no burn is authorized. The preview does not
 change nozzle ratings, installed tanks, the burn-duration cap, pointing gates or
 final orbital events.
 
@@ -443,13 +443,18 @@ The actual orbital state, bounded attitude maneuver, changing mass/inertia,
 allocator and tanks are propagated independently. Only this propagation decides
 the perigee result and the descending-interface event.
 
-The burn stops when the osculating perigee falls to 80 km altitude. The stop
-time inside a hold is a root of the perigee predicted from the controller's
-state. For an assembly with an enclosure, this is the estimated state, so the
-actual perigee can differ slightly from 80 km. If fuel is exhausted after an
-entry-intersecting orbit has already been reached, the model can coast to the
-interface and separately report `target_perigee_achieved=False`. Otherwise it
-reports fuel failure.
+The oblateness of Earth moves the osculating perigee by several kilometers along
+one orbit. The perigee at the end of the burn is therefore not the perigee with
+which the assembly enters. Once the osculating perigee is below the interface, the
+stage predicts, for every hold with thrust, a flight without further thrust from the
+controller's state to the interface (`EntryPerigee`). The burn stops when the
+perigee at that crossing falls to the aimed altitude. The stop time inside a hold is
+a root of this prediction. For an assembly with an enclosure, the controller's state
+is the estimated state, so the actual perigee can differ from the prediction. The
+aim is therefore `perigee_margin_m` below `target_perigee_altitude_m`: 500 m below
+80 km by default. If fuel is exhausted after an entry-intersecting orbit has
+already been reached, the model can coast to the interface and separately report
+`target_perigee_achieved=False`. Otherwise it reports fuel failure.
 
 Successful completion requires a descending crossing of the configured 120 km
 entry interface. Merely lowering altitude or perigee is not completion. The
@@ -468,10 +473,11 @@ crossing is established in one of two ways:
   locates the crossing, both in the coast and in the powered phase, and the run
   stops there.
 
-The 80 km value guides burn cutoff; it is not the hard delivery event. With
-perturbations, osculating perigee can change during the subsequent coast, so
-the final `target_perigee_achieved` flag can be false after an 80 km cutoff.
-The result retains that flag and the explicit entry/perigee outcome message.
+The perigee guides burn cutoff; it is not the hard delivery event. The final
+`target_perigee_achieved` flag compares the actual osculating perigee at the end of
+the flight with 80 km, without the margin. It can still be false, for example when
+fuel runs out first. The result retains that flag and the explicit entry/perigee
+outcome message.
 
 An initially entry-intersecting bound orbit can coast to that descending
 interface without requiring unused burn authority or fuel. The entry endpoint
