@@ -9,7 +9,7 @@ See [the composite approach guide](../../../docs/composite-approach.md).
 |---|---|---|---|
 | `deployment/` | Release of the chasers as a cluster, their routes and the staged schedule. | `control/mpc`, `mission/approach`, `mission/approach/references`, `mission/rendezvous`, `numpy` | `mission` |
 | `physical/` | Attitude of the chasers during the approach. | `mission/attached/assembly`, `mission/contact`, `models/dynamics`, `models/geometry`, `numpy`, `scipy` | `mission/lifecycle`, `mission/lifecycle/configuration`, `studies` |
-| `references/` | Phase selection, reference states and horizon lengths. | `control/mpc`, `mission/approach`, `models/configuration`, `models/dynamics`, `models/targets`, `numpy` | `mission/approach`, `mission/approach/deployment` |
+| `references/` | Phase selection, reference states and horizon lengths. | `control/mpc`, `mission/approach`, `mission/safety`, `models/configuration`, `models/dynamics`, `models/targets`, `numpy` | `mission/approach`, `mission/approach/deployment` |
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
 | `execution.py` | `ExecutionStep`: the outcome of one fleet interval on the shared clock. | `numpy` | `mission/execution` |
 | `fleet.py` | Initial states and docking assignments of the chasers. | `models`, `models/configuration`, `models/targets`, `numpy` | `mission/approach/deployment`, `scenario` |

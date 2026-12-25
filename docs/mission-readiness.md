@@ -153,8 +153,10 @@ These cases informed development and are not held out.
 Two different synthetic spacecraft, with two and three chasers, have been flown in
 development runs. The first completed its mission in one run; [the claims](claims.md) give
 its record. The second stalled 2 to 3 m from its patches, because its fallback search could
-not keep three chasers in one row apart. With wider patches it arrived, and a copy of that
-run completed contact, lock and detumbling. The
+not keep three chasers in one row apart and the fleet did not return to its reference
+afterwards. Both causes are fixed, and the saved state of the stalled run then
+[continued into docking](deployment.md#return-after-a-fallback). With wider patches it
+arrived without that, and a copy of that run completed contact, lock and detumbling. The
 [completion plan](superpowers/plans/2026-11-24-completion.md) records the causes. The
 declaration of the satellite is in `config/`; that of the upper stage is not part of this
 repository.

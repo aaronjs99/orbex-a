@@ -384,8 +384,10 @@ and the differences over a shorter or equal relative duration. A shared outward
 displacement of 2 m cancels in every peer difference. Targets of 50000 for the common and
 10000 for the relative braking, in m per rad squared, choose the durations. Durations
 are whole multiples of 64 base holds, and the common one is at least 1600 holds. After a
-planned path the braking starts from the acceleration reached there. These targets choose
-a proposal. They are never thrust ratings or force certificates.
+planned path the braking starts from the acceleration reached there. A law can track less
+when the input limits are small. The targets are then reduced to 95% of what the law can
+track, and the braking takes longer. These targets choose a proposal. They are never
+thrust ratings or force certificates.
 
 Every law uses the global actuator error of the study, 300 m per rad squared by default,
 and a sensing budget of at least 30 mm and 6.5 m per rad, or 1.1 times the present

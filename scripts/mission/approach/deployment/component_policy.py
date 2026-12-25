@@ -48,6 +48,16 @@ class CompositeDeploymentPolicy(MissionReferencePolicy):
             return MissionPhase("docking", "docking")
         return MissionPhase("staging", "rendezvous")
 
+    def rejoin(self, phase, state, chasers):
+        """Start the reference at the present nominal states after a displacement."""
+        if phase.operation == "docking":
+            return None
+        states = sorted(
+            (chaser.docking_candidate_index, tuple(state.centers[chaser.chaser_id]))
+            for chaser in chasers
+        )
+        return self.deployment.rejoin(state.anomaly, [value for _, value in states])
+
     def staging_margins(self, state, chasers):
         """Return named staging margins; a nonnegative value means satisfied.
 
