@@ -515,8 +515,9 @@ class DeorbitSimulator:
         unsuccessfully. The burn is cut when a predicted thrust-free flight from the
         feedback state has the aimed perigee at the entry interface. Without an
         enclosure, holds are also cut at the entry interface. A final coast continues to
-        the entry interface. With an enclosure, holds are not cut at the interface, and
-        success requires a proven entry-interface certificate.
+        the entry interface. With an enclosure, that coast starts before a powered hold
+        could end at or below the interface, holds are not cut there, and success
+        requires a proven entry-interface certificate.
 
         Inputs:
             assembly: attached assembly model.
@@ -528,7 +529,10 @@ class DeorbitSimulator:
                 keep their results (``common.computation``).
         """
         options, state = self.options, initial
-        burn_window = ApoapsisBurnWindow(options.burn_window_half_angle_rad)
+        entry_radius = assembly.earth_radius_m + options.entry_interface_altitude_m
+        burn_window = ApoapsisBurnWindow(
+            options.burn_window_half_angle_rad, entry_radius_m=entry_radius
+        )
         observations = []
         feedback_state = state
         if initial.enclosure is not None:
@@ -546,9 +550,7 @@ class DeorbitSimulator:
             [],
         )
         entry_monitor = (
-            EntryInterfaceMonitor(
-                assembly.earth_radius_m + options.entry_interface_altitude_m
-            )
+            EntryInterfaceMonitor(entry_radius)
             if initial.enclosure is not None
             else None
         )
@@ -633,22 +635,15 @@ class DeorbitSimulator:
         audit["sensed_planning_orbit"] = initial_elements
         if (
             state.enclosure is not None
-            and not radial_status(
-                state.enclosure.box,
-                assembly.earth_radius_m + options.entry_interface_altitude_m,
-            )["entirely_above"]
+            and not radial_status(state.enclosure.box, entry_radius)["entirely_above"]
         ):
             return finish(
                 False, "deorbit_initial_whole_state_not_above_entry_interface"
             )
-        if (
-            initial_elements["radius_m"]
-            <= assembly.earth_radius_m + options.entry_interface_altitude_m
-        ):
+        if initial_elements["radius_m"] <= entry_radius:
             return finish(False, "deorbit_initial_state_already_below_entry_interface")
         if initial_elements["apogee_radius_m"] is None:
             return finish(False, "deorbit_requires_bound_elliptical_orbit")
-        entry_radius = assembly.earth_radius_m + options.entry_interface_altitude_m
         audit["initial_orbit_entry_intersecting"] = bool(
             initial_elements["perigee_radius_m"] < entry_radius
         )
@@ -1040,10 +1035,22 @@ class DeorbitSimulator:
                 next_state.velocity_eci_m_s,
                 assembly.mu_m3_s2,
             )
+            if (
+                entry_monitor is not None
+                and not radial_status(next_state.enclosure.box, entry_radius)[
+                    "entirely_above"
+                ]
+            ):
+                # A depleting hold cannot be part of the entry bracket, so the final
+                # coast has to start while every carried state is above the interface.
+                audit["burn_cutoff_reason"] = (
+                    "numerical_entry_neighborhood_requires_whole_set_coast_bracket"
+                )
+                audit["burn_cutoff_orbit"] = history[-1]["orbit"]
+                break
             perigee_reached = arrival_perigee is not None and arrival_perigee <= aimed
             entry_reached = (
-                np.linalg.norm(next_state.position_eci_m)
-                <= assembly.earth_radius_m + options.entry_interface_altitude_m
+                np.linalg.norm(next_state.position_eci_m) <= entry_radius
                 and np.dot(next_state.position_eci_m, next_state.velocity_eci_m_s) < 0
             )
             perigee_time, entry_time = None, None
@@ -1074,13 +1081,12 @@ class DeorbitSimulator:
                     return finish(
                         False, "deorbit_perigee_preview_refused: " + str(error)
                     )
-            if entry_reached and entry_monitor is None:
+            if entry_reached:
                 try:
                     entry_time = brentq(
                         lambda dt: (
                             np.linalg.norm(propagate(dt)[0].position_eci_m)
-                            - assembly.earth_radius_m
-                            - options.entry_interface_altitude_m
+                            - entry_radius
                         ),
                         0,
                         duration,
@@ -1128,14 +1134,6 @@ class DeorbitSimulator:
                     }
                 )
                 return finish(False, "deorbit_held_flow_refused: " + str(error))
-            interface = None
-            if entry_monitor is not None:
-                if np.any(allocation.fuel_flow_kg_s != 0):
-                    entry_monitor.reset()
-                else:
-                    interface = entry_monitor.interval(
-                        state, next_state, fuel_flow_kg_s=allocation.fuel_flow_kg_s
-                    )
             mass_before = assembly.mass_properties(state.fuel_kg)[0]
             mass_after = assembly.mass_properties(next_state.fuel_kg)[0]
             thrust_delta_v += (
@@ -1196,7 +1194,7 @@ class DeorbitSimulator:
                 angular_audit["attachment_load_endpoint"] = endpoint
                 if not endpoint["passed"]:
                     return finish(False, "deorbit_attachment_capacity_exceeded")
-            if (entry_reached and entry_monitor is None) or interface is not None:
+            if entry_reached:
                 audit["burn_cutoff_reason"] = (
                     "entry_interface_event_during_powered_phase"
                 )
@@ -1205,21 +1203,12 @@ class DeorbitSimulator:
                     True,
                     "deorbit_descending_entry_interface_handoff_completed_during_powered_phase",
                 )
-            if entry_reached and entry_monitor is not None:
-                audit["burn_cutoff_reason"] = (
-                    "numerical_entry_neighborhood_requires_whole_set_coast_bracket"
-                )
-                audit["burn_cutoff_orbit"] = history[-1]["orbit"]
-                break
             if perigee_reached:
                 audit["burn_cutoff_orbit"] = history[-1]["orbit"]
                 audit["burn_cutoff_reason"] = "target_perigee_event"
                 break
             if np.sum(state.fuel_kg) <= 1e-10:
-                if (
-                    history[-1]["orbit"]["perigee_radius_m"]
-                    < assembly.earth_radius_m + options.entry_interface_altitude_m
-                ):
+                if history[-1]["orbit"]["perigee_radius_m"] < entry_radius:
                     audit["burn_cutoff_reason"] = (
                         "fuel_exhausted_with_entry_intersecting_orbit"
                     )
@@ -1228,6 +1217,8 @@ class DeorbitSimulator:
                 return finish(
                     False, "deorbit_fuel_exhausted_before_entry_intersecting_orbit"
                 )
+        if entry_monitor is not None:
+            entry_monitor.reset()
         axis = history[-1]["orbit"]["semi_major_axis_m"]
         period = 2 * np.pi * np.sqrt(axis**3 / assembly.mu_m3_s2)
         state, crossed, drift = self._coast(

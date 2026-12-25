@@ -100,7 +100,6 @@ class FiniteBurnThrottlePlanner:
         )
         mass = assembly.mass_properties(state.fuel_kg)[0]
         initial = np.r_[position, velocity, mass, 0.0]
-        burn_window = ApoapsisBurnWindow(options.burn_window_half_angle_rad)
         direction = finite_vector(axis_plan.direction_body, "Preview body axis", 3)
         if abs(np.linalg.norm(direction) - 1.0) > 1e-10:
             raise ValueError("Preview body axis must be a unit vector")
@@ -116,6 +115,9 @@ class FiniteBurnThrottlePlanner:
             )
         target_radius = assembly.earth_radius_m + options.aimed_perigee_altitude_m
         entry_radius = assembly.earth_radius_m + options.entry_interface_altitude_m
+        burn_window = ApoapsisBurnWindow(
+            options.burn_window_half_angle_rad, entry_radius_m=entry_radius
+        )
         rows, accepted = [], []
         for fraction in self.capacity_fractions:
             force = fraction * capacity
