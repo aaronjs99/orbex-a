@@ -61,8 +61,9 @@ arms into `results/comparisons/NAME/`. It refuses arms whose sources,
 declarations or grid do not match. `nonlinear-comparison-effects.json` holds the
 tube bandwidth of every arm, the shares of measurement, thruster, held command and
 model error in the bound that drives its tubes, and the largest position difference
-between two arms that differ in one factor. Figures are always regenerated from recorded data and
-never committed.
+between two arms that differ in one factor. It also gives the bandwidth at which the
+tubes would be smallest. Figures are always regenerated from recorded data and never
+committed.
 
 ## ROS 2
 

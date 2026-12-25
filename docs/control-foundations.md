@@ -254,6 +254,38 @@ physical uncertainty. The [ADTMPC performance paper](https://arxiv.org/abs/2012.
 studies that underlying tradeoff; its experimental results are not ORBEX
 mission results.
 
+### The bandwidth with the smallest tube
+
+The held feedback also makes the forcing grow with the bandwidth. On one axis, leave out
+the coupling by the relative motion and take constant errors. Let $\eta$ bound the
+thruster and model error, let the measurement error force $m_0+m_1\alpha$, and let $H$
+be the maximum hold. With $V=\Phi+\lambda\Omega=2\Phi$ in the steady state, the
+[stage bound](sensed-tube.md) gives
+
+$$
+\Phi(\alpha)=\frac{c+a\alpha}{\alpha-H(2\lambda^2+5\lambda\alpha+\alpha^2)},\qquad
+c=(\eta+m_0)(1+H\lambda),\quad a=m_1+H(\eta+m_0).
+$$
+
+With $r=c/a$, the smallest radius is at
+
+$$
+\alpha^*=\sqrt{r^2+r\left(\tfrac1H-5\lambda\right)+2\lambda^2}-r .
+$$
+
+For small $H$ this is about $\sqrt{r/H}$: a larger thruster error asks for more
+bandwidth, a larger measurement error or a longer hold for less. No bandwidth brings the
+radius below $m_1$. At a given sliding gain, only better sensing lowers that floor.
+
+`SteadyTube` in `control/tubes/steady.py` holds these two formulas. They explain recorded
+tubes; the mission itself uses the complete stage bounds. In the two recorded adaptive
+arms of `heldout-a`, the formula for $\Phi$ is within 0.5% of the recorded radius in the
+median and within 8% for 95% of the plans. There $\alpha^*$ lies between 1,880 and
+4,090/rad, above the declared upper bound of 1,200/rad in every plan. The optimizer
+therefore stays at that bound, and a dynamic bandwidth acts like a fixed one.
+[`config/bandwidth-study.json`](../config/bandwidth-study.json) declares a case with a
+wider range and the prediction for it; it has not run yet.
+
 ### Held feedback and sensing change the forcing
 
 ORBEX evaluates feedback at hold boundaries. Let $H$ be the maximum hold,
