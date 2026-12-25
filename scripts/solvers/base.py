@@ -55,6 +55,10 @@ class SolverBase(ABC):
         """Solver backend name."""
         return self.__class__.__name__
 
+    def features(self, problem: MPCProblem) -> frozenset[str]:
+        """Return the declared features that the backend builds for this problem."""
+        return self.supported_features
+
     @abstractmethod
     def setup(self, problem: MPCProblem) -> None:
         """
@@ -71,7 +75,7 @@ class SolverBase(ABC):
             ValueError: If the backend does not implement a declared feature
         """
         self._is_setup = False
-        unsupported = sorted(declared_features(problem) - self.supported_features)
+        unsupported = sorted(declared_features(problem) - self.features(problem))
         if unsupported:
             raise ValueError(f"{self.name} does not implement {', '.join(unsupported)}")
         self._problem = problem

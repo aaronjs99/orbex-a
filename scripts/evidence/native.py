@@ -19,8 +19,6 @@ from orbexa.evidence.artifacts import durable_size
 class TrackedController:
     """MPCController wrapper reporting each solve_step call to its ledger."""
 
-    solver_backend = "gekko"
-
     def __init__(self, ledger, **kwargs):
         """Construct the wrapped MPCController from the keyword arguments.
 
@@ -32,6 +30,7 @@ class TrackedController:
 
         self.ledger = ledger
         self.inner = MPCController(**kwargs)
+        self.solver_backend = self.inner.solver_backend
 
     def solve_step(self, **kwargs):
         """Number the call, announce it before and after the solve, and delegate.
@@ -49,45 +48,45 @@ class TrackedController:
 
 
 class NativeSolverLedger:
-    """Retain every native GEKKO solve of one isolated job process.
+    """Retain every native solve of the tube program of one isolated job process.
 
     Calling the ledger builds a TrackedController, so it serves as the mission's
-    controller factory. Each solve keeps its APMonitor working directory under
-    ``native/`` and appends one record to ``native-attempts.jsonl``.
+    controller factory. Each solve keeps its working directory under ``native/`` and
+    appends one record to ``native-attempts.jsonl``.
     """
 
     filename = "native-attempts.jsonl"
 
     def __init__(self, directory, messages):
-        """Redirect GEKKO's working directories and wrap the dynamic-tube solve.
+        """Redirect the working directories and wrap the solve of the tube program.
 
         Inputs:
             directory: job output directory; ``native/`` is created inside it.
             messages: object with ``put(event)`` receiving controller-call events.
         Outputs:
-            Process-wide: sets ``tempfile.tempdir``, disables GEKKO's directory
-            cleanup and replaces ``GekkoDynamicTube._solve_once``. One ledger is
-            therefore meant for one job process.
+            Process-wide: sets ``tempfile.tempdir``, keeps the working directories
+            of every ``TubeModel`` and replaces ``DynamicTubeProgram._solve_once``.
+            One ledger is therefore meant for one job process.
         """
-        import gekko
-        from orbexa.solvers.gekko.tube import GekkoDynamicTube
+        from orbexa.solvers.tube.model import TubeModel
+        from orbexa.solvers.tube.program import DynamicTubeProgram
 
         self.directory, self.messages = Path(directory), messages
         self.native = self.directory / "native"
         self.native.mkdir(exist_ok=True)
         tempfile.tempdir = str(self.native)
-        # Preserve every local APMonitor working directory, including failed/cold
-        # retry attempts. This changes file lifetime only, not the NLP or solver.
-        gekko.GEKKO.cleanup = lambda _self: None
+        # Preserve every local working directory, including failed/cold retry
+        # attempts. This changes file lifetime only, not the NLP or solver.
+        TubeModel.keep_folders = True
         self.attempts, self.calls = 0, 0
         self._lock, self._current = threading.Lock(), threading.local()
-        solve_once = GekkoDynamicTube._solve_once
+        solve_once = DynamicTubeProgram._solve_once
 
         def retained_attempt(problem):
             """Solve one native problem through the ledger."""
             return self.retain(solve_once, problem)
 
-        GekkoDynamicTube._solve_once = retained_attempt
+        DynamicTubeProgram._solve_once = retained_attempt
 
     def __call__(self, **kwargs):
         """Return a TrackedController built from the MPCController arguments."""
@@ -131,7 +130,7 @@ class NativeSolverLedger:
         )
 
     def retain(self, solve_once, problem):
-        """Run one native GEKKO tube solve and log its working directory and files.
+        """Run one native tube solve and log its working directory and files.
 
         Numbers the attempt, calls solve_once, and in all cases (including exceptions)
         appends a record with the attempt number, controller call, directory, outcome,
@@ -139,7 +138,7 @@ class NativeSolverLedger:
 
         Inputs:
             solve_once: the unwrapped solve method.
-            problem: GekkoDynamicTube problem to solve.
+            problem: DynamicTubeProgram to solve.
         Outputs:
             Returns the original solve result; exceptions from it propagate.
         """
@@ -153,7 +152,7 @@ class NativeSolverLedger:
             result = solve_once(problem)
             return result
         finally:
-            folder = Path(problem.model.path)
+            folder = problem.model.folder
             record = {
                 "attempt": number,
                 "controller_call": getattr(self._current, "number", None),

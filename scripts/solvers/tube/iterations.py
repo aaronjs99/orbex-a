@@ -9,8 +9,6 @@ import hashlib
 import re
 from pathlib import Path
 
-NATIVE_IPOPT_LOG = "native-ipopt.txt"
-
 
 def native_ipopt_iteration_metadata(path, *, unavailable_reason=None):
     """Require one final integer summary followed by one native exit record.

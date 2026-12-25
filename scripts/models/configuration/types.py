@@ -478,8 +478,10 @@ class MissionPolicyConfig:
 
 @dataclass
 class SolverConfig:
-    """Default coupled GEKKO backend options, distinct from mission policy."""
+    """Backend of the coupled tube program and its options."""
 
+    backend: str = "gekko"
+    """``gekko`` runs IPOPT through APMonitor, ``casadi`` runs it in the process."""
     remote: bool = False
     disp: bool = False
     max_iter: int = 400
@@ -491,10 +493,13 @@ class SolverConfig:
     def __post_init__(self) -> None:
         """Validate the solver options.
 
-        Raises ValueError if remote or disp is not a bool or max_iter is not an
-        integer of at least 1. max_memory and composite_geometry_mode are checked by
-        gekko_memory_exponent and composite_geometry_mode, whose errors propagate.
+        Raises ValueError for an unknown backend, or if remote or disp is not a bool or
+        max_iter is not an integer of at least 1. max_memory and
+        composite_geometry_mode are checked by gekko_memory_exponent and
+        composite_geometry_mode, whose errors propagate.
         """
+        if self.backend not in ("gekko", "casadi"):
+            raise ValueError("solver.backend must be 'gekko' or 'casadi'")
         if not isinstance(self.remote, bool) or not isinstance(self.disp, bool):
             raise ValueError("solver.remote and solver.disp must be booleans")  # noqa: TRY004 - refused input is a ValueError
         _positive_integer(self.max_iter, "solver.max_iter")
@@ -502,7 +507,7 @@ class SolverConfig:
         composite_geometry_mode(self.composite_geometry_mode)
 
     def options(self) -> dict[str, Any]:
-        """Return the backend options as a dict of the five solver fields."""
+        """Return the options of the backend as a dict, without its name."""
         return {
             "remote": self.remote,
             "disp": self.disp,

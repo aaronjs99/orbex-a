@@ -1,9 +1,10 @@
-"""tube.py: Coupled nominal and dynamic-tube multiple shooting for GEKKO/IPOPT.
+"""program.py: Coupled nominal and dynamic-tube multiple shooting for IPOPT.
 
 The independent variable is the declared anomaly or reference-clock coordinate. Controls and bandwidths are held
 over each interval; nominal motion uses RK4 and positive tube comparison
 systems use exponential updates. No complementarity abs/max operators are
-used. The caller supplies interval-valid coefficient and disturbance bounds.
+used. The caller supplies interval-valid coefficient and disturbance bounds. The
+program is stated through ``TubeModel``, so GEKKO and CasADi solve the same equations.
 
 Copyright: Aaron John Sabu
 """
@@ -11,12 +12,10 @@ Copyright: Aaron John Sabu
 import time
 from dataclasses import replace
 from numbers import Real
-from pathlib import Path
 
 import numpy as np
-from gekko import GEKKO
 from orbexa.common.serialization import fingerprint
-from orbexa.common.solver_options import composite_geometry_mode, gekko_memory_exponent
+from orbexa.common.solver_options import composite_geometry_mode
 from orbexa.control.terminal.contact import _norm_upper, _outward
 from orbexa.control.tubes.model import advance_tube, held_tube_stage_seed
 from orbexa.control.tubes.sample_hold import (
@@ -32,33 +31,39 @@ from orbexa.solvers.constraints import (
     pairwise_rows,
     target_poses,
 )
-from orbexa.solvers.gekko.iterations import (
-    NATIVE_IPOPT_LOG,
-    native_ipopt_iteration_metadata,
+from orbexa.solvers.tube.geometry import (
+    CompositeTargetGeometry,
+    ReferenceCorridorGeometry,
 )
+from orbexa.solvers.tube.iterations import native_ipopt_iteration_metadata
+from orbexa.solvers.tube.model import NATIVE_IPOPT_LOG
 from scipy.linalg import expm
 
 
-class GekkoDynamicTube:
-    """Optional six-state, three-acceleration coupled MPC formulation."""
+class DynamicTubeProgram:
+    """Coupled MPC formulation with six states and three accelerations."""
 
-    def __init__(self, problem, config):
-        """Validate the dynamic-tube specification and build the GEKKO model.
+    supported_features = frozenset(
+        {"affine_constraints", "dynamic_tube", "pairwise_constraints", "target_params"}
+    )
+
+    def __init__(self, problem, config, model_class):
+        """Validate the dynamic-tube specification and build the nonlinear program.
 
         Reads problem.extra_params["dynamic_tube"], the optional prospective contact
         terminal and the terminal-suffix policy, then calls _build.
         Inputs:
             problem: MPCProblem with the dynamic_tube mapping in extra_params.
-            config: Solver options (remote, max_memory, composite_geometry_mode,
-                terminal_solve_reserve, ...).
+            config: Solver options (composite_geometry_mode, terminal_solve_reserve,
+                residual_tolerance, ... and those of the model).
+            model_class: TubeModel subclass that states and solves the program.
         Outputs:
             Raises ValueError for an invalid terminal policy, reserve or suffix
             index, or contact evidence that does not match
-            the problem clock grid. The GEKKO model is cleaned up if _build fails.
+            the problem clock grid. The model is cleaned up if _build fails.
         """
         self.problem = problem
         self.config = config
-        self.max_memory = gekko_memory_exponent(config.get("max_memory", 4))
         self.composite_geometry_mode = composite_geometry_mode(
             config.get("composite_geometry_mode", "free")
         )
@@ -121,7 +126,8 @@ class GekkoDynamicTube:
             raise ValueError(
                 "An explicit terminal suffix requires enabled terminal constraints"
             )
-        self.model = GEKKO(remote=config.get("remote", False))
+        self.model_class = model_class
+        self.model = model_class(config)
         self.residuals = []
         self.residual_descriptions = []
         self.composite_geometry = None
@@ -147,15 +153,15 @@ class GekkoDynamicTube:
 
     def _eq(self, left, right=0.0):
         """Constrain left - right == 0 and record the residual with its context."""
-        residual = self.model.Intermediate(left - right)
-        self.model.Equation(residual == 0)
+        residual = self.model.intermediate(left - right)
+        self.model.equality(residual)
         self.residuals.append((residual, True))
         self.residual_descriptions.append(self.constraint_context)
 
     def _ge(self, left, right=0.0):
         """Constrain left - right >= 0 and record the residual with its context."""
-        residual = self.model.Intermediate(left - right)
-        self.model.Equation(residual >= 0)
+        residual = self.model.intermediate(left - right)
+        self.model.nonnegative(residual)
         self.residuals.append((residual, False))
         self.residual_descriptions.append(self.constraint_context)
 
@@ -164,15 +170,15 @@ class GekkoDynamicTube:
 
         The variable starts at abs(seed) and enters the objective with weight 1e-6.
         """
-        bound = self.model.Var(value=abs(float(seed)), lb=0.0)
+        bound = self.model.variable(abs(float(seed)), 0.0)
         self._ge(bound, value)
         self._ge(bound, -value)
         # Tight epigraphs improve conditioning when an uncertainty row is zero.
-        self.model.Minimize(1.0e-6 * bound)
+        self.model.minimize(1.0e-6 * bound)
         return bound
 
     def _norm(self, values):
-        """Return sqrt(sum(values**2) + 1e-20) as a GEKKO expression."""
+        """Return sqrt(sum(values**2) + 1e-20) as an expression."""
         # The tiny positive term makes the derivative finite at a zero tube.
         return self.model.sqrt(sum(value * value for value in values) + 1.0e-20)
 
@@ -181,9 +187,9 @@ class GekkoDynamicTube:
         # A strictly positive initial iterate avoids the cone vertex's zero
         # squared-gradient when the declared nominal error starts at zero.
         # This changes no radius bound or feasible set.
-        radius = self.model.Var(value=max(scale * 1.0e-3, float(seed)), lb=0.0)
+        radius = self.model.variable(max(scale * 1.0e-3, float(seed)), 0.0)
         self._ge((radius / scale) ** 2, sum((value / scale) ** 2 for value in values))
-        self.model.Minimize(1.0e-8 * radius / scale)
+        self.model.minimize(1.0e-8 * radius / scale)
         return radius
 
     @staticmethod
@@ -251,7 +257,7 @@ class GekkoDynamicTube:
             a, d = pair
             ax, bu = self._dot(a, x), self._dot(b, control)
             return [
-                self.model.Intermediate(ax[i] + bu[i] + float(d[i])) for i in range(6)
+                self.model.intermediate(ax[i] + bu[i] + float(d[i])) for i in range(6)
             ]
 
         k1 = rhs(state, coefficients[0])
@@ -294,12 +300,12 @@ class GekkoDynamicTube:
         return state + h * (k1 + 2 * k2 + 2 * k3 + k4) / 6
 
     def _build(self):
-        """Formulate the nonlinear coupled state and tube problem in the GEKKO model.
+        """Formulate the nonlinear coupled state and tube problem in the model.
 
         Validates the problem and tube data, builds the initial iterate, creates the
         state, input, tube and bandwidth variables, the RK4 nominal dynamics, the
-        tube and input-reserve equations, the constraints from _constraints, the
-        objective terms and the IPOPT options.
+        tube and input-reserve equations, the constraints from _constraints and the
+        objective terms.
         Outputs:
             Raises ValueError if the problem is not continuous six-state/three-input
             acceleration dynamics in true anomaly, or any tube datum, bound, gain or
@@ -552,31 +558,31 @@ class GekkoDynamicTube:
         }
         self.states = [
             [
-                m.Param(value=float(initial_state[i]))
+                m.parameter(float(initial_state[i]))
                 if k == 0
-                else m.Var(value=float(xguess[i, k]))
+                else m.variable(float(xguess[i, k]))
                 for i in range(6)
             ]
             for k in range(count)
         ]
         self.inputs = [
-            [m.Var(value=float(uguess[i, k])) for i in range(3)]
+            [m.variable(float(uguess[i, k])) for i in range(3)]
             for k in range(count - 1)
         ]
         self.phi = [
             [
-                m.Param(value=float(phi0[i]))
+                m.parameter(float(phi0[i]))
                 if k == 0
-                else m.Var(value=float(phi_guess[k, i]), lb=0)
+                else m.variable(float(phi_guess[k, i]), 0)
                 for i in range(3)
             ]
             for k in range(count)
         ]
         self.omega = [
             [
-                m.Param(value=float(omega0[i]))
+                m.parameter(float(omega0[i]))
                 if k == 0
-                else m.Var(value=float(omega_guess[k, i]), lb=0)
+                else m.variable(float(omega_guess[k, i]), 0)
                 for i in range(3)
             ]
             for k in range(count)
@@ -585,9 +591,9 @@ class GekkoDynamicTube:
         # zero-rate inequalities create redundant active NLP constraints.
         self.alpha = [
             [
-                m.Param(value=float(alpha0[i]))
+                m.parameter(float(alpha0[i]))
                 if fixed_bandwidth
-                else m.Var(value=float(alpha0[i]), lb=lower_alpha, ub=upper_alpha)
+                else m.variable(float(alpha0[i]), lower_alpha, upper_alpha)
                 for i in range(3)
             ]
             for _ in range(count - 1)
@@ -633,9 +639,9 @@ class GekkoDynamicTube:
             ]
             e_state = self._dot(transition[:6, :6], absx)
             e_source = self._dot(transition[:6, 6:], source)
-            enclosure = [m.Intermediate(e_state[i] + e_source[i]) for i in range(6)]
+            enclosure = [m.intermediate(e_state[i] + e_source[i]) for i in range(6)]
             w0 = [
-                m.Intermediate(
+                m.intermediate(
                     sum(float(da[k, i, j]) * enclosure[j] for j in range(6))
                     + float(dd[k, i] + eta[i])
                 )
@@ -646,7 +652,7 @@ class GekkoDynamicTube:
             reset_phi, reset_omega = [], []
             self.constraint_context = f"tube_peaks_and_position_decay[{k}]"
             for i in range(3):
-                peak = m.Var(value=float(phi_peak_guess[k, i] + peak_padding[i]), lb=0)
+                peak = m.variable(float(phi_peak_guess[k, i] + peak_padding[i]), 0)
                 self._ge(
                     peak,
                     self.phi[k][i] + float(peak_padding[i])
@@ -681,8 +687,8 @@ class GekkoDynamicTube:
                         omega_decay * self.omega[k][i]
                         + (1 - omega_decay) * peak / float(lam[i]),
                     )
-                radius = m.Var(
-                    value=float(omega_peak_guess[k, i] + peak_padding[i + 3]), lb=0
+                radius = m.variable(
+                    float(omega_peak_guess[k, i] + peak_padding[i + 3]), 0
                 )
                 self._ge(
                     radius,
@@ -701,7 +707,7 @@ class GekkoDynamicTube:
                     previous = float(alpha0[i]) if k == 0 else self.alpha[k - 1][i]
                     self._ge(rate * h, alpha[i] - previous)
                     self._ge(rate * h, previous - alpha[i])
-                m.Minimize(
+                m.minimize(
                     h * bandwidth_weight * alpha[i] ** 2
                     + h * (tube_weight + 1e-4) * (peak**2 + radius**2)
                 )
@@ -718,7 +724,7 @@ class GekkoDynamicTube:
                 alpha,
                 lam,
                 hold_width,
-                intermediate=m.Intermediate,
+                intermediate=m.intermediate,
                 measurement_error_abs=observation,
             )
             w, reserve = terms["disturbance_bound"], terms["input_reserve"]
@@ -734,7 +740,7 @@ class GekkoDynamicTube:
                     endpoint_error[i]
                 )
                 reset_sliding = (
-                    m.Intermediate(
+                    m.intermediate(
                         alpha[i] * transfer / (1 - m.exp(-hold_width * alpha[i]))
                     )
                     if transfer > 0
@@ -773,7 +779,7 @@ class GekkoDynamicTube:
                     self.states[k][i] - float(p.reference_states[i, k])
                     for i in range(6)
                 ]
-                m.Minimize(
+                m.minimize(
                     h
                     * sum(
                         float(p.state_cost_matrix[i, j]) * errors[i] * errors[j]
@@ -784,7 +790,7 @@ class GekkoDynamicTube:
                 )
             # Nodewise tube regularization includes the endpoint. State stage
             # costs stop before it; the Riccati tail already starts there.
-            m.Minimize(
+            m.minimize(
                 h
                 * tube_weight
                 * sum(self.phi[k][i] ** 2 + self.omega[k][i] ** 2 for i in range(3))
@@ -793,7 +799,7 @@ class GekkoDynamicTube:
             errors = [
                 self.inputs[k][i] - float(p.reference_inputs[i, k]) for i in range(3)
             ]
-            m.Minimize(
+            m.minimize(
                 h
                 * sum(
                     float(p.input_cost_matrix[i, j]) * errors[i] * errors[j]
@@ -806,7 +812,7 @@ class GekkoDynamicTube:
             errors = [
                 self.states[-1][i] - float(p.reference_states[i, -1]) for i in range(6)
             ]
-            m.Minimize(
+            m.minimize(
                 sum(
                     float(p.terminal_cost_matrix[i, j]) * errors[i] * errors[j]
                     for i in range(6)
@@ -814,35 +820,6 @@ class GekkoDynamicTube:
                     if p.terminal_cost_matrix[i, j] != 0
                 )
             )
-        m.options.IMODE = 3
-        m.options.SOLVER = 3
-        # IPOPT otherwise relaxes bounds on its internal inequality slacks.
-        # Projecting those slacks back after the solve can spoil the original
-        # nonlinear terminal constraint despite a successful native status.
-        # These are hard tube/geometry bounds, so keep them unrelaxed.
-        # The adaptive barrier parameter can jump to about 1e12 on the first
-        # iterations and throw a nearly feasible seed across a neighbouring
-        # chaser, where the pair-spacing row is locally infeasible. The cap
-        # changes the path to the optimum, not the problem or its tolerances.
-        # Near docking the optimality error levels off at a few 1e-9 on plans that
-        # satisfy every constraint to about 1e-11. Without tol, IPOPT reports these
-        # as merely acceptable and APMonitor discards them.
-        m.solver_options = [
-            "bound_relax_factor 0",
-            "mu_max 1e3",
-            "tol 1e-8",
-            "constr_viol_tol 1e-9",
-            "output_file " + NATIVE_IPOPT_LOG,
-            "file_print_level 5",
-        ]
-        m.options.MAX_ITER = self.config.get("max_iter", 3000)
-        m.options.MAX_MEMORY = self.max_memory
-        # Keep the optimizer's feasibility tolerance below the existing 1e-8
-        # runtime comparison replay check. This is numerical consistency, not
-        # an integration or floating-point enclosure certificate.
-        m.options.OTOL = self.config.get("otol", 1e-9)
-        m.options.RTOL = self.config.get("rtol", 1e-9)
-        m.options.SCALING = self.config.get("scaling", 1)
 
     def _constraints(self, *, contact_seeds=None):
         """Add the node-wise geometry, bound and terminal constraints to the model.
@@ -864,15 +841,10 @@ class GekkoDynamicTube:
         target = p.extra_params.get("target_params") or {}
         center, rotations = target_poses(p)
         if target.get("shape") == "composite":
-            from orbexa.solvers.gekko.geometry import (
-                GekkoCompositeGeometry,
-                GekkoReferenceCorridorGeometry,
-            )
-
             geometry_class = (
-                GekkoReferenceCorridorGeometry
+                ReferenceCorridorGeometry
                 if self.composite_geometry_mode == "reference_corridor"
-                else GekkoCompositeGeometry
+                else CompositeTargetGeometry
             )
             self.composite_geometry = geometry_class(target, rotations, center)
             if self.composite_geometry_mode == "reference_corridor":
@@ -961,9 +933,7 @@ class GekkoDynamicTube:
                         if norm_guess > 1e-12
                         else np.array([1.0, 0.0, 0.0])
                     )
-                    normal = [
-                        m.Var(value=float(guess[i]), lb=-1, ub=1) for i in range(3)
-                    ]
+                    normal = [m.variable(float(guess[i]), -1, 1) for i in range(3)]
                     self._eq(sum(n * n for n in normal), 1.0)
                     nz_abs = self._abs(normal[2], guess[2])
                     support = radius * self._norm(normal[:2]) + half_length * nz_abs
@@ -1134,12 +1104,11 @@ class GekkoDynamicTube:
                                 position / _outward(allowance, upper=False),
                             )
 
-    @staticmethod
-    def _values(rows, *, prescribed_first=None):
+    def _values(self, rows, *, prescribed_first=None):
         """Return solved variable values as an array with one row per node or interval.
 
         Inputs:
-            rows: Lists of GEKKO variables.
+            rows: Lists of handles of the model.
             prescribed_first: Optional values used for the first row instead of the
                 solver export.
         Outputs:
@@ -1150,7 +1119,9 @@ class GekkoDynamicTube:
         # optimizer choice. Read those inputs from their retained declaration.
         # Every free future node still comes directly from the native result.
         if prescribed_first is None:
-            return np.array([[float(value.value[0]) for value in row] for row in rows])
+            return np.array(
+                [[self.model.value(value) for value in row] for row in rows]
+            )
         first = np.asarray(prescribed_first, dtype=float)
         if first.shape != (len(rows[0]),) or not np.all(np.isfinite(first)):
             raise ValueError(
@@ -1158,7 +1129,7 @@ class GekkoDynamicTube:
             )
         return np.array(
             [first.tolist()]
-            + [[float(value.value[0]) for value in row] for row in rows[1:]]
+            + [[self.model.value(value) for value in row] for row in rows[1:]]
         )
 
     def _terminal_suffix_readback(self, states, tube):
@@ -1324,13 +1295,13 @@ class GekkoDynamicTube:
         Reads back states, inputs and tube values, checks equality and inequality
         residuals, geometry margins, terminal readbacks, tube bounds and the contact
         terminal. Success needs finite values, a violation within residual_tolerance
-        (default 1e-8), GEKKO APPSTATUS 1 and, if configured, an admissible contact.
+        (default 1e-8), a converged model and, if configured, an admissible contact.
         Outputs:
             SolverResult; an exception during the solve gives success=False with the
             error in the message.
         """
         started = time.time()
-        native_log = Path(self.model.path) / NATIVE_IPOPT_LOG
+        native_log = self.model.folder / NATIVE_IPOPT_LOG
         log_unavailable = (
             "Remote native IPOPT log is not retrieved"
             if self.config.get("remote", False)
@@ -1344,7 +1315,7 @@ class GekkoDynamicTube:
             except OSError as error:
                 log_unavailable = "Cannot establish a fresh native log: " + str(error)
         try:
-            self.model.solve(disp=self.config.get("disp", False))
+            self.model.solve()
             states = self._values(
                 self.states, prescribed_first=self.prescribed_initial["state"]
             ).T
@@ -1379,7 +1350,7 @@ class GekkoDynamicTube:
                 name: float(
                     np.max(
                         np.abs(
-                            np.asarray([float(value.value[0]) for value in rows[0]])
+                            np.asarray([self.model.value(value) for value in rows[0]])
                             - self.prescribed_initial[name]
                         )
                     )
@@ -1391,7 +1362,8 @@ class GekkoDynamicTube:
                 )
             }
             residuals = [
-                (float(value.value[0]), equality) for value, equality in self.residuals
+                (self.model.value(value), equality)
+                for value, equality in self.residuals
             ]
             violation = max(
                 [
@@ -1417,7 +1389,7 @@ class GekkoDynamicTube:
             geometry_info = None
             if self.composite_geometry is not None:
                 geometry_margins = self.composite_geometry.numerical_margins(
-                    states, tube["omega"]
+                    self.model, states, tube["omega"]
                 )
                 geometry_info = self.composite_geometry.summary(geometry_margins)
                 violation = max(violation, -geometry_info["minimum_support_margin_m"])
@@ -1454,7 +1426,7 @@ class GekkoDynamicTube:
                 tube["nominal_reset_forcing_phi"] = np.array(
                     [
                         [
-                            float(v) if isinstance(v, Real) else float(v.value[0])
+                            float(v) if isinstance(v, Real) else self.model.value(v)
                             for v in row["phi"]
                         ]
                         for row in self.nominal_reset_forcings
@@ -1467,7 +1439,7 @@ class GekkoDynamicTube:
             success = (
                 finite
                 and violation <= tolerance
-                and self.model.options.APPSTATUS == 1
+                and self.model.converged
                 and (
                     self.contact_terminal is None
                     or (contact_info is not None and contact_info["admissible"])
@@ -1477,17 +1449,16 @@ class GekkoDynamicTube:
                 success=success,
                 state_trajectory=states,
                 control_trajectory=controls,
-                cost=float(self.model.options.objfcnval),
+                cost=self.model.objective,
                 solve_time=time.time() - started,
                 message="Coupled dynamic-tube optimization successful"
                 if success
                 else "Coupled dynamic-tube residual verification failed",
                 solver_info={
-                    "status": self.model.options.APPSTATUS,
+                    **self.model.record(),
                     **native_ipopt_iteration_metadata(
                         native_log, unavailable_reason=log_unavailable
                     ),
-                    "gekko_reported_iterations": self.model.options.ITERATIONS,
                     "max_constraint_violation": violation,
                     "largest_constraint_residuals": residual_details,
                     "bandwidth_mode": self.bandwidth_mode,
@@ -1499,9 +1470,6 @@ class GekkoDynamicTube:
                         "source": "Retained fixed Param declarations; future optimization variables remain native readback",
                         "maximum_printed_export_difference": parameter_export_difference,
                     },
-                    "rtol": float(self.model.options.RTOL),
-                    "otol": float(self.model.options.OTOL),
-                    "native_solver_options": list(self.model.solver_options),
                     "terminal_residual_scaling": "squared box error divided by squared physical tolerance",
                     "tube_seed_diagnostics": list(self.seed_diagnostics),
                     "constraint_sampling": "nonlinear geometry and state constraints at prediction nodes",
@@ -1541,13 +1509,15 @@ class GekkoDynamicTube:
             return SolverResult(
                 success=False,
                 solve_time=time.time() - started,
-                message=f"Coupled GEKKO dynamic-tube solve failed: {error}",
+                message=(
+                    f"Coupled {self.model.name} dynamic-tube solve failed: {error}"
+                ),
                 solver_info={
                     "composite_geometry_mode": self.composite_geometry_mode,
                     **native_ipopt_iteration_metadata(
                         native_log, unavailable_reason=log_unavailable
                     ),
-                    "gekko_reported_iterations": self.model.options.ITERATIONS,
+                    **self.model.failure_record(),
                 },
             )
 
@@ -1601,8 +1571,10 @@ class GekkoDynamicTube:
                 if key not in warm_keys
             }
             try:
-                candidate = GekkoDynamicTube(
-                    replace(self.problem, extra_params=extra), self.config
+                candidate = DynamicTubeProgram(
+                    replace(self.problem, extra_params=extra),
+                    self.config,
+                    self.model_class,
                 )
                 retry = candidate._solve_once()
                 record(retry, "fresh_dynamics_rollout")
@@ -1641,8 +1613,10 @@ class GekkoDynamicTube:
                 scaling=0,
             )
             try:
-                candidate = GekkoDynamicTube(
-                    replace(self.problem, extra_params=extra), refined_config
+                candidate = DynamicTubeProgram(
+                    replace(self.problem, extra_params=extra),
+                    refined_config,
+                    self.model_class,
                 )
                 refined = candidate._solve_once()
                 record(refined, "strict_residual_refinement")
@@ -1669,5 +1643,5 @@ class GekkoDynamicTube:
         return result
 
     def cleanup(self):
-        """Release the GEKKO model."""
+        """Release the model."""
         self.model.cleanup()

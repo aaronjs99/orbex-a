@@ -1678,10 +1678,10 @@ class NonlinearDenseExecutor:
         )
         attempt = failed_attempt or PerformanceAttempt(
             "READY" if performance else "NO_READY_PLAN",
-            "Sensed GEKKO candidate ready"
+            "Sensed optimizer candidate ready"
             if performance
             else "Performance plan unavailable or proof blackout",
-            solver_id="gekko-ipopt",
+            solver_id=self.scenario.solver_id,
         )
         stage, source_bindings, nominal_matrix, planned_path = {}, {}, None, None
         if performance:
@@ -1705,7 +1705,7 @@ class NonlinearDenseExecutor:
             except (ValueError, KeyError, TypeError) as error:
                 performance = False
                 attempt = PerformanceAttempt(
-                    "PREFLIGHT_REFUSED", str(error), solver_id="gekko-ipopt"
+                    "PREFLIGHT_REFUSED", str(error), solver_id=self.scenario.solver_id
                 )
         while self.observed_q < outer_end:
             self._execution_stage = "PRE_ADMISSION"
@@ -1890,7 +1890,7 @@ class NonlinearDenseExecutor:
                     attempt = PerformanceAttempt(
                         "PERFORMANCE_REFUSED",
                         str(error),
-                        solver_id="gekko-ipopt",
+                        solver_id=self.scenario.solver_id,
                         details=getattr(error, "execution_details", ()),
                     )
             old_plan = self.runtime.active_fallback

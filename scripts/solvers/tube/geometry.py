@@ -21,7 +21,7 @@ _OBB_NOMINAL_VERTICES = OBBComponent.nominal_vertices_body_m
 _OBB_VERTICES = OBBComponent._vertices
 
 
-class GekkoCompositeGeometry:
+class CompositeTargetGeometry:
     """Attach exact OBB/tube support inequalities to a dynamic-tube backend.
 
     Component uncertainty is an isotropic displacement ball and is added once.
@@ -191,9 +191,7 @@ class GekkoCompositeGeometry:
                 )
             )
             seed /= np.linalg.norm(seed)
-            normal = [
-                backend.model.Var(value=float(value), lb=-1.0, ub=1.0) for value in seed
-            ]
+            normal = [backend.model.variable(float(value), -1.0, 1.0) for value in seed]
             backend._eq(sum(value * value for value in normal), 1.0)
             combined_rotation = rotation @ component_rotation
             local_normal = backend._dot(combined_rotation.T, normal)
@@ -250,11 +248,14 @@ class GekkoCompositeGeometry:
                 )
             self.normals.append((node, component, normal))
 
-    def numerical_margins(self, states, omega):
-        """Recheck normalized support planes using plain numerical geometry."""
+    def numerical_margins(self, model, states, omega):
+        """Recheck normalized support planes using plain numerical geometry.
+
+        ``model`` holds the solved values of the normals.
+        """
         margins = []
         for node, component, variables in self.normals:
-            normal = np.asarray([float(value.value[0]) for value in variables])
+            normal = np.asarray([model.value(value) for value in variables])
             norm = np.linalg.norm(normal)
             if not np.isfinite(norm) or norm == 0:
                 raise ValueError(
@@ -314,7 +315,7 @@ class GekkoCompositeGeometry:
         }
 
 
-class GekkoReferenceCorridorGeometry(GekkoCompositeGeometry):
+class ReferenceCorridorGeometry(CompositeTargetGeometry):
     """Prescribe one native initial-iterate witness per component/node, keeping all supports.
 
     Fixing these normals restricts the free-normal feasible set: a safe detour
@@ -328,7 +329,7 @@ class GekkoReferenceCorridorGeometry(GekkoCompositeGeometry):
         """Validate the reference-corridor inputs and initialize witness storage.
 
         Inputs:
-            target, rotations, center: As for GekkoCompositeGeometry.
+            target, rotations, center: As for CompositeTargetGeometry.
         Outputs:
             Raises ValueError if the geometry frame is not "target_body_COM", the
             rotations are not finite numeric (T,3,3) proper rotations, or the center
@@ -435,7 +436,7 @@ class GekkoReferenceCorridorGeometry(GekkoCompositeGeometry):
         """Add the fixed-normal support constraints of every component at one node.
 
         Inputs:
-            backend: GEKKO backend whose model receives the constraints.
+            backend: DynamicTubeProgram whose model receives the constraints.
             node: Prediction node index.
             position_minus_target_center: Chaser position expressions relative to the
                 target center (m).
@@ -456,7 +457,7 @@ class GekkoReferenceCorridorGeometry(GekkoCompositeGeometry):
             reference_position, "Reference-corridor initial iterate position"
         )
         seed_omega = self._vector(
-            [float(np.ravel(getattr(v.value, "value", v.value))[0]) for v in omega],
+            [backend.model.value(v) for v in omega],
             "Reference tube seed",
             nonnegative=True,
         )
@@ -495,7 +496,7 @@ class GekkoReferenceCorridorGeometry(GekkoCompositeGeometry):
     ):
         """Add one component's fixed-normal support constraint and record its witness.
 
-        The normal is the unit initial-iterate face normal, held as GEKKO parameters.
+        The normal is the unit initial-iterate face normal, held as parameters.
         Also adds the optional attachment-corridor face constraint for the corridor
         component, the constant geometry objective terms and the witness record.
         """
@@ -529,7 +530,7 @@ class GekkoReferenceCorridorGeometry(GekkoCompositeGeometry):
         uncertainty = float(component.uncertainty_m) * math.sqrt(
             float(target_local @ target_local) + 1e-20
         )
-        parameters = [backend.model.Param(value=float(value)) for value in normal]
+        parameters = [backend.model.parameter(float(value)) for value in normal]
         backend.constraint_context = (
             f"reference_component_support[{node}:{component.id}]"
         )
@@ -545,7 +546,7 @@ class GekkoReferenceCorridorGeometry(GekkoCompositeGeometry):
         # Restrict the original epigraph objective too, including its constants.
         for coefficient in list(np.abs(local)) + list(np.abs(normal)):
             term = 1e-6 * float(coefficient)
-            backend.model.Minimize(term)
+            backend.model.minimize(term)
             self.constant_geometry_objective += term
         if (
             self.corridor_patch is not None

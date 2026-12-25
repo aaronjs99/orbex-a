@@ -2,7 +2,7 @@
 
 In the sensed nonlinear mission, the controller gets its data from simulated sensors.
 The code keeps five things apart: the physical truth, the bounded measurements, the
-nominal plans from GEKKO, the admission of commands, and the recorded evidence. A *hold*
+nominal plans from IPOPT, the admission of commands, and the recorded evidence. A *hold*
 is a control interval with a constant command. *Admission* is the set of checks that a
 hold must pass before the spacecraft move. A *tube* is the region around a nominal path
 in which the actual state must stay.
@@ -45,7 +45,7 @@ flowchart TD
     NAV --> AD[NonlinearMissionAdaptation and membership]
     AD --> PL[NonlinearMissionPlanner]
     PRE --> PL
-    PL --> GK[Nominal GEKKO/IPOPT problem]
+    PL --> GK[Path and tube program in IPOPT]
     GK --> PROP[Performance proposal]
     NAV --> SAFE[NonlinearSafetyPlanner and finite backup]
     SAFE --> ADM[FleetAdmissionRuntime]
@@ -84,7 +84,7 @@ it. There are no forwarding modules.
 | 3 | `proofs/` | Arb interval flows, held-input and attitude enclosures | [continuous safety](continuous-safety.md), [held flow](orbital-held-flow.md) |
 | 4 | `control/` | MPC, tube algebra, actuation, finite fallback and terminal admission | [controller design](adtmpc-design.md), [sensed tube](sensed-tube.md), [fallback](fleet-fallback.md) |
 | 5 | `estimation/` | Navigation, conservative membership and adaptation | [navigation](nonlinear-navigation.md), [drag identifiability](drag-identifiability.md) |
-| 6 | `solvers/` | GEKKO/IPOPT formulation and the optional SciPy and CasADi backends | [solver acceptance](nonlinear-solver.md) |
+| 6 | `solvers/` | Coupled path and tube program for IPOPT through GEKKO or CasADi, and the SciPy backend | [solver acceptance](nonlinear-solver.md) |
 | 7 | `evidence/` | Journals, proof archives, source freezing and recorded-data projections | [package table](../scripts/evidence/README.md) |
 | 8 | `mission/` | Approach, safety planning, execution, contact, attached flight, lifecycle and recording | [mission](nonlinear-mission.md), [contact](finite-contact.md), [attached flight](attached-flight.md), [lifecycle](mission-lifecycle.md) |
 | 9 | `studies/` | Matched adaptive/frozen by dynamic/fixed arms, their records and metrics | [configuration](configuration.md) |
@@ -129,9 +129,10 @@ files.
 | `mission/profile.py` | `NonlinearStudyOptions`, `IndependentTruthCase`, declared model/clock/prior and compact fleet composition |
 | `mission/rendezvous/{carrier,routes}.py`, `mission/approach/deployment/` | `CompositePatchDeployment`: compact release cluster, chaser-to-patch matching, staged routes around the target components and a new reference after a fallback; `CompositeDeploymentPolicy` holds the checks that start docking. These are references, not proofs of safe motion |
 | `mission/planning.py`, `mission/approach/planning.py` | `NonlinearPlanningContext`, `NonlinearMissionPlanner`: sensed uncertainty, target forecasts, regional residuals and coupled nominal/tube candidates |
-| `control/tubes/specification.py`, `control/tubes/sample_hold.py`, `solvers/gekko/tube.py` | `DynamicTubeSpec`, sensed held-feedback bounds and `GekkoDynamicTube` nonlinear GEKKO/IPOPT formulation |
-| `solvers/gekko/iterations.py` | Native IPOPT final-summary iteration counts with log hashes and exit provenance; unavailable work remains unknown |
-| `solvers/{base,registry,controller}.py`, `solvers/{constraints,scipy_solver,casadi_solver}.py` | `SolverBase` contract, backend choice by name, `MPCController`, and the optional backends with the check that refuses constraints they do not implement |
+| `control/tubes/specification.py`, `control/tubes/sample_hold.py`, `solvers/tube/program.py` | `DynamicTubeSpec`, sensed held-feedback bounds and `DynamicTubeProgram`, the nonlinear formulation for IPOPT |
+| `solvers/tube/{model,gekko_model,casadi_model}.py` | `TubeModel`, what the formulation needs from a modelling backend, and its GEKKO and CasADi implementations |
+| `solvers/tube/iterations.py` | Native IPOPT final-summary iteration counts with log hashes and exit provenance; unavailable work remains unknown |
+| `solvers/{base,registry,controller}.py`, `solvers/{constraints,gekko_solver,casadi_solver,scipy_solver}.py` | `SolverBase` contract, backend choice by name, `MPCController`, and the backends with the check that refuses constraints they do not implement |
 | `control/mpc/`, `control/terminal/` | MPC problem assembly, terminal cost and reference samples; the contact-speed and reach checks |
 | `mission/coordination/allocation/{contracts,networks,system}.py` | Agent state, explicit neighbor graphs and task-allocation scheduling |
 | `mission/coordination/allocation/policies/`, `mission/coordination/allocation/demo.py` | Greedy, Hungarian and auction policies; optional plotting and demonstration stay outside controller imports |
@@ -186,7 +187,7 @@ Otherwise a plan or a proof describes a different system from the one that runs.
 
 - **Tube equations.** `control/tubes/sample_hold.py` defines the forcing and the input
   reserve. `control/tubes/model.py` steps the tube for the starting values of the
-  optimizer, and `solvers/gekko/tube.py` states the same step as constraints.
+  optimizer, and `solvers/tube/program.py` states the same step as constraints.
   `control/tubes/sensed.py` repeats the forcing in exact arithmetic and encloses the
   step for the executed tube.
 - **Contact forces.** `mission/contact/dynamics/mechanics.py` computes them for the
@@ -256,10 +257,11 @@ keeps a margin for what this model leaves out: the difference from the nonlinear
 in the region of the plan, the bounds of the measurement and actuator errors, the
 constant command during a hold, and the numerical error of the endpoint.
 `NonlinearPlanningContext` ties each solve to one observation, one model, one clock and
-one forecast of the target. `GekkoDynamicTube` solves the nonconvex problem with GEKKO
-and IPOPT. The SciPy solver and the optional CasADi solver do not replace it silently.
-They solve the nominal problem with its bounds and affine constraints, and refuse a
-problem that declares a tube, a target or a pairwise constraint.
+one forecast of the target. `DynamicTubeProgram` solves the nonconvex problem with
+IPOPT, through the backend that the configuration names: GEKKO or CasADi. A controller
+with another backend is refused. The SciPy solver takes the nominal problem with its
+bounds and affine constraints, and refuses a problem that declares a tube, a target or a
+pairwise constraint.
 
 A *performance* hold follows the plan of the optimizer and adds the feedback of the
 tube. A *fallback* hold follows the installed backup plan, a finite route with its own
