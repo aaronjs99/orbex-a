@@ -1043,13 +1043,13 @@ class DeorbitSimulator:
                 return finish(False, f"deorbit_{allocation.message}")
 
             def propagate(dt, state=state, allocation=allocation):
-                """Advance the actual state by dt (s) under the held allocation.
+                """Return the actual state after dt (s) of the allocation and its audit.
 
-                Returns the state unchanged for dt of zero or less.
+                For dt of zero or less, returns the state unchanged and no audit.
                 """
                 if dt <= 0:
-                    return state
-                return assembly.advance(
+                    return state, None
+                return assembly.advance_with_audit(
                     state,
                     dt,
                     allocation.force_body_n,
@@ -1078,7 +1078,7 @@ class DeorbitSimulator:
                 )
 
             try:
-                next_state = propagate(duration)
+                next_state, angular_audit = propagate(duration)
                 predicted = predict(duration)
             except (ValueError, RuntimeError, ArithmeticError, ImportError) as error:
                 audit.setdefault("refused_holds", []).append(
@@ -1156,7 +1156,7 @@ class DeorbitSimulator:
                 try:
                     entry_time = brentq(
                         lambda dt: (
-                            np.linalg.norm(propagate(dt).position_eci_m)
+                            np.linalg.norm(propagate(dt)[0].position_eci_m)
                             - assembly.earth_radius_m
                             - options.entry_interface_altitude_m
                         ),
@@ -1177,6 +1177,7 @@ class DeorbitSimulator:
                         "message": str(error),
                     }
                     return finish(False, "deorbit_entry_preview_refused: " + str(error))
+            complete_hold = duration
             # Both roots are bracketed against the original complete hold.
             # A later perigee cutoff must never hide an earlier entry handoff.
             # Entry takes precedence when the located times agree to root accuracy.
@@ -1191,16 +1192,8 @@ class DeorbitSimulator:
                 audit["burn_cutoff_reason"] = "target_perigee_event"
                 break
             try:
-                next_state, angular_audit = assembly.advance_with_audit(
-                    state,
-                    duration,
-                    allocation.force_body_n,
-                    allocation.torque_body_nm,
-                    allocation.fuel_flow_kg_s,
-                    propulsion=propulsion,
-                    commands_n=allocation.commands_n,
-                    max_angular_rate_rad_s=options.max_body_rate_rad_s,
-                )
+                if duration != complete_hold:
+                    next_state, angular_audit = propagate(duration)
             except (ValueError, RuntimeError, ArithmeticError, ImportError) as error:
                 audit.setdefault("refused_holds", []).append(
                     {
