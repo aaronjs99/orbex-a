@@ -136,6 +136,7 @@ orbexa-figures mission data/nonlinear/central/adaptive-dynamic/<run id>
 orbexa-identifiability --config config/envisat.yaml --study config/nonlinear-study.json --spacecraft config/spacecraft/envisat.json
 orbexa-results list
 orbexa-results show data/nonlinear/central/adaptive-dynamic/<run id>
+orbexa-results table <run> <another run>
 python serve.py
 ```
 
@@ -144,8 +145,9 @@ python serve.py
 distinguishability bound for a study to `results/identifiability/`, with the
 method in [drag identifiability](docs/drag-identifiability.md). `orbexa-results list`
 indexes every run below `data/` in `results/index.jsonl`. `show` prints one run with its
-host, solver versions and deadline misses. `clean --yes` deletes the runs that you name
-and refuses a run that is still being written.
+host, solver versions and deadline misses. `table` prints the main numbers of several runs
+side by side, for example the cases of a sweep. `clean --yes` deletes the runs that you
+name and refuses a run that is still being written.
 
 `python serve.py` starts the local Studio at `http://127.0.0.1:8881/studio/`. Its
 release distance, spacing and target-spin knobs set the next run; changing one

@@ -50,8 +50,8 @@ held-out cases. Both runs were resumed from their own saved states.
 ## Results of simulated flight
 
 `orbexa-figures mission RUN` writes the figures into `plots/` and `lifecycle/`.
-The figures in `plots/` were rendered from this record. The lifecycle figure was not: the
-record needs 6.4 GB of memory to read, and that computer ran out of memory.
+All figures were rendered from this record on 2026-12-25. The command needed 7.1 GB of
+memory, because this record stores the states of the assembly twice.
 
 | ID | Result | File and field | Figure |
 |---|---|---|---|

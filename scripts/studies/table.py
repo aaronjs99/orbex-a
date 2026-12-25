@@ -1,0 +1,169 @@
+"""table.py: One table with the main numbers of several recorded runs.
+
+Copyright: Aaron John Sabu
+"""
+
+from __future__ import annotations
+
+from statistics import median
+
+
+class RunTable:
+    """Rows of the same quantities for every run, taken from the saved metrics."""
+
+    def __init__(self, runs):
+        """Compute one column per run.
+
+        Inputs: ``runs`` are ``RunRecord`` objects; a run without metrics has only its
+        case, arm and status.
+        """
+        self.columns = [self._column(run) for run in runs]
+
+    def rows(self) -> list[list[str]]:
+        """Return the label and one text per run; ``-`` marks a missing number.
+
+        A quantity that no run has is left out.
+        """
+        labels = dict.fromkeys(label for column in self.columns for label in column)
+        rows = [
+            [label, *(column.get(label, "-") for column in self.columns)]
+            for label in labels
+        ]
+        return [row for row in rows if set(row[1:]) != {"-"}]
+
+    def markdown(self) -> str:
+        """Return the table in Markdown, with the first row as its head."""
+        head, *body = [f"| {' | '.join(row)} |" for row in self.rows()]
+        return "\n".join([head, "|---" * (len(self.columns) + 1) + "|", *body])
+
+    @classmethod
+    def _column(cls, run):
+        """Return the texts of one run by label."""
+        entry, metrics = run.as_dict(), run.metrics()
+        column = {
+            "Quantity": entry["case"],
+            "Study": entry["study_id"] or "-",
+            "Arm": f"{entry['adaptation']}, {entry['bandwidth']}",
+            "Status": entry["status"],
+        }
+        if metrics is None:
+            return column
+        flight = metrics.get("attached_flight") or {}
+        numbers = (
+            cls._approach(metrics)
+            | cls._detumbling(flight.get("detumbling") or {})
+            | cls._disposal(flight.get("disposal") or {})
+            | {
+                "Flight time from release to the end": (
+                    metrics["physical_elapsed_s"],
+                    ",.0f",
+                    " s",
+                )
+            }
+        )
+        return column | {
+            label: "-" if value is None else f"{value:{form}}{unit}"
+            for label, (value, form, unit) in numbers.items()
+        }
+
+    @staticmethod
+    def _approach(metrics):
+        """Return the values, formats and units of the approach by label."""
+        updates = metrics.get("update_wall_timing") or []
+        windows = [
+            update["fallback_window_at_start_s"]
+            for update in updates
+            if update.get("fallback_window_at_start_s") is not None
+        ]
+        safety = metrics["safety"] or {}
+        radii = [
+            tube["max_position_radius_norm_m"] for tube in metrics["tubes"].values()
+        ]
+        errors = [row["final_position_error_m"] for row in metrics["tracking"].values()]
+        fuel = (metrics["fuel_bound"] or {}).get("translation_fuel_debit_kg") or {}
+        eccentricity = metrics["set_width"].get("eccentricity") or {}
+        return {
+            "Updates of the approach": (metrics.get("updates"), "d", ""),
+            "Flight time of the approach": (
+                metrics.get("approach_physical_elapsed_s"),
+                ".1f",
+                " s",
+            ),
+            "Updates that flew the stored plan": (
+                sum(bool(update.get("used_fallback")) for update in updates),
+                "d",
+                "",
+            ),
+            "Shortest stored plan": (min(windows, default=None), ".1f", " s"),
+            "Smallest sampled clearance to the target": (
+                safety.get("dense_min_physical_clearance"),
+                ".3f",
+                " m",
+            ),
+            "Smallest sampled spacing": (safety.get("dense_min_spacing"), ".3f", " m"),
+            "Largest position tube radius": (
+                max((r for r in radii if r is not None), default=None),
+                ".3f",
+                " m",
+            ),
+            "Largest final position error": (max(errors, default=None), ".4f", " m"),
+            "Final width of the eccentricity range": (
+                eccentricity.get("final"),
+                ".2e",
+                "",
+            ),
+            "Largest translation fuel bound": (
+                max(fuel.values(), default=None),
+                ".3f",
+                " kg",
+            ),
+            "Median time of an update": (
+                median(update["full_attempt_wall_s"] for update in updates)
+                if updates
+                else None,
+                ".1f",
+                " s",
+            ),
+        }
+
+    @staticmethod
+    def _detumbling(stage):
+        """Return the values, formats and units of detumbling by label."""
+        return {
+            "Detumbling time": (stage.get("elapsed_s"), ".0f", " s"),
+            "Largest pad load in detumbling, of its capacity": (
+                stage.get("maximum_capacity_ratio"),
+                ".2f",
+                "",
+            ),
+        }
+
+    @staticmethod
+    def _disposal(stage):
+        """Return the values, formats and units of disposal by label."""
+        perigee = stage.get("final_perigee_altitude_m")
+        return {
+            "Burn force": (stage.get("commanded_burn_force_n"), ".1f", " N"),
+            "Burn time": (stage.get("burn_time_s"), ",.0f", " s"),
+            "Burn velocity change": (
+                stage.get("integrated_thrust_delta_v_m_s"),
+                ".1f",
+                " m/s",
+            ),
+            "Fuel on board before disposal": (
+                stage.get("available_fuel_kg"),
+                ".1f",
+                " kg",
+            ),
+            "Fuel used in disposal": (stage.get("fuel_used_kg"), ".1f", " kg"),
+            "Perigee altitude at the end": (
+                None if perigee is None else perigee / 1000,
+                ".2f",
+                " km",
+            ),
+            "Largest pad load in disposal, of its capacity": (
+                stage.get("maximum_capacity_ratio"),
+                ".2f",
+                "",
+            ),
+        }

@@ -2,7 +2,8 @@
 
 ``orbexa-results list`` writes ``results/index.jsonl`` and prints one line per run
 below ``data/``. ``show`` prints the full entry of one run, with its host, solver
-versions and deadline misses. ``clean`` deletes the named runs.
+versions and deadline misses. ``table`` prints the main numbers of several runs side by
+side. ``clean`` deletes the named runs.
 
 Copyright: Aaron John Sabu
 """
@@ -15,6 +16,7 @@ from pathlib import Path
 
 from orbexa.common.layout import ProjectLayout
 from orbexa.studies.catalog import RunCatalog, RunRecord
+from orbexa.studies.table import RunTable
 
 
 class ResultsCommand:
@@ -38,6 +40,10 @@ class ResultsCommand:
         )
         show = actions.add_parser("show", help="Print the entry of one run as JSON")
         show.add_argument("run", type=Path)
+        table = actions.add_parser(
+            "table", help="Print the main numbers of several runs as Markdown"
+        )
+        table.add_argument("runs", type=Path, nargs="+")
         clean = actions.add_parser("clean", help="Delete the named runs")
         clean.add_argument("runs", type=Path, nargs="+")
         clean.add_argument(
@@ -70,6 +76,11 @@ class ResultsCommand:
     def _show(args):
         """Print the catalog entry of one run."""
         print(json.dumps(RunRecord(args.run).as_dict(), indent=2, allow_nan=False))
+
+    @staticmethod
+    def _table(args):
+        """Print one table with a column per run, in the order of the arguments."""
+        print(RunTable([RunRecord(run) for run in args.runs]).markdown())
 
     @staticmethod
     def _clean(args):
