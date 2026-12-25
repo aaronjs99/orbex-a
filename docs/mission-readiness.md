@@ -23,7 +23,7 @@ means neither. Every closed state below holds for the central study case only.
 | L4 | Sensing after capture | Demonstrated | Chaser sensors drove detumbling and disposal; detumbling also completed with sensor gaps up to 120 s | A bounded assembly observer that handles gaps drives detumbling | [attached flight](attached-flight.md) |
 | L5 | Coupled attitude and thrust | Open | A proved bound charges the thrust direction error of a turning bus. The error charged for collision, tracking and fuel in the recorded mission already covers it; the navigation of that mission did not charge it | The error of the delivered body-frame force is enclosed and charged at admission | [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus), issue 50 |
 | L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,856 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
-| L7 | Online deadline | Open | 870 of 870 updates took longer than the time that they cover: 11.5 s in the median for about 0.96 s. At the start of each update after the first, the stored fallback plan covered more time than that update took | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations), issues 52, 53 and 55 |
+| L7 | Online deadline | Bounded | The deadline is missed: 870 of 870 updates took longer than the time that they cover, 11.5 s in the median for about 0.96 s. With a new plan only every 12.5 s the stored fallback plan kept every hold safe in two trials, but near the target the fleet moved away | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations) |
 | L8 | Sensor visibility | Open | Field of view and occlusion are modeled, and gaps up to 4 s were flown on a 40-update prefix | The central case completes with visibility on | [navigation](nonlinear-navigation.md) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Open | Development comparisons of 22 updates only | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
@@ -107,11 +107,37 @@ starts. In the central mission of 2026-12-24 that time was longer than the wall 
 the update in all 869 updates after the first. The smallest difference was 0.8 s (26.4 s
 of plan for 25.7 s of computing), and the median ratio was 4.2. The first update has no
 plan yet. One late update could therefore be bridged by a plan that was already proved.
-This is a comparison of recorded times, not a flight in physical time: a fleet that
-flies the fallback leaves the planned path, so the late command would have to be planned
-for a later state, and nothing here shows progress to the target. The computer of that
-run was not recorded; newer runs record it. `orbexa-results show` prints the miss rate,
+This is a comparison of recorded times, not a flight in physical time. The computer of
+that run was not recorded; newer runs record it. `orbexa-results show` prints the miss rate,
 the smallest difference and the computer of a run.
+
+A second experiment of 2026-12-24 shows what rare plans do to the approach. Two saved
+states of one eight-chaser mission (lower case) were continued with a new plan only in
+every n-th update, and the updates between flew the stored fallback plan. Every 13th
+update means 12.5 s between plans, about the median time of a full update. The table
+gives the largest distance of a chaser to its goal.
+
+| Start | Updates flown | Plan in every update | Every 2nd | Every 4th | Every 13th |
+|---|---|---|---|---|---|
+| 69.6 m | 39 | 42.1 m | 42.1 m | 42.3 m | 52.1 m |
+| 8.8 m | 60 | 8.5 m | not run | 11.7 m | 15.6 m |
+
+- Safety held. Every update was valid, and the stored plan always covered at least 15.7 s
+  more.
+- Far from the target, rare plans cost distance only when they are very rare.
+- Near the target, the approach is lost. The stored plan is a retreat, so the fleet moved
+  away even with a plan every 3.8 s. With a plan in every update the mission entered the
+  phase in which the chasers take their stations; with rare plans it did not.
+
+This is the favorable case, because each plan used the state of its own update as if it
+had been computed in no time. A real delay would also need the plan to be made for a later
+state. So at the measured speed the fallback plan keeps the fleet safe, but the approach
+needs a plan more often than every 3.8 s, or a fallback that holds its position near the
+target. The package has no mode that lets the motion continue during the real computing
+delay. The study option `planning_period_updates` flies a new mission with rare plans.
+
+In one of the three planned updates of the 12.5 s case from 69.6 m, the fleet flew the
+stored plan for at least a part of the update.
 
 ## Comparisons and generalization
 
