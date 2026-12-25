@@ -4,14 +4,14 @@ Use Python 3.10 or newer. `scripts/` is the `orbexa` package; `run.py` and
 `serve.py` launch it from the checkout.
 
 ```bash
-python -m pip install -e ".[certification,studio,video]"
+python -m pip install -e ".[all]"
 ```
 
 - **Base install:** NumPy, SciPy, GEKKO, Matplotlib and PyYAML.
 - **`certification`:** python-flint/Arb for the held-motion enclosures and zstandard for the proof archive and the snapshots. A mission run needs both. Without python-flint every certified step refuses.
 - **`studio`:** the local theory renderer.
 - **`video`:** a packaged local video encoder for `orbexa-figures mission --animate`.
-- **`casadi`:** an optional proposal backend. GEKKO/IPOPT stays the reference.
+- **`casadi`:** the solver backend that `config/envisat.yaml` and `config/stage.yaml` name. It solves the same program as GEKKO in less time ([comparison](docs/nonlinear-solver.md#backends)). Without this extra, set `solver.backend: gekko`.
 - **`all`:** the four extras above.
 
 ## Run a mission arm
@@ -66,16 +66,17 @@ data and never committed.
 `package.xml` declares `ament_python`, so the package builds with colcon:
 
 ```bash
-python3 -m pip install gekko "python-flint>=0.8,<0.10" "zstandard==0.25.0"
+python3 -m pip install gekko casadi "python-flint>=0.8,<0.10" "zstandard==0.25.0"
 colcon build --packages-select orbexa --symlink-install
 source install/setup.bash
 ros2 run orbexa orbexa-run-nonlinear --help
 ```
 
 rosdep resolves NumPy, SciPy, Matplotlib and PyYAML. It has no key for GEKKO,
-python-flint or zstandard, and colcon installs without dependencies, so the
+CasADi, python-flint or zstandard, and colcon installs without dependencies, so the
 `pip` line above is required before building. Without GEKKO the solver cannot
-load. Without python-flint every certified step refuses. Without zstandard a run
+load. Without CasADi a configuration that names it, such as `config/envisat.yaml`, is
+refused. Without python-flint every certified step refuses. Without zstandard a run
 cannot write its proof archive. Add `mistune` for the theory renderer and
 `imageio-ffmpeg` for video.
 

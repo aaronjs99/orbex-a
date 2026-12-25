@@ -56,13 +56,14 @@ only from itself and from the packages before it in this order: `common`, `model
 - Python 3.10 or later.
 - NumPy, SciPy, GEKKO (with IPOPT), Matplotlib and PyYAML.
 - `certification` extra: python-flint (Arb) and zstandard. A mission run needs both. Without python-flint every certified step refuses; without zstandard the proof archive cannot be written.
-- `studio` extra: the theory renderer. `video` extra: a local video encoder. `casadi` extra: a faster way to solve the same planning problem, chosen with `solver.backend`. `all` installs the four extras.
+- `casadi` extra: CasADi, through which `config/envisat.yaml` and `config/stage.yaml` solve the planning problem. A configuration can name GEKKO instead with `solver.backend`.
+- `studio` extra: the theory renderer. `video` extra: a local video encoder. `all` installs the four extras.
 - ROS 2 is optional. `package.xml` makes the package an `ament_python` package.
 
 ## Installation
 
 ```bash
-python -m pip install -e ".[certification,studio,video]"
+python -m pip install -e ".[all]"
 ```
 
 [INSTALL.md](INSTALL.md) covers the extras, the colcon build and the packages
@@ -153,7 +154,7 @@ name and refuses a run that is still being written.
 release distance, spacing and target-spin knobs set the next run; changing one
 stops the current run. The Run button starts a fresh native solver run through a
 loopback API, or continues a paused run. The browser is a viewer; it does not run
-GEKKO.
+the solver.
 
 ## Validation
 

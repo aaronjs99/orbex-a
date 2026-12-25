@@ -8,7 +8,12 @@ says what each result does not show.
 ## Record of the central mission
 
 Study `nonlinear-envisat-2026-12-24-v14`, case `central`, adaptive estimate, dynamic tube,
-closed on 2026-12-24. The paths are relative to the run folder.
+closed on 2026-12-24. The paths are relative to the run folder. Its inputs are
+`config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/nonlinear-study.json`
+as commit `532d3c5` has them. The current files declare study
+`nonlinear-envisat-2026-12-25-v17`, which adds [thrust that turns with the
+buses](nonlinear-navigation.md#thrust-direction-of-a-turning-bus) and solves with CasADi.
+No complete mission of that version is recorded here yet.
 
 | File | SHA-256 |
 |---|---|

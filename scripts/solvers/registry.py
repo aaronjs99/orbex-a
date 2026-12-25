@@ -35,6 +35,8 @@ def get_solver(
     Raises:
         ValueError: If backend is not available
     """
+    if backend == "casadi" and not CASADI_AVAILABLE:
+        raise ValueError("Solver backend 'casadi' needs the casadi extra")
     if backend not in SOLVER_REGISTRY:
         available = list(SOLVER_REGISTRY.keys())
         raise ValueError(f"Unknown solver: {backend}. Available: {available}")
