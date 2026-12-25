@@ -245,6 +245,58 @@ crossing is 79.5 km, so the run reports the perigee target of 80 km as achieved.
 update was late: 3.2 s in the median for about 0.96 s of flight, with four missions on one
 computer.
 
+## Held-out comparison of the four arms
+
+Study `nonlinear-envisat-heldout-2026-12-25-v2`, commit `0ef8689`, inputs
+`config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/heldout-study.json`.
+The study declares three cases that no development run used. Each case has four arms:
+adaptive or frozen drag estimate, and dynamic or fixed tube bandwidth. The first case is
+complete. The other two are not recorded yet, so this section states no general result.
+
+All four arms of `heldout-a` completed the mission on 2026-12-25, with the crossing of
+120 km proved for the whole state set.
+
+| Arm | File | SHA-256 |
+|---|---|---|
+| adaptive, dynamic | `study-metrics.json` | `e92f5d39f4c6b9a7c93331c9eda0512b9839c23574bf1cddad63690ae10ac77c` |
+| | `approach/mission_data.json` | `4b4f3acda04a900ffddcb076c4e6c4eedf6310444b3e40a0700e71e4fc1388af` |
+| adaptive, fixed | `study-metrics.json` | `90f879de88d69381c8416c6533dd1d0975de10f2a0af407bd4ee8b9c85e88765` |
+| | `approach/mission_data.json` | `c2d6e5b540c144cebab3b01e8604ca91d8e7efa197d26a916ae65c2893c90fb6` |
+| frozen, dynamic | `study-metrics.json` | `ec2f64174a71499fe5df4aebac5221c6490b7f23e536f80bf7e7c55b5d256d03` |
+| | `approach/mission_data.json` | `a0ba3c163118ec50b118af97abed740d6d555a98c7c9dc55457f7646e5a4d215` |
+| frozen, fixed | `study-metrics.json` | `0a53af2e1768f557e9f2bd8e01c761190107e7c13ef610df977b8fb66ebb498a` |
+| | `approach/mission_data.json` | `7703b0352994dc94365556d5aa51db86cd42724b15d004d577267b17cef61de2` |
+
+The proof archives of these runs were hashed and read once for the smallest margins, and
+then deleted for lack of disk space. The runs can be repeated from the commit and the
+inputs, but their archives cannot be read again.
+
+| Quantity | `heldout-a`, all four arms |
+|---|---|
+| Updates until arrival | 869 |
+| Updates that flew the stored plan | 1 (the first) |
+| Smallest sampled clearance to the target | 0.198 m |
+| Smallest sampled spacing | 1.485 m |
+| Proved translation fuel per chaser | 0.35 to 0.44 kg |
+| Smallest fallback fuel left of 10 kg | 4.45 kg |
+| Fuel used in disposal | 608.4 kg of 795.5 kg |
+| Flight time from release to the end | 17,708 s |
+| Late updates | 869 of 869 |
+
+The arms differ far less than the table can show:
+
+- **Adaptation.** The adaptive and the frozen arm flew the same approach to within 6 nm.
+  The estimator excluded none of its four drag candidates, as the
+  [identifiability bound](drag-identifiability.md) predicts. It could have changed little in any
+  case: the model error, which includes every drag value, holds 0.6% of the bound that
+  drives the tubes in the median and 2.5% at most. The measurement error holds 70 to 73%
+  and the thruster error 19 to 22%.
+- **Dynamic bandwidth.** The dynamic and the fixed arm flew the same approach to within
+  0.08 mm. The dynamic bandwidth went to its declared upper bound of 1,200/rad and stayed
+  there for 96% of its values, because the
+  [best bandwidth](control-foundations.md#the-bandwidth-with-the-smallest-tube) is higher in every
+  plan. The largest sliding tube radius is 22.2 m/rad in both.
+
 ## Bounded results
 
 These are limits, and the paper should state them as findings.
@@ -272,4 +324,5 @@ These are limits, and the paper should state them as findings.
 
 The development comparison v6 and the results in the [history](history.md) are not supported by
 a record that this page can name. The paper should not use them as evidence for the current
-mission. The benefit of adaptation (L10) and robustness (L12) have no record yet.
+mission. The benefit of adaptation (L10) is recorded for one of three cases, and robustness
+(L12) has no record yet.
