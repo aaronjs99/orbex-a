@@ -182,11 +182,12 @@ Files: `mission/execution/{coordinator,plant}.py`, `evidence/journal.py`, `solve
 Files: `estimation/navigation/{sensors,records,filter}.py`, `models/geometry/composite.py`.
 
 - [x] Add FOV cones and component occlusion against the expanded target solids (`estimation/navigation/visibility.py`, declared by `sensor_visibility`). Hidden samples emit no range/bearing packet and outage intervals are recorded in the run metadata.
-  - Prefix result, 2026-11-29: a capped 80-update central run (76.9 s, carrier transfer near 300 m) with occlusion gating recorded no outage and stayed safe. The gate below is still open.
+  - Prefix result, 2026-11-29: a capped 80-update central run (76.9 s, carrier transfer near 300 m) with occlusion gating recorded no outage and stayed safe.
   - The shared target pose now stops while no chaser sees the target (issue 58).
   - Blackouts of 1, 2 and 4 s near 300 m: the position half-width grew from 5.2 to 8.4 mm in the longest one and was back at the level of the run without blackouts about 4 s later (issue 59).
-- [ ] Gate: the central case runs end to end with visibility on. Record the outage durations.
+- [x] Gate: the central case runs end to end with visibility on. Record the outage durations.
   - Approach, 2026-12-25: complete after 870 updates with occlusion by the target's components checked and no limit on the field of view. No sample was hidden, so the proof archive is identical, byte for byte, to that of the central run without the check.
+  - Closed on 2026-12-25 by a complete mission with a 30 deg camera fixed to each bus ([record](../../claims.md#the-same-mission-with-a-declared-camera)). No chaser lost the target, so there is no outage to report.
 
 ## W7 Identification (L9). Budget: 3 iterations
 

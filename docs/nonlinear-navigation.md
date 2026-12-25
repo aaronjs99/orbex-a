@@ -107,7 +107,7 @@ records the declaration, each chaser's outage intervals and those of the target
 pose under `sensor_visibility`. `study-metrics.json` gives the number, total and longest
 duration of these gaps under `visibility_gaps`.
 
-The recorded closed central mission shows which camera is enough. The gate was evaluated
+The central mission of study v14 shows which camera is enough. The gate was evaluated
 afterwards at its 871 recorded update times, with occlusion included and one visible
 patch required:
 
@@ -138,14 +138,11 @@ directions the target is visible from about half of them at 300 m and from
 central run with a 1 mrad cone hid range/bearing for all eight chasers from the
 start and still executed both updates on GNSS and propagation.
 
-A capped central adaptive/dynamic run of 80 updates (76.9 s of flight, about
-185 degrees of target rotation, all in the carrier transfer near 300 m) with
-occlusion gating and no cone recorded no outage for any chaser: at least one
-patch stayed in view throughout. The run kept its target margins, pair spacing
-and tube containment. So this prefix does not exercise an outage, and no
-complete mission has been run with visibility on.
+The central case completed a whole mission with the 30 deg camera fixed to the bus and
+occlusion checked ([record](claims.md#the-same-mission-with-a-declared-camera)). No chaser
+lost the target at any sample, so this mission does not show how the filter bridges a gap.
 
-The gate was also applied afterwards to the recorded complete central approach, at
+The gate was also applied afterwards to the complete central approach of study v14, at
 its 871 update points:
 
 - Occlusion without a cone hides nothing, even when all eight patches must be in view.
