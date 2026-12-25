@@ -32,6 +32,10 @@ class RunRecord:
         path = self.directory / name
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
+    def metrics(self):
+        """Return the ``study-metrics.json`` record, or None before the run ended."""
+        return self._read("study-metrics.json")
+
     def _status(self, result) -> str:
         """Return the final status, or RUNNING, INTERRUPTED or UNKNOWN without a result.
 
@@ -100,10 +104,7 @@ class RunRecord:
     def as_dict(self) -> dict:
         """Return the JSON-compatible catalog entry of the run."""
         result, study = self._read("run-result.json"), self._read("study-manifest.json")
-        metrics, progress = (
-            self._read("study-metrics.json"),
-            self._read("progress.json"),
-        )
+        metrics, progress = self.metrics(), self._read("progress.json")
         environment = self.source["runtime_environment"]
         return {
             "schema": "orbexa.run-catalog-entry.v1",

@@ -297,6 +297,74 @@ class StudyFailures:
         return failed
 
 
+class AttachedFlightMetrics:
+    """Main numbers of detumbling and disposal, so a reader needs no lifecycle file."""
+
+    def __call__(self, completion):
+        """Return one record per stage, or None for a stage that did not run.
+
+        Inputs: ``completion`` is the completion result or None.
+        Outputs: dictionary with ``detumbling`` and ``disposal``. A number that the
+        stage did not reach is None.
+        """
+        lifecycle = None if completion is None else completion.lifecycle
+        detumbling = getattr(lifecycle, "detumbling", None)
+        disposal = getattr(lifecycle, "deorbit", None)
+        return {
+            "detumbling": None
+            if detumbling is None
+            else self._stage(detumbling)
+            | {
+                name: detumbling.audit.get(name)
+                for name in ("initial_rate_rad_s", "final_rate_rad_s")
+            },
+            "disposal": None
+            if disposal is None
+            else self._stage(disposal) | self._disposal(disposal.audit),
+        }
+
+    @staticmethod
+    def _stage(stage):
+        """Return the outcome, time (s), fuel (kg) and largest pad load of a stage.
+
+        The load is the largest recorded fraction of a declared pad capacity.
+        """
+        loads = stage.audit.get("attachment_loads") or {}
+        return {
+            "success": stage.success,
+            "message": stage.message,
+            "elapsed_s": stage.audit.get("elapsed_s"),
+            "fuel_used_kg": stage.audit.get("fuel_used_kg"),
+            "maximum_capacity_ratio": loads.get("maximum_capacity_ratio"),
+        }
+
+    @staticmethod
+    def _disposal(audit):
+        """Return the burn and the perigee altitudes at burn cutoff and at the end."""
+        ground = audit["final_orbit"]["radius_m"] - audit["final_altitude_m"]
+        cutoff = audit.get("burn_cutoff_orbit")
+        return {
+            name: audit.get(name)
+            for name in (
+                "available_fuel_kg",
+                "commanded_burn_force_n",
+                "burn_time_s",
+                "integrated_thrust_delta_v_m_s",
+                "target_perigee_altitude_m",
+                "target_perigee_achieved",
+                "final_altitude_m",
+            )
+        } | {
+            "cutoff_perigee_altitude_m": None
+            if cutoff is None
+            else cutoff["perigee_radius_m"] - ground,
+            "final_perigee_altitude_m": audit["final_orbit"]["perigee_radius_m"]
+            - ground,
+            "whole_set_entry_proved": audit.get("entry_interface_certificate")
+            is not None,
+        }
+
+
 class StudyMetricsCollector:
     """Metrics record of one study arm."""
 
@@ -340,6 +408,7 @@ class StudyMetricsCollector:
             **self._approach_measurements(approach),
             **self._fuel(completion, directory),
             **self._timing(approach.metadata),
+            attached_flight=attached_flight_metrics(completion),
             failures=failure,
             completion=None if completion is None else completion.to_dict(),
         )
@@ -362,6 +431,7 @@ class StudyMetricsCollector:
             "fuel_equity": None,
             "command_source_counts": {},
             "deadline_misses": None,
+            "attached_flight": None,
             "failures": [error],
         }
 
@@ -485,4 +555,5 @@ class StudyMetricsCollector:
 completion_progress_endpoint = CompletionProgressEndpoint()
 native_attempt_metrics = NativeAttemptMetrics()
 study_failures = StudyFailures()
+attached_flight_metrics = AttachedFlightMetrics()
 collect_study_metrics = StudyMetricsCollector()
