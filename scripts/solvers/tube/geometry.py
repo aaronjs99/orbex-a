@@ -10,15 +10,23 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+import json
 import math
+from functools import lru_cache
 from numbers import Integral
 
 import numpy as np
-from orbexa.common.serialization import fingerprint
-from orbexa.models.geometry.composite import OBBComponent
+from orbexa.common.serialization import canonical_json, fingerprint
+from orbexa.models.geometry.composite import OBBComponent, SpacecraftGeometry
 
 _OBB_NOMINAL_VERTICES = OBBComponent.nominal_vertices_body_m
 _OBB_VERTICES = OBBComponent._vertices
+
+
+@lru_cache(maxsize=4)
+def _declared_geometry(text):
+    """Return the checked geometry of a JSON declaration, which a whole fleet shares."""
+    return SpacecraftGeometry.from_dict(json.loads(text))
 
 
 class CompositeTargetGeometry:
@@ -45,8 +53,6 @@ class CompositeTargetGeometry:
             nonnegative scalar, or the corridor IDs are missing or name a patch of
             another component.
         """
-        from orbexa.models.geometry.composite import SpacecraftGeometry
-
         payload = target.get("geometry")
         if payload is None:
             raise ValueError(
@@ -55,7 +61,7 @@ class CompositeTargetGeometry:
         self.geometry = (
             payload
             if isinstance(payload, SpacecraftGeometry)
-            else SpacecraftGeometry.from_dict(payload)
+            else _declared_geometry(canonical_json(payload))
         )
         self.rotations = np.asarray(rotations, dtype=float)
         self.center = np.asarray(center, dtype=float)
