@@ -60,6 +60,12 @@ proposals. Changing target geometry, mass, inertia or spin still requires every
 original dynamics, sensing, force, fuel, contact and whole-set collision check.
 It does not establish arrival for every target.
 
+`heldout-study.json` and `robustness-study.json` use the options of the Envisat study.
+The first declares three cases that no development run used, for the comparison of the
+four arms. The second declares one reference case and eight cases that each change one
+thing: spin, drag, sensor noise, lost measurements, the camera's view or thruster error.
+Both files state how their cases were chosen. No result of either study is recorded yet.
+
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
@@ -67,6 +73,8 @@ It does not establish arrival for every target.
 | `envisat.yaml` | Orbital constants, MPC cost and constraints, native GEKKO/IPOPT settings and the execution grid. | `models/configuration` loads it | `run.py`, `serve.py`, `orbexa-run-nonlinear`, `orbexa-serve-studio`, `orbexa-identifiability` |
 | `observer.yaml` | The orbit and controller settings for a small synthetic satellite with two chasers. | `models/configuration` loads it | `run.py` with `--config` |
 | `observer-study.json` | The study profile for that satellite. | `studies/request.py` validates it for a run | `run.py` with `--study` |
+| `heldout-study.json` | Three held-out cases for the comparison of the four arms. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
+| `robustness-study.json` | One reference case and eight cases with one change each. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
 | `nonlinear-study.json` | The prospective study profile: explicit options and the independently selected truth and noise cases. | `studies/request.py` validates it for a run | `run.py`, `orbexa-run-nonlinear`, `orbexa-identifiability` |
 | `spacecraft/` | The complete target geometry JSON files: components, attachment patches, mass and inertia. | `models/geometry` | `run.py`, `serve.py`, `mission/lifecycle/configuration` |
 

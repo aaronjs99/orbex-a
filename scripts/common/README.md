@@ -10,6 +10,7 @@ and vector algebra. This is the lowest layer: it imports no other layer of `orbe
 | `geometry/` | Point distance, skew-symmetric matrix and Tait-Bryan rotation matrix. | `numpy` | `evidence/projections`, `mission/coordination/allocation/policies`, `models/dynamics`, `models/geometry`, `models/targets`, `solvers` |
 | `io/` | Reads YAML configuration files, and reads and writes JSON data files. | `common`, `numpy`, `pyyaml` | `evidence/records`, `figures/renderers`, `mission/lifecycle`, `models/configuration` |
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `computation.py` | How a stage calls its expensive pure computations; the default calls them directly and keeps nothing. | none | `mission/attached`, `mission/attached/disposal`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/lifecycle/nonlinear` |
 | `contracts.py` | MPC problem and solver result records that every backend shares, and the mission result schema name. | `numpy` | `control/mpc`, `evidence/records`, `mission`, `mission/approach`, `solvers`, `solvers/gekko` |
 | `equity.py` | Measures how evenly a burden is shared among agents: total, largest share, spread and Jain index (1 when all shares are equal). | `numpy` | `studies` |
 | `host.py` | Tells a failure of the computer from an outcome of the mission. | none | `mission`, `studies` |

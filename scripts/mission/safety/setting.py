@@ -27,9 +27,8 @@ class SafetySetting:
 
     ``scenario`` holds the mission configuration and the fleet, ``model`` and
     ``clock`` the nonlinear plant and the reference clock, ``design`` the spacecraft
-    geometry and hardware and ``options`` the study options. ``actuator_error_abs``
-    bounds the realized input error per axis (m/rad^2). Feedback near the target holds
-    each command for the base hold divided by ``near_feedback_subdivisions``.
+    geometry and hardware and ``options`` the study options. Feedback near the target
+    holds each command for the base hold divided by ``near_feedback_subdivisions``.
     """
 
     scenario: object
@@ -37,7 +36,6 @@ class SafetySetting:
     clock: object
     design: object
     options: object
-    actuator_error_abs: tuple = (300.0, 300.0, 300.0)
     near_feedback_subdivisions: int = 1
     actuator_id: str = "bounded-q-gain-axis-bias-v1"
 
@@ -46,6 +44,11 @@ class SafetySetting:
         count = self.near_feedback_subdivisions
         if isinstance(count, bool) or not isinstance(count, int) or count < 1:
             raise ValueError("Near feedback subdivisions must be a positive integer")
+
+    @cached_property
+    def actuator_error_abs(self):
+        """Return the bound on the realized input error of each axis (m/rad^2)."""
+        return (self.options.fallback_actuator_error_m_per_rad2,) * 3
 
     @cached_property
     def dense_hold(self):

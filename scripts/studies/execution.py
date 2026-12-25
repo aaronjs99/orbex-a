@@ -17,6 +17,7 @@ from pathlib import Path
 
 from orbexa.common.host import host_error
 from orbexa.common.serialization import file_digest
+from orbexa.evidence.computations import ComputationJournal
 from orbexa.evidence.snapshots import MissionSnapshotStore
 from orbexa.evidence.source import (
     RunDirectoryClaim,
@@ -25,7 +26,11 @@ from orbexa.evidence.source import (
 )
 from orbexa.studies.metrics import collect_study_metrics
 from orbexa.studies.records import StudyTelemetry, write_record
-from orbexa.studies.request import STUDY_SCHEMA, load_declaration
+from orbexa.studies.request import (
+    STUDY_SCHEMA,
+    case_declaration,
+    load_declaration,
+)
 
 
 class StudyArmExecution:
@@ -33,10 +38,12 @@ class StudyArmExecution:
 
     The mission state is saved while the arm runs, so an arm whose process was killed
     can be resumed by another one. Saving takes about ``snapshot_time_share`` of the
-    wall time: the state and the time to save it grow with the mission.
+    wall time: the state and the time to save it grow with the mission. After the
+    capture, a journal keeps the result of every step until the mission is recorded.
     """
 
     archive_filename = "nonlinear-certificates.jsonl.zst"
+    journal_filename = "completion-steps.bin"
     snapshot_time_share = 0.05
 
     def __init__(
@@ -78,6 +85,7 @@ class StudyArmExecution:
         self.error = None
         self.resumptions = []
         self.snapshots = MissionSnapshotStore(self.directory)
+        self.journal = ComputationJournal(self.directory / self.journal_filename)
 
     def run(self):
         """Prepare, run the approach, complete the mission, and return the summary.
@@ -186,14 +194,19 @@ class StudyArmExecution:
         from orbexa.models.configuration.model import SimulationConfig
 
         self.declaration = load_declaration(self.study_path, self.case)
-        options_record = dict(self.declaration["options"])
+        options_record, _ = case_declaration(self.declaration, self.case)
         options_record.pop("scope", None)
         if "sensor" in options_record:
             sensor = dict(options_record["sensor"])
             sensor.pop("scope", None)
             options_record["sensor"] = StudySensorProfile(**sensor)
         self.options = NonlinearStudyOptions(**options_record)
-        cases = [IndependentTruthCase(**record) for record in self.declaration["cases"]]
+        cases = [
+            IndependentTruthCase(
+                **case_declaration(self.declaration, row["case_id"])[1]
+            )
+            for row in self.declaration["cases"]
+        ]
         self.selected_case = next(
             value for value in cases if value.case_id == self.case
         )
@@ -438,6 +451,7 @@ class StudyArmExecution:
             nonlinear_runner=self.runner,
             hold_records=self.source,
             stage_sink=partial(self.telemetry.stage_completed, self.store),
+            compute=self.journal,
         )
         if (
             self.completion.translation_budget is None
@@ -485,6 +499,7 @@ class StudyArmExecution:
         ):
             self.store.record("approach", self.approach)
         self.store.finish(self.completion)
+        self.journal.discard()
 
     def _retain_failure(self, exception):
         """Keep a failure: write the traceback and save the approach prefix if possible.

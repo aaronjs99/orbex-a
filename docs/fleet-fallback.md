@@ -231,8 +231,8 @@ the proved end of one performance hold. It carries one complete nonlinear
 held-flow certificate for every chaser of the declared fleet (eight in the Envisat
 study), the target hold and physical-time endpoint, exact shared clocks,
 applied-input requests and original observation/controller identities. It requires
-the full global input uncertainty: every applied-input box must have a half-width
-of at least 300 m per rad squared on every axis. The narrower, command-dependent
+the full global input uncertainty: every applied-input box must be at least as wide
+on every axis as the actuator error that the fallback plans cover. The narrower, command-dependent
 input sets of navigation cannot create a successor entry. The coordinator stores
 the installed plan, clock value, fuel, pending decision, disturbance and
 navigation estimate before its first proof call. It compares them after the flow
@@ -387,9 +387,9 @@ are whole multiples of 64 base holds, and the common one is at least 1600 holds.
 planned path the braking starts from the acceleration reached there. These targets choose
 a proposal. They are never thrust ratings or force certificates.
 
-Every law uses the global actuator error of 300 m per rad squared and a sensing budget of
-at least 30 mm and 6.5 m per rad, or 1.1 times the present estimate if that is wider. The
-laws are listed in `mission/safety/tracking.py`.
+Every law uses the global actuator error of the study, 300 m per rad squared by default,
+and a sensing budget of at least 30 mm and 6.5 m per rad, or 1.1 times the present
+estimate if that is wider. The laws are listed in `mission/safety/tracking.py`.
 
 ### What a refusal costs
 

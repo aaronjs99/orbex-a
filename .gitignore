@@ -81,7 +81,7 @@ logs/
 /results/
 *.npz
 *.json
-!config/nonlinear-study.json
+!config/*-study.json
 !config/spacecraft/*.json
 !scripts/figures/studio/vendor/manifest.json
 

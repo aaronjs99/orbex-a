@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
+from orbexa.common.computation import compute_directly
 from orbexa.mission.attached.assembly.model import (
     AssemblyState,
     AttachedAssembly,
@@ -130,6 +131,7 @@ class DetumblingSimulator:
         propulsion: ThrusterSystem,
         *,
         observer=None,
+        compute=compute_directly,
     ) -> DetumblingResult:
         """Run detumbling until the rate dwell completes or a stop condition occurs.
 
@@ -142,7 +144,8 @@ class DetumblingSimulator:
         (and, with an enclosure, throughout the swept rate set).
 
         Inputs: assembly; initial state; propulsion (ThrusterSystem); observer,
-        optional object with update(assembly, state).
+        optional object with update(assembly, state); compute, caller of the allocations
+        and proved steps, which may keep their results (``common.computation``).
         Outputs: DetumblingResult. success is False, with a message, when torque
         rank is below 3, observation, allocation or the held flow is refused
         (ValueError, RuntimeError, ArithmeticError, ImportError are caught),
@@ -246,8 +249,8 @@ class DetumblingSimulator:
             )
             try:
                 torque = self.policy.torque_body_nm(assembly, feedback_state)
-                allocation = propulsion.allocate(
-                    assembly, state, np.zeros(3), torque, duration
+                allocation = compute(
+                    propulsion.allocate, assembly, state, np.zeros(3), torque, duration
                 )
             except (ValueError, RuntimeError, ArithmeticError, ImportError) as error:
                 refused_holds.append(
@@ -273,7 +276,8 @@ class DetumblingSimulator:
                 )
                 return finish(False, f"detumbling_{allocation.message}")
             try:
-                next_state, audit = assembly.advance_with_audit(
+                next_state, audit = compute(
+                    assembly.advance_with_audit,
                     state,
                     duration,
                     allocation.force_body_n,

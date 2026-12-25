@@ -259,7 +259,7 @@ The reserve includes nominal drift cancellation, the sliding-gain feedback
 $\Lambda e_v$, the uncertain-error term, and bandwidth damping. Nominal controls
 must satisfy $u_{\min}+R_u\le u_{\rm nom}\le u_{\max}-R_u$. An empty interval is
 infeasible; saturating a controller that requires more reserve does not preserve its
-proof. In the mission, $\eta$ is the declared actuator error, 300 m/rad² per axis,
+proof. In the mission, $\eta$ is the declared actuator error, by default 300 m/rad² per axis,
 plus the configured numerical reserve. The planner also subtracts this actuator
 error from both input limits, so the delivered input stays inside them.
 

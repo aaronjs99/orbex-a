@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 
+from orbexa.common.computation import compute_directly
 from orbexa.common.io.data import save_data
 from orbexa.evidence.records.results import (
     ADTMPCMissionResult,
@@ -225,10 +226,12 @@ class CompleteMissionRunner:
         propulsion_factory: Callable | None = None,
         stage_sink: Callable[[str, object], None] | None = None,
         sensing=None,
+        compute=compute_directly,
     ):
         """Store the stage models, using defaults for those not supplied.
 
         sensing optionally declares the AssemblySensorBounds of the attached stages.
+        compute calls the expensive steps of these stages (``common.computation``).
 
         translation_accountant supplies ``translation_budget``, the force (N) and
         fuel (kg) debit of the approach.
@@ -247,6 +250,7 @@ class CompleteMissionRunner:
         )
         self.stage_sink = stage_sink
         self.sensing = sensing
+        self.compute = compute
 
     def _record(self, stage, result):
         """Forward a stage result to the stage sink when one is set."""
@@ -340,6 +344,7 @@ class CompleteMissionRunner:
                 deorbit=self.deorbit,
                 propulsion_factory=self.propulsion_factory,
                 sensing=self.sensing,
+                compute=self.compute,
             ).run(
                 approach,
                 chaser_attitudes=attitude.final_attitudes,

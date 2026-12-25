@@ -65,6 +65,7 @@ setup(
     entry_points={
         "console_scripts": [
             "orbexa-run-nonlinear = orbexa.cli.run_nonlinear:main",
+            "orbexa-run-batch = orbexa.cli.run_batch:main",
             "orbexa-serve-studio = orbexa.cli.serve_studio:main",
             "orbexa-figures = orbexa.cli.figures:main",
             "orbexa-identifiability = orbexa.cli.identifiability:main",

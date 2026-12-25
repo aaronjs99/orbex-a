@@ -90,7 +90,7 @@ it. There are no forwarding modules.
 | 9 | `studies/` | Matched adaptive/frozen by dynamic/fixed arms, their records and metrics | [configuration](configuration.md) |
 | 10 | `figures/` | Plots, renderers, publishing and the browser Studio assets | [package table](../scripts/figures/README.md) |
 | 11 | `service/` | Live job control, snapshots and the loopback HTTP adapter | [package table](../scripts/service/README.md) |
-| 12 | `cli/` | The `orbexa-run-nonlinear`, `orbexa-serve-studio`, `orbexa-figures`, `orbexa-identifiability` and `orbexa-results` commands | [root README](../README.md#usage) |
+| 12 | `cli/` | The `orbexa-run-nonlinear`, `orbexa-run-batch`, `orbexa-serve-studio`, `orbexa-figures`, `orbexa-identifiability` and `orbexa-results` commands | [root README](../README.md#usage) |
 
 A package imports only from itself and from packages with a lower layer number.
 
@@ -154,9 +154,11 @@ files.
 | `mission/runner.py`, `mission/records/recorder.py` | Outer orchestration, arrival/deadline/dwell gates and `NonlinearMissionRecorder` with explicit truth/navigation/control-source histories |
 | `evidence/records/archive.py` | `NonlinearProofArchive`, `NonlinearHoldArchive`: durable staged/applied/failure witnesses, hash-bound lightweight indexes and lazy complete-hold iteration |
 | `studies/api.py`, `studies/request.py`, `evidence/source.py`, `cli/run_nonlinear.py` | Guarded study entry for new and resumed arms, prospective request/declaration, coherent source/input freezing and the claim of one run directory by one process |
+| `studies/batch.py`, `cli/run_batch.py` | `StudyBatch`: runs the open arms of a study in separate processes and continues them after an interruption |
 | `studies/catalog.py`, `cli/results.py` | `RunRecord`, `RunCatalog`: outcome, host, solver versions and deadline misses of the recorded runs, and removal of named runs |
 | `studies/execution.py`, `studies/records.py`, `studies/metrics.py` | `StudyArmExecution`, `StudyTelemetry`, atomic records and outcome metrics; setup, approach, completion, resumption and failure retention remain separate stages |
 | `evidence/snapshots.py`, `common/pickling.py` | `MissionSnapshotStore`: saved mission state from which another process continues a stopped run; process-bound objects are stored by name |
+| `evidence/computations.py`, `common/computation.py` | `ComputationJournal`: results of the steps after the capture, which a resumed run takes in the same order instead of computing them again |
 | `mission/lifecycle/nonlinear/coordinator.py`, `mission/lifecycle/nonlinear/contracts.py` | Physical lifecycle composition and shared completion contracts/source identity |
 | `mission/lifecycle/nonlinear/arrival.py`, `mission/lifecycle/nonlinear/boundary.py`, `mission/lifecycle/nonlinear/journal.py`, `mission/lifecycle/accounting.py` | Arrival/contact-boundary authentication, complete-hold authentication and translation fuel accounting |
 | `mission/lifecycle/environment/point.py`, `mission/lifecycle/nonlinear/observers.py` | Physical environment and causal attitude/contact observations |

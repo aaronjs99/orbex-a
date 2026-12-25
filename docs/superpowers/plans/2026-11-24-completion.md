@@ -236,7 +236,7 @@ Baseline at `0fd25e6`: 278 of 340 Python files need `ruff format`. `ruff check` 
 ## W8 Release-candidate studies (L10–L12)
 
 - [ ] Freeze the release-candidate source and tag `v3.0.0-rc1`.
-- [ ] Choose a tuned fixed bandwidth on development cases only. Declare the held-out cases before running them.
+- [x] Choose a tuned fixed bandwidth on development cases only. Declare the held-out cases before running them. The fixed arms hold 1000/rad, selected by the development bound screen in `docs/nonlinear-mission.md`. `config/heldout-study.json` declares three held-out cases and `config/robustness-study.json` the robustness cases. `orbexa-run-batch` runs either study across restarts.
 - [ ] Run the full matched factorial: adaptive/frozen × dynamic/tuned-fixed, for the central case and each held-out case. Include every failure.
 - [ ] Run complete missions for both synthetic spacecraft.
   - First attempts, 2026-12-25. The two-chaser satellite arrived after 684 updates. Contact was then refused because the contact point differed from the declared point by one rounding step; this is fixed. With the fix, detumbling reached a proved spin bound of 1.03e-5 rad/s at best, above the limit of 1e-5: the bound of each gyro is 1e-5, and two gyros do not narrow it enough. The next runs declare 2e-5.

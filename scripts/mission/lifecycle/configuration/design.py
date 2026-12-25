@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 import numpy as np
+from orbexa.common.computation import compute_directly
 from orbexa.mission.approach.physical.attitude import (
     ChaserAttitudeActuators,
     ChaserAttitudeTracker,
@@ -232,6 +233,7 @@ class SpacecraftMissionDesign:
         translation_accountant,
         stage_sink=None,
         completion_profile=None,
+        compute=compute_directly,
     ):
         """Return a CompleteMissionRunner configured from this design.
 
@@ -246,6 +248,8 @@ class SpacecraftMissionDesign:
             stage_sink: optional callback receiving each stage result.
             completion_profile: None, profile or mapping for
                 ``MissionCompletionProfile.from_declaration``.
+            compute: caller of the expensive steps after the capture
+                (``common.computation``).
         """
         from orbexa.mission.lifecycle.configuration.profile import (
             MissionCompletionProfile,
@@ -289,6 +293,7 @@ class SpacecraftMissionDesign:
             stage_sink=stage_sink,
             translation_accountant=translation_accountant,
             sensing=profile.sensing,
+            compute=compute,
         )
 
     def as_dict(self):

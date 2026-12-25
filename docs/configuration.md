@@ -22,6 +22,18 @@ does the same for the fields in `options` and `cases`. A misspelled setting in t
 places cannot fall back to its default unnoticed. A side in
 `mpc.state_bounds` other than `lower` or `upper` is refused too.
 
+A case can hold its own `options`. They are written over the options of the study for that
+case only. In a group such as `sensor` the members that the case does not name stay as
+they are:
+
+```json
+{"case_id": "dropout", "initial_eccentricity": 0.001, "target_sigma_m2_kg": 0.024,
+ "chaser_sigma_m2_kg": 0.054, "target_spin_deg_s": 2.4, "seed": 7,
+ "options": {"sensor": {"dropout_probability": 0.05}}}
+```
+
+`orbexa-figures comparison` accepts only cases without their own options.
+
 The study's `options` replace the corresponding YAML values: the release state, the tube
 gains and bandwidth, the docking tolerances, the horizon steps and the terminal
 activation distance. This also holds for an option that the study omits: its default in
@@ -173,13 +185,18 @@ default. These also need an explanation:
   too small stops planning.
 - The complete `sensor` record, and the command-dependent actuator error bounds
   `actuator_gain_error`, `actuator_axis_error_rad` and `actuator_bias_m_per_rad2`.
+- `fallback_actuator_error_m_per_rad2`: the largest input error per axis that every
+  fallback plan covers, 300 m/rad² by default. A start is refused when the actuator
+  bounds above give more than this at the largest allowed command. A larger value makes
+  the fallback tubes wider.
 - `thrust_pointing`: when declared, the actuator bound also charges the thrust direction
   error that comes from the attitude of the bus. Its four fields limit the error of the
   measured attitude and rate, the body rate and the angular acceleration. The chaser
   attitude stage fails when the flown attitude breaks a limit. When omitted, only the
   fixed mounting error `actuator_axis_error_rad` is charged. The complete actuator error
-  at the largest allowed command must stay below 300 m/rad², so a study that declares it
-  needs a smaller `mpc.input_bounds`. See
+  at the largest allowed command must stay below
+  `fallback_actuator_error_m_per_rad2`. A study that declares `thrust_pointing` needs a
+  larger value of it or a smaller `mpc.input_bounds`. See
   [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus).
 - `sensor_visibility`: when declared, a chaser gets no range or bearing measurement
   while too few attachment patches are in its view, and the fleet gets no target pose

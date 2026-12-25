@@ -766,7 +766,7 @@ class NonlinearMissionRunner:
             self.clock,
             residual_target,
             observation,
-            np.full(3, 300.0),
+            np.full(3, self.options.fallback_actuator_error_m_per_rad2),
             reach * rotation,
             self.bandwidth_mode == "fixed",
             outward_upper(bounds["position_error_norm_upper"]),
@@ -781,7 +781,7 @@ class NonlinearMissionRunner:
             target_flow_fingerprint=residual_target.fingerprint,
             attitude_flow_fingerprint=attitude.fingerprint,
             observation_error_abs=observation.tolist(),
-            actuator_error_abs=[300.0] * 3,
+            actuator_error_abs=[self.options.fallback_actuator_error_m_per_rad2] * 3,
             observation_planning_allowance={
                 "predicted_range_m": distance,
                 "product_radius_m": product,
