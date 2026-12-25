@@ -85,7 +85,8 @@ class _NonlinearTargetQueries:
         Copies the template inertia (made read-only), gravity-gradient flag, initial
         quaternion and initial body angular velocity, caches the clock constants,
         sets ``initial_q`` and ``current_q`` to the exact initial anomaly and empties
-        the stored solution pieces and collision-declaration cache.
+        the stored solution pieces and the caches of rotations and collision
+        declarations.
 
         Inputs:
             template: Target declaration providing geometry, inertia, gravity_gradient,
@@ -114,6 +115,8 @@ class _NonlinearTargetQueries:
         self.anomaly_domain = tuple(map(float, clock.q_domain))
         self.initial_q, self.current_q = exact(initial_q), exact(initial_q)
         self._pieces = []
+        # Every chaser asks for the rotations at the same anomalies.
+        self._rotations = {}
         # The template is an immutable geometry declaration. Rebuilding its
         # exact occupied vertices/hash at every numerical clearance sample is
         # unnecessary; callers still receive independent mutable records.
@@ -326,18 +329,26 @@ class _NonlinearTargetQueries:
         Outputs:
             Tuple of ``rotation_matrix_at(q)`` and its first and second derivatives
             with respect to anomaly, built from the body rate, its torque-driven
-            derivative and the reference-clock rate.
+            derivative and the reference-clock rate. The arrays are read-only and are
+            kept until the target solution changes.
         """
+        known = self._rotations.get(float(q))
+        if known is not None:
+            return known
         rotation, omega = self.rotation_matrix_at(q), self.body_angular_velocity_at(q)
         rate, rate_prime = self.anomaly_clock(q)
         omega_dot = body_rate_derivative(omega, self.inertia, self.body_torque_at(q))
         k, kp = _skew(omega / rate), _skew((omega_dot - omega * rate_prime) / rate**2)
         zz = _skew((0, 0, 1))
-        return (
+        result = (
             rotation,
             -zz @ rotation + rotation @ k,
             zz @ zz @ rotation - 2 * zz @ rotation @ k + rotation @ (k @ k + kp),
         )
+        for matrix in result:
+            matrix.setflags(write=False)
+        self._rotations[float(q)] = result
+        return result
 
     orientation_at = RigidBodyMotion.orientation_at
     angular_velocity_at = RigidBodyMotion.angular_velocity_at
@@ -528,6 +539,7 @@ class NonlinearTargetTruth(_NonlinearTargetQueries):
             raise ValueError(
                 "Numerical target proposal is stale or changed model/clock"
             )
+        self._rotations.clear()
         self._pieces.append(
             (float(self.current_q), float(proposal.end_q), proposal.solution.sol)
         )
@@ -597,6 +609,7 @@ class NonlinearTargetPreview(_NonlinearTargetQueries):
 
     def _predict(self, end):
         """Integrate from the current state to ``end`` and keep only that dense piece."""
+        self._rotations.clear()
         result = self._integrate(self.current_q, end, self._current_state)
         self._pieces = [(float(self.current_q), float(end), result.sol)]
 

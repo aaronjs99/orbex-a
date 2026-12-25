@@ -106,6 +106,8 @@ class C2RefugeReference(WriteOnce):
             {"pieces": exact_record(self.pieces), "frame": frame, "clock_id": clock_id}
         )
         _identity(self.reference_id, "reference identity")
+        # The checks of one hold ask for the jet at its start several times.
+        self._latest = {}
 
     @cached_property
     def _source(self):
@@ -125,14 +127,20 @@ class C2RefugeReference(WriteOnce):
         q is outside the route.
         """
         q = _exact(q)
+        known = self._latest.get(q)
+        if known is not None:
+            return known
         piece = next((p for p in self.pieces if p.start <= q < p.end), None)
         if piece is None and q == self.pieces[-1].end:
             piece = self.pieces[-1]
         if piece is None:
             raise ValueError("Reference sample exceeds its finite route")
-        return ReferenceJet(
+        jet = ReferenceJet(
             q, *piece.jets(q), self.reference_id, self.frame, self.clock_id
         )
+        self._latest.clear()
+        self._latest[q] = jet
+        return jet
 
     def bounds(self, start, end):
         """Return ReferenceBounds enclosing the route over [start, end].
