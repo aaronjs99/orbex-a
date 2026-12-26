@@ -350,10 +350,56 @@ fleet flew on along its stored plan and the next plan was accepted. The check no
 ## Envisat with a computer on each spacecraft
 
 Study `nonlinear-envisat-ahead-2026-12-26-v2` flies the central case with plans that start 14
-updates after their observations and a processing delay of 0.25 s. Its inputs are
-`config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/ahead-study.json`. Two
-missions flew on 2026-12-26, the first from commit `40ba809` and the second from commit
-`ab3b062`. Both **failed**: they did not arrive within 1,200 updates.
+updates after their observations. Every command is computed from measurements that are at
+least 0.25 s old. The mission completed on 2026-12-26 from commit `5b9c6fd`, in one run
+without a resumption. Its inputs are `config/envisat.yaml`, `config/spacecraft/envisat.json`
+and `config/ahead-study.json`. It is the third mission of this study. Two earlier ones
+[failed](#two-earlier-missions-that-did-not-arrive).
+
+| File | SHA-256 |
+|---|---|
+| `study-manifest.json` | `@@study-manifest.json` |
+| `source-manifest.json` | `@@source-manifest.json` |
+| `study-metrics.json` | `@@study-metrics.json` |
+| `nonlinear-certificates.jsonl.zst` | `@@nonlinear-certificates.jsonl.zst` |
+| `approach/mission_data.json` | `@@approach/mission_data.json` |
+| `completion/chaser_attitude.json` | `@@completion/chaser_attitude.json` |
+| `completion/lifecycle_data.json` | `@@completion/lifecycle_data.json` |
+| `completion/complete_mission.json` | `@@completion/complete_mission.json` |
+
+| Quantity | Value |
+|---|---|
+| Updates until arrival | 1,036 |
+| Flight time of the approach | 996.3 s |
+| Commands of the approach, and how many were late with a computer on each spacecraft | 52,384, none late |
+| Least time between a command and its hold, with a computer on each spacecraft | 0.107 s |
+| Computing time of all commands of an update on one computer, median and largest | 0.46 s and 0.64 s, for 0.96 s of flight |
+| Commands that were late with one process for the whole fleet | 43,916 |
+| Plans that were flown, all ready in time | 72 |
+| Computing time of a flown plan, median and largest | 7.2 s and 11.2 s of 13.5 s |
+| Shortest remaining plan | 14.9 s |
+| Smallest sampled clearance to the target | 0.160 m |
+| Smallest sampled spacing | 1.488 m |
+@@completion
+
+One plan, begun at update 827, was ready after 14.5 s and therefore 1.1 s too late. Its
+optimization took 4.6 s, as usual, but the search for its stored retreat took longer. The
+fleet flew on along the retreat of the plan before, up to 2.6 m from its stations, and
+[returned together](deployment.md#return-after-a-fallback) with the next plan. The last plan
+was not needed after the arrival. No plan was refused.
+
+One process computed the commands of all eight chasers on a computer with four logical
+processors (Intel Xeon at 2.3 GHz). It had a higher priority than other programs that ran
+at the same time. The times for a computer on each spacecraft assume that each one repeats
+the shared work and has the speed of this computer
+([method](mission-readiness.md#one-computer-on-each-spacecraft)). The simulated clock stood
+still during every computation, no radio link is simulated, and the stages after the arrival
+have no schedule.
+
+### Two earlier missions that did not arrive
+
+The first of these missions flew from commit `40ba809` and the second from commit `ab3b062`,
+both on 2026-12-26. Both **failed**: they did not arrive within 1,200 updates.
 
 | File | First mission, SHA-256 |
 |---|---|
@@ -535,23 +581,17 @@ These are limits, and the paper should state them as findings.
   `orbexa-identifiability --mission-record completion/lifecycle_data.json` computes this from the
   central mission ([method](drag-identifiability.md#certificate-that-drag-is-identified-on-a-coast)).
 
-- **L7, online deadline.** The deadline is missed in every update of the central mission. The
-  small satellite with two chasers completed a mission in which every plan and every command
-  of the approach was ready in time
-  ([record](#the-same-satellite-with-every-plan-and-command-in-time)). A complete mission of
-  eight chasers in time is not recorded. In
-  [trials from saved states](mission-readiness.md#one-computer-on-each-spacecraft) with a
-  computer on each spacecraft, all 11,776 commands were in time during 64 updates of the
-  deployment and the last 106 updates before contact. Record:
-  `ahead-trials-2026-12-26.json`, SHA-256
-  `272d079b629b433f3a0bf5b948fd14577ca3d311850d83ec67fd560ee0018426`. Without plans made
-  ahead, if a new plan comes only every 12.5 s, about the time of one update, the stored
-  plan keeps every hold safe, but near the target the fleet moves away: from 8.8 m to
-  15.6 m in 60 updates. This is measured in two trials of one mission, not a proved limit,
-  and it assumes that a plan takes no time
+- **L7, planning without delay time.** In the central mission of the
+  [first record](#record-of-the-central-mission) every update took longer than the time that
+  it covers. If a new plan comes only every 12.5 s, about the time of one update, and begins
+  a retreat at once, the stored plan keeps every hold safe, but near the target the fleet
+  moves away: from 8.8 m to 15.6 m in 60 updates. This is measured in two trials of one
+  mission, not a proved limit, and it assumes that a plan takes no time
   ([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
   Record: `rare-command-experiment-2026-12-24.json`, SHA-256
-  `490e65b5c96ac589d19e449f0c8ee48af24d86227b69e5724a29e24d6afcad0e`.
+  `490e65b5c96ac589d19e449f0c8ee48af24d86227b69e5724a29e24d6afcad0e`. Plans that are made
+  ahead of the motion remove this limit
+  ([record](#envisat-with-a-computer-on-each-spacecraft)).
 
 ## Results without a record hash
 

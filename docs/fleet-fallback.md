@@ -401,7 +401,7 @@ The limits only shape the plan. The proof still decides whether it is flown. Pla
 at once have no such limits, because their retreat may leave the path at any node.
 
 The limits come from the second mission of study `nonlinear-envisat-ahead-2026-12-26-v2`,
-which [did not arrive](claims.md#envisat-with-a-computer-on-each-spacecraft). From its saved state at
+which [did not arrive](claims.md#two-earlier-missions-that-did-not-arrive). From its saved state at
 update 1,014 the approach was flown again. These are development trials in which the
 computing time counted as free. The first ones had no limit against the target, a
 half-width of 6 cm and 1 cm instead of 5 mm between docking points:
