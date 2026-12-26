@@ -400,13 +400,31 @@ steady-tube formula, a smaller $N$ lowers $m_0$ and $m_1$ in proportion and with
 floor $m_1$ that no bandwidth can cross. The bandwidth with the smallest tube then rises,
 so learning and a dynamic bandwidth should help more together than alone.
 
-`config/adaptation-study.json` tests this with the four arms on a new held-out case, once
-with the usual range and bearing errors and once with four times these errors. The factor
-comes from trials that continued a saved state of an earlier case for its last 31 updates.
-With four times the errors, the arm with frozen parameters and a fixed bandwidth missed
-its arrival deadline: its plans needed 47 to 49 mm at arrival, and 40 mm are allowed. With
-the learned error and the same bandwidth they needed 37 to 40 mm, and the deadline was
-met. The study itself has not run yet.
+Trials on 2026-12-26 measured what this is worth near the arrival. They continued the saved
+state of update 819 of the robustness reference case with 24 times the range errors. The
+values are medians over the last 160 plans of the approach, and a radius is the length of
+the vector of the three half widths.
+
+| 24 times the range errors | Frozen, fixed bandwidth | Learned error, dynamic bandwidth |
+| --- | --- | --- |
+| Bandwidth | 1,000/rad | 3,045/rad |
+| Radius of the position tube at the start and the end of a plan | 13 and 48 mm | 13 and 29 mm |
+| Radius of the sliding tube at the start and the end of a plan | 2.6 and 12.9 m/rad | 2.5 and 6.6 m/rad |
+| Arrival | By the deadline | By the deadline |
+| Largest contact speed bound (limit 10 mm/s) | 9.17 mm/s | 9.15 mm/s |
+
+Learning and the dynamic bandwidth together halve the growth of the sliding tube inside a
+plan. They do not change the arrival. The
+[arrival check](arrival-policy.md#the-limits-forecast-the-arrival-check) sees the tube right
+after a restart, and the restart already takes the error that navigation reached and not the
+declared one. It gives both arms the same tube. What learning can still improve is the path
+before the arrival, where a plan needs room for the tube at the end of its horizon.
+
+Earlier trials had shown a larger benefit: with four times the range and bearing errors the
+frozen arm with a fixed bandwidth missed its deadline, and the learned error with the same
+bandwidth met it. That came from arrival limits that used the tube at
+the end of its growth. `config/adaptation-study.json` was declared with this expectation. It
+has not run, and it will be replaced by a study that fits the corrected limits.
 
 ## 7. Why attachment must not depend on reaching a tube edge
 
