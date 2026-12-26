@@ -51,6 +51,7 @@ from orbexa.mission.execution.sensing import (
     MissionSensorDelivery,
     SensorAcquisitionAudit,
 )
+from orbexa.mission.execution.stages import StageClock
 from orbexa.mission.safety.endpoint import ProspectiveFleetEndpoint
 from orbexa.mission.safety.path import PlannedFleetPath
 from orbexa.models.dynamics.reference_frame import exact
@@ -201,7 +202,7 @@ class NonlinearDenseExecutor:
             None,
             None,
         )
-        self._execution_stage = "IDLE"
+        self.stages = StageClock()
         self.maximum_blackout_q = exact(maximum_blackout_q)
         if self.maximum_blackout_q <= 0:
             raise ValueError("Declare a finite positive blackout duration")
@@ -1087,6 +1088,7 @@ class NonlinearDenseExecutor:
         """
         from orbexa.control.fallback.refuge import exact_record
 
+        self.stages.enter("ARCHIVE_BEFORE_MOTION")
         record = {
             "exact_start": str(q),
             "exact_end": str(q + h),
@@ -1157,7 +1159,6 @@ class NonlinearDenseExecutor:
             if successor_witnesses is None
             else successor_witnesses,
         }
-        self._execution_stage = "ARCHIVE_BEFORE_MOTION"
         self._publish_archive(
             "ADMITTED_BEFORE_MOTION",
             record,
@@ -1191,7 +1192,7 @@ class NonlinearDenseExecutor:
         event = {
             "status": "ASSUMPTION_VIOLATION",
             "staged_identity": None if staged is None else staged["staged_identity"],
-            "execution_stage": self._execution_stage,
+            "execution_stage": self.stages.stage,
             "error_type": type(error).__name__,
             "error": str(error),
             "physical_motion_committed": start is not None and actual_q > start,
@@ -1275,7 +1276,7 @@ class NonlinearDenseExecutor:
         ledger, calls `completed_hold_sink` and stores the new tube witnesses. Returns
         the navigation estimate.
         """
-        self._execution_stage = "SENSOR_GENERATION"
+        self.stages.enter("SENSOR_GENERATION")
         self._sample()
         if blackout:
             endpoint_observations = self._commit_blackout(blackout_proposal, decision)
@@ -1287,7 +1288,7 @@ class NonlinearDenseExecutor:
                 self.model.fingerprint,
             )
         else:
-            self._execution_stage = "NAVIGATION_UPDATE"
+            self.stages.enter("NAVIGATION_UPDATE")
             self.navigation.predict(navigation_flows, tf)
             estimate = self._consume_ready()
             if estimate.status != "VALID":
@@ -1317,11 +1318,11 @@ class NonlinearDenseExecutor:
                 }
             )
             endpoint_observations = self.observations()
-        self._execution_stage = "RUNTIME_COMMIT"
+        self.stages.enter("RUNTIME_COMMIT")
         committed = self.runtime.commit(decision, endpoint_observations, q=q + h)
-        self._execution_stage = "ENDPOINT_DIAGNOSTICS"
         centers, phi, omega, bandwidth = {}, {}, {}, {}
         for key in ids:
+            self.stages.enter("CONTROLLER_STATE_UPDATE")
             box = endpoint_observations[key].state_enclosure
             if decision.source == "PERFORMANCE":
                 centers[key], phi[key], omega[key], _, _ = nominal[key]
@@ -1348,6 +1349,7 @@ class NonlinearDenseExecutor:
                     ]
                 )
                 bandwidth[key] = np.array(state.bandwidth[key])
+            self.stages.enter("ENDPOINT_DIAGNOSTICS")
             delivered = np.asarray(
                 self.actuator.apply(key, decision.float_commands()[key], float(q)),
                 dtype=float,
@@ -1398,6 +1400,7 @@ class NonlinearDenseExecutor:
                 )
                 outcome.clearance[key] = min(outcome.clearance[key], float(clearance))
             if not blackout:
+                self.stages.enter("MEMBERSHIP")
                 outcome.membership_transitions.append(
                     (
                         key,
@@ -1434,12 +1437,13 @@ class NonlinearDenseExecutor:
                         ),
                     )
                 )
+        self.stages.enter("ENDPOINT_DIAGNOSTICS")
         if not outcome.success:
             raise ValueError(
                 "Committed numerical-truth inclusion assumption failed: "
                 + "; ".join(outcome.messages)
             )
-        self._execution_stage = "CONTROLLER_STATE_COMMIT"
+        self.stages.enter("CONTROLLER_STATE_UPDATE")
         state.commit(
             float(q + h),
             states={
@@ -1451,6 +1455,7 @@ class NonlinearDenseExecutor:
             omega=omega,
             bandwidth=bandwidth,
         )
+        self.stages.enter("ENDPOINT_DIAGNOSTICS")
         outcome.end_anomaly = float(q + h)
         outcome.control_sources.append(decision.source)
         sample_clock = sorted(
@@ -1464,6 +1469,7 @@ class NonlinearDenseExecutor:
                         outcome.min_spacing,
                         float(np.linalg.norm(positions[key] - positions[other])),
                     )
+        self.stages.enter("ARCHIVE_COMPLETION")
         record = {
             "exact_start": str(q),
             "exact_end": str(q + h),
@@ -1562,18 +1568,17 @@ class NonlinearDenseExecutor:
         }
         record["staged_identity"] = self._active_staged["staged_identity"]
         self._active_completion = record
-        self._execution_stage = "ARCHIVE_COMPLETION"
         self._publish_archive("APPLIED_HOLD_COMPLETE", record, outcome)
         # Only an acknowledged completion belongs in the compact physical
         # ledger. A later outer-update failure must not discard this hold.
         self._active_completion = None
         self.archive.record_completed(outcome, record, retain=self.retain_journal)
-        self._execution_stage = "COMPLETED_HOLD_RECORDING"
+        self.stages.enter("COMPLETED_HOLD_RECORDING")
         if self.completed_hold_sink is not None:
             self.completed_hold_sink(record)
         self._physical_tube_witnesses = next_witnesses
         self._active_staged, self._active_completion = None, None
-        self._execution_stage = "HOLD_COMPLETE"
+        self.stages.complete_hold()
         return estimate
 
     def advance(
@@ -1608,7 +1613,7 @@ class NonlinearDenseExecutor:
             None,
             None,
         )
-        self._execution_stage = "PRE_ADMISSION"
+        self.stages.enter("PRE_ADMISSION")
         try:
             return self._advance(
                 state,
@@ -1708,7 +1713,7 @@ class NonlinearDenseExecutor:
                     "PREFLIGHT_REFUSED", str(error), solver_id=self.scenario.solver_id
                 )
         while self.observed_q < outer_end:
-            self._execution_stage = "PRE_ADMISSION"
+            self.stages.enter("PRE_ADMISSION")
             q = self.observed_q
             segment = self.runtime.active_fallback.segment_at(q)
             feedback_h = min(
@@ -2013,7 +2018,7 @@ class NonlinearDenseExecutor:
                 raise ValueError(
                     "Admitted performance escaped its prospective nonlinear residual region"
                 )
-            self._execution_stage = "BLACKOUT_OBSERVATION_PREFLIGHT"
+            self.stages.enter("BLACKOUT_OBSERVATION_PREFLIGHT")
             blackout_proposal = (
                 self._blackout_proposal(decision, old_plan, observations)
                 if blackout
@@ -2044,6 +2049,7 @@ class NonlinearDenseExecutor:
                         "physical_flow_id": flows[key].fingerprint,
                         "source_observation_id": observations[key].fingerprint,
                     }
+            self.stages.enter("ACTUATOR_REALIZATION")
             self.actuator.begin_hold(q, h)
             self._stage_admitted_hold(
                 outcome,
@@ -2063,11 +2069,11 @@ class NonlinearDenseExecutor:
                 tube_proofs,
                 feedback_coefficients if decision.source == "PERFORMANCE" else None,
             )
-            self._execution_stage = "NUMERICAL_MOTION_PROPOSAL"
+            self.stages.enter("NUMERICAL_MOTION_PROPOSAL")
             target_proposal, truth, solutions = self._numeric_hold(
                 q, h, decision, navigation_supports
             )
-            self._execution_stage = "PHYSICAL_TRUTH_COMMIT"
+            self.stages.enter("PHYSICAL_TRUTH_COMMIT")
             try:
                 self.truth_target.commit_interval(target_proposal)
             finally:

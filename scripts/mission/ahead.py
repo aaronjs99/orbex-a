@@ -47,9 +47,11 @@ class AheadPlanner:
     flies the stored plan meanwhile. At that time it changes to the new plan if the job
     took no longer than the flight to that point and the observations lie in the entry
     region. Otherwise it stays on the stored plan. A retreat may leave the new path only
-    after the next plan can take over. One job runs at a time. ``records``
-    holds the wall time and the outcome of every job, so a mission in this mode depends
-    on the speed of the computer.
+    after the next plan can take over. When the optimized route is refused and the stored
+    plan is too short for another job, the job proves a retreat that starts at once, so
+    that the stored plan does not run out. One job runs at a time. ``records`` holds the
+    wall time and the outcome of every job, so a mission in this mode depends on the speed
+    of the computer.
     """
 
     def __init__(self, scenario, safety, planner, clock, *, updates):
@@ -122,7 +124,7 @@ class AheadPlanner:
             "entered": False,
         }
         planning, context_record = PlanningStep(None, {}, success=False), {}
-        plan = expected = None
+        plan = initial = expected = None
         try:
             initial = FleetInitialSet.ahead(
                 runtime.active_fallback,
@@ -160,6 +162,18 @@ class AheadPlanner:
             )
         except (ValueError, ArithmeticError) as error:
             record["reason"] = str(error)
+        end = runtime.active_fallback.certificate.end
+        if plan is None and initial is not None and end < start_q + self.updates * step:
+            try:
+                plan, record["preparation"] = self.safety.prepare_ahead(
+                    runtime,
+                    initial,
+                    estimate,
+                    planned_path=None,
+                    certificate_sink=certificate_sink,
+                )
+            except (ValueError, ArithmeticError) as error:
+                record["renewal_reason"] = str(error)
         record["wall_s"] = time.perf_counter() - started
         used = record["wall_s"] / record["available_s"]
         record["in_time"] = used <= 1

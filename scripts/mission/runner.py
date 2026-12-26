@@ -511,6 +511,7 @@ class NonlinearMissionRunner:
                     - row["physical_start"]
                 ),
                 "used_fallback": used_fallback,
+                **self.executor.stages.record(),
                 "ready_within_physical_outer_period": None
                 if ready is None
                 else ready <= lower,
@@ -1108,6 +1109,7 @@ class NonlinearMissionRunner:
             if completed or not valid:
                 break
             started = time.perf_counter()
+            self.executor.stages.restart("PLANNING")
             self._attempt_timing = {
                 "update": update,
                 "started": started,
@@ -1241,6 +1243,7 @@ class NonlinearMissionRunner:
                     )
                     valid = False
                     break
+            self.executor.stages.enter("RECORDING")
             self.recorder.record_execution(
                 self.state,
                 outcome,
@@ -1249,6 +1252,7 @@ class NonlinearMissionRunner:
                 truth_relatives=outcome.actual_truth_relative,
                 hold_records=outcome.journal,
             )
+            self.executor.stages.enter("MEMBERSHIP")
             accepted = self.navigation.estimate()
             self.adaptation.consume_delivered(
                 outcome.delivered_packets,
@@ -1271,6 +1275,7 @@ class NonlinearMissionRunner:
                     self.recorder.all_certified = False
                     messages.append(failure["stage"] + ": " + failure["reason"])
                     valid = False
+            self.executor.stages.enter("TERMINAL_CHECK")
             self.recorder.arrays.record_belief(self.adaptation.belief)
             estimate = self.navigation.estimate()
             self._record_navigation(estimate)
@@ -1291,6 +1296,7 @@ class NonlinearMissionRunner:
             # fallback does not authorize replay of an old command, but need
             # not discard useful optimizer initialization.
             previous = planning.plans if planning.success else {}
+            self.executor.stages.enter("CHECKPOINT")
             self.recorder.emit_progress("committed")
             if self.checkpoint_sink is not None:
                 self.checkpoint_sink(update, self, outcome)

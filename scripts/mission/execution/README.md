@@ -16,3 +16,4 @@ sensing and records follow.
 | `nominal.py` | Proves the endpoint of the nominal (Carter-Humi) motion over one hold and transfers the tube to it. | `common`, `control/tubes`, `estimation/navigation`, `models/dynamics`, `numpy`, `proofs` | `coordinator` |
 | `plant.py` | Integrates the numerical truth of each chaser over one hold without committing it. | `common`, `numpy`, `scipy` | `coordinator` |
 | `sensing.py` | Takes sensor packets from truth and delivers them after their delay, with an audit record. | `models/dynamics` | `coordinator` |
+| `stages.py` | Measures the wall time of an update in each stage of its execution, and the part of it that a spacecraft would have to compute. | none | `coordinator` |
