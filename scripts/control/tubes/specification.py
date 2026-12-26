@@ -49,7 +49,7 @@ class ProspectiveContactConstraint:
         """Validate a prospective contact record and return its canonical copy.
 
         Checks the field set, the schema string, the source kind, frame and nonempty
-        identity strings, a positive exact step with navigation_q equal to the start,
+        identity strings, a positive exact step, a navigation_q not after the start,
         finite nonnegative limits (positive speed limit), a complete ordered node grid
         at exact_start_q + index * exact_step_q with at least two nodes, per-node
         goal-bound parsing and, when reference kinematics are present, agreement of
@@ -101,9 +101,9 @@ class ProspectiveContactConstraint:
             exact,
             (source["exact_start_q"], source["exact_step_q"], source["navigation_q"]),
         )
-        if step <= 0 or nav_q != start:
+        if step <= 0 or nav_q > start:
             raise ValueError(
-                "A future contact forecast must start at its current navigation event"
+                "A future contact forecast must not start before its navigation event"
             )
         source.update(
             exact_start_q=str(start), exact_step_q=str(step), navigation_q=str(nav_q)

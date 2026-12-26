@@ -416,26 +416,7 @@ class FleetAdmissionRuntime:
         h = proposal.hold_width
         _identity(target_flow_id, "current trusted target-flow fingerprint")
         current, successor = self.active_fallback, proposal.successor
-        if (
-            not successor.certificate.admissible
-            or successor.ids != current.ids
-            or successor.certificate.start != q + h
-        ):
-            raise ValueError(
-                "No complete admitted successor at the exact performance endpoint"
-            )
-        if (
-            successor.geometry_oracle.body_radii != current.geometry_oracle.body_radii
-            or successor.geometry_oracle.component_ids
-            != current.geometry_oracle.component_ids
-            or successor.geometry_oracle.clearance < current.geometry_oracle.clearance
-            or successor.geometry_oracle.minimum_pair_center_distance
-            < current.geometry_oracle.minimum_pair_center_distance
-        ):
-            raise ValueError(
-                "Successor changed physical bodies/components or weakened the safety clearance"
-            )
-        _require_policy_supports(current, successor, q, self.acceleration_disturbance)
+        self._require_successor(successor, q + h)
         segment, next_segment = current.segment_at(q), successor.segment_at(q + h)
         inputs = dict(proposal.applied_inputs)
         observed, contexts = dict(proposal.observation_ids), dict(proposal.context_ids)
@@ -600,6 +581,60 @@ class FleetAdmissionRuntime:
             tuple(flows[key].fingerprint for key in current.ids),
             geometry,
         ), endpoints
+
+    def _require_successor(self, successor, start):
+        """Raise ValueError unless a plan may follow the active one at ``start``.
+
+        The plan must be admitted, start there exactly, name the same fleet and keep
+        the bodies, clearances, hardware limits and error supports of the active plan.
+        """
+        current = self.active_fallback
+        if (
+            not successor.certificate.admissible
+            or successor.ids != current.ids
+            or successor.certificate.start != start
+        ):
+            raise ValueError(
+                "No complete admitted successor at the exact performance endpoint"
+            )
+        if (
+            successor.geometry_oracle.body_radii != current.geometry_oracle.body_radii
+            or successor.geometry_oracle.component_ids
+            != current.geometry_oracle.component_ids
+            or successor.geometry_oracle.clearance < current.geometry_oracle.clearance
+            or successor.geometry_oracle.minimum_pair_center_distance
+            < current.geometry_oracle.minimum_pair_center_distance
+        ):
+            raise ValueError(
+                "Successor changed physical bodies/components or weakened the safety clearance"
+            )
+        _require_policy_supports(
+            current, successor, self.q, self.acceleration_disturbance
+        )
+
+    def exchange(self, plan: FleetFallbackPlan, observations):
+        """Follow another proved plan from now on instead of the active one.
+
+        The plan starts at the runtime clock. The clock, the fuel ledger and the events
+        stay. Inputs: ``observations`` maps each member to its current observation.
+        Raises ValueError, without any change, while a decision is pending, when the
+        plan may not follow the active one, when an observed state box lies outside its
+        entry region or when the remaining fuel does not cover it.
+        """
+        if self._pending is not None:
+            raise ValueError("A decision is pending")
+        self._require_successor(plan, self.q)
+        if set(observations) != set(plan.ids):
+            raise ValueError("Observed fleet changed")
+        for key, controller in plan.segment_at(self.q).controllers:
+            controller.observation_box(observations[key], self.q)
+        boxes = {key: value.state_enclosure for key, value in observations.items()}
+        if not plan.contains(boxes, self.q):
+            raise ValueError("The observed fleet is outside the entry region")
+        needed = plan.remaining_fuel(self.q)
+        if any(self.remaining_fuel[key] < needed[key] for key in needed):
+            raise ValueError("Remaining fuel does not cover the complete plan")
+        self.active_fallback = plan
 
     def commit(self, decision: HeldFleetDecision, observations, *, q):
         """Commit after applying the exact simultaneous whole-fleet hold.

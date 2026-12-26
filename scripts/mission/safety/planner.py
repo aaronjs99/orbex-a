@@ -98,6 +98,40 @@ class NonlinearSafetyPlanner:
         )
         return result.plan, prepared.publish(certificate_sink)
 
+    def prepare_ahead(
+        self, runtime, initial, estimate, *, planned_path, certificate_sink=None
+    ):
+        """Prove a plan that starts where the active plan of a runtime will lead.
+
+        The proof holds for every state in the entry region of the new plan. Only the
+        observation at its start can show that the fleet is there, so the caller offers
+        the plan to ``FleetAdmissionRuntime.exchange`` at that time.
+
+        Inputs: ``initial`` is ``FleetInitialSet.ahead`` of the active plan and
+        ``estimate`` the current navigation estimate. ``planned_path`` is the
+        PlannedFleetPath that the routes follow first. ``certificate_sink`` receives the
+        complete witness when given.
+        Outputs: (FleetFallbackPlan, record). Raises ValueError for an unusable estimate
+        or spent fuel and RefugeSearchRefusal when no route is proved.
+        """
+        self.setting.require_estimate(estimate)
+        active = runtime.active_fallback
+        now = active.remaining_fuel(runtime.q)
+        later = active.remaining_fuel(initial.exact_event_q)
+        budget = FleetFuelBudget(
+            initial.exact_event_q,
+            {
+                key: fuel - (now[key] - later[key])
+                for key, fuel in runtime.remaining_fuel.items()
+            },
+            self.setting.propulsion.fingerprint,
+        )
+        result = self.search(
+            initial, estimate, self._routes(initial, estimate, planned_path), budget
+        )
+        prepared = PreparedRefuge(self.setting, initial, estimate, result, budget)
+        return result.plan, prepared.publish(certificate_sink)
+
     def _routes(self, initial, estimate, path=None):
         """Return the near family when the whole fleet is close, else the far one."""
         radius = self.setting.target_proximity.comparison_radius_m

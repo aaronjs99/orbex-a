@@ -380,6 +380,40 @@ class FleetInitialSet:
             projection.acceleration_disturbance,
         )
 
+    @classmethod
+    def ahead(cls, plan, estimate, target_flow, acceleration_disturbance):
+        """Return where a stored plan leads the fleet, for planning ahead of the motion.
+
+        The boxes lie around the references of ``plan`` at the end of ``target_flow``, a
+        proved flow from the current estimate, and are as wide as the boxes of that
+        estimate. They forecast a later observation and prove nothing about it, so a
+        plan built from them must be entered with the real one.
+        """
+        q, boxes = target_flow.start_anomaly[0] + target_flow.hold_width[0], {}
+        for key, controller in plan.segment_at(q).controllers:
+            reference = controller.reference_at(q)
+            box = estimate.relative_state_box_by_agent[key]
+            boxes[key] = IntervalBox.from_center_radius(
+                (*reference.position, *reference.velocity),
+                [(high - low) / 2 for low, high in zip(box.lower, box.upper)],
+            )
+        return cls(
+            q,
+            boxes,
+            target_flow.endpoint,
+            target_flow.physical_time_endpoint,
+            estimate.frame_id,
+            "STORED_PLAN_REFERENCE",
+            fingerprint(
+                {
+                    "plan": plan.fingerprint,
+                    "estimate": estimate.fingerprint,
+                    "exact_q": str(q),
+                }
+            ),
+            acceleration_disturbance,
+        )
+
     @cached_property
     def centers(self):
         """Return the floating-point midpoint state of every chaser."""
