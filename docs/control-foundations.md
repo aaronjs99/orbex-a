@@ -279,10 +279,10 @@ radius below $m_1$. At a given sliding gain, only better sensing lowers that flo
 
 `SteadyTube` in `control/tubes/steady.py` holds these two formulas. They explain
 recorded tubes; the mission itself uses the complete stage bounds. In the recorded arms
-of [`heldout-a` and `heldout-b`](claims.md#held-out-comparison-of-the-four-arms), the
-formula for $\Phi$ is within 0.6% of the recorded radius in the median and within 9% for
-95% of the plans. There $\alpha^*$ lies between 1,880 and 4,110/rad, above the declared
-upper bound of 1,200/rad in every plan. The optimizer therefore stays at that bound, and a dynamic
+of the [three held-out cases](claims.md#held-out-comparison-of-the-four-arms), the formula
+for $\Phi$ is within 0.6% of the recorded radius in the median and within 9% for 95% of the
+plans. There $\alpha^*$ lies between 1,880 and 4,110/rad, above the declared upper bound of
+1,200/rad in every plan. The optimizer therefore stays at that bound, and a dynamic
 bandwidth acts like a fixed one.
 [`config/bandwidth-study.json`](../config/bandwidth-study.json) declares a case with a
 wider range and the prediction for it; it has not run yet.
@@ -364,6 +364,41 @@ truths, sensors, release geometry, fuel and time limits:
 
 Count failures, refused commands and deadline misses as outcomes. Reporting
 only successful arms biases the comparison.
+
+### What adaptation can improve
+
+Tighter parameters help only as far as the tube forcing depends on them. In the twelve
+recorded arms of the [held-out comparison](claims.md#held-out-comparison-of-the-four-arms),
+the shares of the forcing on the velocity-like error are:
+
+| Part of the forcing | Median share |
+| --- | --- |
+| Measurement error | 70–73% |
+| Thruster error | 19–23% |
+| Holding the command between two measurements | about 7% |
+| Relative-motion model, with drag | 0.6–0.7% |
+| Drag alone, in [one arm](drag-identifiability.md) | 0.006% |
+
+A perfectly known drag would therefore change the tubes by less than 0.01%. That is why the
+adaptive and the frozen arms fly almost the same trajectory in all three cases. The
+measurement error is the only large part that flight data can reduce. The declared bound
+$N$ covers the worst error that the sensor model allows. In these records the error that
+navigation reached is mostly between a tenth and two thirds of it.
+
+`observation_learning_updates` gives adaptation this quantity. With the largest error
+$\hat N_k$ that was reached in the last $n$ updates and the declared $N_{\rm decl}$,
+
+$$
+N=\min\left(N_{\rm decl},\ 1.5\max_{k-n<i\le k}\hat N_i\right).
+$$
+
+This is not a contraction of a set that contains the truth: a later error can be larger.
+Safety does not rest on it. Before each hold the executor compares the present observation
+box with the $N$ of the plan, and it flies the stored fallback plan when the box is wider
+([sensed tube](sensed-tube.md)). A wrong value costs an update, not the enclosure. In the
+steady-tube formula, a smaller $N$ lowers $m_0$ and $m_1$ in proportion and with them the
+floor $m_1$ that no bandwidth can cross. The bandwidth with the smallest tube then rises,
+so learning and a dynamic bandwidth should help more together than alone.
 
 ## 7. Why attachment must not depend on reaching a tube edge
 

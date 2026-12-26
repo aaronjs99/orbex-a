@@ -88,9 +88,10 @@ while the dynamics are bounded. Neither recursive feasibility nor whole-route
 completion follows from selecting this option. There is no automatic fallback
 between modes.
 
-Construction refuses invalid modes, poses, seeds, or initial-iterate witnesses
-that do not separate the finite initial predicted tube from every component.
-Such a refusal is not a proof of physical infeasibility. Solver diagnostics
+Construction refuses invalid modes, poses, seeds, or an initial iterate that is not
+outside every component. Such a refusal is not a proof of physical infeasibility. The
+initial iterate may lie inside the reserved distance: the constraints still require
+every reserve, so the optimizer has to move the path out. Solver diagnostics
 record the mode, the restriction, the witness policy/count/fingerprint and the
 original component-margin check. Witness fingerprints bind the complete
 geometry, node poses, initial-iterate points, tube seeds and numerical support data.

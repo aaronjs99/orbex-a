@@ -243,7 +243,7 @@ class NonlinearMissionPlots:
         error text kept in ``skipped_artifacts``.
 
         Outputs:
-            Writes up to six PNG figures and nonlinear-plot-manifest.json into
+            Writes up to seven PNG figures and nonlinear-plot-manifest.json into
             ``output_dir``; resets and sets ``artifacts``, ``skipped_artifacts`` and
             ``alignment``; returns the list of (path, label) artifacts.
         """
@@ -252,6 +252,10 @@ class NonlinearMissionPlots:
         with plt.rc_context(_STYLE):
             for name, method in (
                 ("nonlinear_navigation.png", self._navigation),
+                (
+                    "nonlinear_navigation_allowance.png",
+                    self._navigation_allowance,
+                ),
                 ("nonlinear_tubes_bandwidth.png", self._tubes),
                 ("nonlinear_physical_set_widths.png", self._widths),
                 ("nonlinear_execution_timeline.png", self._execution),
@@ -483,6 +487,75 @@ class NonlinearMissionPlots:
             figure,
             "nonlinear_navigation.png",
             "Matched navigation errors against saved position/physical velocity bounds and componentwise coverage.",
+        )
+
+    def _navigation_allowance(self):
+        """Plot the navigation error that the plans allowed for beside the reached one.
+
+        Reads planning_contexts and navigation_history. Both values belong to the axis
+        and chaser with the largest box. Saves nonlinear_navigation_allowance.png.
+
+        Outputs:
+            Raises ValueError if no planning context records an allowance.
+        """
+        planned = {
+            Fraction(row["exact_q"]): row
+            for row in self.metadata.get("planning_contexts", [])
+            if "observation_error_abs" in row
+        }
+        rows = [
+            (planned[Fraction(row["exact_q"])], row["relative_state_boxes"].values())
+            for row in self.metadata.get("navigation_history", [])
+            if Fraction(row["exact_q"]) in planned
+        ]
+        if not rows:
+            raise ValueError("No planning context records a navigation allowance")
+        q = [float(Fraction(plan["exact_q"])) for plan, _ in rows]
+        budgets = [row["observation_planning_allowance"] for row, _ in rows]
+        allowed = np.array([plan["observation_error_abs"] for plan, _ in rows], float)
+        reached = np.array(
+            [
+                np.max([np.subtract(b["upper"], b["lower"]) / 2 for b in boxes], axis=0)
+                for _, boxes in rows
+            ]
+        )
+        series = [(allowed, "Allowed in the plan", "#D55E00", "-")]
+        if any("declared" in budget for budget in budgets):
+            declared = np.array(
+                [
+                    budget.get("declared", plan)
+                    for budget, plan in zip(budgets, allowed.tolist())
+                ]
+            )
+            series.append((declared, "Allowance of the sensor model", "#687580", "--"))
+        series.append((reached, "Reached by navigation", "#0072B2", "-"))
+        figure, axes = artifact_subplots(2, 1, figsize=(10.8, 7), sharex=True)
+        self._decorate(figure, "Navigation error in the plans and in flight")
+        for axis, part, scale, label in (
+            (axes[0], slice(3), 1000, "Largest position error (mm)"),
+            (axes[1], slice(3, 6), 1, "Largest velocity error (m/rad)"),
+        ):
+            for values, name, color, style in series:
+                axis.plot(
+                    q,
+                    scale * values[:, part].max(axis=1),
+                    color=color,
+                    linestyle=style,
+                    linewidth=1.2,
+                    label=name,
+                )
+            axis.set_yscale("log")
+            axis.set_ylabel(label)
+        self._axes(axes, "Reference anomaly (rad)")
+        self.alignment["navigation_allowance"] = {
+            "plans": len(rows),
+            "median_reached_to_allowed": np.median(reached / allowed, axis=0).tolist(),
+            "semantics": "Half-width of the widest observation box per axis at the start of an update, over the allowance of its plan",
+        }
+        self._save(
+            figure,
+            "nonlinear_navigation_allowance.png",
+            "Navigation error that each plan allowed for, beside the error that navigation reached.",
         )
 
     def _tubes(self):

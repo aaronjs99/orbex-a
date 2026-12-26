@@ -108,8 +108,8 @@ keeps every component, the original finite-body/tube and uncertainty supports,
 the normalized component-margin postcheck and the continuous-flow guard. It
 removes free normal/absolute-value decision variables and retains their
 restricted objective constants. It is a stricter feasible set, so a safe detour
-using another component face may be rejected. Invalid modes or nonseparating
-initial-iterate witnesses are refused; there is no automatic mode fallback. See the
+using another component face may be rejected. Invalid modes and an initial iterate
+that is not outside a component are refused; there is no automatic mode fallback. See the
 [support equations, trapping example and same-problem timing
 evidence](composite-approach.md#optional-reference-support-corridor).
 

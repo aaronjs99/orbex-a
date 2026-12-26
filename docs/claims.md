@@ -302,12 +302,13 @@ computer.
 Study `nonlinear-envisat-heldout-2026-12-25-v2`, commit `0ef8689`, inputs
 `config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/heldout-study.json`.
 The study declares three cases that no development run used. Each case has four arms:
-adaptive or frozen drag estimate, and dynamic or fixed tube bandwidth. The first two cases
-are complete. The third is not recorded yet, so this section states no general result.
-
-All four arms of `heldout-a` completed the mission on 2026-12-25, and all four arms of
-`heldout-b` on 2026-12-25 and 2026-12-26, with the crossing of 120 km proved for the whole
+adaptive or frozen drag estimate, and dynamic or fixed tube bandwidth. All twelve missions
+completed on 2026-12-25 and 2026-12-26, with the crossing of 120 km proved for the whole
 state set.
+
+**Result.** In each of the three cases the four arms had the same outcome, arrival update
+and margins. Neither the drag estimate nor the dynamic bandwidth helped or harmed this
+mission.
 
 Files of `heldout-a`:
 
@@ -335,36 +336,51 @@ Files of `heldout-b`:
 | frozen, fixed | `study-metrics.json` | `660dcb02b424cafe013b904322e8c5f04b1da63b8c350cc167de8585db0370b6` |
 | | `approach/mission_data.json` | `27f2aa11e750955291ca1a9004b97b4399c9807cc3a1e34ba4c74dace23ffb0d` |
 
+Files of `heldout-c`:
+
+| Arm | File | SHA-256 |
+|---|---|---|
+| adaptive, dynamic | `study-metrics.json` | `b83f9cb51509541774f10ac320c4333ef2d9dc61162a06457617e84b978c56ec` |
+| | `approach/mission_data.json` | `15a52a9bc07d9c0e47a1f5a3fed85f4b6fc0041c0ce63f920295c865ec1ff77f` |
+| adaptive, fixed | `study-metrics.json` | `57c8656031ac853c7170063c11aa6c3023a1c42f76afad378af62d8c26a92a3e` |
+| | `approach/mission_data.json` | `1a6a672d68c0c7ef65b5f7e87250b04f3d866caaba1b374ae683e5194685ed8f` |
+| frozen, dynamic | `study-metrics.json` | `63d6a8d709b1319b0bff27d6baf2cdfaa4721734eddcadbee12d7a183eac3d58` |
+| | `approach/mission_data.json` | `a2181634a804917caf570fded147a74e7b910b7f7bf505441e891d6b24392a1c` |
+| frozen, fixed | `study-metrics.json` | `9e69107aa31152178526cf45b9815a276fa55bb5ce0b6edb03b3eb79e0d93a1f` |
+| | `approach/mission_data.json` | `732c6794c4ffc104922ac78850e5e63c4063a5665670056a703dc8c1ded2f480` |
+
 The proof archives of these runs were hashed and read once for the smallest margins, and
 then deleted for lack of disk space. The runs can be repeated from the commit and the
 inputs, but their archives cannot be read again.
 
-| Quantity | `heldout-a`, all four arms | `heldout-b`, all four arms |
-|---|---|---|
-| Updates until arrival | 869 | 869 |
-| Updates that flew the stored plan | 1 (the first) | 1 (the first) |
-| Smallest sampled clearance to the target | 0.198 m | 0.197 m |
-| Smallest sampled spacing | 1.485 m | 1.493 m |
-| Proved translation fuel per chaser | 0.35 to 0.44 kg | 0.32 to 0.39 kg |
-| Smallest fallback fuel left of 10 kg | 4.45 kg | 4.50 kg |
-| Fuel used in disposal | 608.4 kg of 795.5 kg | 610.5 kg of 796.0 kg |
-| Flight time from release to the end | 17,708 s | 17,636 s |
-| Late updates | 869 of 869 | 869 of 869 |
+| Quantity, all four arms | `heldout-a` | `heldout-b` | `heldout-c` |
+|---|---|---|---|
+| Updates until arrival | 869 | 869 | 869 |
+| Updates that flew the stored plan | 1 (the first) | 1 (the first) | 1 (the first) |
+| Smallest sampled clearance to the target | 0.198 m | 0.197 m | 0.196 m |
+| Smallest sampled spacing | 1.485 m | 1.493 m | 1.488 m |
+| Proved translation fuel per chaser | 0.35 to 0.44 kg | 0.32 to 0.39 kg | 0.33 to 0.40 kg |
+| Smallest fallback fuel left of 10 kg | 4.45 kg | 4.50 kg | 4.49 kg |
+| Fuel used in disposal | 608.4 kg of 795.5 kg | 610.5 kg of 796.0 kg | 608.7 kg of 795.8 kg |
+| Flight time from release to the end | 17,708 s | 17,636 s | 23,414 s |
+| Late updates | 869 of 869 | 869 of 869 | 869 of 869 |
 
 The arms of one case differ far less than the table can show:
 
 - **Adaptation.** The adaptive and the frozen arm flew the same approach to within 6 nm in
-  `heldout-a` and 0.3 µm in `heldout-b`. The estimator excluded none of its four drag
-  candidates, as the [identifiability bound](drag-identifiability.md) predicts. It could have
-  changed little in any case: the model error, which includes every drag value, holds 0.6 to
-  0.7% of the bound that drives the tubes in the median and 2.6% at most. The measurement
-  error holds 70 to 73% and the thruster error 19 to 22%.
+  `heldout-a`, 0.3 µm in `heldout-b` and 10 nm in `heldout-c`. The estimator excluded none of
+  its four drag candidates, as the [identifiability bound](drag-identifiability.md) predicts.
+  It could have changed little in any case: the model error, which includes every drag value,
+  holds 0.6 to 0.7% of the bound that drives the tubes in the median and 2.7% at most. The
+  measurement error holds 70 to 73% and the thruster error 19 to 23%.
+  [What adaptation can improve](control-foundations.md#what-adaptation-can-improve) draws the
+  conclusion.
 - **Dynamic bandwidth.** The dynamic and the fixed arm flew the same approach to within
-  0.08 mm in both cases. The dynamic bandwidth went to its declared upper bound of
+  0.08 mm in every case. The dynamic bandwidth went to its declared upper bound of
   1,200/rad and stayed there for 96% of its values, because the
   [best bandwidth](control-foundations.md#the-bandwidth-with-the-smallest-tube) is higher in every
-  plan. The largest sliding tube radius is 22.2 m/rad in every arm of `heldout-a` and 22.1 m/rad
-  in every arm of `heldout-b`.
+  plan. The largest sliding tube radius is 22.2 m/rad in every arm of `heldout-a`, 22.1 m/rad
+  in `heldout-b` and 22.4 m/rad in `heldout-c`.
 
 ## Bounded results
 
@@ -403,5 +419,4 @@ These are limits, and the paper should state them as findings.
 
 The development comparison v6 and the results in the [history](history.md) are not supported by
 a record that this page can name. The paper should not use them as evidence for the current
-mission. The benefit of adaptation (L10) is recorded for one of three cases, and robustness
-(L12) has no record yet.
+mission. Robustness (L12) has no record yet.
