@@ -243,7 +243,7 @@ class NonlinearMissionPlots:
         error text kept in ``skipped_artifacts``.
 
         Outputs:
-            Writes up to five PNG figures and nonlinear-plot-manifest.json into
+            Writes up to six PNG figures and nonlinear-plot-manifest.json into
             ``output_dir``; resets and sets ``artifacts``, ``skipped_artifacts`` and
             ``alignment``; returns the list of (path, label) artifacts.
         """
@@ -255,6 +255,7 @@ class NonlinearMissionPlots:
                 ("nonlinear_tubes_bandwidth.png", self._tubes),
                 ("nonlinear_physical_set_widths.png", self._widths),
                 ("nonlinear_execution_timeline.png", self._execution),
+                ("nonlinear_command_timing.png", self._command_timing),
                 ("nonlinear_finite_contact.png", self._contact),
             ):
                 try:
@@ -737,6 +738,119 @@ class NonlinearMissionPlots:
             figure,
             "nonlinear_execution_timeline.png",
             "Exact completed hold command sources and explicitly scoped offline planning/update timing.",
+        )
+
+    def _command_timing(self):
+        """Plot the time of all commands and of all plans that were made ahead.
+
+        Reads update_wall_timing and planning_schedule. Saves
+        nonlinear_command_timing.png.
+
+        Outputs:
+            Raises ValueError if no update has a recorded command margin, which is the
+            case without a declared processing delay.
+        """
+        timing = [
+            row
+            for row in self.metadata.get("update_wall_timing", [])
+            if row.get("least_command_margin_s") is not None
+        ]
+        if not timing:
+            raise ValueError("No update has a recorded command margin")
+        jobs = [
+            job
+            for job in self.metadata.get("planning_schedule", {}).get("ahead_jobs", [])
+            if "wall_s" in job
+        ]
+        updates = [row["update"] for row in timing]
+        computers = [
+            (prefix, label, color)
+            for prefix, label, color in (
+                ("", "Whole fleet in one process", "#0072B2"),
+                ("own_computer_", "One computer on each spacecraft", "#D55E00"),
+            )
+            if all(prefix + "least_command_margin_s" in row for row in timing)
+        ]
+        figure, axes = artifact_subplots(3, 1, figsize=(11, 9), sharex=True)
+        self._decorate(figure, "Computing time of the commands and of the plans")
+        for prefix, label, color in computers:
+            for axis, field in (
+                (axes[0], "feedback_wall_s"),
+                (axes[1], "least_command_margin_s"),
+            ):
+                axis.plot(
+                    updates,
+                    [row[prefix + field] for row in timing],
+                    color=color,
+                    linewidth=1.2,
+                    label=label,
+                )
+        axes[0].plot(
+            updates,
+            [row["physical_outer_duration_s"] for row in timing],
+            linestyle="--",
+            color="#687580",
+            label="Flight time of the update",
+        )
+        axes[0].set_ylabel("Commands of one update (s)")
+        axes[1].axhline(
+            0, linestyle="--", color="#687580", label="Late below this line"
+        )
+        axes[1].set_ylabel("Least time to spare (s)")
+        if jobs:
+            for flown, face, label in (
+                (True, "#0072B2", "Computing time of a plan that was flown"),
+                (False, "white", "Computing time of a plan that was not flown"),
+            ):
+                some = [job for job in jobs if job["entered"] is flown]
+                if some:
+                    axes[2].plot(
+                        [job["update"] for job in some],
+                        [job["wall_s"] for job in some],
+                        linestyle="none",
+                        marker="o",
+                        markersize=5,
+                        color="#0072B2",
+                        markerfacecolor=face,
+                        label=label,
+                    )
+            axes[2].plot(
+                [job["update"] for job in jobs],
+                [job["available_s"] for job in jobs],
+                linestyle="--",
+                color="#687580",
+                label="Time until the plan starts",
+            )
+        else:
+            axes[2].text(
+                0.5,
+                0.5,
+                "No plan was made ahead",
+                ha="center",
+                transform=axes[2].transAxes,
+            )
+        axes[2].set_ylabel("One plan (s)")
+        axes[0].set_ylim(bottom=0)
+        axes[2].set_ylim(bottom=0)
+        axes[2].set_xlabel("Update")
+        for axis in axes:
+            axis.grid(True, alpha=0.6)
+            if axis.get_legend_handles_labels()[0]:
+                axis.legend(fontsize=8, ncol=3)
+        self.alignment["command_timing"] = {
+            "updates": len(timing),
+            "late_commands": {
+                label: sum(row[prefix + "late_commands"] for row in timing)
+                for prefix, label, _ in computers
+            },
+            "plans_made_ahead": len(jobs),
+            "plans_flown": sum(job["entered"] for job in jobs),
+            "semantics": "Wall time on the computer that simulated the mission, not on a flight computer",
+        }
+        self._save(
+            figure,
+            "nonlinear_command_timing.png",
+            "Computing time of every command and of every plan made ahead, with the time that was available.",
         )
 
     def _contact(self):

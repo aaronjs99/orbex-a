@@ -255,7 +255,8 @@ One process computed the commands of both chasers. The computer had four logical
 (Intel Xeon at 2.3 GHz) and ran other missions, but this process had a higher priority. The
 simulated clock stood still during every computation, so this compares recorded computing
 times with a schedule. It is not a flight in physical time, and the stages after the arrival
-have no such schedule.
+have no such schedule. `nonlinear_command_timing.png` of `orbexa-figures mission RUN` shows
+the time of every command and plan.
 
 ## Mission of an upper stage
 
