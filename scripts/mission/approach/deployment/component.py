@@ -303,7 +303,8 @@ class CompositePatchDeployment:
         """Start a new reference at the present states of a displaced fleet.
 
         Nothing changes while every chaser is within ``rejoin_distance_m`` of its
-        reference. Otherwise the offsets of the fleet fade to zero. After the transfer,
+        reference. Otherwise the offsets of the fleet fade to zero (``FleetReturn``); during
+        the transfer their mean keeps the axes of the orbit frame. After the transfer,
         chasers away from their staging points also get new routes from where they are,
         one after the other; if the route search finds none, the old schedule stays.
         Inputs: ``anomaly`` (rad) and ``states``, one 6-vector (m, m/rad) per chaser in
@@ -318,41 +319,29 @@ class CompositePatchDeployment:
         if distance <= limit:
             return None
         close, refusal = anomaly >= self.transfer_anomaly, None
+        rotation, derivative, _ = self.rotation_kinematics(anomaly)
         if close:
-            rotation, derivative, _ = self.rotation_kinematics(anomaly)
-            states = np.stack(
-                [
-                    states[:, :3] @ rotation,
-                    states[:, 3:] @ rotation + states[:, :3] @ derivative,
-                ],
-                axis=1,
-            )
+            points = states[:, :3] @ rotation
             goals = np.array([route.staging_point_body_m for route in self.routes])
-            staged = np.linalg.norm(states[:, 0] - goals, axis=1) <= limit
+            staged = np.linalg.norm(points - goals, axis=1) <= limit
             try:
                 routes = self.planner.resequence(
-                    np.where(staged[:, None], goals, states[:, 0]), self.routes
+                    np.where(staged[:, None], goals, points), self.routes
                 )
                 self.schedule, self._staging_anomaly = self._timetable(routes, anomaly)
                 self.routes = routes
             except ValueError as error:
                 refusal = str(error)
-            reference = [
-                self.body_kinematics(index, anomaly)[:2] for index in range(self.count)
-            ]
-        else:
-            states = states.reshape(self.count, 2, 3)
-            reference = [
-                self._scheduled(index, anomaly)[0].reshape(2, 3)
-                for index in range(self.count)
-            ]
+        reference = [self._scheduled(index, anomaly)[0] for index in range(self.count)]
         self.fleet_return = FleetReturn.plan(
             anomaly,
-            states - np.array(reference),
+            (states - reference).reshape(self.count, 2, 3),
+            rotation,
+            derivative,
+            keep_mean=not close,
             speed=self.options.reference_speed_m_per_rad,
             acceleration=self.options.reference_acceleration_m_per_rad2,
             minimum_duration=self.options.minimum_segment_duration_rad,
-            body_fixed=close,
         )
         self.rejoins.append(
             {
@@ -446,28 +435,21 @@ class CompositePatchDeployment:
         and velocity, and the 6-vector of velocity and acceleration. They follow the
         schedule and the return to it after the last rejoin.
         """
-        back = self.fleet_return
-        if back is None:
-            return self._scheduled(index, anomaly)
-        offset = back.kinematics(index, anomaly)
-        if back.body_fixed:
-            return self._scheduled(index, anomaly, offset)
         state, rate = self._scheduled(index, anomaly)
+        if self.fleet_return is None:
+            return state, rate
+        offset = self.fleet_return.kinematics(
+            index, anomaly, *self.rotation_kinematics(float(anomaly))
+        )
         return state + offset[:2].ravel(), rate + offset[1:].ravel()
 
-    def _scheduled(self, index, anomaly, offset=None):
+    def _scheduled(self, index, anomaly):
         """Return the state and rate of the schedule in the reference-orbit frame.
 
         Before transfer_anomaly the carrier transfer reference supplies them; afterwards
-        the body-frame route is rotated into that frame. ``offset`` holds body-frame
-        additions to the position, velocity and acceleration of the route.
+        the body-frame route is rotated into that frame.
         """
         point, velocity, acceleration = self.body_kinematics(index, anomaly)
-        if offset is not None:
-            point, velocity, acceleration = (
-                value + added
-                for value, added in zip((point, velocity, acceleration), offset)
-            )
         rotation, derivative, second = self.rotation_kinematics(float(anomaly))
         if self.carrier_transfer is not None and anomaly < self.transfer_anomaly:
             return self.carrier_transfer.kinematics(

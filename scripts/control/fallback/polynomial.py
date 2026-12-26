@@ -31,12 +31,17 @@ def _derivative(coefficients, order):
     ) or (Fraction(0),)
 
 
-def _polynomial(coefficients, value):
-    """Evaluate ascending-power coefficients at value by Horner's rule."""
-    total = coefficients[-1]
-    for coefficient in reversed(coefficients[:-1]):
-        total = total * value + coefficient
-    return total
+def _integer_value(values, scale, point, clock):
+    """Return the exact value of a polynomial at point / clock from integers only.
+
+    Inputs: ``values`` over ``scale`` are the ascending coefficients. Horner's rule in
+    integers needs one reduction for the result.
+    """
+    total, power = values[-1], 1
+    for value in reversed(values[:-1]):
+        power *= clock
+        total = total * point + value * power
+    return Fraction(total, scale * power)
 
 
 def _polynomial_shift(coefficients, offset):
@@ -170,14 +175,13 @@ class PolynomialReferencePiece:
         q = _exact(q)
         if not self.start <= q <= self.end:
             raise ValueError("Polynomial query exceeds its finite piece")
-        width = self.end - self.start
-        unit = (q - self.start) / width
+        unit = (q - self.start) / (self.end - self.start)
         return tuple(
             tuple(
-                _polynomial(_derivative(row, order), unit) / width**order
-                for row in self.unit_coefficients
+                _integer_value(values, scale, unit.numerator, unit.denominator)
+                for values, scale in rows
             )
-            for order in range(3)
+            for rows in self._derivative_rows[:3]
         )
 
     def enclose(self, start, end, order):

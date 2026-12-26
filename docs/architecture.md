@@ -294,6 +294,11 @@ whole successor. While a successor is prepared, the proof services must not chan
 installed plan, the clock, the fuel ledger, a pending decision, the disturbance bound or
 the navigation state. The executor checks this and stops with an error after a change.
 
+With the study option `planning_ahead_updates` the mission has no performance holds.
+`AheadPlanner` computes a plan for a later start while the fleet flies its installed
+plan, and `FleetAdmissionRuntime.exchange` changes to the new plan at that start
+([guide](fleet-fallback.md#planning-ahead-of-the-motion)).
+
 Performance and fallback holds use the same executor and the same physical simulation.
 After a performance hold, the proof that the actual state lies in its tube carries over
 to the next performance hold. At the start and after a fallback hold, the tube is set

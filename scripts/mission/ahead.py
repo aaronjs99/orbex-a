@@ -1,0 +1,192 @@
+"""ahead.py: Planning ahead of the motion while the fleet flies its stored plan.
+
+Copyright: Aaron John Sabu
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from dataclasses import dataclass, field
+from fractions import Fraction
+
+import numpy as np
+from orbexa.control.fallback.plan import FleetFallbackPlan
+from orbexa.mission.approach.planning import PlanningStep
+from orbexa.mission.approach.state import CoupledMissionState
+from orbexa.mission.safety.endpoint import FleetInitialSet
+from orbexa.mission.safety.path import PlannedFleetPath
+from orbexa.models.dynamics.reference_frame import exact
+
+
+@dataclass(frozen=True)
+class AheadJob:
+    """One plan that was computed while the fleet flew its stored plan.
+
+    ``state`` is the forecast fleet state at ``start_q`` (rad), where the plan begins.
+    ``plan`` is None when the optimizer or the proof refused, and ``record`` then holds
+    the reason. The job occupies the computer until ``end_q``: the start of the plan, or
+    the update after an earlier refusal. ``planning`` and ``context`` are the optimizer's
+    outcome and the record of its forecasts.
+    """
+
+    start_q: Fraction
+    end_q: Fraction
+    state: CoupledMissionState
+    plan: FleetFallbackPlan | None
+    record: dict
+    planning: PlanningStep
+    context: dict = field(default_factory=dict)
+
+
+class AheadPlanner:
+    """Give each plan the flight time of several updates to be computed.
+
+    A job uses the observations of one update. It plans and proves a route that begins
+    ``updates`` updates later at the state to which the stored plan leads. The fleet
+    flies the stored plan meanwhile. At that time it changes to the new plan if the job
+    took no longer than the flight to that point and the observations lie in the entry
+    region. Otherwise it stays on the stored plan. A retreat may leave the new path only
+    after the next plan can take over. When the optimized route is refused and the stored
+    plan is too short for another job, the job proves a retreat that starts at once, so
+    that the stored plan does not run out. One job runs at a time. ``records`` holds the
+    wall time and the outcome of every job, so a mission in this mode depends on the speed
+    of the computer.
+    """
+
+    def __init__(self, scenario, safety, planner, clock, *, updates):
+        """Store the services and the number of updates that one job may last.
+
+        Inputs: ``safety`` is the NonlinearSafetyPlanner and ``planner`` the
+        NonlinearMissionPlanner of the ``scenario``; ``clock`` is the reference clock.
+        """
+        self.scenario, self.safety, self.planner = scenario, safety, planner
+        self.clock, self.updates = clock, updates
+        self.job, self.records = None, []
+
+    def exchange(self, runtime, estimate):
+        """Offer a finished plan to the runtime when its start is reached.
+
+        Outputs: the record of the exchange, or None when no plan starts now. A late or
+        refused plan is dropped and leaves the runtime unchanged.
+        """
+        job = self.job
+        if job is None or exact(estimate.exact_event_q) < job.end_q:
+            return None
+        self.job = None
+        if job.plan is None:
+            return None
+        started, reason = time.perf_counter(), None
+        try:
+            if not job.record["in_time"]:
+                raise ValueError("The plan was ready only after its start")
+            runtime.exchange(job.plan, self.safety.setting.observations(estimate))
+        except ValueError as error:
+            reason = str(error)
+        job.record.update(
+            entered=reason is None, exchange_wall_s=time.perf_counter() - started
+        )
+        return {
+            "exact_start": str(job.start_q),
+            "status": "EXCHANGED" if reason is None else "EXCHANGE_REFUSED",
+            "reason": reason,
+            "plan_id": job.plan.fingerprint,
+        }
+
+    def start(
+        self,
+        update,
+        runtime,
+        estimate,
+        phase,
+        *,
+        state,
+        belief,
+        chasers,
+        context_for,
+        certificate_sink=None,
+    ):
+        """Compute the next job from the observations of this update.
+
+        Inputs: ``runtime`` holds the stored plan and ``state`` the current
+        CoupledMissionState. ``context_for(estimate, phase, initial)`` returns the
+        planning context and its record. ``certificate_sink`` receives the witnesses.
+        Outputs: the AheadJob, which is also kept until its plan starts.
+        """
+        started, reference = time.perf_counter(), self.scenario.reference
+        q, step = exact(estimate.exact_event_q), exact(self.scenario.config.anom_step)
+        count = reference.horizon_steps_for_phase(phase)
+        start_q = q + self.updates * step
+        record = {
+            "update": update,
+            "exact_start_q": str(start_q),
+            "available_s": float(self.clock.elapsed_bounds(q, start_q).lower[0]),
+            "entered": False,
+        }
+        planning, context_record = PlanningStep(None, {}, success=False), {}
+        plan = initial = expected = None
+        try:
+            initial = FleetInitialSet.ahead(
+                runtime.active_fallback,
+                estimate,
+                self.safety.forecaster.target(estimate, start_q - q),
+                runtime.acceleration_disturbance,
+            )
+            centers = {key: np.array(value) for key, value in initial.centers.items()}
+            expected = CoupledMissionState(
+                float(start_q),
+                centers,
+                centers,
+                state.phi,
+                state.omega,
+                state.bandwidth,
+            )
+            reference.rejoin(phase, expected, chasers)
+            context, context_record = context_for(estimate, phase, initial)
+            self.planner.install_context(context)
+            planning = self.planner.plan(expected, belief, phase, chasers, {})
+            record["planning_wall_s"] = time.perf_counter() - started
+            if not planning.success:
+                raise ValueError("; ".join(planning.messages))
+            plan, record["preparation"] = self.safety.prepare_ahead(
+                runtime,
+                initial,
+                estimate,
+                planned_path=PlannedFleetPath.from_plans(
+                    start_q,
+                    step,
+                    planning.plans,
+                    range(count - 1, self.updates - 1, -1),
+                ),
+                certificate_sink=certificate_sink,
+            )
+        except (ValueError, ArithmeticError) as error:
+            record["reason"] = str(error)
+        end = runtime.active_fallback.certificate.end
+        if plan is None and initial is not None and end < start_q + self.updates * step:
+            try:
+                plan, record["preparation"] = self.safety.prepare_ahead(
+                    runtime,
+                    initial,
+                    estimate,
+                    planned_path=None,
+                    certificate_sink=certificate_sink,
+                )
+            except (ValueError, ArithmeticError) as error:
+                record["renewal_reason"] = str(error)
+        record["wall_s"] = time.perf_counter() - started
+        used = record["wall_s"] / record["available_s"]
+        record["in_time"] = used <= 1
+        self.records.append(record)
+        free = plan is None and used < 1
+        busy = math.ceil(used * self.updates) if free else self.updates
+        self.job = AheadJob(
+            start_q,
+            q + busy * step,
+            state if expected is None else expected,
+            plan,
+            record,
+            planning,
+            context_record,
+        )
+        return self.job

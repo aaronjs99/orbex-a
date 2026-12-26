@@ -16,7 +16,11 @@ from functools import cached_property
 import numpy as np
 from orbexa.mission.safety.braking import coordinated_braking, eased_braking
 from orbexa.mission.safety.path import RouteDeparture
-from orbexa.mission.safety.reference import C2RefugeReference, retreat_pieces
+from orbexa.mission.safety.reference import (
+    C2RefugeReference,
+    retreat_pieces,
+    sample_pieces,
+)
 from orbexa.mission.safety.tracking import (
     FAR_MEDIUM,
     FAR_WIDE,
@@ -32,29 +36,40 @@ from orbexa.mission.safety.turning import TargetTurning, turning_pieces
 class FleetRoute:
     """Reference routes of the complete fleet with common piece boundaries.
 
-    ``references`` maps each chaser to its route. ``departure`` states where the
-    retreat starts and ``label`` how it is flown.
+    ``pieces`` maps each chaser to its pieces in the frame ``frame_id`` on the clock
+    ``clock_id``. ``departure`` states where the retreat starts and ``label`` how it is
+    flown.
     """
 
     label: str
     departure: RouteDeparture
-    references: Mapping[str, C2RefugeReference]
+    pieces: Mapping[str, tuple]
+    frame_id: str
+    clock_id: str
+
+    @cached_property
+    def references(self):
+        """Return the exact route of each chaser, built when a proof first needs it."""
+        return {
+            key: C2RefugeReference(rows, frame=self.frame_id, clock_id=self.clock_id)
+            for key, rows in self.pieces.items()
+        }
 
     @property
     def end(self):
         """Return the anomaly at which the final hold ends (rad)."""
-        return next(iter(self.references.values())).boundaries[-1]
+        return next(iter(self.pieces.values()))[-1].end
 
     @cached_property
     def _samples(self):
         """Return the sampled positions and accelerations, one row per chaser."""
-        rows = [reference.samples() for reference in self.references.values()]
+        rows = [sample_pieces(pieces) for pieces in self.pieces.values()]
         return tuple(np.stack(values) for values in zip(*rows))
 
     @cached_property
     def peak_acceleration(self):
         """Return each chaser's largest sampled acceleration per axis (m/rad^2)."""
-        return dict(zip(self.references, np.abs(self._samples[1]).max(axis=1)))
+        return dict(zip(self.pieces, np.abs(self._samples[1]).max(axis=1)))
 
     @property
     def nearest_distance(self):
@@ -68,9 +83,9 @@ class FleetRoute:
         The proof of a window covers its samples, so it cannot show a larger distance
         than this.
         """
-        first, second = np.triu_indices(len(self.references), k=1)
+        first, second = np.triu_indices(len(self.pieces), k=1)
         apart = np.abs(self._samples[0][first] - self._samples[0][second])
-        widths = np.array([half_widths[key] for key in self.references], dtype=float)
+        widths = np.array([half_widths[key] for key in self.pieces], dtype=float)
         gap = np.maximum(apart - (widths[first] + widths[second])[:, None], 0)
         return float(np.linalg.norm(gap, axis=-1).min(initial=np.inf))
 
@@ -121,14 +136,13 @@ class RouteFamily:
         )
 
     def departures(self):
-        """Yield the retreat starts: the end of the planned path, its middle, now."""
+        """Yield the retreat starts, the departure nodes of the planned path or now."""
         q, states = self.initial.exact_event_q, self.initial.centers
-        if self.path is not None:
-            last = self.path.last_node
-            for node in (last, (last + 1) // 2):
-                if self.path.start + node * self.path.step > q:
-                    yield self.path.departure(q, states, node)
-        yield RouteDeparture(q, states)
+        for node in (0,) if self.path is None else self.path.departure_nodes:
+            if node == 0:
+                yield RouteDeparture(q, states)
+            elif self.path.start + node * self.path.step > q:
+                yield self.path.departure(q, states, node)
 
     def route(self, label, departure, pieces):
         """Return a FleetRoute, or None if it leaves the reference clock's domain.
@@ -136,20 +150,14 @@ class RouteFamily:
         Inputs: ``pieces`` maps each chaser to its pieces after the departure; the
         path flown before it is added here.
         """
-        if next(iter(pieces.values()))[-1].end > self.setting.clock.q_domain[1]:
-            return None
-        return FleetRoute(
+        route = FleetRoute(
             label,
             departure,
-            {
-                key: C2RefugeReference(
-                    (*departure.path_pieces(key), *rows),
-                    frame=self.initial.frame_id,
-                    clock_id=self.setting.clock.fingerprint,
-                )
-                for key, rows in pieces.items()
-            },
+            {key: (*departure.path_pieces(key), *rows) for key, rows in pieces.items()},
+            self.initial.frame_id,
+            self.setting.clock.fingerprint,
         )
+        return route if route.end <= self.setting.clock.q_domain[1] else None
 
 
 class NearRoutes(RouteFamily):
@@ -336,7 +344,7 @@ class FarRoutes(RouteFamily):
                 if label in limits
             ]
             yield tuple(
-                (FleetLaws.uniform(laws[label], route.references), route)
+                (FleetLaws.uniform(laws[label], route.pieces), route)
                 for label, route in routes
                 if route is not None
             )

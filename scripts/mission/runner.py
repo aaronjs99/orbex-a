@@ -30,6 +30,7 @@ from orbexa.estimation.navigation.boxes import half_widths
 from orbexa.estimation.navigation.filter import BoundedNavigationFilter
 from orbexa.estimation.navigation.sensors import SensorSuite
 from orbexa.estimation.navigation.visibility import VisibilityGate
+from orbexa.mission.ahead import AheadPlanner
 from orbexa.mission.approach.physical.flight import BusAttitudeFlight
 from orbexa.mission.approach.planning import PlanningStep
 from orbexa.mission.approach.state import CoupledMissionState
@@ -421,6 +422,17 @@ class NonlinearMissionRunner:
             attitude_encloser=self.attitude_encloser,
         )
         self.executor.successor_preparer = self.safety.prepare_successor
+        self.ahead = (
+            AheadPlanner(
+                self.scenario,
+                self.safety,
+                self.planner,
+                self.clock,
+                updates=self.options.planning_ahead_updates,
+            )
+            if self.options.planning_ahead_updates
+            else None
+        )
         self._record_navigation(self.navigation.estimate())
         self.arrival_events = []
         self.first_terminal_entry_q = None
@@ -499,6 +511,7 @@ class NonlinearMissionRunner:
                     - row["physical_start"]
                 ),
                 "used_fallback": used_fallback,
+                **self.executor.stages.record(),
                 "ready_within_physical_outer_period": None
                 if ready is None
                 else ready <= lower,
@@ -555,21 +568,30 @@ class NonlinearMissionRunner:
             and bool(self.adaptation.candidates)
         )
 
-    def _planning_context(self, estimate, phase):
+    def _planning_context(self, estimate, phase, initial=None):
         """Build the planning context and its record for a navigation estimate.
 
         Encloses the observed target forecast and its preview error, derives the
         observation allowance and, for docking, prospective contact constraints.
+        Inputs: the horizon starts at the estimate, or at the later FleetInitialSet
+        ``initial`` when one is given.
         Outputs: the (NonlinearPlanningContext, record) pair. Raises ValueError when a
         forecast is unresolved, navigation is not valid for docking or the contact
         sources change during construction.
         """
         cfg = self.config
-        q = exact(estimate.exact_event_q)
+        event = estimate if initial is None else initial
+        q = exact(event.exact_event_q)
         count = self.scenario.reference.horizon_steps_for_phase(phase)
         width = (count - 1) * exact(cfg.anom_step)
-        future = self.safety.forecaster.target(estimate, width)
-        attitude = self.safety.forecaster.attitude(estimate, future)
+        future = self.safety.forecaster.target(event, width)
+        span = q + width - exact(estimate.exact_event_q)
+        attitude = self.safety.forecaster.attitude(
+            estimate,
+            future
+            if initial is None
+            else self.safety.forecaster.target(estimate, span),
+        )
         acceleration = self.navigation.verify_angular_acceleration_bound(attitude)
         bounds = preview_error_bounds(
             attitude,
@@ -626,11 +648,11 @@ class NonlinearMissionRunner:
             )
             for key, box in estimate.relative_state_box_by_agent.items()
         )
-        distance += float(width) * max(
+        distance += float(span) * max(
             np.linalg.norm(np.asarray(value)[3:])
             for value in estimate.point_relative_by_agent.values()
         )
-        distance += 0.5 * 100000.0 * float(width) ** 2
+        distance += 0.5 * 100000.0 * float(span) ** 2
         radial = (
             sensor.range_noise_m
             + sensor.range_bias_m
@@ -658,12 +680,12 @@ class NonlinearMissionRunner:
         residual_target = future
         if model.fingerprint != self.model.fingerprint:
             residual_target = self.encloser.enclose_target(
-                estimate.target_ephemeris_box,
+                event.target_ephemeris_box,
                 (q, q),
                 (width, width),
                 model,
                 self.clock,
-                estimate.physical_time_box,
+                event.physical_time_box,
             )
             if not residual_target.proven:
                 raise ValueError(
@@ -683,7 +705,7 @@ class NonlinearMissionRunner:
                 "kind": "current-navigation-future-contact-forecast-v1",
                 "exact_start_q": str(q),
                 "exact_step_q": str(exact(cfg.anom_step)),
-                "navigation_q": str(q),
+                "navigation_q": str(exact(estimate.exact_event_q)),
                 "navigation_fingerprint": navigation_id,
                 "clock_fingerprint": self.clock.fingerprint,
                 "global_model_fingerprint": self.model.fingerprint,
@@ -845,6 +867,88 @@ class NonlinearMissionRunner:
             )
         return context, record
 
+    def _plan(self, update, estimate, phase, previous):
+        """Plan from the current estimate and record the outcome.
+
+        The first update only acquires measurements, and a planning period above one
+        leaves updates without a plan. Inputs: ``previous`` holds the accepted plans of
+        the last update, the optimizer's initial guess.
+        Outputs: the PlanningStep and the PerformanceAttempt that explains why this
+        update has no plan, or None.
+        """
+        planning = None
+        context_record = {}
+        failed = None
+        try:
+            context, context_record = self._planning_context(estimate, phase)
+            self.planner.install_context(context)
+            if update == 0:
+                failed = PerformanceAttempt(
+                    "SENSOR_PRIMING",
+                    "Initial delayed observations are acquired during certified holding",
+                    solver_id=self.scenario.solver_id,
+                )
+            elif (update - 1) % self.options.planning_period_updates:
+                failed = PerformanceAttempt(
+                    "BETWEEN_PLANS",
+                    "The declared planning period keeps this update on the stored fallback plan",
+                    solver_id=self.scenario.solver_id,
+                )
+            else:
+                planning = self.planner.plan(
+                    self.state,
+                    self.adaptation.belief,
+                    phase,
+                    self.chasers,
+                    previous,
+                )
+                if not planning.success:
+                    failed = PerformanceAttempt(
+                        "SOLVER_FAILED",
+                        "; ".join(planning.messages),
+                        solver_id=self.scenario.solver_id,
+                    )
+        except (ValueError, ArithmeticError) as error:
+            failed = PerformanceAttempt(
+                "PLANNING_REFUSED", str(error), solver_id=self.scenario.solver_id
+            )
+        if planning is None:
+            planning = PlanningStep(
+                dynamics=None,
+                parameters={},
+                success=False,
+                messages=[] if failed is None else [failed.message],
+            )
+        self.recorder.record_planning(planning, self.state, phase, context_record)
+        return planning, failed
+
+    def _plan_ahead(self, update, estimate, phase):
+        """Start the next ahead job when none runs; the stored plan flies the update.
+
+        Outputs: a PlanningStep without plans and the PerformanceAttempt that says so.
+        """
+        flown = PlanningStep(dynamics=None, parameters={}, success=False)
+        planning, state, context_record = flown, self.state, {}
+        if update and self.ahead.job is None:
+            job = self.ahead.start(
+                update,
+                self.executor.runtime,
+                estimate,
+                phase,
+                state=self.state,
+                belief=self.adaptation.belief,
+                chasers=self.chasers,
+                context_for=self._planning_context,
+                certificate_sink=self.certificate_sink,
+            )
+            planning, state, context_record = job.planning, job.state, job.context
+        self.recorder.record_planning(planning, state, phase, context_record)
+        return flown, PerformanceAttempt(
+            "PLANNED_AHEAD",
+            "The fleet flies its stored plan while the next one is computed",
+            solver_id=self.scenario.solver_id,
+        )
+
     def _terminal(self, estimate, phase):
         """Evaluate whole-tube terminal admission for the current estimate.
 
@@ -1005,6 +1109,7 @@ class NonlinearMissionRunner:
             if completed or not valid:
                 break
             started = time.perf_counter()
+            self.executor.stages.restart("PLANNING")
             self._attempt_timing = {
                 "update": update,
                 "started": started,
@@ -1016,7 +1121,8 @@ class NonlinearMissionRunner:
             }
             estimate = self.navigation.estimate()
             self.preview.update_observation(estimate)
-            self.scenario.reference.rejoin(phase, self.state, self.chasers)
+            if self.ahead is None:
+                self.scenario.reference.rejoin(phase, self.state, self.chasers)
             phase = self.scenario.reference.select_phase(
                 phase, self.state, self.chasers
             )
@@ -1045,6 +1151,10 @@ class NonlinearMissionRunner:
                             "nominal_center_distance_to_preview_m": max(distances),
                         }
                     )
+            if self.ahead is not None and self.executor.runtime is not None:
+                exchanged = self.ahead.exchange(self.executor.runtime, estimate)
+                if exchanged is not None:
+                    self.recorder.install_records.append(exchanged)
             try:
                 reused = False
                 if self.executor.runtime is not None:
@@ -1097,50 +1207,11 @@ class NonlinearMissionRunner:
 
                     refusal["proof_refusal_event"] = exact_record(error.event)
                 self.recorder.install_records.append(refusal)
-            planning = None
-            context_record = {}
-            failed = None
-            try:
-                context, context_record = self._planning_context(estimate, phase)
-                self.planner.install_context(context)
-                if update == 0:
-                    failed = PerformanceAttempt(
-                        "SENSOR_PRIMING",
-                        "Initial delayed observations are acquired during certified holding",
-                        solver_id=self.scenario.solver_id,
-                    )
-                elif (update - 1) % self.options.planning_period_updates:
-                    failed = PerformanceAttempt(
-                        "BETWEEN_PLANS",
-                        "The declared planning period keeps this update on the stored fallback plan",
-                        solver_id=self.scenario.solver_id,
-                    )
-                else:
-                    planning = self.planner.plan(
-                        self.state,
-                        self.adaptation.belief,
-                        phase,
-                        self.chasers,
-                        previous,
-                    )
-                    if not planning.success:
-                        failed = PerformanceAttempt(
-                            "SOLVER_FAILED",
-                            "; ".join(planning.messages),
-                            solver_id=self.scenario.solver_id,
-                        )
-            except (ValueError, ArithmeticError) as error:
-                failed = PerformanceAttempt(
-                    "PLANNING_REFUSED", str(error), solver_id=self.scenario.solver_id
-                )
-            if planning is None:
-                planning = PlanningStep(
-                    dynamics=None,
-                    parameters={},
-                    success=False,
-                    messages=[] if failed is None else [failed.message],
-                )
-            self.recorder.record_planning(planning, self.state, phase, context_record)
+            planning, failed = (
+                self._plan(update, estimate, phase, previous)
+                if self.ahead is None
+                else self._plan_ahead(update, estimate, phase)
+            )
             planned = time.perf_counter()
             self._attempt_timing["planned"] = planned
             try:
@@ -1172,6 +1243,7 @@ class NonlinearMissionRunner:
                     )
                     valid = False
                     break
+            self.executor.stages.enter("RECORDING")
             self.recorder.record_execution(
                 self.state,
                 outcome,
@@ -1180,6 +1252,7 @@ class NonlinearMissionRunner:
                 truth_relatives=outcome.actual_truth_relative,
                 hold_records=outcome.journal,
             )
+            self.executor.stages.enter("MEMBERSHIP")
             accepted = self.navigation.estimate()
             self.adaptation.consume_delivered(
                 outcome.delivered_packets,
@@ -1202,6 +1275,7 @@ class NonlinearMissionRunner:
                     self.recorder.all_certified = False
                     messages.append(failure["stage"] + ": " + failure["reason"])
                     valid = False
+            self.executor.stages.enter("TERMINAL_CHECK")
             self.recorder.arrays.record_belief(self.adaptation.belief)
             estimate = self.navigation.estimate()
             self._record_navigation(estimate)
@@ -1222,6 +1296,7 @@ class NonlinearMissionRunner:
             # fallback does not authorize replay of an old command, but need
             # not discard useful optimizer initialization.
             previous = planning.plans if planning.success else {}
+            self.executor.stages.enter("CHECKPOINT")
             self.recorder.emit_progress("committed")
             if self.checkpoint_sink is not None:
                 self.checkpoint_sink(update, self, outcome)
@@ -1289,6 +1364,8 @@ class NonlinearMissionRunner:
                 ),
                 "native_gekko_workers": self.planner.planning_workers,
                 "planning_period_updates": self.options.planning_period_updates,
+                "planning_ahead_updates": self.options.planning_ahead_updates,
+                "ahead_jobs": [] if self.ahead is None else self.ahead.records,
             },
             timing_scope="Offline sequential qualification through execution proofs and durable checkpoint, including refused attempts; no flight deadline claim",
             arrival_state={

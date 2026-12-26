@@ -24,10 +24,10 @@ is about the central cases of two other spacecraft.
 | L4 | Sensing after capture | Demonstrated | Chaser sensors drove detumbling and disposal; detumbling also completed with sensor gaps up to 120 s | A bounded assembly observer that handles gaps drives detumbling | [attached flight](attached-flight.md) |
 | L5 | Coupled attitude and thrust | Demonstrated | A proved bound charges the thrust direction error of a turning bus in every hold. The central case completed a mission in which the simulated thrust turned with the simulated buses. The fuel of the attitude control before contact is a simulated value, at most 0.0032 kg per chaser, not a proved bound | The error of the delivered body-frame force is enclosed and charged at admission | [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus), [record](claims.md#record-of-the-central-mission) |
 | L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,864 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
-| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. With a new plan only every 12.5 s the stored fallback plan kept every hold safe in two trials, but near the target the fleet moved away | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations) |
+| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. In trials, plans that start 11.5 s after their observations kept the fleet on its reference near the target; a complete mission of this kind is not recorded | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations) |
 | L8 | Sensor visibility | Demonstrated | The central case completed a mission with a 30 deg camera fixed to each bus and occlusion checked. No sample was hidden, so the mission holds no gap. Gaps up to 4 s were flown on a 40-update prefix only | The central case completes with visibility on | [navigation](nonlinear-navigation.md#sensor-visibility), [record](claims.md#the-same-mission-with-a-declared-camera) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
-| L10 | Benefit of adaptation | Open | Three held-out cases are declared in `config/heldout-study.json`. In the first, all four arms completed the mission and flew the same approach to within 0.08 mm: no drag candidate was excluded, and the dynamic bandwidth stayed at its upper bound. The other two cases are not recorded yet | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
+| L10 | Benefit of adaptation | Open | Three held-out cases are declared in `config/heldout-study.json`. In the first two, all four arms completed the mission and flew the same approach to within 0.08 mm: no drag candidate was excluded, and the dynamic bandwidth stayed at its upper bound. The third case is not recorded yet | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
 | L11 | Other spacecraft | Demonstrated | A synthetic satellite with two chasers completed two missions and a synthetic upper stage with three chasers completed one, each from the release to the whole-set crossing | Both complete a mission, or the cause that stops them is recorded | [satellite](claims.md#mission-of-another-spacecraft), [upper stage](claims.md#mission-of-an-upper-stage) |
 | L12 | Robustness | Open | Nine cases are declared in `config/robustness-study.json`; none has run | A held-out sweep over spin, drag, sensing and actuator error | issue 69 |
 
@@ -87,9 +87,10 @@ recorded states ([certificate](drag-identifiability.md#certificate-that-drag-is-
 
 An online deadline must cover the complete command cycle: current observations, source
 checks, feedback, admission, dispatch and resource commitment. The package holds no executor
-with such a deadline.
+with such a deadline. It can charge the time of planning to the flight
+([below](#plans-that-start-after-their-computing-time)), but not the time of a hold.
 
-The offline mission runner has no such deadline. For every update it records the wall
+By default the offline mission runner has no deadline. For every update it records the wall
 time of planning, of the execution and of the full update. Both parts contain proofs:
 planning proves its forecasts and fallback plans, and the execution proves the motion
 of the holds. The execution time also includes the numerical motion, the synthetic
@@ -108,10 +109,20 @@ starts. In the central mission of 2026-12-25 that time was longer than the wall 
 the update in all 868 updates after the first. The smallest difference was 1.5 s (26.5 s
 of plan for 24.9 s of computing), and the median ratio was 5.7. The first update has no
 plan yet. One late update could therefore be bridged by a plan that was already proved.
-This is a comparison of recorded times, not a flight in physical time. The computer
-had four logical processors (Intel Xeon at 2.3 GHz) and ran other missions at the same
-time. `orbexa-results show` prints the miss rate,
-the smallest difference and the computer of a run.
+This is a comparison of recorded times, not a flight in physical time. The computer had
+four logical processors (Intel Xeon at 2.3 GHz) and ran other missions at the same time.
+`orbexa-results show` prints the miss rate, the smallest difference and the computer of a
+run.
+
+The time of an update also contains work that no spacecraft would do: the simulated motion
+and sensors and the storage of the record. `StageClock` (`mission/execution/stages.py`)
+therefore records the time of each stage. The estimation, the proofs of a hold and its
+command form the feedback time (`feedback_wall_s` in `update_wall_timing`), and the record
+also keeps the longest feedback time of a single hold. `orbexa-results show` prints the
+median. In a trial with the eight chasers of the Envisat mission near the target, it was
+5.1 s of a 14 s update for 0.96 s of flight, all in one process. The proof of the hold took
+2.8 s of it and the navigation 1.8 s. How fast each spacecraft would be with its own
+computer was not measured.
 
 A second experiment of 2026-12-24 shows what rare plans do to the approach. Two saved
 states of one eight-chaser mission (lower case) were continued with a new plan only in
@@ -133,13 +144,38 @@ gives the largest distance of a chaser to its goal.
 
 This is the favorable case, because each plan used the state of its own update as if it
 had been computed in no time. A real delay would also need the plan to be made for a later
-state. So at the measured speed the fallback plan keeps the fleet safe, but the approach
-needs a plan more often than every 3.8 s, or a fallback that holds its position near the
-target. The package has no mode that lets the motion continue during the real computing
-delay. The study option `planning_period_updates` flies a new mission with rare plans.
+state. So a stored plan that only retreats keeps the fleet safe but loses the approach. The
+study option `planning_period_updates` flies a new mission with rare plans.
 
 In one of the three planned updates of the 12.5 s case from 69.6 m, the fleet flew the
 stored plan for at least a part of the update.
+
+### Plans that start after their computing time
+
+With the study option `planning_ahead_updates`, a plan gets the flight time of several
+updates to be computed. The stored plan now follows the optimized path and retreats only
+if no new plan takes over ([method](fleet-fallback.md#planning-ahead-of-the-motion)). On
+2026-12-26, saved states of an Envisat mission with eight chasers were continued in this
+mode, with horizons of 16 points and the deployment of `config/ahead-study.json`.
+
+| Part of the approach | Flight time for a plan | Plans | Computing per plan | Distance to the reference after the return |
+|---|---|---|---|---|
+| Deployment, updates 585 to 618 | 11.5 s | 3 | 8.5 to 10.5 s | up to 7 mm |
+| Way to the last stations, updates 746 to 783 | 11.5 s | 4 | 8.6 to 11.8 s, one too late | up to 7 mm |
+
+- Each trial began with a [return](deployment.md#return-after-a-fallback) to the slower
+  reference of this study, over up to 3 m. After that the fleet stayed on it, although no
+  hold flew a performance plan. With rare plans that begin a retreat at once, the fleet
+  moved away from the target, as shown above.
+- The late plan was dropped, as the rule demands. The computer ran five other programs at
+  that time. The study now gives a plan 14 updates (13.4 s).
+- The stored plan always covered at least 21 s more.
+
+This shows that a plan with a real delay can hold the approach. It does not show the deadline
+of a complete mission: docking in this mode is not shown here, the simulated clock stands
+still while a job runs, and the feedback of all eight chasers in one process is about five
+times too slow near the target.
+
 
 ## Comparisons and generalization
 

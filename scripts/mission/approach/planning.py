@@ -116,6 +116,37 @@ class CoupledMissionPlanner:
         """Return the fleet's chaser IDs for pair checks; a subclass supplies them."""
         raise NotImplementedError
 
+    def expected_paths(
+        self,
+        state: CoupledMissionState,
+        belief: ParameterBelief,
+        phase: MissionPhase,
+        chasers: Sequence[ChaserConfig],
+    ) -> dict[str, np.ndarray]:
+        """Return the positions (m) at which chasers without a plan are expected.
+
+        A chaser follows its reference and keeps its present offset from it; the offset
+        changes at its present rate. A straight line would be wrong next to a turning
+        target.
+        Outputs: one row per horizon node by chaser ID.
+        """
+        reference, q = self.scenario.reference, state.anomaly
+        count = reference.horizon_steps_for_phase(phase)
+        dynamics = OrbitalDragDynamics.from_parameters(
+            belief.dynamics_params(self.scenario.truth)
+        )
+        elapsed = self.config.anom_step * np.arange(count)[:, None]
+        paths = {}
+        for chaser in chasers:
+            center = np.asarray(state.centers[chaser.chaser_id], dtype=float)
+            goal = reference.phase_reference_state(phase, chaser, center, q)
+            nodes = reference.phase_reference_preview(
+                phase, chaser, goal, q, count, dynamics
+            )[0].T
+            offset = center - nodes[0]
+            paths[chaser.chaser_id] = nodes[:, :3] + offset[:3] + elapsed * offset[3:]
+        return paths
+
     def plan(
         self,
         state: CoupledMissionState,
@@ -123,12 +154,13 @@ class CoupledMissionPlanner:
         phase: MissionPhase,
         chasers: Sequence[ChaserConfig],
         previous_plans: dict[str, ChaserPlan],
+        peer_paths: dict[str, np.ndarray] | None = None,
     ) -> PlanningStep:
         """Solve one coupled update, planning chasers in order with shared peer paths.
 
         Each chaser is planned against the already planned or previous plan of every
-        peer, continued at constant velocity past its last node, or a constant-velocity
-        extrapolation of the peer's state when none exists. It is warm started from its
+        peer, continued at constant velocity past its last node, or against the
+        peer's expected path when none exists. It is warm started from its
         own previous plan. Planning stops at the first failed chaser, which is recorded
         in the attempts and messages and clears success. A ValueError,
         FloatingPointError or OverflowError raised by the controller's solve_step
@@ -136,7 +168,9 @@ class CoupledMissionPlanner:
         specification, bounds, references or costs propagate, and the attempts already
         made in this call are lost. After all plans succeed, the planned tube separation
         check may add messages and clear success.
-        Inputs: state, belief, phase, chasers; previous_plans by chaser ID.
+        Inputs: state, belief, phase, chasers; previous_plans by chaser ID;
+            peer_paths, the expected paths of every chaser without a previous plan,
+            which are computed for ``chasers`` when omitted.
         """
         scenario, cfg = self.scenario, self.config
         q = state.anomaly
@@ -146,6 +180,9 @@ class CoupledMissionPlanner:
         outcome = PlanningStep(dynamics=dynamics, parameters=params)
         ids = self.planning_peer_ids(chasers, state)
         lam = np.asarray(cfg.tube.sliding_gains)
+        if peer_paths is None:
+            unplanned = [c for c in chasers if c.chaser_id not in previous_plans]
+            peer_paths = self.expected_paths(state, belief, phase, unplanned)
         for chaser in chasers:
             key = chaser.chaser_id
             spec = self.tube_spec(
@@ -210,13 +247,7 @@ class CoupledMissionPlanner:
                     path = path[last, :3] + beyond * path[last, 3:]
                     rad = rad[last]
                 else:
-                    path = np.array(
-                        [
-                            state.centers[other][:3]
-                            + k * cfg.anom_step * state.centers[other][3:]
-                            for k in range(count)
-                        ]
-                    )
+                    path = peer_paths[other]
                     rad = np.full(count, np.linalg.norm(state.omega[other]))
                 pairwise.append(
                     {

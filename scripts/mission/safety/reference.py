@@ -6,6 +6,9 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import itertools
+from collections.abc import Sequence
+from dataclasses import dataclass
+from fractions import Fraction
 from functools import cached_property
 
 import numpy as np
@@ -48,18 +51,74 @@ def quintic_coefficients(duration, initial, final):
     )
 
 
-def quintic_piece(start, end, initial, final):
-    """Return the exact quintic piece between two reference jets.
+@dataclass(frozen=True)
+class QuinticProposal:
+    """Quintic between two reference jets that becomes exact only for a proof.
 
-    Inputs: ``start`` and ``end`` in rad of anomaly; ``initial`` and ``final`` hold a
+    ``start`` and ``end`` are exact anomalies (rad). ``initial`` and ``final`` hold a
     position (m), a velocity (m/rad) and an acceleration (m/rad^2), three values each.
-    Outputs: PolynomialReferencePiece that takes both jets exactly. Raises ValueError
-    unless start < end.
+    A search proposes many routes and proves few, and exact arithmetic is slow.
     """
-    start, end = _scope(start, end)
-    jets = zip(*(_vec(value, 3, "reference jet") for value in (*initial, *final)))
-    rows = [quintic_coefficients(end - start, jet[:3], jet[3:]) for jet in jets]
-    return PolynomialReferencePiece(start, end, rows)
+
+    start: Fraction
+    end: Fraction
+    initial: Sequence
+    final: Sequence
+
+    def unit_rows(self):
+        """Return the floating-point coefficients in powers of the unit time.
+
+        Outputs: an array of six rows, lowest power first, with one column per axis.
+        """
+        width = float(self.end - self.start)
+        rows = quintic_coefficients(
+            width,
+            *(np.array(jet, dtype=float) for jet in (self.initial, self.final)),
+        )
+        return np.array(rows) * width ** np.arange(6)[:, None]
+
+    def exact(self):
+        """Return the PolynomialReferencePiece that takes both jets exactly.
+
+        Raises ValueError unless start < end.
+        """
+        start, end = _scope(self.start, self.end)
+        jets = zip(
+            *(_vec(value, 3, "reference jet") for value in (*self.initial, *self.final))
+        )
+        rows = [quintic_coefficients(end - start, jet[:3], jet[3:]) for jet in jets]
+        return PolynomialReferencePiece(start, end, rows)
+
+
+def _unit_rows(piece):
+    """Return the unit-time coefficients of an exact piece like a QuinticProposal."""
+    width, rows = piece.end - piece.start, np.zeros((6, 3))
+    for axis, row in enumerate(piece.coefficients):
+        for power, value in enumerate(row):
+            rows[power, axis] = float(value * width**power)
+    return rows
+
+
+def sample_pieces(pieces, per_piece=33):
+    """Return sampled positions (m) and accelerations (m/rad^2) along a route.
+
+    Inputs: ``pieces`` are PolynomialReferencePiece or QuinticProposal items;
+    ``per_piece`` equally spaced samples lie on each, ends included.
+    Outputs: two floating-point arrays with one row per sample. They choose between
+    proposals; they are no bound and enter no proof.
+    """
+    powers = np.arange(6)
+    fraction = np.linspace(0.0, 1.0, per_piece)[:, None] ** powers
+    positions, accelerations = [], []
+    for piece in pieces:
+        proposed = isinstance(piece, QuinticProposal)
+        rows = piece.unit_rows() if proposed else _unit_rows(piece)
+        curvature = (powers * (powers - 1))[2:, None] * rows[2:]
+        positions.append(fraction @ rows)
+        accelerations.append(
+            fraction[:, :4] @ curvature / float(piece.end - piece.start) ** 2
+        )
+    return np.concatenate(positions), np.concatenate(accelerations)
 
 
 def retreat_pieces(start, retreat_end, hold_end, initial, goal):
@@ -71,7 +130,7 @@ def retreat_pieces(start, retreat_end, hold_end, initial, goal):
     """
     goal, rest = _vec(goal, 3, "refuge position"), (0, 0, 0)
     return (
-        quintic_piece(start, retreat_end, initial, (goal, rest, rest)),
+        QuinticProposal(start, retreat_end, initial, (goal, rest, rest)),
         PolynomialReferencePiece(
             retreat_end, hold_end, tuple((value,) for value in goal)
         ),
@@ -84,13 +143,16 @@ class C2RefugeReference(WriteOnce):
     def __init__(self, pieces, *, frame, clock_id, reference_id=None):
         """Store a finite route of pieces joined at exact common C2 jets.
 
-        Inputs: pieces, PolynomialReferencePiece items; frame and clock_id identities;
-            reference_id, which defaults to a fingerprint of the pieces, frame and
-            clock. Raises ValueError if pieces are empty or of another type, if
+        Inputs: pieces, PolynomialReferencePiece or QuinticProposal items; frame and
+            clock_id identities; reference_id, which defaults to a fingerprint of the
+            pieces, frame and clock. Raises ValueError if pieces are empty or of another type, if
             neighboring pieces do not meet with equal jets of orders 0 to 2, or if an
             identity is invalid.
         """
-        self.pieces = tuple(pieces)
+        self.pieces = tuple(
+            piece.exact() if isinstance(piece, QuinticProposal) else piece
+            for piece in pieces
+        )
         if not self.pieces or any(
             not isinstance(piece, PolynomialReferencePiece) for piece in self.pieces
         ):
@@ -181,24 +243,3 @@ class C2RefugeReference(WriteOnce):
     def boundaries(self):
         """Return the exact anomalies at which the pieces start and the route ends."""
         return (*(piece.start for piece in self.pieces), self.pieces[-1].end)
-
-    def samples(self, per_piece=33):
-        """Return sampled positions (m) and accelerations (m/rad^2) of the route.
-
-        Inputs: ``per_piece`` equally spaced samples on every piece, ends included.
-        Outputs: two floating-point arrays with one row per sample. They choose between
-        proposals; they are no bound and enter no proof.
-        """
-        fraction = np.linspace(0.0, 1.0, per_piece)[:, None] ** np.arange(6)
-        positions, accelerations = [], []
-        for piece in self.pieces:
-            width = piece.end - piece.start
-            scaled = np.zeros((6, 3))
-            for axis, row in enumerate(piece.coefficients):
-                for power, value in enumerate(row):
-                    scaled[power, axis] = float(value * width**power)
-            powers = np.arange(6)
-            curvature = (powers * (powers - 1))[2:, None] * scaled[2:]
-            positions.append(fraction @ scaled)
-            accelerations.append(fraction[:, :4] @ curvature / float(width) ** 2)
-        return np.concatenate(positions), np.concatenate(accelerations)

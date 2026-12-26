@@ -231,7 +231,7 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
         self.absolute_deadline_q = None
         self.operation = None
 
-    def plan(self, state, belief, phase, chasers, previous_plans):
+    def plan(self, state, belief, phase, chasers, previous_plans, peer_paths=None):
         """Plan the given chasers for the phase and record its operation.
 
         Runs the parent planner when one worker is configured or at most one chaser is
@@ -241,7 +241,12 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
         """
         self.operation = phase.operation
         if self.planning_workers == 1 or len(chasers) <= 1:
-            return super().plan(state, belief, phase, chasers, previous_plans)
+            return super().plan(
+                state, belief, phase, chasers, previous_plans, peer_paths
+            )
+
+        unplanned = [c for c in chasers if c.chaser_id not in previous_plans]
+        peer_paths = self.expected_paths(state, belief, phase, unplanned)
 
         # Jacobi candidates share only the preceding accepted planning snapshot.
         # All pair constraints remain in each NLP. A simultaneous tube check
@@ -264,7 +269,9 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
             worker.install_context(self.context)
             worker.absolute_deadline_q = self.absolute_deadline_q
             try:
-                result = worker.plan(state, belief, phase, [chaser], previous_plans)
+                result = worker.plan(
+                    state, belief, phase, [chaser], previous_plans, peer_paths
+                )
             except (ValueError, ArithmeticError, TimeoutError) as error:
                 message = (
                     f"{chaser.chaser_id}: nonlinear planning setup refused: {error}"

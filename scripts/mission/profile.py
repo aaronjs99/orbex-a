@@ -70,6 +70,9 @@ class NonlinearStudyOptions:
     planning_workers: int = 8
     # Fallback plans fly the updates between two plans of the optimizer.
     planning_period_updates: int = 1
+    # Zero plans in the update that flies the plan. A larger number plans for a start
+    # this many updates later and flies the stored plan meanwhile.
+    planning_ahead_updates: int = 0
     fallback_fuel_reserve_kg: float = 10.0
     sensor: StudySensorProfile = field(default_factory=StudySensorProfile)
     # None keeps every in-range sample visible; a declaration gates range/bearing.
@@ -113,6 +116,7 @@ class NonlinearStudyOptions:
                 "maximum_updates",
                 "planning_workers",
                 "planning_period_updates",
+                "planning_ahead_updates",
                 "initial_orbit_conditioning",
                 "membership_policy",
                 "membership_window_holds",
@@ -155,6 +159,17 @@ class NonlinearStudyOptions:
             or self.planning_period_updates < 1
         ):
             raise ValueError("planning_period_updates must be a positive integer")
+        if (
+            isinstance(self.planning_ahead_updates, bool)
+            or not isinstance(self.planning_ahead_updates, int)
+            or not 0
+            <= self.planning_ahead_updates
+            < min(self.rendezvous_horizon_steps, self.docking_horizon_steps)
+            or (self.planning_ahead_updates and self.planning_period_updates > 1)
+        ):
+            raise ValueError(
+                "planning_ahead_updates must be a nonnegative integer below both horizons and excludes a planning period"
+            )
         if not isinstance(
             self.initial_orbit_conditioning, str
         ) or self.initial_orbit_conditioning not in ("legacy", "enabled", "disabled"):
@@ -334,6 +349,8 @@ class NonlinearStudyOptions:
             result.pop("near_target_radius_m")
         if self.planning_period_updates == 1:
             result.pop("planning_period_updates")
+        if self.planning_ahead_updates == 0:
+            result.pop("planning_ahead_updates")
         if self.fallback_actuator_error_m_per_rad2 == 300.0:
             result.pop("fallback_actuator_error_m_per_rad2")
         # Old saved cohorts keep their exact declarations and identities.

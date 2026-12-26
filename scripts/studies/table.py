@@ -75,6 +75,11 @@ class RunTable:
             for update in updates
             if update.get("fallback_window_at_start_s") is not None
         ]
+        feedback = [
+            update["feedback_wall_s"]
+            for update in updates
+            if "feedback_wall_s" in update
+        ]
         safety = metrics["safety"] or {}
         radii = [
             tube["max_position_radius_norm_m"] for tube in metrics["tubes"].values()
@@ -140,6 +145,11 @@ class RunTable:
                 median(update["full_attempt_wall_s"] for update in updates)
                 if updates
                 else None,
+                ".1f",
+                " s",
+            ),
+            "Median time of estimation, proofs and commands in an update": (
+                median(feedback) if feedback else None,
                 ".1f",
                 " s",
             ),

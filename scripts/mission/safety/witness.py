@@ -15,13 +15,19 @@ from orbexa.mission.safety.endpoint import FleetInitialSet, ProspectiveFleetEndp
 from orbexa.mission.safety.search import RefugeSearchResult
 from orbexa.mission.safety.setting import SafetySetting
 
+_KINDS = {
+    "CURRENT_NAVIGATION_PRIOR": "fallback_installation",
+    "PROVED_FULL_PERFORMANCE_ENDPOINT": "fallback_successor",
+    "STORED_PLAN_REFERENCE": "fallback_ahead",
+}
+
 
 @dataclass(frozen=True)
 class PreparedRefuge:
     """A proved fallback plan with everything its proof was built from.
 
     ``projection`` is set for the successor of a performance hold and None for a plan
-    that starts at the current navigation estimate.
+    that starts at the current navigation estimate or ahead of it.
     """
 
     setting: SafetySetting
@@ -48,9 +54,7 @@ class PreparedRefuge:
         """Return the fields that the record and the witness have in common."""
         proximity = self.setting.target_proximity
         fields = {
-            "kind": "fallback_installation"
-            if self.projection is None
-            else "fallback_successor",
+            "kind": _KINDS[self.initial.source_kind],
             "exact_start": str(self.initial.exact_event_q),
             "route": self.result.route.as_dict(),
             "laws": exact_record(self.result.laws.members),
