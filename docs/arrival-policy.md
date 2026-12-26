@@ -48,7 +48,10 @@ $$D_p=\|\,|e_p|+\Omega\,\|_2,\qquad D_v=\|\,|e_v|+\Phi+\Lambda\Omega\,\|_2$$
 
 by the docking position tolerance (m) and velocity tolerance (m/rad), each
 reduced by the declared moving-goal error. Planning is refused when nothing
-remains of a tolerance. A planning context with a contact forecast adds
+remains of a tolerance. Before the deadline is anchored there are no terminal
+constraints, so the moving-goal error refuses no plan. This matters for plans that are
+made several updates before they start: the predicted goal error at the end of their
+horizon can exceed the position tolerance. A planning context with a contact forecast adds
 contact-speed and reach constraints at the same nodes.
 
 At suffix nodes after node zero, the GEKKO backend solves with tolerances
