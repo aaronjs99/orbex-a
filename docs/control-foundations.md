@@ -379,8 +379,8 @@ the shares of the forcing on the velocity-like error are:
 | Relative-motion model, with drag | 0.6–0.7% |
 | Drag alone, in [one arm](drag-identifiability.md) | 0.006% |
 
-A perfectly known drag would therefore change the tubes by less than 0.01%. That is why the
-adaptive and the frozen arms fly almost the same trajectory in all three cases. The
+A perfectly known drag would therefore change the tubes by at most about 0.01%. That is why
+the adaptive and the frozen arms fly almost the same trajectory in all three cases. The
 measurement error is the only large part that flight data can reduce. The declared bound
 $N$ covers the worst error that the sensor model allows. In these records the error that
 navigation reached is mostly between a tenth and two thirds of it.
