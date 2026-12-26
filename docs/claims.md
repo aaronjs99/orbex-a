@@ -358,14 +358,14 @@ and `config/ahead-study.json`. It is the third mission of this study. Two earlie
 
 | File | SHA-256 |
 |---|---|
-| `study-manifest.json` | `@@study-manifest.json` |
-| `source-manifest.json` | `@@source-manifest.json` |
-| `study-metrics.json` | `@@study-metrics.json` |
-| `nonlinear-certificates.jsonl.zst` | `@@nonlinear-certificates.jsonl.zst` |
-| `approach/mission_data.json` | `@@approach/mission_data.json` |
-| `completion/chaser_attitude.json` | `@@completion/chaser_attitude.json` |
-| `completion/lifecycle_data.json` | `@@completion/lifecycle_data.json` |
-| `completion/complete_mission.json` | `@@completion/complete_mission.json` |
+| `study-manifest.json` | `f8ad59f84730484a40dd41f4c11d686ae9efa75626677fa9d73b29f2171012b8` |
+| `source-manifest.json` | `fbae58311ba6b2758bef7529c71001d5771eca12b8abbd7fca532265aa0b75f6` |
+| `study-metrics.json` | `f9bec3c34093e34ff9f669046d3ee5302add8201e280e54b386f917d6e8d4e6c` |
+| `nonlinear-certificates.jsonl.zst` | `954e662a8bd1e108c5c0425b7b67649829f0a689e9484421bf4efd112a041ddb` |
+| `approach/mission_data.json` | `5f985a85a991927fde99c2279417f2439aec74c486a0a40cdc8d2d340482faf7` |
+| `completion/chaser_attitude.json` | `a7fba1a05bc4e3d8d0c4a4c5fe127af3c8f8b5ac5a4d135eed328f8538a96745` |
+| `completion/lifecycle_data.json` | `1c39d5b2ebb31d094edc1f060f0c0f2d4507783a53a2a8a3de4a40018bc3ba40` |
+| `completion/complete_mission.json` | `a749ce5c249a9626b87da8e3482966914736238c9db21e0bd9bb8fc20574055d` |
 
 | Quantity | Value |
 |---|---|
@@ -380,7 +380,16 @@ and `config/ahead-study.json`. It is the third mission of this study. Two earlie
 | Shortest remaining plan | 14.9 s |
 | Smallest sampled clearance to the target | 0.160 m |
 | Smallest sampled spacing | 1.488 m |
-@@completion
+| Smallest fallback fuel left of 10 kg | 3.38 kg |
+| Proved translation fuel per chaser | 0.42 to 0.52 kg |
+| Detumbling, from 0.042 rad/s to a proved dwell below 1e-5 rad/s | 612 s |
+| Burn | 441.3 N requested, 4,104 s, 209 m/s |
+| Fuel used in disposal | 613.6 kg of 794.9 kg |
+| Largest pad load | 0.82 of the declared capacity |
+| Flight time from release to the end | 17,731 s |
+
+The descending crossing of 120 km is proved for the whole state set, and the perigee at the
+end of the record is 79.5 km.
 
 One plan, begun at update 827, was ready after 14.5 s and therefore 1.1 s too late. Its
 optimization took 4.6 s, as usual, but the search for its stored retreat took longer. The
