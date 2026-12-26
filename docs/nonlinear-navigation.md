@@ -60,7 +60,7 @@ The optional last argument produces satellite-navigation (GNSS) packets for each
 
 Range/bearing products are processed geometry of the target's center of mass (COM) in the reference frame. Bearing components are perturbed independently and deliberately not renormalized, preserving their deterministic component support. The range support is derived from reported range and the calibration inequality, rather than leaking hidden true range through its metadata. A target-pose packet supplies a processed matrix/rate support; no raw image, point-cloud, natural-feature association or occlusion reconstruction is claimed. Range gates are implemented: by default a chaser closer than 0.01 m or farther than 1000 m gets no range/bearing packet. The study option `sensor_visibility` adds a synthetic occlusion and field-of-view gate (see [Sensor visibility](#sensor-visibility)). Neither gate describes a real device. An application must supply its own visibility, field-of-view and occlusion guarantees before treating these products as a physical sensing qualification.
 
-`StudySensorProfile` defaults are explicit illustrative values: range noise support `0.5 mm + 20 ppm * range`, an additional bounded persistent range bias of `0.5 mm`, bearing component support `30 microrad`, target rotation operator error `1e-3`, target rate component support `1e-4 rad/s`, chaser GNSS supports `1 m` and `0.005 m/s`, latency up to `0.05 s`, no processing delay, and no stochastic dropout by default. `processing_delay_s` is a constant time that every packet waits after its arrival, so that the computation of a command may take that long ([schedule](mission-readiness.md#computing-time-of-every-command)). Finite dropout bursts and stochastic dropout are configurable. These numbers are study assumptions, not device specifications. Sensor packet support includes declared errors; numerical synthetic truth and sensor evaluation still need their own verified numerical-error allowance for a fully rigorous synthetic-sensing claim.
+`StudySensorProfile` defaults are explicit illustrative values: range noise support `0.5 mm + 20 ppm * range`, an additional bounded persistent range bias of `0.5 mm`, bearing component support `30 microrad`, target rotation operator error `1e-3`, target rate component support `1e-4 rad/s`, chaser GNSS supports `1 m` and `0.005 m/s`, latency up to `0.05 s`, no processing delay, no measurements between chasers ([peer links](#a-chaser-that-loses-the-target-is-located-by-its-peers)), and no stochastic dropout by default. `processing_delay_s` is a constant time that every packet waits after its arrival, so that the computation of a command may take that long ([schedule](mission-readiness.md#computing-time-of-every-command)). Finite dropout bursts and stochastic dropout are configurable. These numbers are study assumptions, not device specifications. Sensor packet support includes declared errors; numerical synthetic truth and sensor evaluation still need their own verified numerical-error allowance for a fully rigorous synthetic-sensing claim.
 
 GNSS and target-rate packet supports additionally retain two units in the last place (ULP) of each reported binary64 value. Exact rational arithmetic adds them to the unchanged hardware error. These allowances use the reported measurement rather than hidden truth. They cover endpoint addition rounding without changing the noise draw, bias, seed, or hardware magnitude. Range/bearing and pose-matrix products retain their separate explicit numerical evaluation reserves. The small component allowances do not qualify arbitrary perception or sensing algorithms.
 
@@ -136,6 +136,39 @@ where the declared acceleration bound alone would add about 0.019 rad/s. The run
 stopped, because the uncertainty of the chaser positions exceeded the error budget of the
 stored fallback plan. That was a flown run; the table above is only a check at
 recorded times.
+
+### A chaser that loses the target is located by its peers
+
+A camera that points at the target sees less of it the closer the chaser is. In the
+robustness case `visibility` four of the eight chasers lost it 2.2 to 2.5 m from its center
+and the [mission failed](claims.md#the-camera-that-lost-the-target). The other four saw the
+target all the time.
+
+With `peer_links` in the sensor profile, a chaser from which the target is hidden measures
+the range and the bearing to its nearest peers that see the target. `peer_links` is the
+largest number of peers, and `peer_range_error_m` and `peer_bearing_error` bound the errors
+of the range and of each bearing component. A peer behind the target is left out. Other
+chasers do not block the line. The dropout probability and the latency of the profile apply
+as well.
+
+The measured vector $d$ runs from the peer $j$ to the chaser $i$. Both positions belong to
+the same event $q_0$, so
+
+$$
+p_i(q_0) = p_j(q_0) + d \in P_j(q_0) \oplus D,
+$$
+
+where $P_j$ is the box of the peer at that event and $D$ the box of the measurement. The box
+of the peer includes its own measurement of the same event if that has arrived. The filter
+then uses the sum like a position that the chaser measured itself: it bounds the velocity
+with earlier positions and carries the result to the present. The error of the peer is added
+in full, so the boxes stay valid although both chasers use the same measurement. With
+`peer_links` 0, the default, nothing changes.
+
+This needs a link between the chasers and a sensor that works between them in every
+direction. The model of both is a declaration, not a real device.
+
+### Checks at recorded times
 
 On the Envisat geometry all eight patches are on one face. From 3,000 random
 directions the target is visible from about half of them at 300 m and from

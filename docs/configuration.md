@@ -224,7 +224,9 @@ default. These also need an explanation:
   measurement while no chaser sees the target. When omitted, a chaser sees the target
   whenever it is within sensor range. `boresight` centres the field of view on the target
   (`target-center`, the default) or on the chaser's docking axis (`docking-axis`). See
-  [sensor visibility](nonlinear-navigation.md#sensor-visibility).
+  [sensor visibility](nonlinear-navigation.md#sensor-visibility). With `peer_links` in the
+  `sensor` option, a chaser that loses the target
+  [is located by its peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers).
 - `initial_orbit_conditioning`: whether the first satellite-navigation (GNSS)
   measurements narrow the eccentricity interval. `enabled` does this in every arm and
   `disabled` in none. The default `legacy` does it only in adaptive arms. The shipped

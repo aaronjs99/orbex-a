@@ -624,6 +624,23 @@ The visibility check was repeated along the flown path with other cameras. A hal
 along the docking axis with 18 deg. The central case
 [completed with such a camera](#the-same-mission-with-a-declared-camera) of 30 deg.
 
+The other remedy is a measurement between the chasers: a chaser that loses the target
+[is located by its peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers).
+Four trials on 2026-12-26 continued the saved state of update 841 of the failed mission, when
+the chasers had already lost the target. They used the arrival limits that were corrected on
+the same day.
+
+| Trial | Peers measured | Error of the range and of each bearing component | Largest contact speed bound (limit 10 mm/s) | Arrival by the deadline |
+|---|---|---|---|---|
+| No peers | 0 | | 24.1 mm/s | No |
+| Fine sensor | 2 | 1 mm and 0.001 | 3.5 mm/s | Yes |
+| Coarse sensor | 1 | 5 mm and 0.005 | 5.4 mm/s | Yes |
+| Coarser sensor | 1 | 10 mm and 0.01 | 6.4 mm/s | Yes |
+
+With the fine sensor the bound is close to that of the reference case, 3.4 mm/s. These are trials of
+the last 28 updates, not missions. `config/visibility-study.json` declares the complete
+mission; it has not been flown yet.
+
 ## Bounded results
 
 These are limits, and the paper should state them as findings.
