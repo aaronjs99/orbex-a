@@ -24,6 +24,7 @@ from orbexa.control.terminal.contact import (
     ContactReferenceKinematics,
     contact_goal_speed_bound,
 )
+from orbexa.control.tubes.sensed import restart_tube
 from orbexa.control.tubes.specification import ProspectiveContactConstraint
 from orbexa.estimation.adaptation.nonlinear import NonlinearMissionAdaptation
 from orbexa.estimation.navigation.allowance import NavigationAllowance
@@ -916,6 +917,23 @@ class NonlinearMissionRunner:
             solver_id=self.scenario.solver_id,
         )
 
+    def _restart_tubes(self):
+        """Take the tubes of the controller state from the current navigation boxes.
+
+        A carried tube covers the worst errors of all past holds. The boxes prove a much
+        smaller one. State change: ``phi`` and ``omega`` of each chaser whose box proves
+        a tube that is no larger on any axis. The nominal centers stay.
+        """
+        boxes = self.navigation.estimate().relative_state_box_by_agent
+        for key, box in boxes.items():
+            self.state.phi[key], self.state.omega[key] = restart_tube(
+                box,
+                self.state.centers[key],
+                self.state.phi[key],
+                self.state.omega[key],
+                self.config.tube.sliding_gains,
+            )
+
     def _terminal(self, estimate, phase):
         """Evaluate whole-tube terminal admission for the current estimate.
 
@@ -1214,6 +1232,7 @@ class NonlinearMissionRunner:
                     valid = False
                     break
             self.executor.stages.enter("RECORDING")
+            self._restart_tubes()
             self.recorder.record_execution(
                 self.state,
                 outcome,
