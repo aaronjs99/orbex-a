@@ -41,7 +41,7 @@ and the last node that the arrival still needs. With $n_w$ the declared
 
 $$k_E=\min\left(N-1,\ \max(k_D,\ n_w-c)\right).$$
 
-Every node from $k_D$ through $k_E$ has hard whole-tube terminal constraints. The
+Every node from $k_D$ through $k_E$ has whole-tube terminal constraints. The
 approach ends at $k_E$ if no endpoint is lost, so later nodes carry only the
 constraints on clearance, input and speed. In the usual case the deadline is
 anchored at $k_D=N-1$ and every later endpoint is admissible. Then $k_E=k_D$: one
@@ -87,12 +87,53 @@ made several updates before they start: the predicted goal error at the end of t
 horizon can exceed the position tolerance. A planning context with a contact forecast adds
 contact-speed and reach constraints at the same nodes.
 
-At constrained nodes after node zero, the GEKKO backend solves with tolerances
-multiplied by one minus `terminal_solve_reserve` ($10^{-6}$ by default). It then
-rechecks the returned arrays against the unreduced tolerances, allowing the
-solver's `residual_tolerance` ($10^{-8}$ by default) on the squared ratio. The
-reserve leaves room for finite-precision export and changes no returned state.
-This is numerical planning admission, not an enclosure of the motion.
+At constrained nodes after node zero, the solver uses tolerances multiplied by one
+minus `terminal_solve_reserve` ($10^{-6}$ by default). It then rechecks the returned
+arrays against the unreduced tolerances, allowing `residual_tolerance` ($10^{-8}$ by
+default) on the squared ratio. The reserve leaves room for finite-precision export and
+changes no returned state. This is a numerical check of the plan, not an enclosure of the
+motion.
+
+## A plan that cannot guarantee the arrival
+
+The terminal constraints ask for more than safety. They ask that the arrival holds for the
+worst case that the plan can foresee, with the tube at its full growth. When no plan can
+give this guarantee, the fleet can still arrive, because each update
+[restarts the tube](sensed-tube.md#the-tube-restarts-from-each-navigation-box) at the size
+that navigation proves. Until 2026-12-26 such a program had no solution. The fleet then
+flew its stored plan, which leads away from the target, and lost an arrival that was
+within its limits.
+
+One variable $\sigma\ge 0$ now relaxes all terminal limits of a program by the same
+fraction. With $r$ the solve reserve and $g_i$ the left side of limit $i$ divided by its
+right side, the program is
+
+$$
+\min\ J+\rho\,\sigma\qquad\text{subject to}\qquad g_i\le 1-r+\sigma .
+$$
+
+The cost of $\sigma$ is linear, so it is an exact penalty. If the limits can be met and
+$\rho$ exceeds the sum of their multipliers, then $\sigma=0$ and the plan is the one that
+the hard limits give. Otherwise the plan comes as close to the guarantee as the weight
+allows. All other constraints stay hard: clearance, spacing, inputs, speed and the tube
+equations. The arrival itself is still decided by the [observed sets](#entry-and-dwell),
+never by a plan.
+
+The solver option `terminal_shortfall_weight` is $\rho$, 100 by default. The saved programs
+of earlier runs were solved again on 2026-12-26 to choose it:
+
+| Saved programs with terminal limits | Hard limits | One shortfall, $\rho=100$ |
+| --- | --- | --- |
+| 110 of four runs with the usual errors | 110 solved | 110 solved, $\sigma<10^{-10}$, the same cost within $10^{-7}$ |
+| 96 of three trials with 8 to 18 times the errors | None solved. Median of 118 to 258 iterations in each trial | 89 solved. Median of 55 to 99 iterations |
+
+In nine of these programs the limits were then tightened to 0.1% above the smallest value
+that the program can reach. The multipliers stayed below 4.
+
+@@trials
+
+The record of each solve holds `terminal_shortfall`: the value of $\sigma$, its weight, and
+whether the plan met the unrelaxed limits.
 
 ## Entry and dwell
 

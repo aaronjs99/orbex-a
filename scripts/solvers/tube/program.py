@@ -62,12 +62,13 @@ class DynamicTubeProgram:
         Inputs:
             problem: MPCProblem with the dynamic_tube mapping in extra_params.
             config: Solver options (composite_geometry_mode, terminal_solve_reserve,
-                residual_tolerance, ... and those of the model).
+                terminal_shortfall_weight, residual_tolerance, ... and those of the
+                model).
             model_class: TubeModel subclass that states and solves the program.
         Outputs:
-            Raises ValueError for an invalid terminal policy, reserve or terminal
-            nodes, or contact evidence that does not match
-            the problem clock grid. The model is cleaned up if _build fails.
+            Raises ValueError for an invalid terminal policy, reserve, shortfall weight
+            or terminal nodes, or contact evidence that does not match the problem
+            clock grid. The model is cleaned up if _build fails.
         """
         self.problem = problem
         self.config = config
@@ -115,6 +116,12 @@ class DynamicTubeProgram:
         if not np.isfinite(reserve) or not 0 <= reserve < 1:
             raise ValueError("terminal_solve_reserve must be a finite real in [0,1)")
         self.terminal_solve_reserve = reserve if self.explicit_terminal_policy else 0.0
+        self.terminal_shortfall_weight = float(
+            config.get("terminal_shortfall_weight", 100.0)
+        )
+        if not 0 < self.terminal_shortfall_weight < np.inf:
+            raise ValueError("terminal_shortfall_weight must be positive and finite")
+        self.terminal_shortfall = None
         start, end = (
             problem.num_steps - 1 if self.spec.get(key) is None else self.spec[key]
             for key in ("terminal_start_index", "terminal_end_index")
@@ -993,10 +1000,18 @@ class DynamicTubeProgram:
             )
             if self.contact_terminal is not None:
                 xguess, phi_guess, omega_guess = contact_seeds
+            # An arrival that cannot be guaranteed must not refuse a safe plan. One
+            # shortfall relaxes every terminal limit by the same fraction of itself.
+            # Its linear cost is an exact penalty: the shortfall is zero whenever the
+            # limits can be met and the weight exceeds the sum of their multipliers.
+            shortfall = self.terminal_shortfall = self.model.variable(0.0, 0.0)
+            self.model.minimize(self.terminal_shortfall_weight * shortfall)
             for k in self.terminal_nodes:
                 # Fixed data at node zero must satisfy the outer admission set; every
                 # future node keeps the solve reserve for finite-precision export.
-                native_fraction = 1.0 - self.terminal_solve_reserve if k > 0 else 1.0
+                limit = shortfall + (
+                    1.0 - self.terminal_solve_reserve if k > 0 else 1.0
+                )
                 self.constraint_context = (
                     f"normalized_terminal_pose[{k}]"
                     if self.explicit_terminal_policy
@@ -1015,10 +1030,7 @@ class DynamicTubeProgram:
                         or not np.isfinite(float(tolerance))
                         or float(tolerance) <= 0
                     ):
-                        raise ValueError(
-                            f"Hard terminal constraints require positive {key}"
-                        )
-                    tolerance = float(tolerance) * native_fraction
+                        raise ValueError(f"Terminal constraints require positive {key}")
                     error = [
                         self.states[k][offset + i]
                         - float(p.reference_states[offset + i, k])
@@ -1028,7 +1040,7 @@ class DynamicTubeProgram:
                     # epigraphs. Squaring avoids the zero-norm derivative.
                     absolute_error = [self._abs(error[i]) for i in range(3)]
                     self._ge(
-                        1.0,
+                        limit**2,
                         sum(
                             ((absolute_error[i] + tube[i]) / float(tolerance)) ** 2
                             for i in range(3)
@@ -1092,7 +1104,7 @@ class DynamicTubeProgram:
                         exact(limits["max_relative_speed_m_s"]), upper=False
                     )
                     self._ge(
-                        native_fraction,
+                        limit,
                         (nu * (rv + rt) + angular * (rp + ro) + constant) / speed,
                     )
                     if reach_policy is not None:
@@ -1115,10 +1127,10 @@ class DynamicTubeProgram:
                             )
                         )
                         if allowance == 0:
-                            self._ge(0.0, position)
+                            self._ge(shortfall * pscale, position)
                         else:
                             self._ge(
-                                native_fraction,
+                                limit,
                                 position / _outward(allowance, upper=False),
                             )
 
@@ -1309,13 +1321,40 @@ class DynamicTubeProgram:
             "same-event contact, continuous safety, hardware and backup admission remain independent",
         }
 
+    def _terminal_shortfall_readback(self, terminal_info, contact_info, tolerance):
+        """Return whether the plan meets its terminal limits, and by how much it fails.
+
+        Inputs:
+            terminal_info, contact_info: Records of the two terminal readbacks, or None.
+            tolerance: Accepted normalized violation of a limit.
+        Outputs:
+            None without terminal constraints. Otherwise the shortfall as a fraction of
+            the limits, its weight in the objective, and ``limits_met`` from the
+            readbacks against the unrelaxed limits.
+        """
+        if self.terminal_shortfall is None:
+            return None
+        shortfall = self.model.value(self.terminal_shortfall)
+        return {
+            "fraction_of_limits": shortfall,
+            "objective_weight": self.terminal_shortfall_weight,
+            "limits_met": bool(
+                shortfall <= max(tolerance, self.terminal_solve_reserve)
+                and (
+                    terminal_info is None
+                    or terminal_info["maximum_normalized_violation"] <= tolerance
+                )
+                and (contact_info is None or contact_info["admissible"])
+            ),
+        }
+
     def _solve_once(self):
         """Solve the model once and verify the result against its recorded residuals.
 
         Reads back states, inputs and tube values, checks equality and inequality
-        residuals, geometry margins, terminal readbacks, tube bounds and the contact
-        terminal. Success needs finite values, a violation within residual_tolerance
-        (default 1e-8), a converged model and, if configured, an admissible contact.
+        residuals, geometry margins and tube bounds. Success needs finite values, a
+        violation within residual_tolerance (default 1e-8) and a converged model. The
+        terminal limits are rechecked and recorded, but a shortfall is no failure.
         Outputs:
             SolverResult; an exception during the solve gives success=False with the
             error in the message.
@@ -1414,10 +1453,6 @@ class DynamicTubeProgram:
                 geometry_info = self.composite_geometry.summary(geometry_margins)
                 violation = max(violation, -geometry_info["minimum_support_margin_m"])
             terminal_info = self._terminal_suffix_readback(states, tube)
-            if terminal_info is not None:
-                violation = max(
-                    violation, terminal_info["maximum_normalized_violation"]
-                )
             lower_alpha, upper_alpha = map(float, self.spec["alpha_bounds"])
             violation = max(
                 violation,
@@ -1456,14 +1491,9 @@ class DynamicTubeProgram:
                     [row["omega"] for row in self.nominal_reset_forcings]
                 )
             tolerance = float(self.config.get("residual_tolerance", 1e-8))
-            success = (
-                finite
-                and violation <= tolerance
-                and self.model.converged
-                and (
-                    self.contact_terminal is None
-                    or (contact_info is not None and contact_info["admissible"])
-                )
+            success = finite and violation <= tolerance and self.model.converged
+            shortfall_info = self._terminal_shortfall_readback(
+                terminal_info, contact_info, tolerance
             )
             return SolverResult(
                 success=success,
@@ -1493,6 +1523,11 @@ class DynamicTubeProgram:
                     "terminal_residual_scaling": "squared box error divided by squared physical tolerance",
                     "tube_seed_diagnostics": list(self.seed_diagnostics),
                     "constraint_sampling": "nonlinear geometry and state constraints at prediction nodes",
+                    **(
+                        {"terminal_shortfall": shortfall_info}
+                        if shortfall_info is not None
+                        else {}
+                    ),
                     **(
                         {"terminal_suffix": terminal_info}
                         if terminal_info is not None
