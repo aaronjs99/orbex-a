@@ -43,8 +43,9 @@ class CompositeDeploymentOptions:
     commanded reference-orbit frame. Without a release_direction_body the deployment
     takes the direction from the target's spin axis. A moving chaser passes standing
     ones with room for two fallback tubes of fallback_tube_radius_m where the routes
-    allow it. A fleet with a chaser further than rejoin_distance_m from its reference
-    gets a new reference that starts at its present state.
+    allow it. A fleet with a chaser further than return_distance_m from its reference
+    gets a new reference that starts at its present state. Further than
+    rejoin_distance_m, this one also has new routes.
     """
 
     release_direction_body: tuple[float, float, float] | None = None
@@ -57,6 +58,7 @@ class CompositeDeploymentOptions:
     route_buffer_m: float = 0.08
     reference_tube_radius_m: float = 0.025
     fallback_tube_radius_m: float = 0.11
+    return_distance_m: float = 0.04
     rejoin_distance_m: float = 0.1
     reference_speed_m_per_rad: float = 2000.0
     reference_acceleration_m_per_rad2: float = 50000.0
@@ -71,8 +73,8 @@ class CompositeDeploymentOptions:
         Scales a declared release direction to a unit vector, converts points to
         tuples and requires the listed lengths, durations, speeds and tolerances to be
         positive (the reference tube radius may be zero). Raises ValueError for a zero
-        release direction or attachment patch IDs that are empty, repeated or not
-        nonempty strings.
+        release direction, a return distance above the rejoin distance, or attachment
+        patch IDs that are empty, repeated or not nonempty strings.
         """
         if self.release_direction_body is not None:
             direction = _point(self.release_direction_body, "Release direction")
@@ -110,6 +112,7 @@ class CompositeDeploymentOptions:
             "minimum_segment_duration_rad",
             "staging_position_tolerance_m",
             "staging_velocity_tolerance_m_per_rad",
+            "return_distance_m",
             "rejoin_distance_m",
         ):
             object.__setattr__(self, name, _positive(getattr(self, name), name))
@@ -117,6 +120,8 @@ class CompositeDeploymentOptions:
             object.__setattr__(
                 self, name, _positive(getattr(self, name), name, zero=True)
             )
+        if self.return_distance_m > self.rejoin_distance_m:
+            raise ValueError("return_distance_m must not exceed rejoin_distance_m")
         if self.attachment_patch_ids is not None:
             ids = tuple(self.attachment_patch_ids)
             if (
@@ -302,11 +307,12 @@ class CompositePatchDeployment:
     def rejoin(self, anomaly, states):
         """Start a new reference at the present states of a displaced fleet.
 
-        Nothing changes while every chaser is within ``rejoin_distance_m`` of its
+        Nothing changes while every chaser is within ``return_distance_m`` of its
         reference. Otherwise the offsets of the fleet fade to zero (``FleetReturn``); during
-        the transfer their mean keeps the axes of the orbit frame. After the transfer,
-        chasers away from their staging points also get new routes from where they are,
-        one after the other; if the route search finds none, the old schedule stays.
+        the transfer their mean keeps the axes of the orbit frame. After the transfer, if
+        a chaser is further than ``rejoin_distance_m`` from its reference, chasers away
+        from their staging points also get new routes from where they are, one after the
+        other; if the route search finds none, the old schedule stays.
         Inputs: ``anomaly`` (rad) and ``states``, one 6-vector (m, m/rad) per chaser in
         the reference-orbit frame.
         Outputs: the record of the change, also kept in ``rejoins``, or None.
@@ -316,11 +322,12 @@ class CompositePatchDeployment:
             np.linalg.norm(state[:3] - self.kinematics(index, anomaly)[0][:3])
             for index, state in enumerate(states)
         )
-        if distance <= limit:
+        if distance <= self.options.return_distance_m:
             return None
         close, refusal = anomaly >= self.transfer_anomaly, None
+        reroute = close and distance > limit
         rotation, derivative, _ = self.rotation_kinematics(anomaly)
-        if close:
+        if reroute:
             points = states[:, :3] @ rotation
             goals = np.array([route.staging_point_body_m for route in self.routes])
             staged = np.linalg.norm(points - goals, axis=1) <= limit
@@ -348,7 +355,7 @@ class CompositePatchDeployment:
                 "anomaly": float(anomaly),
                 "largest_distance_m": float(distance),
                 "return_duration_rad": self.fleet_return.duration,
-                "rerouted": close and refusal is None,
+                "rerouted": reroute and refusal is None,
                 "route_refusal": refusal,
                 "staging_anomaly": self.staging_anomaly,
             }

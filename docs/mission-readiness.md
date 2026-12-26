@@ -214,9 +214,10 @@ mission:
   because only the plan uses its result.
 - With the delay, the bounds on the states grow a little. The mission and both docking parts
   still reached the contact position.
-- In this mode Python does not search its memory for unused cycles of objects during the
-  approach (`CollectionPause`). Such a search took up to half a second in the middle of a
-  hold. An update leaves fewer than 500 objects that only a search would free.
+- In this mode Python searches its memory for unused cycles of objects only between two
+  updates (`UpdateCollections`). Before, such a search took up to half a second in the
+  middle of a hold. The time between the updates does not count as feedback: the cycles
+  come from the integrators of the simulated motion, which a flight does not have.
 
 ### One computer on each spacecraft
 
@@ -254,9 +255,11 @@ shared part.
 - Four other missions ran on the computer. This process had a higher priority.
 - Two other trials flew the way to the last stations. In both, the plan that was started at
   update 786 was refused. After an earlier retreat, one chaser waited 9 cm away from its
-  reference, because the optimizer saves fuel. Two chasers were then too close for any
-  return path. The fleet flew its stored retreat from 1.15 m to about 2.3 m. The next plan
-  was accepted and the fleet came back.
+  reference. The controller closes such a distance only slowly, and a
+  [return](deployment.md#return-after-a-fallback) began only at 10 cm. Two chasers were
+  then too close for any return path. The fleet flew its stored retreat from 1.15 m to
+  about 2.3 m. The next plan was accepted and the fleet came back. Now a return begins at
+  4 cm. With it, the same 64 updates passed without a refusal.
 
 A complete mission of this fleet in this mode is not shown here.
 

@@ -93,8 +93,8 @@ nearby reference well, but it closes a remaining distance with a time constant o
 With a fixed schedule one interruption could therefore stop the approach.
 
 At the start of every update before docking, the mission compares the nominal position
-of each chaser with its reference. If one is further away than `rejoin_distance_m`
-(0.1 m by default), `CompositePatchDeployment.rejoin` starts a new reference at the
+of each chaser with its reference. If one is further away than `return_distance_m`
+(0.04 m by default), `CompositePatchDeployment.rejoin` starts a new reference at the
 present states:
 
 - During the carrier transfer, the schedule stays. The offset of each chaser in position
@@ -102,16 +102,19 @@ present states:
   mean offset keeps the axes of the orbit frame. The rest turns with the target, as the
   cluster does. In fixed axes the chasers would cut across the turning cluster: two
   chasers released 1.8 m apart would come within 1.56 m of each other.
-- After the transfer, chasers away from their staging points get new routes from where
-  they are, one after the other. The velocity that they still have fades to zero. If the
-  search finds no routes, the fleet returns to the old schedule instead.
+- After the transfer, a small offset fades to zero in the same way and turns with the
+  target. The schedule stays. If a chaser is further away than `rejoin_distance_m` (0.1 m
+  by default), chasers away from their staging points get new routes from where they are,
+  one after the other. The velocity that they still have fades to zero. If the search finds
+  no routes, the fleet returns to the old schedule instead.
 
 The speed and acceleration limits of the reference also limit the return, on top of the
 schedule. The record keeps every change under `deployment.rejoins`. Like the routes, the
 return is a proposal: every hold still needs its own admission.
 
 In the recorded approaches without a fallback, the largest distance from the reference
-was 0.024 m, so nothing changes there. Two development runs show the difference:
+was 0.024 m, so nothing changes there. Two development runs show the difference that new
+routes make:
 
 | Run | Before | With the return |
 |---|---|---|

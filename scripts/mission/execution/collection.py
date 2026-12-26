@@ -8,21 +8,32 @@ from __future__ import annotations
 import gc
 
 
-class CollectionPause:
-    """Let no garbage collection fall into the computation of a command.
+class UpdateCollections:
+    """Free the cycles of unused objects between updates and never within one.
 
-    Python examines its live objects from time to time to find cycles of objects that
-    nothing uses. With the state of a mission this takes up to half a second. Other
-    objects are freed at once without it. An update leaves only a few hundred objects in
-    such cycles, so they can stay in memory until the pause ends.
+    Python examines its live objects from time to time to find such cycles. With the
+    state of a mission this takes up to half a second and falls into the computation of
+    any command. While this object is open, no collection starts by itself. The cycles
+    come from the integrators of the simulated motion, about 9 MB per update, so a flight
+    does not have them. ``end_update`` frees them, and objects that stay are not examined
+    again: a cycle that becomes free after its own update keeps its memory until
+    ``close``.
     """
 
     def __init__(self):
-        """Start the pause."""
+        """Stop the automatic collections."""
         self._enabled = gc.isenabled()
         gc.disable()
+        self.end_update()
+
+    @staticmethod
+    def end_update():
+        """Free the unreachable new objects and exclude the others from now on."""
+        gc.collect()
+        gc.freeze()
 
     def close(self):
-        """End the pause; collections run again if they did before."""
+        """Return to the automatic collections of all objects."""
+        gc.unfreeze()
         if self._enabled:
             gc.enable()
