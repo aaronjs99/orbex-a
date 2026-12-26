@@ -383,27 +383,48 @@ def measurement_radius(box, point):
     )
 
 
+def observed_tube(box, center, lam):
+    """Return the smallest tube about `center` that contains a navigation box.
+
+    Outputs: three exact sliding radii (m/rad) and three exact position radii (m).
+    """
+    phi, omega = [], []
+    for i in range(3):
+        position = [bound - exact(center[i]) for bound in (box.lower[i], box.upper[i])]
+        sliding = [
+            bound - exact(center[i + 3]) + exact(lam[i]) * error
+            for bound, error in zip((box.lower[i + 3], box.upper[i + 3]), position)
+        ]
+        omega.append(max(map(abs, position)))
+        phi.append(max(map(abs, sliding)))
+    return phi, omega
+
+
 def check_tube_observation(box, center, phi, omega, lam):
     """Check a navigation box against the performance tube about `center`.
 
     Raises ValueError if, on any axis, the position deviation exceeds omega or the
     sliding deviation exceeds phi. Returns None otherwise.
     """
-    for i in range(3):
-        position = max(
-            abs(box.lower[i] - exact(center[i])), abs(box.upper[i] - exact(center[i]))
+    sliding, position = observed_tube(box, center, lam)
+    if any(p > exact(o) for p, o in zip(position, omega)) or any(
+        s > exact(f) for s, f in zip(sliding, phi)
+    ):
+        raise ValueError(
+            "Complete navigation enclosure lies outside the performance tube"
         )
-        lo = (
-            box.lower[i + 3]
-            - exact(center[i + 3])
-            + exact(lam[i]) * (box.lower[i] - exact(center[i]))
-        )
-        hi = (
-            box.upper[i + 3]
-            - exact(center[i + 3])
-            + exact(lam[i]) * (box.upper[i] - exact(center[i]))
-        )
-        if position > exact(omega[i]) or max(abs(lo), abs(hi)) > exact(phi[i]):
-            raise ValueError(
-                "Complete navigation enclosure lies outside the performance tube"
-            )
+
+
+def restart_tube(box, center, phi, omega, lam):
+    """Return the tube that the navigation box proves, or the carried tube.
+
+    The true state lies in both. The tube of the box replaces the carried one only if it
+    is no larger on any axis, so the complete box still lies in the result.
+    Outputs: sliding radii (m/rad) and position radii (m), rounded up.
+    """
+    observed = [
+        np.array([_upper(v) for v in r]) for r in observed_tube(box, center, lam)
+    ]
+    if np.all(observed[0] <= phi) and np.all(observed[1] <= omega):
+        return tuple(observed)
+    return phi, omega

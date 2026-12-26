@@ -78,7 +78,10 @@ belongs to both sets; unrelated corners of the navigation rectangle need not
 belong to the sliding tube. An authenticated, exact-clock tube witness carries
 the previous comparison bound and nominal endpoint transfer into the next hold.
 Sensing support, the new nonlinear residual region and input reserve are still
-checked. Initial or reset tubes require whole-navigation-box containment.
+checked. Initial or reset tubes require whole-navigation-box containment. At the end of
+each controller update the widths
+[restart from the navigation box](sensed-tube.md#the-tube-restarts-from-each-navigation-box)
+if the box proves smaller ones. The next hold then requires this containment too.
 The executor independently reevaluates the nonnegative forcing algebra with
 exact rationals and advances the scalar comparison with outward Arb arithmetic.
 Changed or missing witness identities cannot bypass the initial membership gate.
@@ -351,9 +354,10 @@ computer would recover.
 Let $\mathcal N_k$ be the current navigation enclosure,
 $\mathcal T_k$ the carried physical sliding tube and $\mathcal B_k$ the
 installed finite backup entry. Start with whole-set entry into $\mathcal B_0$.
-The first performance tube, and every reset after fallback, must contain the
-whole navigation box. Later performance holds may carry authenticated physical
-tube membership; fallback clears that witness. Admission requires
+The first performance tube, every reset after fallback and every restart at the end of a
+controller update must contain the whole navigation box. The other performance holds may
+carry authenticated physical tube membership; fallback clears that witness. Admission
+requires
 
 $$
 x_k\in\mathcal N_k\cap\mathcal T_k

@@ -120,6 +120,57 @@ hold it checks, among other conditions, that
 refuses the performance command, and the fallback plan commands the rest of the current
 controller update.
 
+### The tube restarts from each navigation box
+
+The comparison carries the worst errors of all past holds from plan to plan. Its widths
+settle near the values that the declared `N` forces, however well navigation does.
+Navigation proves a second set at the same time: the box $\mathcal N_k$ of the present
+state. Around the nominal center $z=(z_p,z_v)$ this box proves the widths
+
+$$
+\Omega^{\mathcal N}=\max_{x\in\mathcal N_k}|x_p-z_p|,\qquad
+\Phi^{\mathcal N}=\max_{x\in\mathcal N_k}|x_v-z_v+\Lambda(x_p-z_p)|.
+$$
+
+Each maximum is taken per axis. It lies at an end of the position interval and of the
+velocity interval, so it is exact. After each controller update the runner replaces
+$(\Phi,\Omega)$ of a chaser by $(\Phi^{\mathcal N},\Omega^{\mathcal N})$, rounded up, if
+neither is larger on any axis (`restart_tube` in `sensed.py`). The nominal center does not
+move, so the restart asks for no command.
+
+Two properties follow.
+
+- **The true state stays in the tube.** It lies in $\mathcal N_k$, and the new tube
+  contains all of $\mathcal N_k$. The first hold of the next plan therefore passes the
+  check of the whole box and needs no proof from an earlier hold.
+- **No plan is lost.** $\Phi'=-\alpha\Phi+F$ and $\Omega'=-\Lambda\Omega+\Phi$ have
+  nonnegative couplings, and `F` and the input reserve do not decrease with $\Phi$ and
+  $\Omega$. With the same nominal path and bandwidth, smaller starting widths give
+  smaller widths, a smaller reserve and larger distances at every later time. A path that
+  meets the constraints from the carried widths also meets them from the restarted ones.
+
+The restart does not lower the declared `N`. The tube grows again within a plan, and over
+a long horizon it tends to the same widths as before. The gain is in the first updates of
+each plan and in the arrival check, which uses the widths of the present moment.
+
+Two trials on 2026-12-26 continued a saved state of a held-out mission for its last 32
+updates. The saved state is that of update 837 of the case `heldout-c`, flown with the
+adaptive arm and a dynamic bandwidth. The table gives the largest value of the eight
+chasers at the end of the last update.
+
+| | Usual errors, as recorded | Usual errors, restart | Four times the errors, restart |
+| --- | --- | --- | --- |
+| Position width $\Omega$, mm | 9.4 | 0.8 | 2.8 |
+| Sliding width $\Phi$, m/rad | 1.41 | 0.27 | 0.71 |
+| Position bound at arrival, of 40 mm | 33.0 | 19.7 | 22.0 |
+| Velocity bound at arrival, of 9 m/rad | 5.8 | 1.5 | 2.4 |
+| Contact speed bound, of 10 mm/s | 8.2 | 3.0 | 4.1 |
+| Reserve in the reach of the mechanism, mm | 6.7 | 22.0 | 19.7 |
+
+The last column was flown with frozen parameters and a fixed bandwidth. Without the
+restart the same trial missed its arrival deadline. No complete mission has flown with the
+restart yet.
+
 These expressions prove a conditional result: the tube contains the error if the
 declared bounds hold. Actual navigation coverage, nonlinear residual bounds, swept
 geometry, fallback entry and finite contact are separate admission requirements.
