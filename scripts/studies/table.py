@@ -48,8 +48,19 @@ class RunTable:
         }
         if metrics is None:
             return column
+        return column | {
+            label: "-" if value is None else f"{value:{form}}{unit}"
+            for label, (value, form, unit) in cls.numbers(metrics).items()
+        }
+
+    @classmethod
+    def numbers(cls, metrics) -> dict:
+        """Return the value or None, the format and the unit of a run by label.
+
+        Inputs: ``metrics`` is the parsed ``study-metrics.json`` of the run.
+        """
         flight = metrics.get("attached_flight") or {}
-        numbers = (
+        return (
             cls._approach(metrics)
             | cls._detumbling(flight.get("detumbling") or {})
             | cls._disposal(flight.get("disposal") or {})
@@ -61,10 +72,6 @@ class RunTable:
                 )
             }
         )
-        return column | {
-            label: "-" if value is None else f"{value:{form}}{unit}"
-            for label, (value, form, unit) in numbers.items()
-        }
 
     @staticmethod
     def _approach(metrics):

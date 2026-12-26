@@ -4,7 +4,10 @@
 the attached assembly were recorded, its lifecycle plots and replay data; with
 ``--animate`` also the lifecycle GIF and MP4.
 ``orbexa-figures comparison NAME ARM...`` renders a matched comparison of study
-arms. Outputs default to ``results/missions/...`` and ``results/comparisons/NAME``.
+arms.
+``orbexa-figures cases NAME RUN...`` puts the main numbers of several runs beside their
+limits, for example the cases of a sweep.
+Outputs default to ``results/missions/...`` and ``results/comparisons/NAME``.
 
 Copyright: Aaron John Sabu
 """
@@ -43,9 +46,13 @@ class FiguresCommand:
         comparison = commands.add_parser(
             "comparison", help="Render a matched comparison of study arms"
         )
-        comparison.add_argument("name", help="Folder name under results/comparisons/")
-        comparison.add_argument("arms", type=Path, nargs="+")
-        comparison.add_argument("--output-dir", type=Path)
+        cases = commands.add_parser(
+            "cases", help="Put the main numbers of several runs beside their limits"
+        )
+        for command in (comparison, cases):
+            command.add_argument("name", help="Folder name under results/comparisons/")
+            command.add_argument("runs", type=Path, nargs="+")
+            command.add_argument("--output-dir", type=Path)
         args = parser.parse_args(argv)
         layout = ProjectLayout.current()
         try:
@@ -58,7 +65,7 @@ class FiguresCommand:
                 output = (
                     args.output_dir or layout.results_root / "comparisons" / args.name
                 )
-                summary = self.comparison(args.arms, output)
+                summary = getattr(self, args.command)(args.runs, output)
         except (OSError, ValueError, KeyError) as error:
             parser.error(str(error))
         print(json.dumps(summary, indent=2, allow_nan=False))
@@ -102,6 +109,19 @@ class FiguresCommand:
 
         report = MatchedNonlinearComparison(arms, output)
         written = [str(path) for path, _label in report.render()]
+        return {"output_dir": str(output), "artifacts": written}
+
+    @staticmethod
+    def cases(runs, output: Path) -> dict:
+        """Render the main numbers of the given run directories beside their limits.
+
+        Outputs: a summary with the output folder and written artifacts.
+        """
+        from orbexa.figures.data.cases import CaseFigure
+        from orbexa.studies.catalog import RunRecord
+
+        figure = CaseFigure([RunRecord(run) for run in runs], output)
+        written = [str(path) for path, _label in figure.render()]
         return {"output_dir": str(output), "artifacts": written}
 
 

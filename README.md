@@ -143,8 +143,9 @@ orbexa-results table <run> <another run>
 python serve.py
 ```
 
-`orbexa-figures` renders a run's plots, and a matched comparison of arms with its
-`comparison` subcommand, into `results/`. `orbexa-identifiability` writes the drag
+`orbexa-figures` renders a run's plots into `results/`. Its `comparison` subcommand draws
+a matched comparison of study arms, and `cases` puts the main numbers of several runs
+beside their limits. `orbexa-identifiability` writes the drag
 distinguishability bound for a study to `results/identifiability/`, with the
 method in [drag identifiability](docs/drag-identifiability.md). `orbexa-results list`
 indexes every run below `data/` in `results/index.jsonl`. `show` prints one run with its

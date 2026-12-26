@@ -320,10 +320,8 @@ class BoundedNavigationFilter:
         if packet.acquired_q != (event, event) or peer not in self.boxes:
             return None
         state = self.boxes[peer] if event == self.q else self._retained(peer, event)
-        for fix in reversed(self.position_observations[peer]):
-            if state is None or fix.event < event:
-                break
-            if fix.event == event:
+        for fix in self.position_observations[peer]:
+            if state is not None and fix.event == event:
                 state = self._constrain(state, fix.position)
         return None if state is None else IntervalBox(state.lower[:3], state.upper[:3])
 
