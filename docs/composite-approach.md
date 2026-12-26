@@ -39,9 +39,19 @@ The right side contains the support of the complete component and the complete
 chaser position box. Geometry uncertainty is included once. Using a unit world
 normal also preserves the finite-body distance meaning when a supplied
 rotation matrix has a small permitted numerical departure from orthogonality.
-The component is treated as its declared affine image. A rotation-operator
-error reserve uses the maximum norm of its nominal body-frame vertices plus
-`u`; translation uncertainty is added separately.
+The component is treated as its declared affine image. A rotation error with the
+operator norm $\gamma_k$ at node $k$ moves a vertex by at most $\gamma_k$ times its distance
+from the center of mass. The reserve for it is therefore $\gamma_k$ times the maximum norm
+of the nominal body-frame vertices of the component plus `u`. Translation uncertainty is
+added separately.
+
+The mission takes $\gamma_k$ from the proved attitude flow of the target. Each component and
+each node has its own reserve. The solar array of Envisat reaches 20.5 m from the center of
+mass and the reflector of its Ka-band antenna 5.6 m. With an error of 0.0064 rad at the
+first node and 0.0133 rad at the last one, the reserve of the reflector is 4 to 7 cm. Until
+2026-12-26 every component had the reserve of the farthest vertex and the last node, 27 cm.
+A chaser whose docking point lies beside the reflector then had no plan with room to its
+neighbor.
 
 Each component gets its own normal. This represents exclusion of every member
 of the union and remains a nonconvex nonlinear GEKKO/IPOPT problem. Each
