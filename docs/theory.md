@@ -347,7 +347,9 @@ hold; [the sensed tube](sensed-tube.md) derives that reset forcing. The defect d
 not measure the distance to the optimizer's next node. Its position and velocity
 components have different units, so its Euclidean norm is only a diagnostic. After a
 fallback hold the center restarts at the midpoint of the navigation box, with tube
-widths taken from that box.
+widths taken from that box. After every controller update the widths restart from the
+box as well, while the center stays; see
+[the tube restart](sensed-tube.md#the-tube-restarts-from-each-navigation-box).
 
 The held-input comparison in section 5 is a continuous ODE inclusion result.
 Finite RK4 steps and host floating-point arithmetic introduce additional gaps.

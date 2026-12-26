@@ -314,14 +314,15 @@ the others.
 - The plans came from the saved mission. Planning is still one computation for the whole
   fleet. The messages arrived in the order of the mission.
 
-**Without any message.** In a second replay each chaser got nothing from the others: no bounds
-on the target's orbit and no measurement of the target's pose. The commands of all 13,312
-holds differed from those of the mission by at most `1.3e-10 m/s^2`, less than four parts in
-a hundred million of the largest command. The bounds on its own state were less than one part in a million wider. The position
-bounds on the target were 4 to 8 times wider, up to 0.7 m, but they enter the relative motion
-only through small differences of gravity. While the fleet flies a stored plan, a lost link
-between the spacecraft therefore does not matter. A new plan does need the link. After 17 s
-without a measurement of the pose, its error bound had grown from 1.1 mrad to 9 mrad.
+**Without any message.** In a second replay each chaser got nothing from the others: no
+bounds on the target's orbit and no measurement of the target's pose. The commands of all
+13,312 holds differed from those of the mission by at most `1.3e-10 m/s^2`, less than four
+parts in a hundred million of the largest command. The bounds on its own state were less
+than one part in a million wider. The position bounds on the target were 4 to 8 times wider,
+up to 0.7 m, but they enter the relative motion only through small differences of gravity.
+While the fleet flies a stored plan, a lost link between the spacecraft therefore does not
+matter. A new plan does need the link. After 17 s without a measurement of the pose, its
+error bound had grown from 1.1 mrad to 9 mrad.
 
 This replay kept the motion of the mission and computed the commands beside it. It covers 16
 and 18 updates. A longer time without messages was not computed.
