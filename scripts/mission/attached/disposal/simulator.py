@@ -101,18 +101,21 @@ class ThrustPointingPolicy:
         """Return a copy of the policy with the given body thrust axis, renormalized."""
         return replace(self, thrust_axis_body=tuple(axis))
 
-    def command(self, assembly, state):
+    def command(self, assembly, state, *, max_slew_rate_rad_s=None):
         """Return the body torque and pointing errors for tracking a retrograde burn.
 
         Builds the desired attitude from the inertial position and velocity (thrust axis
         opposite the transverse velocity, orbit normal for the third axis) and computes
         the torque from attitude and rate error, a gyroscopic term and a feedforward
-        term, minus the gravity-gradient torque when compensation is enabled.
+        term, minus the gravity-gradient torque when compensation is enabled. A slew
+        rate limit caps the attitude term at the rate term of that rate, so a long turn
+        stops to accelerate there.
 
         Inputs:
             assembly: attached assembly for mass properties and gravity-gradient torque.
             state: assembly state; quaternion body-to-ECI, body rate (rad/s), ECI
                 position (m) and velocity (m/s).
+            max_slew_rate_rad_s: largest rate of a turn, rad/s; None sets no limit.
 
         Outputs:
             Tuple of the body-frame torque (N m), the angle (rad) between the thrust
@@ -146,8 +149,12 @@ class ThrustPointingPolicy:
         feedforward = inertia @ (
             current.T @ (-2 * np.dot(r, v) / np.dot(r, r) * desired_omega_eci)
         )
+        turn = self.attitude_gain_nm * error
+        if max_slew_rate_rad_s is not None:
+            limit = self.rate_gain_nm_s * max_slew_rate_rad_s
+            turn *= limit / max(limit, np.linalg.norm(turn))
         torque = (
-            self.attitude_gain_nm * error
+            turn
             - self.rate_gain_nm_s * (omega - desired_omega_body)
             + np.cross(omega, inertia @ omega)
             + feedforward
@@ -169,6 +176,7 @@ class DeorbitOptions:
 
     Altitudes are in m, durations in s, angles in rad, rates in rad/s and burn_force_n
     in N (None selects the planned force). max_coast_orbits is in orbital periods.
+    max_slew_rate_rad_s limits the turn to the burn attitude (None sets no limit).
     The burn aims perigee_margin_m below the target perigee altitude, because its cutoff
     uses an estimated state.
     """
@@ -186,6 +194,7 @@ class DeorbitOptions:
     pointing_rate_tolerance_rad_s: float = 0.0005
     max_initial_rate_rad_s: float = 0.00005
     max_body_rate_rad_s: float = 0.1
+    max_slew_rate_rad_s: float | None = None
     burn_force_n: float | None = None
     coast_rtol: float = 1e-10
     burn_window_half_angle_rad: float | None = None
@@ -867,7 +876,9 @@ class DeorbitSimulator:
                 observations.append(measurement)
             try:
                 torque, pointing, tracking_rate = pointing_policy.command(
-                    assembly, feedback_state
+                    assembly,
+                    feedback_state,
+                    max_slew_rate_rad_s=options.max_slew_rate_rad_s,
                 )
                 window_request = burn_window.evaluate(
                     feedback_state.position_eci_m,
