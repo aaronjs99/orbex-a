@@ -17,6 +17,9 @@ The second result: after capture, drag can be identified. On the last two coasts
 recorded disposal every admissible satellite navigation record is proved to exclude more
 than half of the drag prior.
 
+The third result: exact knowledge of the drag would change the tubes of the approach by less
+than 0.01%. The air would have to be about 1,900 times denser before it mattered there.
+
 ## Question
 
 The membership estimators keep a set of drag candidates and remove a candidate
@@ -152,6 +155,36 @@ in between changes the mean. Both lie inside their ranges. The records are the r
 simulated states with synthetic uniform noise. The mission did not use this estimate while
 it flew.
 
+## What exact knowledge of the drag could change
+
+A tube grows with the bound on everything that pushes a chaser off its plan. Exact
+knowledge of the drag removes at most the drag uncertainty from this bound. The ratio of
+the two therefore limits what any drag estimator, however good, could change in the tubes.
+`DragRelevance` (`studies/relevance.py`) reads the bound from the plans of a recorded
+approach.
+
+For one arm of the held-out case `heldout-c`, over all plans, chasers and components:
+
+| Quantity | Value |
+|---|---|
+| Whole-prior drag acceleration gap | `1.60e-7 m/s^2` |
+| Bound that drives the tubes, median | `2.75e-3 m/s^2` |
+| Bound that drives the tubes, smallest | `1.81e-3 m/s^2` |
+| Share of the drag, median | 0.006% |
+| Share of the drag, largest | 0.009% |
+| Density factor at which the drag gap exceeds the thruster bias | 1.35 |
+| Density factor at which the drag is 10% of the median bound | 1,900 |
+
+The study declares `2.8e-14 kg/m^3` at 800 km. In the U.S. Standard Atmosphere 1976 the
+first factor is reached at an altitude of about 690 km and the second at about 260 km.
+Between them lies a wide range of orbits where the declared thruster bias is too small to
+hide all of the drag, but where knowing the drag would hardly change the tubes.
+Measurement errors and thruster errors drive the tubes there. Drag matters more where a
+spacecraft coasts for a long time without thrust, as the captured assembly does.
+
+The factors assume that all other error bounds stay the same. A mission with much weaker
+thrust or much better sensors has a smaller bound, and its factor must be computed again.
+
 ## Reading the output
 
 `prior_indistinguishable_horizon_s` is a duration up to which the proof holds
@@ -240,6 +273,7 @@ orbexa-identifiability --config config/envisat.yaml --study config/nonlinear-stu
 
 The command prints the record. By default it also writes the record to
 `results/identifiability/<study_id>/drag-distinguishability.json`; `--mission-record` with
-the path of a saved `lifecycle_data.json` adds `coast-identification.json`; `--output-dir`
-selects another folder. `--ranges-m` and `--durations-s` replace the default closest
+the path of a saved `lifecycle_data.json` adds `coast-identification.json`;
+`--approach-record` with the path of a saved `mission_data.json` adds
+`drag-relevance.json`; `--output-dir` selects another folder. `--ranges-m` and `--durations-s` replace the default closest
 ranges (300, 30, 3 and 0.3 m) and arc durations (30, 60, 120, 600 and 6000 s).

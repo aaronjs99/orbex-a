@@ -126,6 +126,7 @@ function renderFigures(container, figures = []) {
       'nonlinear_tubes_bandwidth.png': 'Tubes & bandwidth',
       'nonlinear_physical_set_widths.png': 'Parameter bounds',
       'nonlinear_execution_timeline.png': 'Control & timing',
+      'nonlinear_command_timing.png': 'Command timing',
     })[figure.href.split('/').at(-1)] || figure.title || 'Figure';
     const link = document.createElement('a'), image = document.createElement('img'), caption = document.createElement('span');
     link.href = figure.href; link.setAttribute('aria-haspopup', 'dialog');

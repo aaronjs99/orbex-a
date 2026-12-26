@@ -9,6 +9,8 @@ difference. ``--spacecraft`` adds the captured assembly coasting on satellite
 navigation alone. ``--mission-record`` reads the
 saved lifecycle of a mission, certifies the drag identification on each orbit arc
 between its disposal burns and writes ``coast-identification.json`` as well.
+``--approach-record`` reads the saved approach of a mission, compares the drag uncertainty
+with the bound that drives its tubes and writes ``drag-relevance.json`` as well.
 The output defaults to ``results/identifiability/<study_id>/``.
 
 Copyright: Aaron John Sabu
@@ -68,6 +70,11 @@ class IdentifiabilityCommand:
             help="Saved lifecycle_data.json whose coasts are certified; needs --spacecraft",
         )
         parser.add_argument(
+            "--approach-record",
+            type=Path,
+            help="Saved mission_data.json whose tubes are compared with the drag uncertainty",
+        )
+        parser.add_argument(
             "--disturbance-m-s2",
             type=float,
             default=1e-8,
@@ -104,6 +111,10 @@ class IdentifiabilityCommand:
                 )
                 text = json.dumps(coasts, indent=2, allow_nan=False)
                 (output / "coast-identification.json").write_text(text + "\n")
+            if args.approach_record is not None:
+                relevance = self.relevance(record, args.approach_record)
+                text = json.dumps(relevance, indent=2, allow_nan=False)
+                (output / "drag-relevance.json").write_text(text + "\n")
         except (OSError, ValueError, TypeError, KeyError) as error:
             parser.error(str(error))
         print(text)
@@ -161,6 +172,29 @@ class IdentifiabilityCommand:
             "study_sha256": file_digest(study_path),
             "mission_sha256": file_digest(mission_path),
         } | identification(mission["deorbit"])
+
+    @staticmethod
+    def relevance(record, approach_path):
+        """Return the drag relevance record of one saved approach.
+
+        Inputs: the bound record of its study and the path of ``mission_data.json``. The
+        arc with the largest drag gap counts.
+        """
+        from orbexa.studies.relevance import DragRelevance
+
+        approach = json.loads(Path(approach_path).read_text())["result"]
+        compare = DragRelevance(
+            max(arc["prior_acceleration_gap_m_s2"] for arc in record["arcs"]),
+            record["actuator_nuisance"]["bias_m_s2"],
+            record["slowest_anomaly_rate_rad_s"],
+        )
+        return {
+            "schema": "orbexa.drag_relevance.v1",
+            "study_id": record["study_id"],
+            "config_sha256": record["config_sha256"],
+            "study_sha256": record["study_sha256"],
+            "approach_sha256": file_digest(approach_path),
+        } | compare(approach)
 
     @staticmethod
     def record(
@@ -304,6 +338,7 @@ class IdentifiabilityCommand:
                 "both spacecraft keep their osculating perigee, apogee and axis "
                 "inside the declared arc bounds."
             ),
+            "slowest_anomaly_rate_rad_s": slowest,
             "actuator_nuisance": asdict(actuation),
             "arcs": arcs,
             "assembly_coast": assembly,

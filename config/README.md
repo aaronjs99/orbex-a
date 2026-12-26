@@ -72,8 +72,8 @@ first two held-out cases; the other results are not recorded yet.
 `bandwidth-study.json` repeats the first held-out case with a wider bandwidth range and
 states the result that was predicted before the run. `ahead-study.json` flies the central
 case with [plans computed ahead of the motion](../docs/fleet-fallback.md#planning-ahead-of-the-motion)
-and a slower deployment. `observer-ahead-study.json` does the same with the small satellite,
-which takes much less computing.
+and a slower deployment. `observer-ahead-study.json` and `stage-ahead-study.json` do the
+same with the small satellite and the upper stage, which take less computing.
 
 ## File Structure
 
@@ -84,6 +84,7 @@ which takes much less computing.
 | `observer-study.json` | The study profile for that satellite. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `observer-ahead-study.json` | The central case of that satellite with plans that start 12 updates after their observations. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `stage.yaml` | The orbit and controller settings for a synthetic upper stage with three chasers. | `models/configuration` loads it | `run.py` with `--config` |
+| `stage-ahead-study.json` | The central case of that upper stage with plans that start 12 updates after their observations. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `stage-study.json` | The study profile for that upper stage. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `heldout-study.json` | Three held-out cases for the comparison of the four arms. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
 | `robustness-study.json` | One reference case and eight cases with one change each. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
