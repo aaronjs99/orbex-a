@@ -34,7 +34,7 @@ from orbexa.mission.ahead import AheadPlanner
 from orbexa.mission.approach.physical.flight import BusAttitudeFlight
 from orbexa.mission.approach.planning import PlanningStep
 from orbexa.mission.approach.state import CoupledMissionState
-from orbexa.mission.execution.collection import CollectionPause
+from orbexa.mission.execution.collection import UpdateCollections
 from orbexa.mission.execution.coordinator import (
     AffineActuatorRealization,
     CommandDependentActuationPrior,
@@ -1106,7 +1106,7 @@ class NonlinearMissionRunner:
         phase, previous, messages = loop.phase, loop.previous, loop.messages
         completed, valid = loop.completed, loop.valid
         wall_start = time.perf_counter() - loop.wall_s
-        pause = CollectionPause() if self.ahead is not None else None
+        collections = UpdateCollections() if self.ahead is not None else None
         for update in range(loop.next_update, maximum):
             if completed or not valid:
                 break
@@ -1304,6 +1304,8 @@ class NonlinearMissionRunner:
             # not discard useful optimizer initialization.
             previous = planning.plans if planning.success else {}
             self.executor.stages.enter("CHECKPOINT")
+            if collections is not None:
+                collections.end_update()
             self.recorder.emit_progress("committed")
             if self.checkpoint_sink is not None:
                 self.checkpoint_sink(update, self, outcome)
@@ -1319,8 +1321,8 @@ class NonlinearMissionRunner:
             )
             if self.snapshot_sink is not None:
                 self.snapshot_sink(self)
-        if pause is not None:
-            pause.close()
+        if collections is not None:
+            collections.close()
         if not completed:
             messages.append(
                 "nonlinear_approach_not_complete_within_declared_update_budget"
