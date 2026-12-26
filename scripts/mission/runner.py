@@ -932,13 +932,14 @@ class NonlinearMissionRunner:
         """
         boxes = self.navigation.estimate().relative_state_box_by_agent
         for key, box in boxes.items():
-            self.state.phi[key], self.state.omega[key] = restart_tube(
-                box,
-                self.state.centers[key],
-                self.state.phi[key],
-                self.state.omega[key],
-                self.config.tube.sliding_gains,
-            )
+            with self.executor.stages.own(key):
+                self.state.phi[key], self.state.omega[key] = restart_tube(
+                    box,
+                    self.state.centers[key],
+                    self.state.phi[key],
+                    self.state.omega[key],
+                    self.config.tube.sliding_gains,
+                )
 
     def _terminal(self, estimate, phase):
         """Evaluate whole-tube terminal admission for the current estimate.
@@ -1237,8 +1238,9 @@ class NonlinearMissionRunner:
                     )
                     valid = False
                     break
-            self.executor.stages.enter("RECORDING")
+            self.executor.stages.enter("CONTROLLER_STATE_UPDATE")
             self._restart_tubes()
+            self.executor.stages.enter("RECORDING")
             self.recorder.record_execution(
                 self.state,
                 outcome,
