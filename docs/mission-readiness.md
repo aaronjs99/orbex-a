@@ -87,9 +87,10 @@ recorded states ([certificate](drag-identifiability.md#certificate-that-drag-is-
 
 An online deadline must cover the complete command cycle: current observations, source
 checks, feedback, admission, dispatch and resource commitment. The package holds no executor
-with such a deadline.
+with such a deadline. It can charge the time of planning to the flight
+([below](#plans-that-start-after-their-computing-time)), but not the time of a hold.
 
-The offline mission runner has no such deadline. For every update it records the wall
+By default the offline mission runner has no deadline. For every update it records the wall
 time of planning, of the execution and of the full update. Both parts contain proofs:
 planning proves its forecasts and fallback plans, and the execution proves the motion
 of the holds. The execution time also includes the numerical motion, the synthetic
@@ -133,13 +134,15 @@ gives the largest distance of a chaser to its goal.
 
 This is the favorable case, because each plan used the state of its own update as if it
 had been computed in no time. A real delay would also need the plan to be made for a later
-state. So at the measured speed the fallback plan keeps the fleet safe, but the approach
-needs a plan more often than every 3.8 s, or a fallback that holds its position near the
-target. The package has no mode that lets the motion continue during the real computing
-delay. The study option `planning_period_updates` flies a new mission with rare plans.
+state. So a stored plan that only retreats keeps the fleet safe but loses the approach. The
+study option `planning_period_updates` flies a new mission with rare plans.
 
 In one of the three planned updates of the 12.5 s case from 69.6 m, the fleet flew the
 stored plan for at least a part of the update.
+
+### Plans that start after their computing time
+
+@@AHEAD@@
 
 ## Comparisons and generalization
 

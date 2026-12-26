@@ -287,8 +287,9 @@ a time:
    estimate. The motion of the target until then is proved.
 2. **Plan and proof.** The optimizer plans from the centers of these boxes. The planner
    then proves a new fallback plan that starts there, follows the optimized path and ends
-   in a retreat. The fuel left for it is the current fuel minus the proved need of the
-   stored plan until the start.
+   in a retreat. The retreat may leave the path only n updates after the start or later,
+   so the next plan can take over before it begins. The fuel left for the new plan is the
+   current fuel minus the proved need of the stored plan until the start.
 3. **Exchange.** When the fleet reaches the start,
    `FleetAdmissionRuntime.exchange` changes to the new plan if every check passes: the
    job was ready in time, the real observations lie in the entry region of the new plan,
@@ -297,12 +298,22 @@ a time:
 
 The forecast is not a proof about the later state. Safety does not need one: the stored
 plan is proved to its own end, and the check with the real observations decides whether
-the new plan may start. A late or refused plan costs progress only.
+the new plan may start. A late or refused plan costs progress only. A refused job frees
+the planner after the updates that it took, and the next update starts a new job. A late
+job blocks the planner until its start.
 
 All holds of this mode fly a stored plan. No performance hold is proposed. The optimized
 path is part of each stored plan, so the fleet still follows the optimizer as long as
-the next plan arrives before the path ends. The path covers one update less than the
-horizon, so the horizon must be longer than n.
+the next plan arrives before the retreat begins. The path covers one update less than the
+horizon, so the horizon must be longer than n. The updates beyond n are the time that is
+left for a second job after a refusal.
+
+The laws of the stored plan track a smaller acceleration than a performance hold: 27,000
+to 57,000 m/rad² per axis on the Envisat near its patches. The default deployment
+reference allows 50,000 m/rad² for a scheduled move and as much again for the return
+after a retreat. A mission in this mode therefore needs a slower deployment, set by
+`reference_acceleration_m_per_rad2` in the `deployment` section of the study
+([configuration](configuration.md)).
 
 The simulation computes the job while the simulated clock stands still, and compares the
 measured wall time with the proved lower bound of the flight time until the start. A
@@ -357,12 +368,13 @@ A route has up to three parts: the planned path, a retreat and a final hold at a
 point (`mission/safety/{path,routes}.py`).
 
 1. **Planned path.** A plan prepared for the end of a performance hold first follows the
-   states that the optimizer has just planned. One exact quintic per chaser joins the
-   proved endpoint to a planned node with continuous position, velocity and
-   acceleration. The planner tries the last planned node, then the middle one, and then a
-   retreat that starts at once. Ordinary flight stays inside the tube of such a route, so
-   one proof serves several updates. A plan prepared from a navigation estimate has no
-   planned path and retreats at once.
+   states that the optimizer has just planned. Exact quintics of at most three planning
+   steps join the proved endpoint to a planned node with continuous position, velocity
+   and acceleration. The planner tries the last planned node, then the middle one, and
+   then a retreat that starts at once. Ordinary flight stays inside the tube of such a
+   route, so one proof serves several updates. A plan prepared from a navigation estimate
+   has no planned path and retreats at once. A plan that starts
+   [after its observations](#planning-ahead-of-the-motion) has later departure nodes.
 2. **Retreat.** The near and the far family differ here.
 3. **Final hold.** It lasts 96 base holds near the target and 320 far from it.
 

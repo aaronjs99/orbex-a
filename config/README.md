@@ -70,7 +70,9 @@ thing: spin, drag, sensor noise, lost measurements, the camera's view or thruste
 Both files state how their cases were chosen. The [claims](../docs/claims.md) record the
 first held-out case; the other results are not recorded yet.
 `bandwidth-study.json` repeats the first held-out case with a wider bandwidth range and
-states the result that was predicted before the run.
+states the result that was predicted before the run. `ahead-study.json` flies the central
+case with [plans computed ahead of the motion](../docs/fleet-fallback.md#planning-ahead-of-the-motion)
+and a slower deployment.
 
 ## File Structure
 
@@ -84,6 +86,7 @@ states the result that was predicted before the run.
 | `heldout-study.json` | Three held-out cases for the comparison of the four arms. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
 | `robustness-study.json` | One reference case and eight cases with one change each. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
 | `bandwidth-study.json` | One development case with a bandwidth of up to 5000/rad. | `studies/request.py` validates it for a run | `run.py` with `--study` |
+| `ahead-study.json` | The central case with plans that start 12 updates after their observations. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `nonlinear-study.json` | The prospective study profile: explicit options and the independently selected truth and noise cases. | `studies/request.py` validates it for a run | `run.py`, `orbexa-run-nonlinear`, `orbexa-identifiability` |
 | `spacecraft/` | The complete target geometry JSON files: components, attachment patches, mass and inertia. | `models/geometry` | `run.py`, `serve.py`, `mission/lifecycle/configuration` |
 
