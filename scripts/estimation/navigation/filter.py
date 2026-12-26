@@ -77,9 +77,8 @@ class PositionFix(NamedTuple):
 
 
 class PeerLink(NamedTuple):
-    """Measured vector from a peer to the chaser that saw it, at one event (m)."""
+    """Measured vector from a peer to the chaser that saw it (m)."""
 
-    event: object
     observer: str
     peer: str
     baseline: IntervalBox
@@ -199,7 +198,7 @@ class BoundedNavigationFilter:
         self.position_observations = {
             key: deque(maxlen=int(history_length)) for key in self.boxes
         }
-        self.peer_links = deque()
+        self.peer_links = {}
         self.packet_ids, self.sensor_ids = PacketLog(), set()
         self.packet_history_id = text_digest("")
         self.allowed_sensor_ids = set(sensor_fingerprints)
@@ -393,7 +392,9 @@ class BoundedNavigationFilter:
         ):
             return False
         baseline = self._along(*self._measured(packet))
-        self.peer_links.append(PeerLink(event, packet.agent_id, peer, baseline))
+        self.peer_links.setdefault(event, []).append(
+            PeerLink(packet.agent_id, peer, baseline)
+        )
         return True
 
     def _locate(self, agent, event):
@@ -405,9 +406,12 @@ class BoundedNavigationFilter:
         although several chasers use the same measurement.
         """
         state = self._state(agent, event)
-        links = [link for link in self.peer_links if link.event == event]
-        links = [link for link in links if agent in (link.observer, link.peer)]
-        if state is None or not links:
+        links = [
+            link
+            for link in self.peer_links[event]
+            if agent in (link.observer, link.peer)
+        ]
+        if state is None:
             return
         own = self._fix_at(agent, event)
         box = IntervalBox(state.lower[:3], state.upper[:3])
@@ -686,23 +690,21 @@ class BoundedNavigationFilter:
 
         Drops the links from before the retained holds.
         """
-        while (
-            self.history
-            and self.peer_links
-            and self.peer_links[0].event < self.history[0]["start"]
-        ):
-            self.peer_links.popleft()
-        linked = {
-            (link.event, agent)
-            for link in self.peer_links
-            if link.event in events
-            for agent in (link.observer, link.peer)
-        }
-        for event, agent in sorted(linked):
-            with self.meter.own(agent):
-                self._locate(agent, event)
-            if self.status == "INCONSISTENT":
-                return
+        if self.history:
+            first = self.history[0]["start"]
+            for event in [event for event in self.peer_links if event < first]:
+                del self.peer_links[event]
+        for event in sorted(events & self.peer_links.keys()):
+            linked = {
+                agent
+                for link in self.peer_links[event]
+                for agent in (link.observer, link.peer)
+            }
+            for agent in sorted(linked):
+                with self.meter.own(agent):
+                    self._locate(agent, event)
+                if self.status == "INCONSISTENT":
+                    return
 
     def _consume_packet(self, packet):
         """Narrow the retained state with one packet; see ``consume``."""

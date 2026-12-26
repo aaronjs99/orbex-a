@@ -228,6 +228,8 @@ default. These also need an explanation:
   [sensor visibility](nonlinear-navigation.md#sensor-visibility). With `peer_links` in the
   `sensor` option, a chaser that loses the target
   [is located by its peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers).
+  With `peer_links_in_view` the chasers that see the target measure their peers too, and
+  their [directions replace the distance](nonlinear-navigation.md#directions-from-several-chasers-replace-the-distance).
 - `initial_orbit_conditioning`: whether the first satellite-navigation (GNSS)
   measurements narrow the eccentricity interval. `enabled` does this in every arm and
   `disabled` in none. The default `legacy` does it only in adaptive arms. The shipped

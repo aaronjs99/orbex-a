@@ -62,8 +62,8 @@ class SlabEnclosure:
         For an axis e and any weights w, the slabs with the normals n_i give
         ``e . p = sum_i w_i (n_i . p) + (e - sum_i w_i n_i) . p``, and ``box`` bounds the
         last term. Floating-point numbers only choose the three slabs and the weights.
-        The bounds are exact for every choice. None when the bounds prove that no such
-        point exists.
+        The bounds are exact for every choice and are then rounded outward to floats, so
+        that the numbers stay short. None when the bounds prove that no such point exists.
         """
         axes = tuple(tuple(map(exact, row)) for row in np.eye(3, dtype=int).tolist())
         slabs = (*map(Slab, axes, box.lower, box.upper), *slabs)
@@ -87,7 +87,7 @@ class SlabEnclosure:
                     return None
             lower.append(low)
             upper.append(high)
-        return IntervalBox(tuple(lower), tuple(upper))
+        return IntervalBox(*IntervalBox(tuple(lower), tuple(upper)).float_bounds())
 
     @staticmethod
     def _combined(axis, slabs, weights, box):
