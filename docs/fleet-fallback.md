@@ -274,6 +274,43 @@ predicted endpoint lies inside it and the fuel left after the hold covers it. Th
 avoids unnecessary preparation work. Building a new reference always requires a
 fresh complete proof.
 
+## Planning ahead of the motion
+
+In the default mode the simulation waits while a plan is computed. With the study option
+`planning_ahead_updates` = n, a plan gets the flight time of n updates instead, and the
+fleet flies its stored plan meanwhile. `AheadPlanner` (`mission/ahead.py`) runs one job at
+a time:
+
+1. **Forecast.** The job uses the observations of the current update. The stored plan
+   gives the reference state of each chaser n updates later.
+   `FleetInitialSet.ahead` puts a box around it that is as wide as the box of the current
+   estimate. The motion of the target until then is proved.
+2. **Plan and proof.** The optimizer plans from the centers of these boxes. The planner
+   then proves a new fallback plan that starts there, follows the optimized path and ends
+   in a retreat. The fuel left for it is the current fuel minus the proved need of the
+   stored plan until the start.
+3. **Exchange.** When the fleet reaches the start,
+   `FleetAdmissionRuntime.exchange` changes to the new plan if every check passes: the
+   job was ready in time, the real observations lie in the entry region of the new plan,
+   the bodies, clearances and error bounds are the same, and the fuel covers the plan.
+   Otherwise the fleet stays on the stored plan.
+
+The forecast is not a proof about the later state. Safety does not need one: the stored
+plan is proved to its own end, and the check with the real observations decides whether
+the new plan may start. A late or refused plan costs progress only.
+
+All holds of this mode fly a stored plan. No performance hold is proposed. The optimized
+path is part of each stored plan, so the fleet still follows the optimizer as long as
+the next plan arrives before the path ends. The path covers one update less than the
+horizon, so the horizon must be longer than n.
+
+The simulation computes the job while the simulated clock stands still, and compares the
+measured wall time with the proved lower bound of the flight time until the start. A
+mission in this mode therefore depends on the speed of the computer, and its record
+holds the time of every job (`planning_schedule.ahead_jobs`). The computing time of the
+holds is recorded, but it does not delay them
+([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
+
 ## Same-time peer geometry
 
 Fallback polynomial references retain their common exact clock. For each pair,
