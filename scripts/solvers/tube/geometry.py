@@ -411,8 +411,9 @@ class ReferenceCorridorGeometry(CompositeTargetGeometry):
         """Return the initial-iterate separation margin (m) of a fixed support normal.
 
         Normal projection of the offset minus the box, tube, uncertainty and reserve
-        supports. Raises ValueError if an input is invalid or the margin is negative
-        or not finite.
+        supports. A negative margin is a start that the optimizer has to correct: the
+        constraint with this normal keeps every support. Raises ValueError if an input
+        is invalid, the margin is not finite or the iterate is not outside the box.
         """
         normal = cls._unit(normal)
         offset = cls._vector(offset, "Reference-corridor component displacement")
@@ -422,16 +423,16 @@ class ReferenceCorridorGeometry(CompositeTargetGeometry):
         local = cls._vector(local, "Reference-corridor local normal")
         omega = cls._vector(omega, "Reference tube seed", nonnegative=True)
         target_local = cls._vector(target_local, "Reference-corridor body normal")
+        gap = float(normal @ offset) - float(half @ np.abs(local))
         value = (
-            float(normal @ offset)
-            - float(half @ np.abs(local))
+            gap
             - float(np.abs(normal) @ omega)
             - float(uncertainty) * math.sqrt(float(target_local @ target_local) + 1e-20)
             - float(reserve)
         )
-        if not math.isfinite(value) or value < 0:
+        if not math.isfinite(value) or gap <= 0:
             raise ValueError(
-                "The initial-iterate witness does not separate its finite seed tube from the component; "
+                "The initial iterate is not outside the component; "
                 "this does not establish dynamic infeasibility"
             )
         return value
@@ -451,7 +452,7 @@ class ReferenceCorridorGeometry(CompositeTargetGeometry):
                 normals.
         Outputs:
             Raises ValueError if node is not a prediction node, an input is invalid,
-            a witness does not separate its seed tube, or the arithmetic overflows.
+            the initial iterate is not outside a component, or the arithmetic overflows.
         """
         if (
             isinstance(node, (bool, np.bool_))

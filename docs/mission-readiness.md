@@ -5,8 +5,9 @@ payload release through all eight attachments, detumbling and disposal to the de
 120 km crossing. It completed three times in simulation: on 2026-12-24, and twice on
 2026-12-25 with thrust that turns with the buses, the second time with a declared camera.
 This is not a statement about other cases, real-time operation or hardware. The main open
-items are the online deadline with eight chasers and the held-out cases. The [Mission Studio](https://orbex-a.aaronjs.me/studio/) keeps
-recorded outcomes separate from explanatory figures.
+items are the online deadline with eight chasers and robustness. The
+[Mission Studio](https://orbex-a.aaronjs.me/studio/) keeps recorded outcomes separate from
+explanatory figures.
 
 ## Obligation ledger
 
@@ -27,7 +28,7 @@ is about the central cases of two other spacecraft.
 | L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. The small satellite with two chasers completed a mission in which every plan and every command of the approach was ready in time. With eight chasers and a computer on each spacecraft, this is shown in trials from saved states: 64 updates of the deployment, and the last 106 updates before contact | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations), [record](claims.md#the-same-satellite-with-every-plan-and-command-in-time), [trials](#one-computer-on-each-spacecraft) |
 | L8 | Sensor visibility | Demonstrated | The central case completed a mission with a 30 deg camera fixed to each bus and occlusion checked. No sample was hidden, so the mission holds no gap. Gaps up to 4 s were flown on a 40-update prefix only | The central case completes with visibility on | [navigation](nonlinear-navigation.md#sensor-visibility), [record](claims.md#the-same-mission-with-a-declared-camera) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
-| L10 | Benefit of adaptation | Open | Three held-out cases are declared in `config/heldout-study.json`. In the first two, all four arms completed the mission and flew the same approach to within 0.08 mm: no drag candidate was excluded, and the dynamic bandwidth stayed at its upper bound. The third case is not recorded yet | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
+| L10 | Benefit of adaptation | Bounded | Adapting to drag has no benefit in this mission. All twelve arms of three held-out cases completed, and the arms of a case flew the same approach to within 0.08 mm. No drag candidate was excluded, and exact knowledge of the drag would change the tubes by less than 0.01%. The dynamic bandwidth stayed at its upper bound. Most of the tube comes from the navigation error; adapting to it is an option with no recorded mission yet | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | [record](claims.md#held-out-comparison-of-the-four-arms), [what adaptation can improve](control-foundations.md#what-adaptation-can-improve) |
 | L11 | Other spacecraft | Demonstrated | A synthetic satellite with two chasers completed two missions and a synthetic upper stage with three chasers completed one, each from the release to the whole-set crossing | Both complete a mission, or the cause that stops them is recorded | [satellite](claims.md#mission-of-another-spacecraft), [upper stage](claims.md#mission-of-an-upper-stage) |
 | L12 | Robustness | Open | Nine cases are declared in `config/robustness-study.json`; none has run | A held-out sweep over spin, drag, sensing and actuator error | issue 69 |
 
@@ -236,9 +237,9 @@ computer counts.
 This rests on two assumptions. The computers have the speed of this one, and two products
 reach every spacecraft within the processing delay: the measurement of the target's pose,
 which the fleet shares, and the bounds on the target's orbit that each spacecraft infers
-from its satellite navigation and its own relative position. The time of this exchange would come out of the
-margins below: the work was measured in one process, not on separate computers, and no
-radio link is simulated.
+from its satellite navigation and its own relative position. The time of this exchange
+would come out of the margins below: the work was measured in one process, not on separate
+computers, and no radio link is simulated.
 
 On 2026-12-26, saved states of an Envisat mission with eight chasers were continued with
 the settings of `config/ahead-study.json`: plans 14 updates ahead, a processing delay of
