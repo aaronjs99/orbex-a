@@ -18,4 +18,4 @@ it after an interruption. It also indexes and compares the recorded runs. See
 | `records.py` | Writes JSON records atomically, and publishes progress only after the proof archive is flushed to disk. | `evidence`, `numpy` | `execution` |
 | `relevance.py` | Compares the drag uncertainty of a study with the bound that drives the tubes of a recorded approach. | `control/tubes`, `numpy` | `cli` |
 | `request.py` | Inputs of one arm and the options that a case changes, checked before any numerical module is loaded. | `common` | `api`, `execution` |
-| `table.py` | Puts the main numbers of several recorded runs side by side in one Markdown table. | none | `cli` |
+| `table.py` | Puts the main numbers of several recorded runs side by side in one Markdown table. | none | `cli`, `figures/data` |

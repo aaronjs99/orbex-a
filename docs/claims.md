@@ -605,6 +605,7 @@ alignment error, and the stored plan allows for 1.5 times the acceleration error
 Lost measurements changed almost nothing, because every sensor measures 16 times
 between two updates. The larger thruster error cost about 0.03 kg more fuel per chaser.
 The larger sensor errors widened the position tubes by about a sixth and cost one more update.
+`orbexa-figures cases NAME RUN...` draws these numbers beside their limits.
 
 ### The camera that lost the target
 

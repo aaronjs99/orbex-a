@@ -7,7 +7,7 @@ mission. Generated images belong in `results/`.
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `data/` | Check, report and plots of the four arms of a 2-by-2 study. | `common`, `figures`, `figures/plots`, `matplotlib`, `numpy` | `cli` |
+| `data/` | Check, report and plots of the four arms of a 2-by-2 study, and one figure for the cases of a sweep. | `common`, `figures`, `figures/plots`, `matplotlib`, `numpy`, +1 more | `cli` |
 | `plots/` | Static figures of one recorded mission. | `common`, `evidence/records`, `figures`, `matplotlib`, `models/dynamics`, `numpy` | `cli`, `figures/data` |
 | `publishing/` | Exports the Mission Studio as a local folder of web pages and data. | `common`, `evidence/projections`, `evidence/records`, `mistune` | `cli` |
 | `renderers/` | Plots, replay data and an optional animation of a recorded lifecycle. | `common`, `common/io`, `evidence/records`, `imageio-ffmpeg`, `matplotlib`, `numpy`, +1 more | `cli`, `service/jobs` |
