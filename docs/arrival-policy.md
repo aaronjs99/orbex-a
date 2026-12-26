@@ -50,18 +50,17 @@ before the plan starts.
 
 ### The limits forecast the arrival check
 
-The check at node $k$ will use the tube of that moment, not the tube that the plan carries
-there. The tube of a plan grows along the horizon, but each update
+The tube of a plan grows along the horizon, because it covers the worst errors of all steps
+ahead. The arrival check does not see that growth. Each update
 [restarts the tube](sensed-tube.md#the-tube-restarts-from-each-navigation-box) at the size
-that navigation proves. Seen from any node, the check comes one step after a restart. The
-limits at node $k$ therefore use the nominal path at that node and the tube of the present
-plan after one step, $j=\min(k,1)$.
+that navigation proves, and the check follows directly after the restart. The limits at every
+node $k$ therefore use the nominal path at that node and the tube at the start of the plan.
 
-Let $e_p$ and $e_v$ be the nominal position and velocity errors from the previewed goal,
-$\Omega$ the position half widths, $\Phi$ the sliding half widths and $\Lambda$ the diagonal
-sliding gain. The limits bound
+Let $e_{p,k}$ and $e_{v,k}$ be the nominal position and velocity errors from the previewed
+goal, $\Omega_0$ the position half widths at the start, $\Phi_0$ the sliding half widths there
+and $\Lambda$ the diagonal sliding gain. The limits bound
 
-$$D_p=\|\,|e_{p,k}|+\Omega_j\,\|_2,\qquad D_v=\|\,|e_{v,k}|+\Phi_j+\Lambda\Omega_j\,\|_2$$
+$$D_p=\|\,|e_{p,k}|+\Omega_0\,\|_2,\qquad D_v=\|\,|e_{v,k}|+\Phi_0+\Lambda\Omega_0\,\|_2$$
 
 by the docking position tolerance (m) and velocity tolerance (m/rad), each
 reduced by the declared moving-goal error. Planning is refused when nothing
@@ -74,9 +73,9 @@ limits on the contact speed and the reach at the same nodes.
 If the fleet keeps the nominal path of the last plan, and neither the restarted tube nor the
 goal error has become wider, then the rest of that path still meets the limits. This is a
 forecast, not a guarantee. When navigation gets worse, the check sees a wider tube than the
-plan assumed. Safety does not depend on it: clearance, spacing, inputs and the stored retreat
-use the tube with its growth, and the [observed sets](#entry-and-dwell) decide about the
-arrival.
+plan assumed. Safety does not depend on the forecast: clearance, spacing, inputs and the
+stored retreat use the tube with its growth, and the [observed sets](#entry-and-dwell) decide
+about the arrival.
 
 At nodes after node zero, the solver uses limits multiplied by one minus
 `terminal_solve_reserve` ($10^{-6}$ by default). It then rechecks the returned arrays against
@@ -117,12 +116,22 @@ Until 2026-12-26 the limits were hard and used the grown tube of node $k$. They 
 arrival in the worst case of the whole horizon. With large navigation errors no plan can give
 that. The fleet then flew its stored plan, which leads away from the target, and lost an
 arrival that was within its limits. Trials continued the saved state of update 819 of the
-robustness reference case for 52 updates, with larger range errors, frozen parameters and a
-fixed bandwidth. The deadline was the end of update 868.
+robustness reference case for up to 52 updates, with larger range errors, frozen parameters
+and a fixed bandwidth. The deadline was the end of update 868. An arrival that is ready by the
+deadline has its five admitted endpoints in updates 864 to 868. The speeds are the largest
+contact speed bound of these endpoints; the limit is 10 mm/s.
 
-@@trials
+| Range errors | Hard limits, grown tube | One shortfall, grown tube | One shortfall, start tube |
+| --- | --- | --- | --- |
+| Usual | Arrived by the deadline, 3.4 mm/s | Arrived by the deadline, 3.4 mm/s | Arrived by the deadline, 3.4 mm/s |
+| 8 times | No plan after update 864, deadline missed | Arrived by the deadline, 9.6 mm/s | Arrived by the deadline, 5.5 mm/s |
+| 18 times | Deadline missed | Three endpoints over the limit, up to 11.7 mm/s. First admitted endpoint in update 867 | Arrived by the deadline, 7.9 mm/s |
 
-With the usual errors the change does nothing: @@usual
+The shortfall alone is not enough. With the grown tube the plans hurry toward the goal to win
+back room that the check never asks for, and the speed takes the fleet close to its limit or
+over it. With the start tube no plan of these trials needed a shortfall, and the speeds agree
+within 0.01 mm/s with trials that had no arrival limits at all. With the usual errors the
+three versions agree in every printed digit.
 
 ## Entry and dwell
 
