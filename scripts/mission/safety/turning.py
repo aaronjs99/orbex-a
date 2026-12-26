@@ -13,13 +13,19 @@ from itertools import pairwise
 
 import numpy as np
 from numpy.polynomial.polynomial import polyder, polyval
-from orbexa.mission.safety.reference import quintic_coefficients, quintic_piece
+from orbexa.mission.safety.reference import QuinticProposal, quintic_coefficients
 from orbexa.models.dynamics.attitude import body_rate_derivative
 from orbexa.models.dynamics.reference_frame import exact
+from orbexa.models.dynamics.relative import cross
 from scipy.integrate import solve_ivp
 from scipy.spatial.transform import Rotation
 
 _AXIS = np.array([0.0, 0.0, 1.0])
+
+
+def _cross(a, b):
+    """Return the cross product of two 3-vectors, faster than NumPy for a single one."""
+    return np.array(cross(a, b))
 
 
 @dataclass(frozen=True)
@@ -40,13 +46,13 @@ class TurningPoint:
         w = self.rate
         return (
             self.rotation @ position,
-            self.rotation @ (velocity + np.cross(w, position)),
+            self.rotation @ (velocity + _cross(w, position)),
             self.rotation
             @ (
                 acceleration
-                + 2 * np.cross(w, velocity)
-                + np.cross(self.rate_slope, position)
-                + np.cross(w, np.cross(w, position))
+                + 2 * _cross(w, velocity)
+                + _cross(self.rate_slope, position)
+                + _cross(w, _cross(w, position))
             ),
         )
 
@@ -57,14 +63,14 @@ class TurningPoint:
             self.rotation.T @ np.asarray(value, dtype=float)
             for value in (position, velocity, acceleration)
         )
-        velocity = velocity - np.cross(w, position)
+        velocity = velocity - _cross(w, position)
         return (
             position,
             velocity,
             acceleration
-            - 2 * np.cross(w, velocity)
-            - np.cross(self.rate_slope, position)
-            - np.cross(w, np.cross(w, position)),
+            - 2 * _cross(w, velocity)
+            - _cross(self.rate_slope, position)
+            - _cross(w, _cross(w, position)),
         )
 
 
@@ -91,7 +97,7 @@ class TargetTurning:
         """Return the anomaly derivative of the inertial quaternion and body rate."""
         quaternion, rate = state[:4], state[4:]
         derivative = np.r_[
-            0.5 * (quaternion[3] * rate + np.cross(quaternion[:3], rate)),
+            0.5 * (quaternion[3] * rate + _cross(quaternion[:3], rate)),
             -0.5 * quaternion[:3] @ rate,
             body_rate_derivative(rate, self.inertia, np.zeros(3)),
         ]
@@ -123,7 +129,7 @@ class TargetTurning:
                 - float(point.kappa) * spin
             )
             result.append(
-                TurningPoint(rotation, spin - axis, slope + np.cross(spin, axis))
+                TurningPoint(rotation, spin - axis, slope + _cross(spin, axis))
             )
         return tuple(result)
 
@@ -151,6 +157,6 @@ def turning_pieces(anomalies, points, initial, displacement):
         ),
     ]
     return tuple(
-        quintic_piece(first, last, before, after)
+        QuinticProposal(first, last, before, after)
         for (first, last), (before, after) in zip(pairwise(anomalies), pairwise(jets))
     ), jets[-1]

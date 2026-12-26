@@ -5,6 +5,7 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -24,11 +25,13 @@ class AheadJob:
 
     ``state`` is the forecast fleet state at ``start_q`` (rad), where the plan begins.
     ``plan`` is None when the optimizer or the proof refused, and ``record`` then holds
-    the reason. ``planning`` and ``context`` are the optimizer's outcome and the record
-    of its forecasts.
+    the reason. The job occupies the computer until ``end_q``: the start of the plan, or
+    the update after an earlier refusal. ``planning`` and ``context`` are the optimizer's
+    outcome and the record of its forecasts.
     """
 
     start_q: Fraction
+    end_q: Fraction
     state: CoupledMissionState
     plan: FleetFallbackPlan | None
     record: dict
@@ -43,7 +46,8 @@ class AheadPlanner:
     ``updates`` updates later at the state to which the stored plan leads. The fleet
     flies the stored plan meanwhile. At that time it changes to the new plan if the job
     took no longer than the flight to that point and the observations lie in the entry
-    region. Otherwise it stays on the stored plan. One job runs at a time. ``records``
+    region. Otherwise it stays on the stored plan. A retreat may leave the new path only
+    after the next plan can take over. One job runs at a time. ``records``
     holds the wall time and the outcome of every job, so a mission in this mode depends
     on the speed of the computer.
     """
@@ -65,7 +69,7 @@ class AheadPlanner:
         refused plan is dropped and leaves the runtime unchanged.
         """
         job = self.job
-        if job is None or exact(estimate.exact_event_q) < job.start_q:
+        if job is None or exact(estimate.exact_event_q) < job.end_q:
             return None
         self.job = None
         if job.plan is None:
@@ -107,8 +111,9 @@ class AheadPlanner:
         planning context and its record. ``certificate_sink`` receives the witnesses.
         Outputs: the AheadJob, which is also kept until its plan starts.
         """
-        started, config = time.perf_counter(), self.scenario.config
-        q, step = exact(estimate.exact_event_q), exact(config.anom_step)
+        started, reference = time.perf_counter(), self.scenario.reference
+        q, step = exact(estimate.exact_event_q), exact(self.scenario.config.anom_step)
+        count = reference.horizon_steps_for_phase(phase)
         start_q = q + self.updates * step
         record = {
             "update": update,
@@ -134,7 +139,7 @@ class AheadPlanner:
                 state.omega,
                 state.bandwidth,
             )
-            self.scenario.reference.rejoin(phase, expected, chasers)
+            reference.rejoin(phase, expected, chasers)
             context, context_record = context_for(estimate, phase, initial)
             self.planner.install_context(context)
             planning = self.planner.plan(expected, belief, phase, chasers, {})
@@ -145,16 +150,25 @@ class AheadPlanner:
                 runtime,
                 initial,
                 estimate,
-                planned_path=PlannedFleetPath.from_plans(start_q, step, planning.plans),
+                planned_path=PlannedFleetPath.from_plans(
+                    start_q,
+                    step,
+                    planning.plans,
+                    range(count - 1, self.updates - 1, -1),
+                ),
                 certificate_sink=certificate_sink,
             )
         except (ValueError, ArithmeticError) as error:
             record["reason"] = str(error)
         record["wall_s"] = time.perf_counter() - started
-        record["in_time"] = record["wall_s"] <= record["available_s"]
+        used = record["wall_s"] / record["available_s"]
+        record["in_time"] = used <= 1
         self.records.append(record)
+        free = plan is None and used < 1
+        busy = math.ceil(used * self.updates) if free else self.updates
         self.job = AheadJob(
             start_q,
+            q + busy * step,
             state if expected is None else expected,
             plan,
             record,
