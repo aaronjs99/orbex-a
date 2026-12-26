@@ -23,6 +23,7 @@ from orbexa.estimation.navigation.target_pose import (
     infer_target_ephemeris,
     propagate_pose_estimate,
 )
+from orbexa.estimation.navigation.triangulation import sight_slabs, slab_enclosure
 from orbexa.models.dynamics.reference_frame import bounds, exact
 from orbexa.proofs.nonlinear import FRAME, MODEL
 
@@ -30,16 +31,18 @@ from orbexa.proofs.nonlinear import FRAME, MODEL
 class PositionFix(NamedTuple):
     """One measured position of a chaser relative to the target.
 
-    ``event`` is the anomaly of the measurement (rad) and ``position`` its box (m).
-    ``uncorrected`` is the box without the persistent part of the range error, and
-    ``direction`` the box of the unit vector from the target to the chaser. Both are None
-    for a position that was measured from a peer.
+    ``event`` is the anomaly of the measurement (rad) and ``position`` its box (m). A
+    chaser that measured the target itself also has the pair of bounds of its
+    ``distance`` (m), the box ``direction`` of the unit vector from the target to the
+    chaser, and ``uncorrected``, the position without the persistent part of the range
+    error. These are None for a position that follows from peers alone.
     """
 
     event: object
     position: IntervalBox
-    uncorrected: IntervalBox | None = None
+    distance: tuple | None = None
     direction: IntervalBox | None = None
+    uncorrected: IntervalBox | None = None
 
     def displacement(self, earlier, persistent):
         """Return a box around the motion since an earlier fix (m).
@@ -70,6 +73,24 @@ class PositionFix(NamedTuple):
         return IntervalBox(
             tuple(a - b for a, b in zip(later.lower, earlier.upper)),
             tuple(a - b for a, b in zip(later.upper, earlier.lower)),
+        )
+
+
+class PeerLink(NamedTuple):
+    """Measured vector from a peer to the chaser that saw it, at one event (m)."""
+
+    event: object
+    observer: str
+    peer: str
+    baseline: IntervalBox
+
+    def seen_from(self, agent):
+        """Return the other chaser and the box of the vector from it to ``agent``."""
+        if agent == self.observer:
+            return self.peer, self.baseline
+        return self.observer, IntervalBox(
+            tuple(-value for value in self.baseline.upper),
+            tuple(-value for value in self.baseline.lower),
         )
 
 
@@ -178,6 +199,7 @@ class BoundedNavigationFilter:
         self.position_observations = {
             key: deque(maxlen=int(history_length)) for key in self.boxes
         }
+        self.peer_links = deque()
         self.packet_ids, self.sensor_ids = PacketLog(), set()
         self.packet_history_id = text_digest("")
         self.allowed_sensor_ids = set(sensor_fingerprints)
@@ -309,33 +331,17 @@ class BoundedNavigationFilter:
             None,
         )
 
-    def _peer_position(self, packet):
-        """Return the position box of the peer when it was measured, or None.
+    def _state(self, agent, event):
+        """Return the state box of a chaser now or at a retained event, or None."""
+        return self.boxes[agent] if event == self.q else self._retained(agent, event)
 
-        The state box at that event is intersected with the position that the peer's own
-        measurements of the same event gave, if they have arrived. None when the event
-        is not a single one, lies outside the retained holds or the peer is unknown.
-        """
-        event, peer = packet.acquired_q[0], packet.peer_id
-        if packet.acquired_q != (event, event) or peer not in self.boxes:
-            return None
-        state = self.boxes[peer] if event == self.q else self._retained(peer, event)
-        for fix in self.position_observations[peer]:
-            if state is not None and fix.event == event:
-                state = self._constrain(state, fix.position)
-        return None if state is None else IntervalBox(state.lower[:3], state.upper[:3])
-
-    def _position_fix(self, packet):
-        """Return the PositionFix implied by a range/bearing packet, or None.
+    @staticmethod
+    def _measured(packet):
+        """Return the true distance (pair) and direction (box) that a packet allows.
 
         The packet error box is measurement minus true value, so the true range and
-        bearing components are the value minus the support. Components of the measured
-        vector are the interval products of the range with each bearing component. The
-        vector starts at the target or at a peer, whose position box is then added.
-        None when that box is not available. The support of a range from the target
-        includes the persistent error, which the uncorrected position leaves out.
-        Raises ValueError when the packet does not have four components or the range
-        support is not proved positive.
+        bearing components are the value minus the support. Raises ValueError when the
+        packet does not have four components or the range support is not proved positive.
         """
         if len(packet.value) != 4:
             raise ValueError("Range/bearing packet has four components")
@@ -347,30 +353,120 @@ class BoundedNavigationFilter:
         )
         if true[0][0] <= 0:
             raise ValueError("Range support is not proved positive")
-        event, measured = packet.acquired_q[0], self._along(true[0], true[1:])
-        if packet.peer_id is None:
-            (near, far), shared = true[0], self.persistent_range_error
-            return PositionFix(
-                event,
-                measured,
-                self._along((near + shared, far - shared), true[1:]),
-                IntervalBox(*zip(*true[1:])),
-            )
-        peer = self._peer_position(packet)
-        if peer is None:
-            return None
+        return true[0], IntervalBox(*zip(*true[1:]))
+
+    def _position_fix(self, packet):
+        """Return the PositionFix implied by a range/bearing packet from the target.
+
+        Components of the position are the interval products of the range with each
+        bearing component. The support of the range includes the persistent error, which
+        the uncorrected position leaves out.
+        """
+        distance, direction = self._measured(packet)
+        (near, far), shared = distance, self.persistent_range_error
         return PositionFix(
-            event,
-            IntervalBox(
-                tuple(a + b for a, b in zip(measured.lower, peer.lower)),
-                tuple(a + b for a, b in zip(measured.upper, peer.upper)),
-            ),
+            packet.acquired_q[0],
+            self._along(distance, direction),
+            distance,
+            direction,
+            self._along((near + shared, far - shared), direction),
+        )
+
+    def _fix_at(self, agent, event):
+        """Return the stored fix of a chaser at one event, or None."""
+        return next(
+            (fix for fix in self.position_observations[agent] if fix.event == event),
+            None,
+        )
+
+    def _link(self, packet):
+        """Store what one chaser measured of another; return False if it is of no use.
+
+        A packet without a single event, from before the retained holds or about an
+        unknown chaser is left out.
+        """
+        event, peer = packet.acquired_q[0], packet.peer_id
+        if (
+            packet.acquired_q != (event, event)
+            or peer not in self.boxes
+            or self._state(peer, event) is None
+        ):
+            return False
+        baseline = self._along(*self._measured(packet))
+        self.peer_links.append(PeerLink(event, packet.agent_id, peer, baseline))
+        return True
+
+    def _locate(self, agent, event):
+        """Narrow one chaser with all that it and its peers measured at one event.
+
+        A peer at p_j with the vector d from it to the chaser gives p_i = p_j + d. Every
+        slab around p_j and the state box of the peer then also hold p_i, moved by the
+        box of d. The errors of the peers are added in full, so the result stays valid
+        although several chasers use the same measurement.
+        """
+        state = self._state(agent, event)
+        links = [link for link in self.peer_links if link.event == event]
+        links = [link for link in links if agent in (link.observer, link.peer)]
+        if state is None or not links:
+            return
+        own = self._fix_at(agent, event)
+        box = IntervalBox(state.lower[:3], state.upper[:3])
+        slabs = []
+        if own is not None:
+            box = intersect(box, own.position)
+            if own.direction is not None:
+                slabs += sight_slabs(own.distance, own.direction)
+        for link in links:
+            other, baseline = link.seen_from(agent)
+            position = self._state(other, event)
+            fix = self._fix_at(other, event)
+            if fix is not None:
+                position = self._constrain(position, fix.position)
+                if fix.direction is not None:
+                    slabs += (
+                        slab.moved(baseline)
+                        for slab in sight_slabs(fix.distance, fix.direction)
+                    )
+            moved = None if position is None else self._sum(position, baseline)
+            box = None if box is None or moved is None else intersect(box, moved)
+        box = None if box is None else slab_enclosure(box, slabs)
+        if box is None:
+            self.status, self.reason = (
+                "INCONSISTENT",
+                "Measurements between chasers contradict the retained enclosures",
+            )
+            return
+        fix = PositionFix(event, box) if own is None else own._replace(position=box)
+        narrowed, reason = self._narrowed(agent, fix, (event, event))
+        if not narrowed:
+            self.status, self.reason = "INCONSISTENT", reason
+            return
+        self.boxes[agent] = narrowed
+        observations = self.position_observations[agent]
+        if own is None:
+            observations.append(fix)
+        else:
+            observations[observations.index(own)] = fix
+
+    @staticmethod
+    def _sum(state, offset):
+        """Return the box of the position part of a state plus a vector of a box."""
+        return IntervalBox(
+            tuple(a + b for a, b in zip(state.lower, offset.lower)),
+            tuple(a + b for a, b in zip(state.upper, offset.upper)),
         )
 
     @staticmethod
     def _along(distance, direction):
         """Return the box of a distance times the components of a direction."""
-        return IntervalBox(*zip(*(_product(distance, value) for value in direction)))
+        return IntervalBox(
+            *zip(
+                *(
+                    _product(distance, component)
+                    for component in zip(direction.lower, direction.upper)
+                )
+            )
+        )
 
     def _constrain(self, box, position):
         """Intersect box with the box fixing its position part to position.
@@ -456,21 +552,41 @@ class BoundedNavigationFilter:
             ),
         )
 
-    def _delayed(self, packet, position, velocity=None):
-        """Carry a range/bearing observation from its acquisition event to q.
+    def _narrowed(self, agent, fix, acquired):
+        """Return the state box of a chaser after a measured position, and the reason.
+
+        Inputs: ``acquired`` holds the bounds of the acquisition event. The box is as in
+        ``_delayed``.
+        """
+        velocity = (
+            self._velocity_constraint(agent, fix)
+            if acquired[0] == acquired[1]
+            else None
+        )
+        if acquired == (self.q, self.q):
+            box = self._observation_state(self.boxes[agent], fix.position, velocity)
+            reason = "Current processed range/bearing support intersection"
+        else:
+            box, reason = self._delayed(agent, acquired, fix.position, velocity)
+        if box and velocity is not None:
+            reason += "; velocity constrained by certified acceleration integral"
+        return box, reason
+
+    def _delayed(self, agent, acquired, position, velocity=None):
+        """Carry a measured position from its acquisition event to q.
 
         The proved flows of the holds since then bound the acceleration of the true
         motion, so their moments carry the narrowed box in one step.
         Outputs: (box, reason). (None, reason) retains the state without narrowing
-        when acquired_q is not a single event or the event is not the start of a
+        when ``acquired`` is not a single event or the event is not the start of a
         retained hold. (False, reason) means the observation contradicts the box at its
         acquisition event. Otherwise box is the intersection of the current agent box
         with the carried box (None if empty).
         """
-        if packet.acquired_q[0] != packet.acquired_q[1]:
+        if acquired[0] != acquired[1]:
             return None, "Uncertain acquisition event retained without narrowing"
-        acquired, agent = packet.acquired_q[0], packet.agent_id
-        prior = self._retained(agent, acquired)
+        event = acquired[0]
+        prior = self._retained(agent, event)
         if prior is None:
             return (
                 None,
@@ -479,7 +595,7 @@ class BoundedNavigationFilter:
         candidate = self._observation_state(prior, position, velocity)
         if candidate is None:
             return False, "Delayed observation contradicts its acquisition prior"
-        carried = self.acceleration_moments[agent].carried(candidate, acquired, self.q)
+        carried = self.acceleration_moments[agent].carried(candidate, event, self.q)
         return intersect(
             self.boxes[agent], carried
         ), "Delayed observation replayed through certified holds"
@@ -554,14 +670,39 @@ class BoundedNavigationFilter:
             raise ValueError(
                 "Measurement consumer must use the retained physical-time enclosure"
             )
+        packets = tuple(packets)
         for packet in packets:
             # Every spacecraft needs the target pose and the bounds on the target's orbit.
             own = packet.measurement_kind in self.RANGE_BEARING
             with self.meter.own(packet.agent_id if own else None):
                 self._consume_packet(packet)
             if self.status == "INCONSISTENT":
-                break
+                return self.estimate()
+        self._locate_linked({packet.acquired_q[0] for packet in packets})
         return self.estimate()
+
+    def _locate_linked(self, events):
+        """Narrow every chaser that has a link at one of the events.
+
+        Drops the links from before the retained holds.
+        """
+        while (
+            self.history
+            and self.peer_links
+            and self.peer_links[0].event < self.history[0]["start"]
+        ):
+            self.peer_links.popleft()
+        linked = {
+            (link.event, agent)
+            for link in self.peer_links
+            if link.event in events
+            for agent in (link.observer, link.peer)
+        }
+        for event, agent in sorted(linked):
+            with self.meter.own(agent):
+                self._locate(agent, event)
+            if self.status == "INCONSISTENT":
+                return
 
     def _consume_packet(self, packet):
         """Narrow the retained state with one packet; see ``consume``."""
@@ -582,27 +723,18 @@ class BoundedNavigationFilter:
                 "Sensor model identity changed without a declared transition",
             )
             return
-        if (
+        ranging = (
             packet.measurement_kind in self.RANGE_BEARING
             and packet.frame_id == FRAME
             and packet.agent_id in self.boxes
-        ):
-            fix = self._position_fix(packet)
-            if fix is None:
+        )
+        if ranging and packet.peer_id is not None:
+            if not self._link(packet):
                 return
-            position = fix.position
-            velocity = (
-                self._velocity_constraint(packet.agent_id, fix)
-                if packet.acquired_q[0] == packet.acquired_q[1]
-                else None
-            )
-            if packet.acquired_q == (self.q, self.q):
-                narrowed = self._observation_state(
-                    self.boxes[packet.agent_id], position, velocity
-                )
-                reason = "Current processed range/bearing support intersection"
-            else:
-                narrowed, reason = self._delayed(packet, position, velocity)
+            reason = "Measured vector between two chasers"
+        elif ranging:
+            fix = self._position_fix(packet)
+            narrowed, reason = self._narrowed(packet.agent_id, fix, packet.acquired_q)
             if narrowed is False or narrowed is None and "contradict" in reason:
                 self.status, self.reason = "INCONSISTENT", reason
                 return
@@ -616,8 +748,6 @@ class BoundedNavigationFilter:
                 return
             self.boxes[packet.agent_id] = narrowed
             self.position_observations[packet.agent_id].append(fix)
-            if velocity is not None:
-                reason += "; velocity constrained by certified acceleration integral"
         elif packet.measurement_kind == "chaser_gnss" and packet.agent_id in self.boxes:
             # Its own spacecraft infers these bounds. Every spacecraft intersects them.
             with self.meter.own(packet.agent_id):

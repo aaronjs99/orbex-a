@@ -52,8 +52,10 @@ class StudySensorProfile:
     # Computing time kept free between the arrival of a packet and its first use.
     processing_delay_s: float = 0.0
     # Number of chasers in view of the target that a chaser measures while the target is
-    # hidden from it, and the error bounds of that range and of its bearing components.
+    # hidden from it, the same number while it sees the target itself, and the error
+    # bounds of that range and of its bearing components.
     peer_links: int = 0
+    peer_links_in_view: int = 0
     peer_range_error_m: float = 0.001
     peer_bearing_error: float = 0.001
 
@@ -62,7 +64,7 @@ class StudySensorProfile:
 
         Raises ValueError when a bound is not finite and nonnegative, the range limits
         are not 0 < minimum < maximum, dropout_probability exceeds 1,
-        range_noise_relative is at least 1, seed or peer_links is not a nonnegative int,
+        range_noise_relative is at least 1, seed or a number of links is not a nonnegative int,
         declaration is blank or not a string, randomness_policy is unknown, or a noise
         epoch/quantum is set without the physical-slot-keyed policy. The keyed policy
         also builds a PhysicalSlotNoise, which raises for an invalid period, epoch or
@@ -98,8 +100,10 @@ class StudySensorProfile:
             or isinstance(self.seed, bool)
             or not isinstance(self.seed, int)
             or self.seed < 0
-            or type(self.peer_links) is not int
-            or self.peer_links < 0
+            or any(
+                type(links) is not int or links < 0
+                for links in (self.peer_links, self.peer_links_in_view)
+            )
             or not isinstance(self.declaration, str)
             or not self.declaration.strip()
         ):
@@ -134,8 +138,9 @@ class StudySensorProfile:
         """Return the profile fields plus a scope statement as a dict.
 
         For the sequential-v1 policy the randomness_policy, acquisition_epoch_s and
-        noise_time_quantum_s keys are removed. A zero processing_delay_s and, without
-        peer links, the three peer fields are left out. dropout_bursts_s is returned as
+        noise_time_quantum_s keys are removed. A zero processing_delay_s, a zero
+        peer_links_in_view and, without any peer links, the other peer fields are left
+        out. dropout_bursts_s is returned as
         nested tuples of strings.
         """
         record = dict(
@@ -153,7 +158,9 @@ class StudySensorProfile:
                 record.pop(name)
         if not self.processing_delay_s:
             record.pop("processing_delay_s")
-        if not self.peer_links:
+        if not self.peer_links_in_view:
+            record.pop("peer_links_in_view")
+        if not self.peer_links and not self.peer_links_in_view:
             for name in ("peer_links", "peer_range_error_m", "peer_bearing_error"):
                 record.pop(name)
         record["dropout_bursts_s"] = tuple(

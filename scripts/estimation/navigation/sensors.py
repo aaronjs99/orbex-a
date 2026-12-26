@@ -75,21 +75,31 @@ class SensorSuite:
             else self.noise.uniform(slot, agent, channel)
         )
 
-    def _peers(self, position, seeing, rotation):
-        """Return the nearest chasers that a chaser without the target in view measures.
+    def _peers(self, agent, position, seeing, rotation):
+        """Return the nearest chasers that a chaser measures.
 
-        Inputs: its position (m), the positions of the chasers that see the target and
-        the target rotation. A peer behind the target is left out.
+        Inputs: its id and position (m), the positions of the chasers that see the target
+        and the target rotation. A peer behind the target is left out. Without a
+        visibility model nothing is hidden.
         """
-        if not self.profile.peer_links:
+        links = (
+            self.profile.peer_links_in_view
+            if agent in seeing
+            else self.profile.peer_links
+        )
+        if not links:
             return ()
         clear = [
             peer
             for peer, other in seeing.items()
-            if self.visibility.clear_between(position, other, rotation)
+            if peer != agent
+            and (
+                self.visibility is None
+                or self.visibility.clear_between(position, other, rotation)
+            )
         ]
         clear.sort(key=lambda peer: float(np.linalg.norm(position - seeing[peer])))
-        return clear[: self.profile.peer_links]
+        return clear[:links]
 
     def sample(
         self,
@@ -207,7 +217,9 @@ class SensorSuite:
                     frame="inertial-cartesian-si-v1",
                 )
             distance = float(np.linalg.norm(state[:3]))
-            if self.visibility is not None:
+            if self.visibility is None:
+                seeing[agent] = state[:3]
+            else:
                 seen = self.visibility(agent, state[:3], rotation).visible
                 self.outages.record(agent, time, seen)
                 (seeing if seen else hidden)[agent] = state[:3]
@@ -276,8 +288,8 @@ class SensorSuite:
                 value,
                 (declared_error,) + (profile.bearing_component_noise + 1e-12,) * 3,
             )
-        for agent, position in hidden.items():
-            for peer in self._peers(position, seeing, rotation):
+        for agent, position in (hidden | seeing).items():
+            for peer in self._peers(agent, position, seeing, rotation):
                 channel = "peer_range_bearing." + str(peer)
                 if (
                     self._random(slot, agent, channel + ".dropout")
