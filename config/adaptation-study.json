@@ -1,0 +1,151 @@
+{
+  "schema": "orbexa.nonlinear-study.v1",
+  "study_id": "nonlinear-envisat-adaptation-2026-12-26-v1",
+  "options": {
+    "release_distance_m": 300.0,
+    "release_pitch_m": 1.8,
+    "carrier_transfer_duration_rad": 0.54,
+    "near_refuge_extra_holds": [
+      1536,
+      2048
+    ],
+    "nominal_spin_deg_s": 2.4,
+    "initial_position_radius_m": 0.005,
+    "initial_velocity_radius_m_s": 0.005,
+    "lambda_per_rad": 150.0,
+    "initial_bandwidth_per_rad": 1000.0,
+    "bandwidth_bounds_per_rad": [
+      160.0,
+      5000.0
+    ],
+    "bandwidth_rate_per_rad2": 6000.0,
+    "precontact_position_tolerance_m": 0.04,
+    "precontact_velocity_tolerance_m_per_rad": 9.0,
+    "observation_position_floor_m": 0.0015,
+    "observation_velocity_floor_m_per_rad": 0.5,
+    "nominal_position_transfer_budget_m": 1e-09,
+    "nominal_velocity_transfer_budget_m_per_rad": 1e-08,
+    "sliding_peak_padding_m_per_rad": 1e-06,
+    "position_peak_padding_m": 1e-07,
+    "actuator_gain_error": 0.001,
+    "actuator_axis_error_rad": 0.001,
+    "actuator_bias_m_per_rad2": 0.2,
+    "fallback_actuator_error_m_per_rad2": 500.0,
+    "thrust_pointing": {
+      "attitude_error_rad": 0.0003,
+      "rate_error_rad_s": 1e-05,
+      "body_rate_rad_s": 0.05,
+      "angular_acceleration_rad_s2": 0.05
+    },
+    "maximum_updates": 1200,
+    "planning_workers": 8,
+    "initial_orbit_conditioning": "enabled",
+    "membership_policy": "linked-affine-window-v1",
+    "membership_window_holds": 8,
+    "membership_max_nuisance_cells": 2,
+    "membership_max_flow_evaluations_per_candidate": 256,
+    "rendezvous_horizon_steps": 8,
+    "docking_horizon_steps": 6,
+    "terminal_activation_distance_m": 0.02,
+    "initial_target_orientation_error": 0.02,
+    "target_rate_bound_rad_s": 0.08,
+    "target_acceleration_bound_rad_s2": 0.0005,
+    "controller_parameter_prior": {
+      "eccentricity": [
+        0.0003,
+        0.0017
+      ],
+      "alpha": [
+        8e-10,
+        4e-09
+      ],
+      "beta": [
+        1.8e-09,
+        9e-09
+      ]
+    },
+    "target_sigma_prior_m2_kg": [
+      0.008,
+      0.04
+    ],
+    "chaser_sigma_prior_m2_kg": [
+      0.018,
+      0.09
+    ],
+    "fallback_fuel_reserve_kg": 10.0,
+    "sensor": {
+      "range_noise_m": 0.0005,
+      "range_noise_relative": 2e-05,
+      "bearing_component_noise": 3e-05,
+      "range_bias_m": 0.0005,
+      "target_rotation_operator_error": 0.001,
+      "target_rate_error_rad_s": 0.0001,
+      "max_latency_s": 0.05,
+      "dropout_probability": 0.0,
+      "acquisition_period_s": 0.05,
+      "randomness_policy": "physical-slot-keyed-v1",
+      "acquisition_epoch_s": 0.0,
+      "noise_time_quantum_s": 1e-09,
+      "minimum_range_m": 0.01,
+      "maximum_range_m": 1000.0,
+      "gnss_position_error_m": 1.0,
+      "gnss_velocity_error_m_s": 0.005,
+      "dropout_bursts_s": [],
+      "seed": 0,
+      "declaration": "Illustrative processed COM range/bearing and target-pose study products; no device qualification",
+      "scope": "Processed synthetic products; no raw image/point-cloud or feature-association claim"
+    },
+    "scope": "Prospective bounded synthetic model, sensor products and vehicle study; no flight qualification",
+    "near_feedback_subdivisions": 4,
+    "completion": {
+      "deorbit": {
+        "control_step_s": 2.0,
+        "max_burn_s": 21600.0,
+        "burn_window_half_angle_rad": 0.8,
+        "entry_interface_altitude_m": 120000.0,
+        "coast_sample_step_s": 30.0,
+        "target_perigee_altitude_m": 80000.0,
+        "max_coast_orbits": 2.0
+      },
+      "detumbling": {
+        "dwell_s": 30.0,
+        "max_duration_s": 1200.0,
+        "control_step_s": 1.0,
+        "rate_tolerance_rad_s": 1e-05
+      },
+      "contact": {
+        "max_duration_s": 60.0,
+        "lock_duration_s": 0.25,
+        "max_step_s": 0.005
+      }
+    },
+    "observation_learning_updates": 16
+  },
+  "cases": [
+    {
+      "case_id": "heldout-d",
+      "initial_eccentricity": 0.000848,
+      "target_sigma_m2_kg": 0.0377,
+      "chaser_sigma_m2_kg": 0.0252,
+      "target_spin_deg_s": 2.588,
+      "seed": 1353559259
+    },
+    {
+      "case_id": "heldout-d-noise",
+      "initial_eccentricity": 0.000848,
+      "target_sigma_m2_kg": 0.0377,
+      "chaser_sigma_m2_kg": 0.0252,
+      "target_spin_deg_s": 2.588,
+      "seed": 1353559259,
+      "options": {
+        "sensor": {
+          "range_noise_m": 0.002,
+          "range_noise_relative": 8e-05,
+          "bearing_component_noise": 0.00012,
+          "range_bias_m": 0.002
+        }
+      }
+    }
+  ],
+  "description": "Held-out comparison of the four arms when adaptation also learns the navigation error. The options are those of study nonlinear-envisat-heldout-2026-12-25-v2 with two changes: the bandwidth may rise to 5000/rad, and the adaptive arms plan with 1.5 times the largest navigation error of their last 16 updates where that is below the declared bound (observation_learning_updates). The first change follows from the records of the three earlier held-out cases, in which most tubes reached the old bound of 1200/rad. The second follows from the same records, in which the navigation error made up about 70 percent of the forcing on the tubes and drag almost nothing. The spin, the drag descriptors, the eccentricity and the noise seed are one new draw by the rule of the earlier study, with numpy.random.default_rng(20261226). The second case repeats the first with four times the range and bearing errors, which every arm is told. That factor was chosen in development, from a saved state of heldout-c about 30 updates before its arrival: with four times the errors the arm with frozen parameters and a fixed bandwidth missed its arrival deadline, and with three times the errors the frozen arm with a dynamic bandwidth still met it. Predictions before any run: in heldout-d all four arms complete, and the adaptive arms have smaller tubes near the target; in heldout-d-noise the frozen arm with a fixed bandwidth misses its arrival deadline, both adaptive arms arrive, and the outcome of the frozen arm with a dynamic bandwidth is open. Before the declaration, the adaptive arm with a dynamic bandwidth was started for two updates in each case to check that it starts. Every outcome counts, failures included."
+}
