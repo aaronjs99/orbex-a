@@ -289,8 +289,12 @@ computer. The fleet flew its stored retreat, about 3 m outward, and its chasers 
 to their stations one after the other, which took until update 1,038. Three later plans were
 refused because the optimizer had planned two chasers too close for the tubes of the next
 stored plan. At the end the fleet was up to 3.2 m from its goals. A plan now
-[leaves this room](fleet-fallback.md#limits-of-a-path-that-a-stored-plan-will-follow). The
-long return remains, and a complete mission of this fleet in this mode is not shown yet.
+[leaves this room](fleet-fallback.md#limits-of-a-path-that-a-stored-plan-will-follow), also
+to the target, and the fleet
+[returns together](deployment.md#return-after-a-fallback). In trials that continued this
+mission from its saved states, with the computing time counted as free, the fleet arrived at
+update 1,246, and none of its last 12 plans was refused. A complete timed mission of this
+fleet is not shown yet.
 
 ### Each spacecraft in a process of its own
 

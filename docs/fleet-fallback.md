@@ -412,7 +412,22 @@ half-width of 6 cm and 1 cm instead of 5 mm between docking points:
 | With room only, to update 1,183 | 13 | 1,085 and 1,183: acceleration above the limit of the law. 1,127: the optimizer diverged. 1,169: chaser 2 too close to the reflector of an antenna |
 | With room and the limit of the acceleration, to update 1,155 | 11 | none |
 
-@@
+Later trials went on from there. The docking point of chaser 2 lies beside the reflector of
+the Ka-band antenna. At update 1,067 the proof found no separation between the two, and at
+update 1,081 the optimizer found no plan. Four changes followed: the limits to the target,
+a reserve for the rotation error [of each component](composite-approach.md), the
+[projection on the nearest line](#whole-fleet-geometry) with the bound by one angle, and
+the retreat of 3 m. From update 1,080 the outcomes were:
+
+| Approach from update 1,080 | Plans | Refused |
+|---|---|---|
+| With the limits to the target, a half-width of 6 cm and 1 cm between docking points, to update 1,161 | 7 | 1,123: two chasers too close. 1,161: chaser 2 too close to the reflector, after 38 s |
+| With a half-width of 5.3 cm and 5 mm | 12 | none. All eight chasers arrived at update 1,246, with a bound of 4.3 mm/s on the contact speed (limit 10 mm/s) |
+
+The second trial needed no retreat of 3 m. This one and the screening against the target were
+tried from a repetition of the first trial: its last plan was refused after 28 s without
+them and accepted after 15 s with them. The trials flew with up to four other programs on
+the same computer, so their computing times say little about the deadline.
 
 ## Same-time peer geometry
 
