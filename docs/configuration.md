@@ -169,7 +169,8 @@ default. These also need an explanation:
 - `planning_ahead_updates` (0 by default): with a positive number, each plan starts this
   many updates after its observations, and the fleet flies the stored plan until then. A
   plan that was not ready in time is dropped, so the result depends on the speed of the
-  computer. The number must be smaller than both horizons below
+  computer. Other programs on the same computer slow the plans down too. The number must
+  be smaller than both horizons below
   ([planning ahead](fleet-fallback.md#planning-ahead-of-the-motion)).
 - `rendezvous_horizon_steps` and `docking_horizon_steps`: the number of time points in
   the optimizer's horizon, 8 and 6 by default.

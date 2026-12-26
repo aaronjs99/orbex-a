@@ -109,10 +109,20 @@ starts. In the central mission of 2026-12-25 that time was longer than the wall 
 the update in all 868 updates after the first. The smallest difference was 1.5 s (26.5 s
 of plan for 24.9 s of computing), and the median ratio was 5.7. The first update has no
 plan yet. One late update could therefore be bridged by a plan that was already proved.
-This is a comparison of recorded times, not a flight in physical time. The computer
-had four logical processors (Intel Xeon at 2.3 GHz) and ran other missions at the same
-time. `orbexa-results show` prints the miss rate,
-the smallest difference and the computer of a run.
+This is a comparison of recorded times, not a flight in physical time. The computer had
+four logical processors (Intel Xeon at 2.3 GHz) and ran other missions at the same time.
+`orbexa-results show` prints the miss rate, the smallest difference and the computer of a
+run.
+
+The time of an update also contains work that no spacecraft would do: the simulated motion
+and sensors and the storage of the record. `StageClock` (`mission/execution/stages.py`)
+therefore records the time of each stage. The estimation, the proofs of a hold and its
+command form the feedback time (`feedback_wall_s` in `update_wall_timing`), and the record
+also keeps the longest feedback time of a single hold. `orbexa-results show` prints the
+median. In a trial with the eight chasers of the Envisat mission near the target, it was
+5.1 s of a 14 s update for 0.96 s of flight, all in one process. The proof of the hold took
+2.8 s of it and the navigation 1.8 s. How fast each spacecraft would be with its own
+computer was not measured.
 
 A second experiment of 2026-12-24 shows what rare plans do to the approach. Two saved
 states of one eight-chaser mission (lower case) were continued with a new plan only in

@@ -302,6 +302,12 @@ the new plan may start. A late or refused plan costs progress only. A refused jo
 the planner after the updates that it took, and the next update starts a new job. A late
 job blocks the planner until its start.
 
+A job starts inside the stored plan, so it must not run out. If the optimizer or the
+proof refuses and the stored plan ends less than n updates after the start of the job, the
+same job proves a retreat that begins at once. Only if that fails too does the stored plan
+end without a successor. The runner then installs a plan from the current observations, as
+in the default mode, and the time of that proof is not charged to the flight.
+
 All holds of this mode fly a stored plan. No performance hold is proposed. The optimized
 path is part of each stored plan, so the fleet still follows the optimizer as long as
 the next plan arrives before the retreat begins. The path covers one update less than the

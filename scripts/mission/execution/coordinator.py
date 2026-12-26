@@ -219,7 +219,7 @@ class NonlinearDenseExecutor:
                 clock_fingerprint=self.clock.fingerprint,
                 model_fingerprint=self.model.fingerprint,
                 truth_model_fingerprint=self.point_truth.model.fingerprint,
-                sink=self.archive.sink,
+                sink=None if self.archive.sink is None else self._store_sensor_event,
             ),
         )
         self.sensor_delivery.record_initial()
@@ -271,7 +271,14 @@ class NonlinearDenseExecutor:
     def certificate_sink(self, value):
         """Set the sink of the execution archive and of the sensor acquisition audit."""
         self.archive.sink = value
-        self.sensor_delivery.acquisition_audit.sink = value
+        self.sensor_delivery.acquisition_audit.sink = (
+            None if value is None else self._store_sensor_event
+        )
+
+    def _store_sensor_event(self, event):
+        """Write one sensor audit event and charge its time to storage."""
+        with self.stages.during("ARCHIVE_SENSOR_DATA"):
+            self.archive.sink(event)
 
     def _check_realization(self):
         """Require the point-truth physical model to lie inside the declared bounds.

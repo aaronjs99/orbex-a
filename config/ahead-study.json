@@ -38,7 +38,7 @@
     "membership_window_holds": 8,
     "membership_max_nuisance_cells": 2,
     "membership_max_flow_evaluations_per_candidate": 256,
-    "planning_ahead_updates": 12,
+    "planning_ahead_updates": 14,
     "rendezvous_horizon_steps": 16,
     "docking_horizon_steps": 16,
     "terminal_activation_distance_m": 0.02,
@@ -125,5 +125,5 @@
       "seed": 1503341
     }
   ],
-  "description": "The central case of the Envisat study with plans that are computed ahead of the motion. A plan starts 12 updates (about 11.5 s) after its observations, and the fleet flies its stored plan in every hold. The horizons grow to 16 points, so a plan covers its own flight and the next computation. The deployment is slower, because the laws of the stored plan track a smaller acceleration. The result depends on the speed of the computer. This is a development case."
+  "description": "The central case of the Envisat study with plans that are computed ahead of the motion. A plan starts 14 updates (about 13.4 s) after its observations, and the fleet flies its stored plan in every hold. The horizons grow to 16 points, so a plan covers its own flight and the next computation. The deployment is slower, because the laws of the stored plan track a smaller acceleration. The result depends on the speed of the computer. This is a development case."
 }

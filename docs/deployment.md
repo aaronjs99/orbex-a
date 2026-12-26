@@ -98,7 +98,10 @@ of each chaser with its reference. If one is further away than `rejoin_distance_
 present states:
 
 - During the carrier transfer, the schedule stays. The offset of each chaser in position
-  and velocity fades to zero as a quintic, so the fleet catches up with the schedule.
+  and velocity fades to zero as a quintic, so the fleet catches up with the schedule. The
+  mean offset keeps the axes of the orbit frame. The rest turns with the target, as the
+  cluster does. In fixed axes the chasers would cut across the turning cluster: two
+  chasers released 1.8 m apart would come within 1.56 m of each other.
 - After the transfer, chasers away from their staging points get new routes from where
   they are, one after the other. The velocity that they still have fades to zero. If the
   search finds no routes, the fleet returns to the old schedule instead.

@@ -6,6 +6,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import time
+from contextlib import contextmanager
 
 # What a spacecraft must compute between two holds: estimation, proofs and the command.
 FEEDBACK = frozenset(
@@ -43,6 +44,16 @@ class StageClock:
         now = time.perf_counter()
         self.wall_s[self.stage] = self.wall_s.get(self.stage, 0.0) + now - self._since
         self.stage, self._since = stage, now
+
+    @contextmanager
+    def during(self, stage):
+        """Charge a part of the current stage to another stage."""
+        outer = self.stage
+        self.enter(stage)
+        try:
+            yield
+        finally:
+            self.enter(outer)
 
     def complete_hold(self):
         """End a hold and keep its feedback time."""
