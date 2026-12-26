@@ -17,6 +17,7 @@ and vector algebra. This is the lowest layer: it imports no other layer of `orbe
 | `immutability.py` | Base class for objects whose attributes are assigned once. | none | `control/fallback`, `mission/safety` |
 | `intervals.py` | Exact rational interval boxes and outward-rounded Arb ball arithmetic. | `serialization` | `control`, `control/fallback`, `control/terminal`, `control/tubes`, `estimation/adaptation`, `estimation/membership`, +18 more |
 | `layout.py` | Paths of the checkout, the package and generated outputs, from the standard library only; `ORBEXA_DATA` and `ORBEXA_RESULTS` move the outputs. | none | `cli`, `common/io`, `figures/publishing`, `mission/attached`, `mission/contact`, `mission/contact/lock`, +8 more |
+| `metering.py` | A meter that measures nothing. A mission replaces it to learn which computing time only one spacecraft needs. | none | `control/fallback`, `estimation/navigation` |
 | `pickling.py` | Pickles trusted project records; an object that belongs to one process is stored only as a name. | none | `evidence` |
 | `serialization.py` | Canonical JSON text and SHA-256 digests of records and files. | `numpy` | `cli`, `control`, `control/fallback`, `control/terminal`, `control/tubes`, `estimation/membership`, +27 more |
 | `solver_options.py` | Checks of backend options that need no optimization library: target geometry mode and GEKKO memory. | none | `models/configuration`, `solvers`, `solvers/tube` |

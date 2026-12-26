@@ -51,7 +51,7 @@ FAR_MEDIUM = TrackingShape("medium", ".12", 24.0, 200.0, 22000.0, 120000.0)
 # that cannot satisfy the inequalities at the present estimate is refused before any
 # route is built.
 NEAR_SHAPES = (
-    TrackingShape("closest", ".05", 25.0, 500.0, 44000.0, 120000.0),
+    TrackingShape("closest", ".053", 25.9, 490.0, 42000.0, 120000.0),
     TrackingShape("narrow", ".06", 21.0, 350.0, 30000.0, 120000.0),
     TrackingShape("sensing-compatible", ".10", 30.0, 300.0, 22000.0, 120000.0),
     TrackingShape(

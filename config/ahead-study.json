@@ -1,6 +1,6 @@
 {
   "schema": "orbexa.nonlinear-study.v1",
-  "study_id": "nonlinear-envisat-ahead-2026-12-26-v1",
+  "study_id": "nonlinear-envisat-ahead-2026-12-26-v2",
   "options": {
     "deployment": {
       "carrier_center_lvlh_m": [0.0, 0.0, 300.0],
@@ -76,6 +76,7 @@
       "target_rotation_operator_error": 0.001,
       "target_rate_error_rad_s": 0.0001,
       "max_latency_s": 0.05,
+      "processing_delay_s": 0.25,
       "dropout_probability": 0.0,
       "acquisition_period_s": 0.05,
       "randomness_policy": "physical-slot-keyed-v1",
@@ -91,7 +92,7 @@
       "scope": "Processed synthetic products; no raw image/point-cloud or feature-association claim"
     },
     "scope": "Prospective bounded synthetic model, sensor products and vehicle study; no flight qualification",
-    "near_feedback_subdivisions": 4,
+    "near_feedback_subdivisions": 2,
     "completion": {
       "deorbit": {
         "control_step_s": 2.0,
@@ -125,5 +126,5 @@
       "seed": 1503341
     }
   ],
-  "description": "The central case of the Envisat study with plans that are computed ahead of the motion. A plan starts 14 updates (about 13.4 s) after its observations, and the fleet flies its stored plan in every hold. The horizons grow to 16 points, so a plan covers its own flight and the next computation. The deployment is slower, because the laws of the stored plan track a smaller acceleration. The result depends on the speed of the computer. This is a development case."
+  "description": "The central case of the Envisat study with plans that are computed ahead of the motion. A plan starts 14 updates (about 13.4 s) after its observations, and the fleet flies its stored plan in every hold. The horizons grow to 16 points, so a plan covers its own flight and the next computation. The deployment is slower, because the laws of the stored plan track a smaller acceleration. The feedback uses 64 holds per update near the target, and every packet waits 0.25 s for the computation of a command. The result depends on the speed of the computer. This is a development case."
 }

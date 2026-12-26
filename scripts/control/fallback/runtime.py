@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from orbexa.common.intervals import IntervalBox, _exact
+from orbexa.common.metering import unmetered
 from orbexa.control.fallback.common import _same_plant
 from orbexa.control.fallback.plan import FleetFallbackPlan
 from orbexa.control.fallback.records import (
@@ -102,7 +103,8 @@ class FleetAdmissionRuntime:
     Its model_bounds supply plant_fingerprint, target_model_fingerprint,
     clock_fingerprint and target_flow_fingerprint.
     A scheduler must invoke the ready decision independently of a late planner;
-    these classes do not implement physical actuator deadlines.
+    these classes do not implement physical actuator deadlines. ``meter`` measures the
+    work that each spacecraft needs for itself.
     """
 
     def __init__(
@@ -186,6 +188,7 @@ class FleetAdmissionRuntime:
             )
         self._pending = None
         self.events = []
+        self.meter = unmetered
 
     def _fallback(self, observations, q, h, attempt, reason, *, refine_resources=True):
         """Build the HeldFleetDecision applying the stored fallback feedback for a hold.
@@ -206,42 +209,45 @@ class FleetAdmissionRuntime:
         segment = plan.segment_at(q, h)
         commands, applied, charge, resources = [], [], [], []
         for key, controller in segment.controllers:
-            value = controller.command(
-                observations[key], q=q, hold_width=h, admitted_invariant=True
-            )
-            commands.append((key, tuple(_exact(x) for x in value.float_command())))
-            applied.append((key, value.applied_input))
-            b = controller.certificate.spec
-            uniform = cost = h * b.fuel_rate_upper_per_q
-            # The installed invariant already covers this complete command.
-            # A refused optional refinement cannot interrupt its execution.
-            if refine_resources and self.performance_resource_bound is not None:
-                try:
-                    resource = self.performance_resource_bound(
-                        key, value.applied_input, q, h
-                    )
-                    if (
-                        isinstance(resource, CommandResourceBound)
-                        and resource.start == q
-                        and resource.hold_width == h
-                        and resource.applied_input == value.applied_input
-                        and resource.fuel_domain_id == b.context.fuel_domain_id
-                        and resource.force_margin_n >= 0
-                        and resource.fuel_upper_kg >= 0
-                    ):
-                        cost = min(uniform, resource.fuel_upper_kg)
-                        if cost < uniform:
-                            resources.append(
-                                {
-                                    "agent_id": key,
-                                    "uniform_fuel_upper_kg": uniform,
-                                    "charged_fuel_kg": cost,
-                                    "command_resource_bound": exact_record(resource),
-                                }
-                            )
-                except Exception:  # noqa: BLE001 - the larger uniform cost is always valid
-                    cost = uniform
-            charge.append((key, cost))
+            with self.meter.own(key):
+                value = controller.command(
+                    observations[key], q=q, hold_width=h, admitted_invariant=True
+                )
+                commands.append((key, tuple(_exact(x) for x in value.float_command())))
+                applied.append((key, value.applied_input))
+                b = controller.certificate.spec
+                uniform = cost = h * b.fuel_rate_upper_per_q
+                # The installed invariant already covers this complete command.
+                # A refused optional refinement cannot interrupt its execution.
+                if refine_resources and self.performance_resource_bound is not None:
+                    try:
+                        resource = self.performance_resource_bound(
+                            key, value.applied_input, q, h
+                        )
+                        if (
+                            isinstance(resource, CommandResourceBound)
+                            and resource.start == q
+                            and resource.hold_width == h
+                            and resource.applied_input == value.applied_input
+                            and resource.fuel_domain_id == b.context.fuel_domain_id
+                            and resource.force_margin_n >= 0
+                            and resource.fuel_upper_kg >= 0
+                        ):
+                            cost = min(uniform, resource.fuel_upper_kg)
+                            if cost < uniform:
+                                resources.append(
+                                    {
+                                        "agent_id": key,
+                                        "uniform_fuel_upper_kg": uniform,
+                                        "charged_fuel_kg": cost,
+                                        "command_resource_bound": exact_record(
+                                            resource
+                                        ),
+                                    }
+                                )
+                    except Exception:  # noqa: BLE001 - the larger uniform cost is always valid
+                        cost = uniform
+                charge.append((key, cost))
         charge = tuple(charge)
         needed = plan.remaining_fuel(q + h)
         if any(
@@ -652,10 +658,11 @@ class FleetAdmissionRuntime:
             raise ValueError("Endpoint observation fleet changed")
         contracted = {}
         for key, controller in successor.segment_at(q).controllers:
-            box = controller.observation_box(observations[key], q)
-            contracted[key] = (
-                _intersect(box, endpoints[key]) if endpoints is not None else box
-            )
+            with self.meter.own(key):
+                box = controller.observation_box(observations[key], q)
+                contracted[key] = (
+                    _intersect(box, endpoints[key]) if endpoints is not None else box
+                )
         remaining = {
             key: self.remaining_fuel[key] - value
             for key, value in decision.charged_fuel

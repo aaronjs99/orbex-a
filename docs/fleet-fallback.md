@@ -409,10 +409,12 @@ proved attitude of the target.
 **One law per chaser.** The tube of a law is a box on the fixed reference axes. Two
 stations 1.5 m apart must keep more than 1.3 m between their boxes. A half-width of 0.06 m
 leaves less than that when the turning target brings their direction close to a diagonal
-of the axes. A half-width of 0.05 m always suffices, but its law tracks only about
-27000 m per rad squared, which cannot stop a chaser that is still coming in. Every chaser
-therefore gets the narrowest law that can track its own route. The search repeats the
-routes without the narrowest law, then without the two narrowest, and so on.
+of the axes. A half-width up to 0.057 m always suffices for this distance; the narrowest
+law uses 0.053 m and keeps the rest for the motion of the stations. It tracks only about
+29,000 m per rad squared, which cannot stop a chaser that is still coming in. Its gains
+are chosen so that its inequalities also hold with 64 holds per update instead of 128.
+Every chaser therefore gets the narrowest law that can track its own route. The search
+repeats the routes without the narrowest law, then without the two narrowest, and so on.
 
 The search combines the durations with 5 offsets and these choices of laws. If a departure
 gives no plan with them, it adds the durations of the study option

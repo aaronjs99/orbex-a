@@ -8,29 +8,21 @@ from __future__ import annotations
 import gc
 
 
-class UpdateCollections:
-    """Examine only the new objects of each update instead of the whole memory.
+class CollectionPause:
+    """Let no garbage collection fall into the computation of a command.
 
-    Python examines all live objects from time to time, which takes up to half a second
-    with the state of a mission and falls into the computation of any command. While
-    this object is open, no such collection starts. Each update examines the objects
-    that it created, and those that stay are not examined again. A cycle of objects that
-    becomes free after its own update keeps its memory until ``close``.
+    Python examines its live objects from time to time to find cycles of objects that
+    nothing uses. With the state of a mission this takes up to half a second. Other
+    objects are freed at once without it. An update leaves only a few hundred objects in
+    such cycles, so they can stay in memory until the pause ends.
     """
 
     def __init__(self):
-        """Stop the automatic collections of the oldest objects."""
-        self._thresholds = gc.get_threshold()
-        gc.set_threshold(*self._thresholds[:2], 1_000_000)
-        self.end_update()
-
-    @staticmethod
-    def end_update():
-        """Free the unreachable new objects and exclude the others from now on."""
-        gc.collect()
-        gc.freeze()
+        """Start the pause."""
+        self._enabled = gc.isenabled()
+        gc.disable()
 
     def close(self):
-        """Return to the automatic collections of all objects."""
-        gc.unfreeze()
-        gc.set_threshold(*self._thresholds)
+        """End the pause; collections run again if they did before."""
+        if self._enabled:
+            gc.enable()

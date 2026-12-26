@@ -6,6 +6,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from types import MappingProxyType
@@ -228,6 +229,50 @@ class SensorPacket:
         }
 
 
+class PacketLog:
+    """Accepted packet identities in the order of acceptance. The log only grows."""
+
+    def __init__(self):
+        """Start without a packet."""
+        self.order, self.position = [], {}
+
+    def append(self, packet_id):
+        """Add an identity that the log does not hold yet."""
+        self.position[packet_id] = len(self.order)
+        self.order.append(packet_id)
+
+    def __contains__(self, packet_id):
+        """Return True if the packet was accepted."""
+        return packet_id in self.position
+
+    def history(self):
+        """Return the packets accepted so far, without a copy."""
+        return PacketHistory(self, len(self.order))
+
+
+class PacketHistory(Sequence):
+    """The packets that a log held at one time; later packets do not change it."""
+
+    def __init__(self, log, count):
+        """Store the log and the number of its packets that belong to this history."""
+        self._log, self._count = log, count
+
+    def __len__(self):
+        """Return the number of packets."""
+        return self._count
+
+    def __getitem__(self, index):
+        """Return the identity at an index, or a tuple of identities for a slice."""
+        selected = range(self._count)[index]
+        if isinstance(index, slice):
+            return tuple(self._log.order[i] for i in selected)
+        return self._log.order[selected]
+
+    def __contains__(self, packet_id):
+        """Return True if the packet had been accepted at that time."""
+        return self._log.position.get(packet_id, self._count) < self._count
+
+
 @dataclass(frozen=True)
 class NavigationEstimate:
     """Immutable navigation product: state boxes, target pose bounds and provenance.
@@ -246,7 +291,7 @@ class NavigationEstimate:
     target_orientation_matrix: tuple
     target_orientation_operator_error: object
     target_angular_velocity_box: IntervalBox
-    packet_ids: tuple
+    packet_ids: PacketHistory
     clock_fingerprint: str
     model_fingerprint: str
     sensor_fingerprints: tuple
