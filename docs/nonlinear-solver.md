@@ -7,7 +7,7 @@ from this backend is necessary but insufficient. Every equation and inequality o
 (dynamics, tube, epigraph, geometry, input, state and terminal constraints) is
 recorded by name, and its residual is read back for the returned candidate. An
 epigraph constraint keeps an auxiliary variable above an absolute value or a norm.
-Python then recomputes the composite support margins, the terminal suffix, the
+Python then recomputes the composite support margins, the terminal nodes, the
 tube and bandwidth bounds and, for docking, the exact contact speed and reach
 limits. A violation above `1e-8` is rejected. The contact limits get no tolerance.
 The eight largest named residuals and their stage/component context are saved in
