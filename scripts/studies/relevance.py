@@ -1,8 +1,9 @@
 """relevance.py: Compare the drag uncertainty of a study with the tubes of a recorded approach.
 
 A tube grows with the bound on everything that pushes a chaser off its plan. Exact
-knowledge of the drag removes at most the drag uncertainty from this bound, so the ratio of
-the two limits what any drag estimator could change in the tubes.
+knowledge of the drag removes the drag uncertainty from this bound, and with it the drift
+that this part causes during a hold. The share of both in the bound is what any drag
+estimator could change in a steady tube.
 
 Copyright: Aaron John Sabu
 """
@@ -10,6 +11,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import numpy as np
+from orbexa.control.tubes.steady import base_growth
 
 
 class DragRelevance:
@@ -21,7 +23,7 @@ class DragRelevance:
         slowest_rate_s_inv: lower bound on the rate of the reference anomaly (rad/s).
     """
 
-    # A source with a smaller share of the bound changes a tube by less than this share.
+    # A source with a smaller share changes a steady tube by less than this share.
     noticeable_share = 0.1
 
     def __init__(self, gap_m_s2, bias_m_s2, slowest_rate_s_inv):
@@ -34,32 +36,48 @@ class DragRelevance:
 
         Inputs: ``approach`` is the ``result`` of ``mission_data.json``.
         Outputs: a dictionary with the least and median bound of all nodes and components
-        of all plans (m/s^2), the largest and median share of the drag uncertainty, and two
-        factors on the air density. With the first, the drag uncertainty exceeds the
-        thruster bias. With the second, it is ``noticeable_share`` of the median bound
-        while all other sources stay the same. Raises ValueError when no plan was saved.
+        of all plans (m/s^2), the largest and median share that the drag uncertainty
+        causes, and two factors on the air density. With the first, the drag uncertainty
+        exceeds the thruster bias. With the second, its median share is
+        ``noticeable_share`` while all other sources stay the same. Raises ValueError
+        when no plan was saved.
         """
         plans = [
-            np.ravel(plan["stage_forcing"]["disturbance_bound"])
+            plan
             for history in approach.get("tube_profiles", {}).values()
             for plan in history
         ]
         if not plans:
             raise ValueError("The approach has no saved plan")
-        bound = np.concatenate(plans) * self.slowest_rate_s_inv**2
-        median, least = float(np.median(bound)), float(bound.min())
-        share = self.noticeable_share
+        bound = self.slowest_rate_s_inv**2 * np.concatenate(
+            [np.ravel(plan["stage_forcing"]["disturbance_bound"]) for plan in plans]
+        )
+        growth = [
+            base_growth(
+                np.asarray(plan["bandwidth"]),
+                np.asarray(plan["lambda_gain"]),
+                plan["hold_width"],
+            )
+            for plan in plans
+        ]
+        shares = (
+            self.gap_m_s2 * np.concatenate([np.ravel(row) for row in growth]) / bound
+        )
+        median, noticeable = float(np.median(shares)), self.noticeable_share
         return {
             "drag_acceleration_gap_m_s2": self.gap_m_s2,
             "thruster_bias_m_s2": self.bias_m_s2,
-            "tube_forcing_m_s2": {"least": least, "median": median},
+            "tube_forcing_m_s2": {
+                "least": float(bound.min()),
+                "median": float(np.median(bound)),
+            },
             "drag_share_of_tube_forcing": {
-                "largest": self.gap_m_s2 / least,
-                "median": self.gap_m_s2 / median,
+                "largest": float(shares.max()),
+                "median": median,
             },
             "density_factor_to_exceed_thruster_bias": self.bias_m_s2 / self.gap_m_s2,
-            "noticeable_share": share,
-            "density_factor_for_noticeable_share": share
-            * (median - self.gap_m_s2)
-            / ((1 - share) * self.gap_m_s2),
+            "noticeable_share": noticeable,
+            "density_factor_for_noticeable_share": noticeable
+            * (1 - median)
+            / ((1 - noticeable) * median),
         }

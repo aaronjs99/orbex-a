@@ -972,7 +972,8 @@ class NonlinearDenseExecutor:
         """
         if not self.blackout_holds:
             return self.navigation.estimate()
-        candidate = copy.deepcopy(self.navigation)
+        # The copy charges its work to the clock of this executor.
+        candidate = copy.deepcopy(self.navigation, {id(self.stages): self.stages})
         for decision, disturbance in self.blackout_holds:
             q, h = decision.start, decision.hold_width
             tf = self.encloser.enclose_target(

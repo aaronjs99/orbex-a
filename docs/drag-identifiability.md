@@ -17,8 +17,9 @@ The second result: after capture, drag can be identified. On the last two coasts
 recorded disposal every admissible satellite navigation record is proved to exclude more
 than half of the drag prior.
 
-The third result: exact knowledge of the drag would change the tubes of the approach by less
-than 0.01%. The air would have to be about 1,900 times denser before it mattered there.
+The third result: exact knowledge of the drag would change the tubes of the approach by at
+most about 0.01%. The air would have to be about 1,700 times denser before it mattered
+there.
 
 ## Question
 
@@ -158,10 +159,21 @@ it flew.
 ## What exact knowledge of the drag could change
 
 A tube grows with the bound on everything that pushes a chaser off its plan. Exact
-knowledge of the drag removes at most the drag uncertainty from this bound. The ratio of
-the two therefore limits what any drag estimator, however good, could change in the tubes.
-`DragRelevance` (`studies/relevance.py`) reads the bound from the plans of a recorded
-approach.
+knowledge of the drag removes the drag uncertainty $d$ from this bound $D$. The commands
+are held between measurements, so the error also causes drift during every hold and makes
+the tube wider, which causes more drift. In a [steady tube](control-foundations.md#the-bandwidth-with-the-smallest-tube)
+with the bandwidth $\alpha$, the sliding gain $\lambda$ and the hold $H$, all of this is
+
+$$
+\frac dD\cdot\frac{\alpha\,(1+H(\lambda+\alpha))}
+{\alpha-H(2\lambda^2+5\lambda\alpha+\alpha^2)} .
+$$
+
+This share is what any drag estimator, however good, could change in the tubes. The second
+factor is 1.11 at 1,200/rad and 1.42 at 5,000/rad. `DragRelevance` (`studies/relevance.py`)
+reads $D$ and $\alpha$ from the plans of a recorded approach. The formula leaves out the
+coupling of the axes. In a comparison with the complete stage bounds, with typical
+coupling, its share was within about 0.1% of the computed share.
 
 For one arm of the held-out case `heldout-c`, over all plans, chasers and components:
 
@@ -171,9 +183,9 @@ For one arm of the held-out case `heldout-c`, over all plans, chasers and compon
 | Bound that drives the tubes, median | `2.75e-3 m/s^2` |
 | Bound that drives the tubes, smallest | `1.81e-3 m/s^2` |
 | Share of the drag, median | 0.006% |
-| Share of the drag, largest | 0.009% |
+| Share of the drag, largest | 0.010% |
 | Density factor at which the drag gap exceeds the thruster bias | 1.35 |
-| Density factor at which the drag is 10% of the median bound | 1,900 |
+| Density factor at which the median share of the drag is 10% | 1,700 |
 
 The study declares `2.8e-14 kg/m^3` at 800 km. In the U.S. Standard Atmosphere 1976 the
 first factor is reached at an altitude of about 690 km and the second at about 260 km.

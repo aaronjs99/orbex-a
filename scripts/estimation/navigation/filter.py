@@ -458,9 +458,9 @@ class BoundedNavigationFilter:
                 "Measurement consumer must use the retained physical-time enclosure"
             )
         for packet in packets:
-            # Every spacecraft needs the target pose, whichever camera measured it.
-            shared = packet.measurement_kind == "target_pose"
-            with self.meter.own(None if shared else packet.agent_id):
+            # Every spacecraft needs the target pose and the bounds on the target's orbit.
+            own = packet.measurement_kind == "range_bearing"
+            with self.meter.own(packet.agent_id if own else None):
                 self._consume_packet(packet)
             if self.status == "INCONSISTENT":
                 break
@@ -523,7 +523,9 @@ class BoundedNavigationFilter:
             if velocity is not None:
                 reason += "; velocity constrained by certified acceleration integral"
         elif packet.measurement_kind == "chaser_gnss" and packet.agent_id in self.boxes:
-            inferred = self._gnss(packet)
+            # Its own spacecraft infers these bounds. Every spacecraft intersects them.
+            with self.meter.own(packet.agent_id):
+                inferred = self._gnss(packet)
             if inferred is None:
                 return
             narrowed = None if inferred is False else intersect(self.target, inferred)

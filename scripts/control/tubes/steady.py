@@ -16,6 +16,26 @@ from dataclasses import dataclass
 import numpy as np
 
 
+def decay_rate(bandwidth, sliding_gain, hold):
+    """Return the decay rate (1/rad) of the sliding radius with the drift of a hold.
+
+    At zero or below, the drift outgrows the feedback.
+    """
+    return bandwidth - hold * (
+        2 * sliding_gain**2 + 5 * sliding_gain * bandwidth + bandwidth**2
+    )
+
+
+def base_growth(bandwidth, sliding_gain, hold):
+    """Return the steady tube forcing that one unit of thruster or model error causes.
+
+    It is above one: the error also acts between two measurements, and the larger tube
+    drifts more. The decay rate must be positive.
+    """
+    direct = 1 + hold * (sliding_gain + bandwidth)
+    return direct * bandwidth / decay_rate(bandwidth, sliding_gain, hold)
+
+
 @dataclass(frozen=True)
 class SteadyTube:
     """Sliding radius that a tube reaches at constant errors, one value per axis.
@@ -50,10 +70,7 @@ class SteadyTube:
         It is infinite where the drift during a hold outgrows the feedback.
         """
         constant, linear = self._numerator()
-        gain = self.sliding_gain
-        decay = bandwidth - self.hold * (
-            2 * gain**2 + 5 * gain * bandwidth + bandwidth**2
-        )
+        decay = decay_rate(bandwidth, self.sliding_gain, self.hold)
         with np.errstate(divide="ignore"):
             return np.where(
                 decay > 0,
