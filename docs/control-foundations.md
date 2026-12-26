@@ -279,10 +279,10 @@ radius below $m_1$. At a given sliding gain, only better sensing lowers that flo
 
 `SteadyTube` in `control/tubes/steady.py` holds these two formulas. They explain
 recorded tubes; the mission itself uses the complete stage bounds. In the recorded arms
-of [`heldout-a`](claims.md#held-out-comparison-of-the-four-arms), the formula for $\Phi$
-is within 0.5% of the recorded radius in the median and within 8% for 95% of the plans.
-There $\alpha^*$ lies between 1,880 and 4,090/rad, above the declared upper bound of
-1,200/rad in every plan. The optimizer therefore stays at that bound, and a dynamic
+of [`heldout-a` and `heldout-b`](claims.md#held-out-comparison-of-the-four-arms), the
+formula for $\Phi$ is within 0.6% of the recorded radius in the median and within 9% for
+95% of the plans. There $\alpha^*$ lies between 1,880 and 4,110/rad, above the declared
+upper bound of 1,200/rad in every plan. The optimizer therefore stays at that bound, and a dynamic
 bandwidth acts like a fixed one.
 [`config/bandwidth-study.json`](../config/bandwidth-study.json) declares a case with a
 wider range and the prediction for it; it has not run yet.

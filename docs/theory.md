@@ -402,7 +402,9 @@ NLP. With more than one planning worker (the default is eight), the chasers are
 planned in parallel, each against the other chasers' previous plans. With one worker
 they are planned in order, and each later chaser sees the new plans before it. A
 previous plan ends one node before the new horizon; it is continued at constant
-velocity to that node. A chaser without a plan is extrapolated at constant velocity. In
+velocity to that node. A chaser without a plan is expected to follow its reference and to
+keep its present offset from it, which changes at its present rate. A straight line would
+be wrong next to a turning target: over 15 updates at 4 m it misses by up to 0.7 m. In
 both cases the mission then checks all new tubes together at the shared nodes before it
 accepts any of them. Checks at nodes and at integrator samples alone do not exclude
 collisions between samples. The mission therefore admits a performance command only

@@ -250,11 +250,14 @@ computer.
 Study `nonlinear-envisat-heldout-2026-12-25-v2`, commit `0ef8689`, inputs
 `config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/heldout-study.json`.
 The study declares three cases that no development run used. Each case has four arms:
-adaptive or frozen drag estimate, and dynamic or fixed tube bandwidth. The first case is
-complete. The other two are not recorded yet, so this section states no general result.
+adaptive or frozen drag estimate, and dynamic or fixed tube bandwidth. The first two cases
+are complete. The third is not recorded yet, so this section states no general result.
 
-All four arms of `heldout-a` completed the mission on 2026-12-25, with the crossing of
-120 km proved for the whole state set.
+All four arms of `heldout-a` completed the mission on 2026-12-25, and all four arms of
+`heldout-b` on 2026-12-25 and 2026-12-26, with the crossing of 120 km proved for the whole
+state set.
+
+Files of `heldout-a`:
 
 | Arm | File | SHA-256 |
 |---|---|---|
@@ -267,35 +270,49 @@ All four arms of `heldout-a` completed the mission on 2026-12-25, with the cross
 | frozen, fixed | `study-metrics.json` | `0a53af2e1768f557e9f2bd8e01c761190107e7c13ef610df977b8fb66ebb498a` |
 | | `approach/mission_data.json` | `7703b0352994dc94365556d5aa51db86cd42724b15d004d577267b17cef61de2` |
 
+Files of `heldout-b`:
+
+| Arm | File | SHA-256 |
+|---|---|---|
+| adaptive, dynamic | `study-metrics.json` | `4dcd7b83d7f5dca3a76b6915a27f993034e9fd08e74ed7feff34481954f2a728` |
+| | `approach/mission_data.json` | `6127b083643830f53689b9e38a2efd6d50e53d44edae8b056ebbe739a5ff256a` |
+| adaptive, fixed | `study-metrics.json` | `c14c0929c12e305a10e02ea71caea03195e98bea629a180062f97f540cba1b57` |
+| | `approach/mission_data.json` | `bafedc28a5cfe874a2c5563999500a84fcb431e15005a6db2b3c7b6e62b6b011` |
+| frozen, dynamic | `study-metrics.json` | `c06fb487ba60ea897592d8abb362a6d532b0c463da9660cd4eac5610966137f9` |
+| | `approach/mission_data.json` | `2947795c33d1b8d934bb84a94e3b0d9e6b8474c522104c08d343b91320f0fdcb` |
+| frozen, fixed | `study-metrics.json` | `660dcb02b424cafe013b904322e8c5f04b1da63b8c350cc167de8585db0370b6` |
+| | `approach/mission_data.json` | `27f2aa11e750955291ca1a9004b97b4399c9807cc3a1e34ba4c74dace23ffb0d` |
+
 The proof archives of these runs were hashed and read once for the smallest margins, and
 then deleted for lack of disk space. The runs can be repeated from the commit and the
 inputs, but their archives cannot be read again.
 
-| Quantity | `heldout-a`, all four arms |
-|---|---|
-| Updates until arrival | 869 |
-| Updates that flew the stored plan | 1 (the first) |
-| Smallest sampled clearance to the target | 0.198 m |
-| Smallest sampled spacing | 1.485 m |
-| Proved translation fuel per chaser | 0.35 to 0.44 kg |
-| Smallest fallback fuel left of 10 kg | 4.45 kg |
-| Fuel used in disposal | 608.4 kg of 795.5 kg |
-| Flight time from release to the end | 17,708 s |
-| Late updates | 869 of 869 |
+| Quantity | `heldout-a`, all four arms | `heldout-b`, all four arms |
+|---|---|---|
+| Updates until arrival | 869 | 869 |
+| Updates that flew the stored plan | 1 (the first) | 1 (the first) |
+| Smallest sampled clearance to the target | 0.198 m | 0.197 m |
+| Smallest sampled spacing | 1.485 m | 1.493 m |
+| Proved translation fuel per chaser | 0.35 to 0.44 kg | 0.32 to 0.39 kg |
+| Smallest fallback fuel left of 10 kg | 4.45 kg | 4.50 kg |
+| Fuel used in disposal | 608.4 kg of 795.5 kg | 610.5 kg of 796.0 kg |
+| Flight time from release to the end | 17,708 s | 17,636 s |
+| Late updates | 869 of 869 | 869 of 869 |
 
-The arms differ far less than the table can show:
+The arms of one case differ far less than the table can show:
 
-- **Adaptation.** The adaptive and the frozen arm flew the same approach to within 6 nm.
-  The estimator excluded none of its four drag candidates, as the
-  [identifiability bound](drag-identifiability.md) predicts. It could have changed little in any
-  case: the model error, which includes every drag value, holds 0.6% of the bound that
-  drives the tubes in the median and 2.5% at most. The measurement error holds 70 to 73%
-  and the thruster error 19 to 22%.
+- **Adaptation.** The adaptive and the frozen arm flew the same approach to within 6 nm in
+  `heldout-a` and 0.3 µm in `heldout-b`. The estimator excluded none of its four drag
+  candidates, as the [identifiability bound](drag-identifiability.md) predicts. It could have
+  changed little in any case: the model error, which includes every drag value, holds 0.6 to
+  0.7% of the bound that drives the tubes in the median and 2.6% at most. The measurement
+  error holds 70 to 73% and the thruster error 19 to 22%.
 - **Dynamic bandwidth.** The dynamic and the fixed arm flew the same approach to within
-  0.08 mm. The dynamic bandwidth went to its declared upper bound of 1,200/rad and stayed
-  there for 96% of its values, because the
+  0.08 mm in both cases. The dynamic bandwidth went to its declared upper bound of
+  1,200/rad and stayed there for 96% of its values, because the
   [best bandwidth](control-foundations.md#the-bandwidth-with-the-smallest-tube) is higher in every
-  plan. The largest sliding tube radius is 22.2 m/rad in both.
+  plan. The largest sliding tube radius is 22.2 m/rad in every arm of `heldout-a` and 22.1 m/rad
+  in every arm of `heldout-b`.
 
 ## Bounded results
 
