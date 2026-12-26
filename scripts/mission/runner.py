@@ -34,6 +34,7 @@ from orbexa.mission.ahead import AheadPlanner
 from orbexa.mission.approach.physical.flight import BusAttitudeFlight
 from orbexa.mission.approach.planning import PlanningStep
 from orbexa.mission.approach.state import CoupledMissionState
+from orbexa.mission.execution.collection import UpdateCollections
 from orbexa.mission.execution.coordinator import (
     AffineActuatorRealization,
     CommandDependentActuationPrior,
@@ -255,7 +256,6 @@ class NonlinearMissionRunner:
             target_acceleration_bound_rad_s2=self.options.target_acceleration_bound_rad_s2,
             initial_target_rate_box=spin_prior,
             sensor_fingerprints=(self.options.sensor.fingerprint,),
-            encloser=self.encloser,
         )
         for key in self.state.states:
             self.state.omega[key] = initial_radius[:3].copy()
@@ -663,7 +663,7 @@ class NonlinearMissionRunner:
             + distance * sensor.bearing_component_noise
         )
         age = (
-            sensor.max_latency_s
+            sensor.maximum_delay_s
             + sensor.acquisition_period_s
             + float(self.config.anom_step) / self.clock.point(q).rate_s_inv
         )
@@ -930,6 +930,7 @@ class NonlinearMissionRunner:
         flown = PlanningStep(dynamics=None, parameters={}, success=False)
         planning, state, context_record = flown, self.state, {}
         if update and self.ahead.job is None:
+            self.executor.stages.enter("PLANNING")
             job = self.ahead.start(
                 update,
                 self.executor.runtime,
@@ -1105,11 +1106,12 @@ class NonlinearMissionRunner:
         phase, previous, messages = loop.phase, loop.previous, loop.messages
         completed, valid = loop.completed, loop.valid
         wall_start = time.perf_counter() - loop.wall_s
+        collections = UpdateCollections() if self.ahead is not None else None
         for update in range(loop.next_update, maximum):
             if completed or not valid:
                 break
             started = time.perf_counter()
-            self.executor.stages.restart("PLANNING")
+            self.executor.stages.restart("UPDATE_START")
             self._attempt_timing = {
                 "update": update,
                 "started": started,
@@ -1177,6 +1179,8 @@ class NonlinearMissionRunner:
                             }
                         )
                 if not reused:
+                    if self.ahead is None or self.executor.runtime is None:
+                        self.executor.stages.enter("PLANNING")
                     remaining = (
                         None
                         if self.executor.runtime is None
@@ -1207,11 +1211,11 @@ class NonlinearMissionRunner:
 
                     refusal["proof_refusal_event"] = exact_record(error.event)
                 self.recorder.install_records.append(refusal)
-            planning, failed = (
-                self._plan(update, estimate, phase, previous)
-                if self.ahead is None
-                else self._plan_ahead(update, estimate, phase)
-            )
+            if self.ahead is None:
+                self.executor.stages.enter("PLANNING")
+                planning, failed = self._plan(update, estimate, phase, previous)
+            else:
+                planning, failed = self._plan_ahead(update, estimate, phase)
             planned = time.perf_counter()
             self._attempt_timing["planned"] = planned
             try:
@@ -1264,6 +1268,7 @@ class NonlinearMissionRunner:
             )
             if update > 0 and update % 20 == 0:
                 # All agents contribute; no failed NLP is a negative truth label.
+                self.executor.stages.enter("IDENTIFICATION")
                 consistent = self.adaptation.contract(update=update)
                 if not consistent:
                     failure = {
@@ -1276,6 +1281,8 @@ class NonlinearMissionRunner:
                     messages.append(failure["stage"] + ": " + failure["reason"])
                     valid = False
             self.executor.stages.enter("TERMINAL_CHECK")
+            if self.ahead is not None:
+                self.ahead.charge(self.executor.stages.wall_s.get("IDENTIFICATION", 0))
             self.recorder.arrays.record_belief(self.adaptation.belief)
             estimate = self.navigation.estimate()
             self._record_navigation(estimate)
@@ -1296,6 +1303,9 @@ class NonlinearMissionRunner:
             # fallback does not authorize replay of an old command, but need
             # not discard useful optimizer initialization.
             previous = planning.plans if planning.success else {}
+            if collections is not None:
+                self.executor.stages.enter("MEMORY_COLLECTION")
+                collections.end_update()
             self.executor.stages.enter("CHECKPOINT")
             self.recorder.emit_progress("committed")
             if self.checkpoint_sink is not None:
@@ -1312,6 +1322,8 @@ class NonlinearMissionRunner:
             )
             if self.snapshot_sink is not None:
                 self.snapshot_sink(self)
+        if collections is not None:
+            collections.close()
         if not completed:
             messages.append(
                 "nonlinear_approach_not_complete_within_declared_update_budget"

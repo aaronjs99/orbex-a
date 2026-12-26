@@ -605,6 +605,7 @@ class NonlinearTargetPreview(_NonlinearTargetQueries):
             self.initial_body_angular_velocity,
             float(initial_time_s),
         ]
+        self._observation_id = None
         self._predict(self.current_q + self.preview_width_q)
 
     def _predict(self, end):
@@ -620,7 +621,7 @@ class NonlinearTargetPreview(_NonlinearTargetQueries):
         (composed with the reference-clock rotation) and angular-velocity midpoint,
         and the physical-time midpoint. The previous prediction is replaced by one from
         the event anomaly through ``preview_width_q``; earlier anomalies can no longer
-        be queried.
+        be queried. The estimate of the last call changes nothing.
 
         Inputs:
             navestimate: Navigation estimate with status "VALID" and matching clock and
@@ -639,6 +640,8 @@ class NonlinearTargetPreview(_NonlinearTargetQueries):
             or navestimate.model_fingerprint != self.physical_model_bounds.fingerprint
         ):
             raise ValueError("A valid same-clock navigation observation is required")
+        if navestimate.fingerprint == self._observation_id:
+            return self
         q = exact(navestimate.exact_event_q)
         if q < self.current_q:
             raise ValueError("Observed preview event cannot run backward")
@@ -674,4 +677,5 @@ class NonlinearTargetPreview(_NonlinearTargetQueries):
             q,
         )
         self._predict(q + self.preview_width_q)
+        self._observation_id = navestimate.fingerprint
         return self

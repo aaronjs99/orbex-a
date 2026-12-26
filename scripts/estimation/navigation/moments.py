@@ -9,6 +9,8 @@ from bisect import bisect_left
 from collections import deque
 from fractions import Fraction
 
+from orbexa.common.intervals import IntervalBox
+
 
 class AccelerationMoments:
     """Integrate the acceleration bounds of one chaser over its last holds.
@@ -83,6 +85,30 @@ class AccelerationMoments:
             else None
             for q0 in starts
         )
+
+    def carried(self, box, start, end):
+        """Carry a box of states from one retained anomaly to a later one.
+
+        A motion with position p and velocity w at ``start`` has the velocity
+        w + integral(a) and the position p + w*(end - start) + integral((end - s)*a(s))
+        at ``end``. The weights are not negative, so the lower and the upper bounds of
+        the acceleration give the lower and the upper bounds of both.
+        Inputs: ``box`` holds position (m) and velocity (m/rad); the anomalies (rad) lie
+        inside the retained holds.
+        """
+        first, last, duration = self._at(start), self._at(end), end - start
+        bounds = []
+        for state, k in (box.lower, 0), (box.upper, 2):
+            change = tuple(b - a for a, b in zip(first[k], last[k]))
+            moment = tuple(b - a for a, b in zip(first[k + 1], last[k + 1]))
+            bounds.append(
+                tuple(
+                    p + duration * w + end * c - m
+                    for p, w, c, m in zip(state[:3], state[3:], change, moment)
+                )
+                + tuple(w + c for w, c in zip(state[3:], change))
+            )
+        return IntervalBox(*bounds)
 
     @staticmethod
     def _between(first, last, q0):

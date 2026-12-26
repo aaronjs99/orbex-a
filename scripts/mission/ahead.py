@@ -62,7 +62,11 @@ class AheadPlanner:
         """
         self.scenario, self.safety, self.planner = scenario, safety, planner
         self.clock, self.updates = clock, updates
-        self.job, self.records = None, []
+        self.job, self.records, self._charged_s = None, [], 0.0
+
+    def charge(self, wall_s):
+        """Add the time of a computation whose result only the next job uses (s)."""
+        self._charged_s += wall_s
 
     def exchange(self, runtime, estimate):
         """Offer a finished plan to the runtime when its start is reached.
@@ -111,7 +115,8 @@ class AheadPlanner:
         Inputs: ``runtime`` holds the stored plan and ``state`` the current
         CoupledMissionState. ``context_for(estimate, phase, initial)`` returns the
         planning context and its record. ``certificate_sink`` receives the witnesses.
-        Outputs: the AheadJob, which is also kept until its plan starts.
+        Outputs: the AheadJob, which is also kept until its plan starts. Its time
+        includes the charged time.
         """
         started, reference = time.perf_counter(), self.scenario.reference
         q, step = exact(estimate.exact_event_q), exact(self.scenario.config.anom_step)
@@ -121,6 +126,7 @@ class AheadPlanner:
             "update": update,
             "exact_start_q": str(start_q),
             "available_s": float(self.clock.elapsed_bounds(q, start_q).lower[0]),
+            "charged_wall_s": self._charged_s,
             "entered": False,
         }
         planning, context_record = PlanningStep(None, {}, success=False), {}
@@ -174,7 +180,8 @@ class AheadPlanner:
                 )
             except (ValueError, ArithmeticError) as error:
                 record["renewal_reason"] = str(error)
-        record["wall_s"] = time.perf_counter() - started
+        record["wall_s"] = self._charged_s + time.perf_counter() - started
+        self._charged_s = 0.0
         used = record["wall_s"] / record["available_s"]
         record["in_time"] = used <= 1
         self.records.append(record)

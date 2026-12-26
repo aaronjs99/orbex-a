@@ -1,6 +1,6 @@
 {
   "schema": "orbexa.nonlinear-study.v1",
-  "study_id": "nonlinear-observer-ahead-2026-12-26-v1",
+  "study_id": "nonlinear-observer-ahead-2026-12-26-v2",
   "options": {
     "deployment": {
       "carrier_center_lvlh_m": [
@@ -87,6 +87,7 @@
       "target_rotation_operator_error": 0.001,
       "target_rate_error_rad_s": 0.0001,
       "max_latency_s": 0.05,
+      "processing_delay_s": 0.25,
       "dropout_probability": 0.0,
       "acquisition_period_s": 0.05,
       "randomness_policy": "physical-slot-keyed-v1",
@@ -102,7 +103,7 @@
       "scope": "Processed synthetic products; no raw image/point-cloud or feature-association claim"
     },
     "scope": "Prospective bounded synthetic model, sensor products and vehicle study; no flight qualification",
-    "near_feedback_subdivisions": 4,
+    "near_feedback_subdivisions": 2,
     "completion": {
       "deorbit": {
         "control_step_s": 2.0,
@@ -137,5 +138,5 @@
       "seed": 1503341
     }
   ],
-  "description": "The central case of the small satellite with plans that are computed ahead of the motion. A plan starts 12 updates (about 11.5 s) after its observations, and the fleet flies its stored plan in every hold. The horizons, the deployment and the reasons for them are those of the Envisat study with this mode. The result depends on the speed of the computer. This is a development case."
+  "description": "The central case of the small satellite with plans that are computed ahead of the motion. A plan starts 12 updates (about 11.5 s) after its observations, and the fleet flies its stored plan in every hold. Every packet waits 0.25 s before its use, which is the time to compute a command, and near the target an update has 64 holds. The horizons, the deployment and the reasons for them are those of the Envisat study with this mode. The result depends on the speed of the computer. This is a development case."
 }

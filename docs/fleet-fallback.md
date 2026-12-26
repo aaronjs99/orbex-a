@@ -306,7 +306,8 @@ A job starts inside the stored plan, so it must not run out. If the optimizer or
 proof refuses and the stored plan ends less than n updates after the start of the job, the
 same job proves a retreat that begins at once. Only if that fails too does the stored plan
 end without a successor. The runner then installs a plan from the current observations, as
-in the default mode, and the time of that proof is not charged to the flight.
+in the default mode. The time of that proof counts as feedback, so the record then shows
+late commands.
 
 All holds of this mode fly a stored plan. No performance hold is proposed. The optimized
 path is part of each stored plan, so the fleet still follows the optimizer as long as
@@ -324,9 +325,10 @@ after a retreat. A mission in this mode therefore needs a slower deployment, set
 The simulation computes the job while the simulated clock stands still, and compares the
 measured wall time with the proved lower bound of the flight time until the start. A
 mission in this mode therefore depends on the speed of the computer, and its record
-holds the time of every job (`planning_schedule.ahead_jobs`). The computing time of the
-holds is recorded, but it does not delay them
-([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
+holds the time of every job (`planning_schedule.ahead_jobs`). The time of a job includes
+the drag identification before it, because only the next plan uses its result. The
+computing time of the holds does not delay them, but the record says which commands would
+have been late ([timing](mission-readiness.md#computing-time-of-every-command)).
 
 ## Same-time peer geometry
 

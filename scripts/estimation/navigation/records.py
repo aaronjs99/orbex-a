@@ -48,6 +48,8 @@ class StudySensorProfile:
     randomness_policy: str = "sequential-v1"
     acquisition_epoch_s: float = 0.0
     noise_time_quantum_s: float = 1e-9
+    # Computing time kept free between the arrival of a packet and its first use.
+    processing_delay_s: float = 0.0
 
     def __post_init__(self):
         """Coerce numeric fields to float, validate them and normalize dropout bursts.
@@ -68,6 +70,7 @@ class StudySensorProfile:
             "target_rotation_operator_error",
             "target_rate_error_rad_s",
             "max_latency_s",
+            "processing_delay_s",
             "dropout_probability",
             "acquisition_period_s",
             "minimum_range_m",
@@ -121,8 +124,8 @@ class StudySensorProfile:
         """Return the profile fields plus a scope statement as a dict.
 
         For the sequential-v1 policy the randomness_policy, acquisition_epoch_s and
-        noise_time_quantum_s keys are removed. dropout_bursts_s is returned as nested
-        tuples of strings.
+        noise_time_quantum_s keys are removed, and a zero processing_delay_s is left
+        out. dropout_bursts_s is returned as nested tuples of strings.
         """
         record = dict(
             self.__dict__,
@@ -137,6 +140,8 @@ class StudySensorProfile:
                 "noise_time_quantum_s",
             ):
                 record.pop(name)
+        if not self.processing_delay_s:
+            record.pop("processing_delay_s")
         record["dropout_bursts_s"] = tuple(
             tuple(map(str, pair)) for pair in self.dropout_bursts_s
         )
@@ -146,6 +151,11 @@ class StudySensorProfile:
     def fingerprint(self):
         """Return the fingerprint of as_dict()."""
         return fingerprint(self.as_dict())
+
+    @property
+    def maximum_delay_s(self):
+        """Return the longest time from an acquisition to its first use (s)."""
+        return self.max_latency_s + self.processing_delay_s
 
 
 @dataclass(frozen=True)
