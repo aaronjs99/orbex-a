@@ -417,8 +417,10 @@ Learning and the dynamic bandwidth together halve the growth of the sliding tube
 plan. They do not change the arrival. The
 [arrival check](arrival-policy.md#the-limits-forecast-the-arrival-check) sees the tube right
 after a restart, and the restart already takes the error that navigation reached and not the
-declared one. It gives both arms the same tube. What learning can still improve is the path
-before the arrival, where a plan needs room for the tube at the end of its horizon.
+declared one. It gives both arms the same tube. The same holds for
+[18, 30 and 40 times the errors](arrival-policy.md#larger-range-errors). What learning can
+still improve is the path before the arrival, where a plan needs room for the tube at the end
+of its horizon.
 
 Earlier trials had shown a larger benefit: with four times the range and bearing errors the
 frozen arm with a fixed bandwidth missed its deadline, and the learned error with the same

@@ -77,7 +77,7 @@ $$
 p(q_1) - p(q_0) = r_1 u_1 - r_0 u_0 - b\,(u_1 - u_0).
 $$
 
-The direction hardly turns between two measurements, so $b$ nearly cancels. The filter intersects this box with the difference of the two position boxes. The position itself keeps the whole error, because no measurement separates $b$ from the distance.
+The direction hardly turns between two measurements, so $b$ nearly cancels. The filter intersects this box with the difference of the two position boxes. The position itself keeps the whole error, because no measurement separates $b$ from the distance. Trials show the effect [on the arrival](arrival-policy.md#larger-range-errors).
 
 All segment acceleration boxes and nonnegative integral weights are exact. The same sums carry a delayed box from its acquisition `q0` to the current event `q1` in one step before the intersection:
 
