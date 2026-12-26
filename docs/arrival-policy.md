@@ -41,58 +41,97 @@ and the last node that the arrival still needs. With $n_w$ the declared
 
 $$k_E=\min\left(N-1,\ \max(k_D,\ n_w-c)\right).$$
 
-Every node from $k_D$ through $k_E$ has hard whole-tube terminal constraints. The
-approach ends at $k_E$ if no endpoint is lost, so later nodes carry only the
-constraints on clearance, input and speed. In the usual case the deadline is
-anchored at $k_D=N-1$ and every later endpoint is admissible. Then $k_E=k_D$: one
-node is constrained, and it comes one step closer with every update.
-
-The distance to this node matters because the tube grows along the horizon. Each
-update [restarts the tube](sensed-tube.md#the-tube-restarts-from-each-navigation-box)
-at the size that navigation proves. A node five steps away asks for the tube after
-five steps of growth, and a node one step away for one step. If the nominal path of the
-last plan is kept, the restarted tube is no wider than the plan predicted and the goal
-forecast has not become worse, then the rest of that path still meets the terminal
-constraints. Until 2026-12-26 all nodes from $k_D$ to the end of the horizon were
-constrained. The last of them always asked for the full growth, although the approach
-would have ended before.
-
-A plan that is made ahead of its start uses $c=0$, because an endpoint can be lost
+Every node from $k_D$ through $k_E$ has terminal limits. The approach ends at $k_E$ if no
+endpoint is lost, so later nodes carry only the constraints on clearance, input and speed.
+In the usual case the deadline is anchored at $k_D=N-1$ and every later endpoint is
+admissible. Then $k_E=k_D$: one node has limits, and it comes one step closer with every
+update. A plan that is made ahead of its start uses $c=0$, because an endpoint can be lost
 before the plan starts.
 
-Trials on 2026-12-26 continued the saved state of update 837 of the case `heldout-c`
-with larger range and bearing errors, frozen parameters and a fixed bandwidth. The
-deadline was the end of update 868.
+### The limits forecast the arrival check
 
-| Range and bearing errors | All nodes from $k_D$ constrained | Nodes from $k_D$ to $k_E$ constrained |
-| --- | --- | --- |
-| 6 times | No plan in updates 864 to 868. Deadline missed | No plan in updates 864 and 865. Arrived, contact speed bound 4.7 mm/s |
-| 8 times | No plan in updates 864 to 868. Deadline missed | No plan in updates 864 to 867. Arrived, contact speed bound 5.3 mm/s |
+The tube of a plan grows along the horizon, because it covers the worst errors of all steps
+ahead. The arrival check does not see that growth. Each update
+[restarts the tube](sensed-tube.md#the-tube-restarts-from-each-navigation-box) at the size
+that navigation proves, and the check follows directly after the restart. The limits at every
+node $k$ therefore use the nominal path at that node and the tube at the start of the plan.
 
-An update has a plan only if all eight chasers got one. Without a plan the fleet flew its
-stored plan, which kept the endpoints admissible for four updates and lost the fifth. With the usual errors the rule changed
-nothing: the contact speed bound was 3.0 mm/s both times.
+Let $e_{p,k}$ and $e_{v,k}$ be the nominal position and velocity errors from the previewed
+goal, $\Omega_0$ the position half widths at the start, $\Phi_0$ the sliding half widths there
+and $\Lambda$ the diagonal sliding gain. The limits bound
 
-Let $e_p$ and $e_v$ be the nominal position and velocity errors from the
-previewed goal, $\Omega$ the position half widths, $\Phi$ the sliding half widths
-and $\Lambda$ the diagonal sliding gain. The constraints bound
-
-$$D_p=\|\,|e_p|+\Omega\,\|_2,\qquad D_v=\|\,|e_v|+\Phi+\Lambda\Omega\,\|_2$$
+$$D_p=\|\,|e_{p,k}|+\Omega_0\,\|_2,\qquad D_v=\|\,|e_{v,k}|+\Phi_0+\Lambda\Omega_0\,\|_2$$
 
 by the docking position tolerance (m) and velocity tolerance (m/rad), each
 reduced by the declared moving-goal error. Planning is refused when nothing
 remains of a tolerance. Before the deadline is anchored there are no terminal
-constraints, so the moving-goal error refuses no plan. This matters for plans that are
+limits, so the moving-goal error refuses no plan. This matters for plans that are
 made several updates before they start: the predicted goal error at the end of their
 horizon can exceed the position tolerance. A planning context with a contact forecast adds
-contact-speed and reach constraints at the same nodes.
+limits on the contact speed and the reach at the same nodes.
 
-At constrained nodes after node zero, the GEKKO backend solves with tolerances
-multiplied by one minus `terminal_solve_reserve` ($10^{-6}$ by default). It then
-rechecks the returned arrays against the unreduced tolerances, allowing the
-solver's `residual_tolerance` ($10^{-8}$ by default) on the squared ratio. The
-reserve leaves room for finite-precision export and changes no returned state.
-This is numerical planning admission, not an enclosure of the motion.
+If the fleet keeps the nominal path of the last plan, and neither the restarted tube nor the
+goal error has become wider, then the rest of that path still meets the limits. This is a
+forecast, not a guarantee. When navigation gets worse, the check sees a wider tube than the
+plan assumed. Safety does not depend on the forecast: clearance, spacing, inputs and the
+stored retreat use the tube with its growth, and the [observed sets](#entry-and-dwell) decide
+about the arrival.
+
+At nodes after node zero, the solver uses limits multiplied by one minus
+`terminal_solve_reserve` ($10^{-6}$ by default). It then rechecks the returned arrays against
+the unreduced limits. The reserve leaves room for finite-precision export and changes no
+returned state. This is a numerical check of the plan, not an enclosure of the motion.
+
+### A plan that cannot meet the limits
+
+A safe plan must not be refused because its arrival is in doubt. One variable
+$\sigma\ge 0$ relaxes all terminal limits of a program by the same fraction. With $r$ the
+solve reserve and $g_i$ the left side of limit $i$ divided by its right side, the program is
+
+$$
+\min\ J+\rho\,\sigma\qquad\text{subject to}\qquad g_i\le 1-r+\sigma .
+$$
+
+The cost of $\sigma$ is linear, so it is an exact penalty. If the limits can be met and
+$\rho$ exceeds the sum of their multipliers, then $\sigma=0$ and the plan is the one that
+hard limits give. Otherwise the plan comes as close to the limits as the weight allows. All
+other constraints stay hard. The record of each solve holds `terminal_shortfall`: the value
+of $\sigma$, its weight, and whether the plan met the unrelaxed limits.
+
+The solver option `terminal_shortfall_weight` is $\rho$, 100 by default. Saved programs of
+earlier runs were solved again on 2026-12-26 to choose it. They have the earlier limits with
+the grown tube.
+
+| Saved programs with terminal limits | Hard limits | One shortfall, $\rho=100$ |
+| --- | --- | --- |
+| 110 of four runs with the usual errors | 110 solved | 110 solved, $\sigma<10^{-10}$, the same cost within $10^{-7}$ |
+| 96 of three trials with 8 to 18 times the errors | None solved. Median of 118 to 258 iterations in each trial | 89 solved. Median of 55 to 99 iterations |
+
+In nine of these programs the limits were then tightened to 0.1% above the smallest value
+that the program can reach. The multipliers stayed below 4.
+
+### Why the earlier limits were replaced
+
+Until 2026-12-26 the limits were hard and used the grown tube of node $k$. They asked for an
+arrival in the worst case of the whole horizon. With large navigation errors no plan can give
+that. The fleet then flew its stored plan, which leads away from the target, and lost an
+arrival that was within its limits. Trials continued the saved state of update 819 of the
+robustness reference case for up to 52 updates, with larger range errors, frozen parameters
+and a fixed bandwidth. The deadline was the end of update 868. An arrival that is ready by the
+deadline has its five admitted endpoints in updates 864 to 868. The speeds are the largest
+contact speed bound of these endpoints; the limit is 10 mm/s.
+
+| Range errors | Hard limits, grown tube | One shortfall, grown tube | One shortfall, start tube |
+| --- | --- | --- | --- |
+| Usual | Arrived by the deadline, 3.4 mm/s | Arrived by the deadline, 3.4 mm/s | Arrived by the deadline, 3.4 mm/s |
+| 8 times | No plan after update 864, deadline missed | Arrived by the deadline, 9.6 mm/s | Arrived by the deadline, 5.5 mm/s |
+| 18 times | Deadline missed | Three endpoints over the limit, up to 11.7 mm/s. First admitted endpoint in update 867 | Arrived by the deadline, 7.9 mm/s |
+
+The shortfall alone is not enough. With the grown tube the plans hurry toward the goal to win
+back room that the check never asks for, and the speed takes the fleet close to its limit or
+over it. With the start tube no plan of these trials needed a shortfall, and the speeds agree
+within 0.01 mm/s with trials that had no arrival limits at all. With the usual errors the
+three versions agree in every printed digit.
 
 ## Entry and dwell
 
