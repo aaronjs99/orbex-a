@@ -42,6 +42,8 @@ FAR_WIDE = TrackingShape(
 )
 FAR_MEDIUM = TrackingShape("medium", ".12", 24.0, 200.0, 22000.0, 120000.0)
 
+NARROW = TrackingShape("narrow", ".06", 21.0, 350.0, 30000.0, 120000.0)
+
 # Neighboring stations on one attachment face are close together, so only a narrow tube
 # separates two chasers there. A tube is a box on fixed axes, so it takes the most room
 # between two stations when their direction lies diagonal to them. The closest shape
@@ -52,7 +54,7 @@ FAR_MEDIUM = TrackingShape("medium", ".12", 24.0, 200.0, 22000.0, 120000.0)
 # route is built.
 NEAR_SHAPES = (
     TrackingShape("closest", ".053", 25.9, 490.0, 42000.0, 120000.0),
-    TrackingShape("narrow", ".06", 21.0, 350.0, 30000.0, 120000.0),
+    NARROW,
     TrackingShape("sensing-compatible", ".10", 30.0, 300.0, 22000.0, 120000.0),
     TrackingShape(
         "sensing-compatible-high-gain", ".10", 30.0, 300.0, 35000.0, 120000.0

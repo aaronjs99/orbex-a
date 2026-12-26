@@ -65,6 +65,7 @@ def build_mpc_problem(
     target_params: dict[str, Any] | None = None,
     affine_constraints: list[Any] | None = None,
     pairwise_constraints: list[dict] | None = None,
+    path_half_spaces: list[tuple] | None = None,
     dynamic_tube: dict[str, Any] | None = None,
     terminal_cost_matrix: np.ndarray | None = None,
     state_reference: np.ndarray | None = None,
@@ -89,6 +90,7 @@ def build_mpc_problem(
         "target_params": target_params or None,
         "affine_constraints": affine_constraints or None,
         "pairwise_constraints": pairwise_constraints or None,
+        "path_half_spaces": path_half_spaces or None,
         "state_initial_guess": state_initial_guess,
         "control_initial_guess": control_initial_guess,
     }

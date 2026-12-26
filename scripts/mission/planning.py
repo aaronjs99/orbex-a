@@ -23,6 +23,7 @@ from orbexa.control.tubes.specification import (
     ProspectiveContactConstraint,
 )
 from orbexa.mission.approach.planning import CoupledMissionPlanner, PlanningStep
+from orbexa.mission.safety.limits import PathLimits
 from orbexa.models.dynamics.reference_frame import exact
 from orbexa.proofs.nonlinear import bound_nominal_coefficients
 
@@ -55,6 +56,7 @@ class NonlinearPlanningContext:
     goal_velocity_error_m_per_rad: float = 0.0
     contact_terminal_by_agent: Mapping[str, ProspectiveContactConstraint] | None = None
     navigation_fingerprint: str | None = None
+    path_limits: PathLimits | None = None
 
     def __post_init__(self):
         """Normalize and validate the context fields.
@@ -320,6 +322,11 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
             outcome.success = not outcome.messages
         return outcome
 
+    @property
+    def path_limits(self):
+        """Return the limits of the context; only a plan made ahead has any."""
+        return self.context.path_limits
+
     def planning_peer_ids(self, chasers, state):
         """Return the identifiers of every chaser in the state."""
         return list(state.centers)
@@ -518,7 +525,8 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
         """Return state and input bounds for one chaser's problem.
 
         State bounds are the chaser's local region intersected with the configured
-        state bounds; input bounds are the configured ones.
+        state bounds. Input bounds are the configured ones, tightened by the limits of
+        the path, if there are any.
         """
         region = self.regions[chaser.chaser_id]
         lower, upper = region.float_bounds()
@@ -530,7 +538,8 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
                     "upper": min(hi, float(base.get("upper", np.inf))),
                 }
             )
-        return bounds, self.config.mpc.input_bounds
+        inputs, limits = self.config.mpc.input_bounds, self.path_limits
+        return bounds, inputs if limits is None else limits.input_bounds(inputs)
 
     def configure_terminal(self, spec, phase, state, goal, key):
         """Set whether the spec enforces its terminal constraint.

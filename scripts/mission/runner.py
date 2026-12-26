@@ -793,6 +793,9 @@ class NonlinearMissionRunner:
             outward_upper(bounds["velocity_error_norm_upper"]),
             contact_terminal_by_agent=contact_by_agent,
             navigation_fingerprint=navigation_id,
+            path_limits=None
+            if initial is None
+            else self.safety.path_limits(initial, estimate),
         )
         record = dict(
             exact_q=str(q),

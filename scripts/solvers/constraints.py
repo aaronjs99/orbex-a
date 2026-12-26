@@ -122,6 +122,27 @@ def pairwise_rows(problem):
     return rows
 
 
+def half_space_rows(problem):
+    """Return (normals, offsets) for each family of half-spaces of the path itself.
+
+    Outputs: one half-space per node, normals[k] @ position[k] >= offsets[k] in m,
+    without any tube width; shapes (num_steps, 3) and (num_steps,). Raises ValueError
+    for a wrong shape or a nonfinite value.
+    """
+    rows = []
+    for normals, offsets in problem.extra_params.get("path_half_spaces") or []:
+        normals, offsets = np.asarray(normals, float), np.asarray(offsets, float)
+        if (
+            normals.shape != (problem.num_steps, 3)
+            or offsets.shape != (problem.num_steps,)
+            or not np.all(np.isfinite(normals))
+            or not np.all(np.isfinite(offsets))
+        ):
+            raise ValueError("Path half-spaces have invalid shape or values")
+        rows.append((normals, offsets))
+    return rows
+
+
 def target_poses(problem):
     """Return the target center and its body-to-LVLH rotation at every node.
 
