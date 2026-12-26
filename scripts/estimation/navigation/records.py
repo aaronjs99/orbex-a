@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import cached_property
 from types import MappingProxyType
 
 from orbexa.common.intervals import IntervalBox
@@ -193,7 +194,7 @@ class SensorPacket:
         ):
             raise ValueError("Invalid sensor packet support or event ordering")
 
-    @property
+    @cached_property
     def packet_id(self):
         """Return the fingerprint of as_dict(), identifying the packet content."""
         return fingerprint(self.as_dict())

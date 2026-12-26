@@ -178,6 +178,14 @@ class ReferenceClockFrame:
         """Return the SHA-256 hex digest of ``as_dict()``."""
         return fingerprint(self.as_dict())
 
+    @cached_property
+    def _nonzero_orientation(self):
+        """Return the column and value of the nonzero entries of each epoch row."""
+        return tuple(
+            tuple((k, value) for k, value in enumerate(row) if value)
+            for row in self.epoch_orientation
+        )
+
     def check_domain(self, q_interval):
         """Return the exact bounds of ``q_interval`` after checking the q domain.
 
@@ -212,16 +220,17 @@ class ReferenceClockFrame:
         rate = arithmetic.sqrt(h2) * arithmetic.exp(-alpha * q) / (radius * radius)
         if not rate > 0:
             raise ValueError("Reference rate is not proved positive")
+        return self.rotation(q, arithmetic), rate, -alpha - 2 * k
+
+    def rotation(self, q, arithmetic):
+        """Return the matrix from the reference frame to inertial axes at ``q`` (rad)."""
+        s = arithmetic.scalar
         cosine, sine, zero, one = arithmetic.cos(q), arithmetic.sin(q), s(0), s(1)
         rz = ((cosine, -sine, zero), (sine, cosine, zero), (zero, zero, one))
-        rotation = tuple(
-            tuple(
-                sum(s(self.epoch_orientation[i][k]) * rz[k][j] for k in range(3))
-                for j in range(3)
-            )
-            for i in range(3)
+        return tuple(
+            tuple(sum(s(value) * rz[k][j] for k, value in row) for j in range(3))
+            for row in self._nonzero_orientation
         )
-        return rotation, rate, -alpha - 2 * k
 
     def duration_series(self, q, terms, arithmetic):
         """Return the first Taylor coefficients of dt/dq about ``q``, in s/rad^(k + 1).

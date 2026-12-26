@@ -73,6 +73,19 @@ class FleetFeedbackSegment:
         """Return each controller certificate fingerprint in controller order."""
         return tuple(c.certificate.fingerprint for _, c in self.controllers)
 
+    @cached_property
+    def fuel_rates(self):
+        """Return each member's upper bound on the fuel per unit of q (kg/rad)."""
+        return {
+            key: c.certificate.spec.fuel_rate_upper_per_q for key, c in self.controllers
+        }
+
+    @cached_property
+    def fuel(self):
+        """Return each member's upper bound on the fuel of the whole segment (kg)."""
+        duration = self.end - self.start
+        return {key: duration * rate for key, rate in self.fuel_rates.items()}
+
 
 @dataclass(frozen=True)
 class FleetFallbackCertificate:
@@ -320,14 +333,17 @@ class FleetFallbackPlan(WriteOnce):
         q = _exact(q)
         if not self._start <= q <= self.segments[-1].end:
             raise ValueError("Fuel query is outside the finite fallback route")
-        return {
-            key: sum(
-                max(Fraction(0), s.end - max(q, s.start))
-                * dict(s.controllers)[key].certificate.spec.fuel_rate_upper_per_q
-                for s in self.segments
-            )
-            for key in self.ids
-        }
+        needed = dict.fromkeys(self.ids, Fraction(0))
+        for segment in self.segments:
+            if segment.end <= q:
+                continue
+            for key in needed:
+                needed[key] += (
+                    segment.fuel[key]
+                    if q <= segment.start
+                    else (segment.end - q) * segment.fuel_rates[key]
+                )
+        return needed
 
     def suffix(self, start):
         """Restrict a proved route's clock domain without rebuilding bounds.

@@ -106,8 +106,8 @@ def propagate_pose_estimate(
     with _ARB_LOCK, flint.ctx.workprec(precision_bits):
         ar = _Arithmetic(flint)
         first, last = (
-            clock.evaluate(ar.interval(q0), ar)[0],
-            clock.evaluate(ar.interval(q1), ar)[0],
+            clock.rotation(ar.interval(q0), ar),
+            clock.rotation(ar.interval(q1), ar),
         )
         ww = tuple(map(ar.scalar, omega))
         norm2 = sum(ar.square(v) for v in ww)
