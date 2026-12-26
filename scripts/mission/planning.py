@@ -49,6 +49,7 @@ class NonlinearPlanningContext:
     observation_error_abs: np.ndarray
     acceleration_error_abs: np.ndarray
     target_position_preview_error_m: float
+    dwell_updates_left: int
     frozen_bandwidth: bool = False
     goal_position_error_m: float = 0.0
     goal_velocity_error_m_per_rad: float = 0.0
@@ -84,6 +85,8 @@ class NonlinearPlanningContext:
             or not np.isfinite(self.target_position_preview_error_m)
         ):
             raise ValueError("A bounded physical target preview is required")
+        if self.dwell_updates_left < 0:
+            raise ValueError("The remaining arrival dwell must be nonnegative")
         if (
             self.target_flow.start_anomaly != (self.exact_q, self.exact_q)
             or self.target_flow.model_bounds.get("clock_fingerprint")
@@ -501,6 +504,9 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
             terminal_velocity_tolerance=velocity_tolerance,
             enforce_terminal=terminal_index is not None,
             terminal_start_index=terminal_index,
+            terminal_end_index=None
+            if terminal_index is None
+            else min(count - 1, max(terminal_index, ctx.dwell_updates_left)),
             measurement_error_abs=ctx.observation_error_abs,
             applied_actuator_input_error_abs=ctx.acceleration_error_abs,
             nominal_endpoint_error_abs=self.nominal_endpoint_error_abs,
