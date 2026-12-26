@@ -541,7 +541,8 @@ reference case and eight cases with one change each, all with the adaptive arm a
 bandwidth. Three cases completed on 2026-12-26 with commit `0ef8689`. Then the controller
 changed: each tube now [restarts from the navigation box](sensed-tube.md) after an update.
 The study began again from the reference case with commit `910df1e`, so that all nine cases
-fly with one controller. One of these nine has completed so far. No case has failed.
+fly with one controller. Of these nine, the reference case has completed and the camera case
+has [failed](#the-camera-that-lost-the-target). The other seven are not recorded yet.
 
 | Case, commit | File | SHA-256 |
 |---|---|---|
@@ -553,6 +554,8 @@ fly with one controller. One of these nine has completed so far. No case has fai
 | | `approach/mission_data.json` | `5f180bbf32f83cd0210f6f9b94083807a771128d24efd630a4af1962a40b175f` |
 | `reference`, `910df1e` | `study-metrics.json` | `961b0de7cd8a6a967f41dafa52d0ec8e875fc7d2aac8c76251c08ec43367f1f3` |
 | | `approach/mission_data.json` | `28b1d16117500a469ea48aa41bdc7b733c7c7118e49f5a31d42d19305ccfb893` |
+| `visibility`, `910df1e`, failed | `study-metrics.json` | `53931466ff3ff35bb50cb6a484ed9d81b3879a05748c50dc4f8a2172df8e723c` |
+| | `approach/mission_data.json` | `f5c80f5881a27272222e2db8eeed8b274620ff520ace2dd30b72fec01facebb9` |
 
 | Quantity | `reference`, `0ef8689` | `slow-spin`, `0ef8689` | `fast-spin`, `0ef8689` | `reference`, `910df1e` |
 |---|---|---|---|---|
@@ -572,8 +575,29 @@ fly with one controller. One of these nine has completed so far. No case has fai
 The restart changed the tubes and almost nothing else: the two reference missions have the
 same arrival update, and their fuel, clearance and spacing differ by less than 0.1%. The
 faster spin cost eight more updates and nine more fallback updates. The other cases (drag,
-sensor noise, lost measurements, the view of the camera and thruster error) are not recorded
-yet.
+sensor noise, lost measurements and thruster error) are not recorded yet.
+
+### The camera that lost the target
+
+In the case `visibility` each chaser has a camera with a half-angle of 0.5 rad (28.6 deg) that
+points at the center of the target. The mission **failed** after 867 updates, 834.6 s after
+the release and 1 s before the end of the usual approach.
+
+- From 767 s on, four of the eight chasers lost the target one after the other and did not
+  see it again. They were 2.2 to 2.5 m from the center of the target. All eight patches were
+  then outside the cone, because the cone covers less of the target the closer the chaser is.
+- Without measurements, the proved position error of the first of them grew from less than
+  1 mm to 29 mm on its widest axis in 66 s.
+- The arrival limits could then not be met. No update after 863 had a plan, and the fleet flew
+  its stored plan. In the fourth of these updates the position error exceeded the error that
+  the stored plan allows for, and the mission stopped without another command.
+- Until then the fleet kept its limits. The smallest sampled clearance was 0.189 m and the
+  smallest spacing 1.489 m.
+
+The visibility check was repeated along the flown path with other cameras. A half-angle of
+35 deg toward the center of the target never loses it. Neither does a camera fixed to the bus
+along the docking axis with 18 deg. The central case
+[completed with such a camera](#the-same-mission-with-a-declared-camera) of 30 deg.
 
 ## Bounded results
 

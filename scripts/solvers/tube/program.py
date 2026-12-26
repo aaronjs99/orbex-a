@@ -790,7 +790,7 @@ class DynamicTubeProgram:
             self.reserve.append(reserve)
             self.nominal_reset_forcings.append({"phi": reset_phi, "omega": reset_omega})
         self.lambda_gain = lam
-        self._constraints(contact_seeds=(xguess, phi_guess, omega_guess))
+        self._constraints(state_seed=xguess)
         for k in range(count):
             if k < count - 1:
                 errors = [
@@ -839,7 +839,7 @@ class DynamicTubeProgram:
                 )
             )
 
-    def _constraints(self, *, contact_seeds=None):
+    def _constraints(self, *, state_seed=None):
         """Add the node-wise geometry, bound and terminal constraints to the model.
 
         Covers state bounds enlarged by the tube envelope, the target exclusion
@@ -848,8 +848,8 @@ class DynamicTubeProgram:
         constraints, and, when enabled, the terminal tolerance and prospective contact
         constraints.
         Inputs:
-            contact_seeds: (state, phi, omega) initial iterates; required for the
-                reference-corridor geometry mode and the contact terminal.
+            state_seed: State initial iterate, required for the reference-corridor
+                geometry mode and the contact terminal.
         Outputs:
             Raises ValueError for invalid target, rotation, pairwise or affine data, a
             target without equations here, a missing or invalid initial iterate, or
@@ -867,11 +867,11 @@ class DynamicTubeProgram:
             )
             self.composite_geometry = geometry_class(target, rotations, center)
             if self.composite_geometry_mode == "reference_corridor":
-                if contact_seeds is None:
+                if state_seed is None:
                     raise ValueError(
                         "Composite normal construction requires the native initial iterate"
                     )
-                geometry_seed = np.asarray(contact_seeds[0], dtype=float)
+                geometry_seed = np.asarray(state_seed, dtype=float)
                 if (
                     geometry_seed.shape != (6, p.num_steps)
                     or not np.all(np.isfinite(geometry_seed))
@@ -998,8 +998,17 @@ class DynamicTubeProgram:
                 if self.contact_terminal is not None
                 else None
             )
-            if self.contact_terminal is not None:
-                xguess, phi_guess, omega_guess = contact_seeds
+            # Every update restarts the tube from navigation just before the arrival check,
+            # so the prescribed start tube forecasts the tube of every later check.
+            omega = self.prescribed_initial["omega"]
+            velocity = tuple(
+                phi + float(gain) * radius
+                for phi, gain, radius in zip(self.prescribed_initial["phi"], lam, omega)
+            )
+            ro, rt = (
+                _outward(_norm_upper(tuple(map(exact, tube))), upper=True)
+                for tube in (omega, velocity)
+            )
             # An arrival that cannot be guaranteed must not refuse a safe plan. One
             # shortfall relaxes every terminal limit by the same fraction of itself.
             # Its linear cost is an exact penalty: the shortfall is zero whenever the
@@ -1017,11 +1026,8 @@ class DynamicTubeProgram:
                     if self.explicit_terminal_policy
                     else "normalized_terminal_pose"
                 )
-                velocity = [
-                    self.phi[k][i] + lam[i] * self.omega[k][i] for i in range(3)
-                ]
                 for offset, key, tube in (
-                    (0, "terminal_position_tolerance", self.omega[k]),
+                    (0, "terminal_position_tolerance", omega),
                     (3, "terminal_velocity_tolerance", velocity),
                 ):
                     tolerance = spec.get(key)
@@ -1055,18 +1061,10 @@ class DynamicTubeProgram:
                     pscale = float(spec["terminal_position_tolerance"])
                     vscale = float(spec["terminal_velocity_tolerance"])
                     rp = self._contact_norm(
-                        ep, np.linalg.norm(xguess[:3, k] - goal[:3]), pscale
+                        ep, np.linalg.norm(state_seed[:3, k] - goal[:3]), pscale
                     )
                     rv = self._contact_norm(
-                        ev, np.linalg.norm(xguess[3:, k] - goal[3:]), vscale
-                    )
-                    ro = self._contact_norm(
-                        self.omega[k], np.linalg.norm(omega_guess[k]), pscale
-                    )
-                    rt = self._contact_norm(
-                        velocity,
-                        np.linalg.norm(phi_guess[k] + lam * omega_guess[k]),
-                        vscale,
+                        ev, np.linalg.norm(state_seed[3:, k] - goal[3:]), vscale
                     )
                     limits = self.contact_terminal_record["limits"]
                     tip = exact(limits["max_spin_error_rad_s"]) * exact(
@@ -1163,7 +1161,7 @@ class DynamicTubeProgram:
         )
 
     def _terminal_suffix_readback(self, states, tube):
-        """Recheck the printed full tube at every explicitly requested terminal node."""
+        """Recheck the limits at every explicitly requested terminal node."""
         if not self.explicit_terminal_policy:
             return None
         spec = self.spec
@@ -1174,13 +1172,13 @@ class DynamicTubeProgram:
         for k in self.terminal_nodes:
             reference = self.problem.reference_states[:, k]
             dp = float(
-                np.linalg.norm(np.abs(states[:3, k] - reference[:3]) + tube["omega"][k])
+                np.linalg.norm(np.abs(states[:3, k] - reference[:3]) + tube["omega"][0])
             )
             dv = float(
                 np.linalg.norm(
                     np.abs(states[3:, k] - reference[3:])
-                    + tube["phi"][k]
-                    + lam * tube["omega"][k]
+                    + tube["phi"][0]
+                    + lam * tube["omega"][0]
                 )
             )
             violation = max(
@@ -1191,6 +1189,7 @@ class DynamicTubeProgram:
             nodes.append(
                 {
                     "index": k,
+                    "tube_index": 0,
                     "whole_position_bound_m": dp,
                     "whole_velocity_bound_m_per_rad": dv,
                     "position_tolerance_m": position_tolerance,
@@ -1212,7 +1211,7 @@ class DynamicTubeProgram:
                 "original_readback_unchanged": True,
                 "universal_serialization_guarantee": False,
             },
-            "scope": "Numerical whole-tube suffix/entry screen; continuous flow and physical terminal certification are separate",
+            "scope": "Numerical forecast of the arrival check with the tube of the start; continuous flow and physical terminal certification are separate",
         }
 
     def _contact_terminal_readback(self, states, tube):
@@ -1249,8 +1248,8 @@ class DynamicTubeProgram:
             if k not in self.terminal_nodes:
                 continue
             center = tuple(map(exact, states[:, k]))
-            phi = tuple(map(exact, tube["phi"][k]))
-            omega = tuple(map(exact, tube["omega"][k]))
+            phi = tuple(map(exact, tube["phi"][0]))
+            omega = tuple(map(exact, tube["omega"][0]))
             if any(value < 0 for value in phi + omega):
                 raise ValueError(
                     "Negative native tube radius cannot certify contact speed"
@@ -1274,6 +1273,7 @@ class DynamicTubeProgram:
             nodes.append(
                 {
                     "index": k,
+                    "tube_index": 0,
                     "exact_q": record["nodes"][k]["exact_q"],
                     "goal_bound_id": record["nodes"][k]["goal_bound_id"],
                     "goal_speed_bound_id": bound.as_dict()["identity"],
