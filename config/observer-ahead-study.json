@@ -1,6 +1,6 @@
 {
   "schema": "orbexa.nonlinear-study.v1",
-  "study_id": "nonlinear-observer-ahead-2026-12-26-v2",
+  "study_id": "nonlinear-observer-ahead-2026-12-26-v3",
   "options": {
     "deployment": {
       "carrier_center_lvlh_m": [
@@ -106,6 +106,7 @@
     "near_feedback_subdivisions": 2,
     "completion": {
       "deorbit": {
+        "max_slew_rate_rad_s": 0.03,
         "control_step_s": 2.0,
         "max_burn_s": 21600.0,
         "burn_window_half_angle_rad": 0.8,
