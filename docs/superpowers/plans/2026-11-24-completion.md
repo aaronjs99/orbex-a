@@ -176,7 +176,8 @@ Files: `mission/execution/{coordinator,plant}.py`, `evidence/journal.py`, `solve
 - [x] Optional real-time proposal comparator (CasADi/RTI): decided against on 2026-12-24. The execution part of each update alone takes longer than the time that it covers, so no optimizer can close the gap ([timing](../../mission-readiness.md#identification-and-timing-remain-measurable-obligations), issue 55).
 - [x] Report the miss rate, the computer and the fallback coverage of every update (`orbexa-results show`). In the closed central run 870 of 870 updates were late, and the stored plan covered the wall time of each update after the first ([timing](../../mission-readiness.md#identification-and-timing-remain-measurable-obligations), issue 54).
 - [x] Gate, closed as Bounded on 2026-12-25: report the deadline miss rate on the declared hardware, with fallback safety held on every missed hold. A full meet closes L7 as Demonstrated. Otherwise L7 closes as Bounded: measured latency plus proved fallback continuity.
-  - With plans ahead of the motion, the small satellite and the upper stage completed missions on 2026-12-26 with every command of the approach and every flown plan in time ([records](../../claims.md#the-same-stage-with-every-plan-and-command-in-time)). The first two Envisat missions in this mode kept every command in time with a computer on each spacecraft but [did not arrive](../../claims.md#envisat-with-a-computer-on-each-spacecraft).
+  - With plans ahead of the motion, the small satellite and the upper stage completed missions on 2026-12-26 with every command of the approach and every flown plan in time ([records](../../claims.md#the-same-stage-with-every-plan-and-command-in-time)). The first two Envisat missions in this mode kept every command in time with a computer on each spacecraft but [did not arrive](../../claims.md#two-earlier-missions-that-did-not-arrive).
+  - Closed as Demonstrated on 2026-12-26: the third Envisat mission completed with every command and every flown plan of the approach in time, if each spacecraft has a computer like the declared one ([record](../../claims.md#envisat-with-a-computer-on-each-spacecraft)).
 
 ## W6 Sensor visibility (L8). Budget: 2 iterations
 
@@ -260,7 +261,7 @@ Baseline at `0fd25e6`: 278 of 340 Python files need `ruff format`. `ruff check` 
 - [x] Map each result to its ledger evidence (claim → record hash → figure): `docs/claims.md`. Extend it when the held-out records close.
 - [ ] Generate every figure and table from saved evidence through `MissionPlots`, `NonlinearMissionPlots` and `LifecycleRenderer`. Keep the scripts in the package. Keep the outputs out of the commit.
 - [ ] Place the assets in `paper/IEEE Aerospace Conference 2025/assets/` per the user's layout, or a new venue folder.
-- [x] Write the Bounded result (L9) as stated findings with its bounds: `docs/claims.md`. L7 is still open.
+- [x] Write the Bounded result (L9) as stated findings with its bounds: `docs/claims.md`. L7 was still open then.
 
 ## W10 Release
 

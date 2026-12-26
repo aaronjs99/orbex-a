@@ -4,8 +4,9 @@ The central study case is recorded as a complete sensed nonlinear mission, from 
 payload release through all eight attachments, detumbling and disposal to the descending
 120 km crossing. It completed three times in simulation: on 2026-12-24, and twice on
 2026-12-25 with thrust that turns with the buses, the second time with a declared camera.
-This is not a statement about other cases, real-time operation or hardware. The main open
-items are the online deadline with eight chasers and robustness. The
+On 2026-12-26 it also completed with every command and every flown plan of the approach in
+time, if each spacecraft has a computer like the declared one. This is not a statement about
+other cases or flight hardware. The main open item is robustness. The
 [Mission Studio](https://orbex-a.aaronjs.me/studio/) keeps recorded outcomes separate from
 explanatory figures.
 
@@ -25,7 +26,7 @@ is about the central cases of two other spacecraft.
 | L4 | Sensing after capture | Demonstrated | Chaser sensors drove detumbling and disposal; detumbling also completed with sensor gaps up to 120 s | A bounded assembly observer that handles gaps drives detumbling | [attached flight](attached-flight.md) |
 | L5 | Coupled attitude and thrust | Demonstrated | A proved bound charges the thrust direction error of a turning bus in every hold. The central case completed a mission in which the simulated thrust turned with the simulated buses. The fuel of the attitude control before contact is a simulated value, at most 0.0032 kg per chaser, not a proved bound | The error of the delivered body-frame force is enclosed and charged at admission | [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus), [record](claims.md#record-of-the-central-mission) |
 | L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,864 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
-| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. The small satellite with two chasers and the upper stage with three completed missions in which every command of the approach and every plan that was flown was ready in time. With eight chasers and a computer on each spacecraft, two approaches of 1,200 updates had every command in time but did not arrive. The same held in trials from saved states until contact | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations), [satellite](claims.md#the-same-satellite-with-every-plan-and-command-in-time), [stage](claims.md#the-same-stage-with-every-plan-and-command-in-time), [Envisat](#one-computer-on-each-spacecraft) |
+| L7 | Online deadline | Demonstrated | The central case completed a mission in which every command of the approach and every plan that was flown was ready in time, if each spacecraft has a computer like the declared one. Plans start 13.5 s after their observations. One plan was late, and the stored plan kept the fleet safe. The small satellite with two chasers and the upper stage with three did the same with one computer for the fleet. Without plans ahead of the motion the deadline is missed in every update. The clock of the simulation stands still during each computation, and no flight computer was used | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations), [satellite](claims.md#the-same-satellite-with-every-plan-and-command-in-time), [stage](claims.md#the-same-stage-with-every-plan-and-command-in-time), [Envisat](claims.md#envisat-with-a-computer-on-each-spacecraft) |
 | L8 | Sensor visibility | Demonstrated | The central case completed a mission with a 30 deg camera fixed to each bus and occlusion checked. No sample was hidden, so the mission holds no gap. Gaps up to 4 s were flown on a 40-update prefix only | The central case completes with visibility on | [navigation](nonlinear-navigation.md#sensor-visibility), [record](claims.md#the-same-mission-with-a-declared-camera) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Bounded | Adapting to drag has no benefit in this mission. All twelve arms of three held-out cases completed, and the arms of a case flew the same approach to within 0.08 mm. No drag candidate was excluded, and exact knowledge of the drag would change the tubes by at most about 0.01%. The dynamic bandwidth stayed at its upper bound. Most of the tube comes from the navigation error; adapting to it is an option with no recorded mission yet | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | [record](claims.md#held-out-comparison-of-the-four-arms), [what adaptation can improve](control-foundations.md#what-adaptation-can-improve) |
@@ -258,6 +259,8 @@ shared part.
 | Deployment, updates 609 to 672 | 4,992 | 0 | 0.14 s | 0.46 to 0.86 s | 1.5 to 2.7 s |
 | Last stations until the contact position, updates 838 to 943 | 6,784 | 0 | 0.09 s | 0.46 to 0.75 s | 1.4 to 2.3 s |
 
+- The record is `ahead-trials-2026-12-26.json`, SHA-256
+  `272d079b629b433f3a0bf5b948fd14577ca3d311850d83ec67fd560ee0018426`.
 - The computation of 12 plans began in these parts. All were ready after 5.5 to 8.5 s of
   the 13.4 s that each had.
 - Before each trial reached its first new plan, it flew the saved one with 128 holds per
@@ -272,29 +275,27 @@ shared part.
   about 2.3 m. The next plan was accepted and the fleet came back. Now a return begins at
   4 cm. With it, the same 64 updates passed without a refusal.
 
-Study `nonlinear-envisat-ahead-2026-12-26-v2` then flew the whole approach in this mode and
-**failed**: the fleet did not arrive within the 1,200 updates of the study
-([record](claims.md#envisat-with-a-computer-on-each-spacecraft)). The timing held. All 62,880
-commands of 1,200 updates were ready in time with a computer on each spacecraft, the closest
-one 0.08 s before its hold, and so were all 83 plans that it flew, after at most 10.8 s of
-13.5 s. The optimizer refused seven other plans, because its first guess for one chaser lay
-inside the distance reserved around a component of the target. After each refusal the fleet
-flew on along its stored retreat, and it was still up to 3 m from its goals at the end.
-Plans may now [start there](composite-approach.md).
+Study `nonlinear-envisat-ahead-2026-12-26-v2` then flew the whole approach in this mode. The
+third mission of this study [completed](claims.md#envisat-with-a-computer-on-each-spacecraft).
+The fleet arrived after 1,036 updates. With a computer on each spacecraft, all 52,384 commands
+were ready in time, the closest one 0.107 s before its hold, and so were all 72 plans that it
+flew, after at most 11.2 s of 13.5 s. One other plan was 1.1 s too late. The fleet flew on
+along its stored retreat and returned with the next plan.
 
-A second mission with this correction **failed** in the same way. Again all 62,880 commands
-were in time, the closest one 0.08 s before its hold, and so were the 82 plans that it flew.
-One plan at update 799 was ready 0.6 s too late, while two other programs used the same
-computer. The fleet flew its stored retreat, about 3 m outward, and its chasers then returned
-to their stations one after the other, which took until update 1,038. Three later plans were
-refused because the optimizer had planned two chasers too close for the tubes of the next
-stored plan. At the end the fleet was up to 3.2 m from its goals. A plan now
-[leaves this room](fleet-fallback.md#limits-of-a-path-that-a-stored-plan-will-follow), also
-to the target, and the fleet
-[returns together](deployment.md#return-after-a-fallback). In trials that continued this
-mission from its saved states, with the computing time counted as free, the fleet arrived at
-update 1,246, and none of its last 12 plans was refused. A complete timed mission of this
-fleet is not shown yet.
+The first two missions of this study
+[did not arrive](claims.md#two-earlier-missions-that-did-not-arrive) within their 1,200
+updates, although their commands were in time too. They led to these changes:
+
+- In the first one the optimizer refused seven plans, because its first guess for one chaser
+  lay inside the distance reserved around a component of the target. Plans may now
+  [start there](composite-approach.md).
+- In the second one three plans were refused because the optimizer had planned two chasers
+  too close for the tubes of the next stored plan. A plan now
+  [leaves this room](fleet-fallback.md#limits-of-a-path-that-a-stored-plan-will-follow), also
+  to the target.
+- After a retreat of about 3 m the chasers returned to their stations one after the other,
+  which took more than 200 updates. The fleet now
+  [returns together](deployment.md#return-after-a-fallback).
 
 ### Each spacecraft in a process of its own
 
