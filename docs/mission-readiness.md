@@ -5,7 +5,7 @@ payload release through all eight attachments, detumbling and disposal to the de
 120 km crossing. It completed three times in simulation: on 2026-12-24, and twice on
 2026-12-25 with thrust that turns with the buses, the second time with a declared camera.
 This is not a statement about other cases, real-time operation or hardware. The main open
-items are the online deadline and the held-out cases. The [Mission Studio](https://orbex-a.aaronjs.me/studio/) keeps
+items are the online deadline with eight chasers and the held-out cases. The [Mission Studio](https://orbex-a.aaronjs.me/studio/) keeps
 recorded outcomes separate from explanatory figures.
 
 ## Obligation ledger
@@ -24,7 +24,7 @@ is about the central cases of two other spacecraft.
 | L4 | Sensing after capture | Demonstrated | Chaser sensors drove detumbling and disposal; detumbling also completed with sensor gaps up to 120 s | A bounded assembly observer that handles gaps drives detumbling | [attached flight](attached-flight.md) |
 | L5 | Coupled attitude and thrust | Demonstrated | A proved bound charges the thrust direction error of a turning bus in every hold. The central case completed a mission in which the simulated thrust turned with the simulated buses. The fuel of the attitude control before contact is a simulated value, at most 0.0032 kg per chaser, not a proved bound | The error of the delivered body-frame force is enclosed and charged at admission | [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus), [record](claims.md#record-of-the-central-mission) |
 | L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,864 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
-| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. In trials, plans that start 11.5 s after their observations kept the fleet on its reference near the target; a complete mission of this kind is not recorded | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations) |
+| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. The small satellite with two chasers completed a mission in which every plan and every command of the approach was ready in time. With eight chasers this is shown in short trials for the plans only | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations), [record](claims.md#the-same-satellite-with-every-plan-and-command-in-time) |
 | L8 | Sensor visibility | Demonstrated | The central case completed a mission with a 30 deg camera fixed to each bus and occlusion checked. No sample was hidden, so the mission holds no gap. Gaps up to 4 s were flown on a 40-update prefix only | The central case completes with visibility on | [navigation](nonlinear-navigation.md#sensor-visibility), [record](claims.md#the-same-mission-with-a-declared-camera) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Open | Three held-out cases are declared in `config/heldout-study.json`. In the first two, all four arms completed the mission and flew the same approach to within 0.08 mm: no drag candidate was excluded, and the dynamic bandwidth stayed at its upper bound. The third case is not recorded yet | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
@@ -88,7 +88,8 @@ recorded states ([certificate](drag-identifiability.md#certificate-that-drag-is-
 An online deadline must cover the complete command cycle: current observations, source
 checks, feedback, admission, dispatch and resource commitment. The package holds no executor
 with such a deadline. It can charge the time of planning to the flight
-([below](#plans-that-start-after-their-computing-time)), but not the time of a hold.
+([below](#plans-that-start-after-their-computing-time)) and compare the time of every
+command with a schedule ([below](#computing-time-of-every-command)).
 
 By default the offline mission runner has no deadline. For every update it records the wall
 time of planning, of the execution and of the full update. Both parts contain proofs:
@@ -121,8 +122,8 @@ command form the feedback time (`feedback_wall_s` in `update_wall_timing`), and 
 also keeps the longest feedback time of a single hold. `orbexa-results show` prints the
 median. In a trial with the eight chasers of the Envisat mission near the target, it was
 5.1 s of a 14 s update for 0.96 s of flight, all in one process. The proof of the hold took
-2.8 s of it and the navigation 1.8 s. How fast each spacecraft would be with its own
-computer was not measured.
+2.8 s of it and the navigation 1.8 s. The part that each spacecraft needs with its own
+computer is [measured separately](#one-computer-on-each-spacecraft).
 
 A second experiment of 2026-12-24 shows what rare plans do to the approach. Two saved
 states of one eight-chaser mission (lower case) were continued with a new plan only in
@@ -174,7 +175,7 @@ mode, with horizons of 16 points and the deployment of `config/ahead-study.json`
 This shows that a plan with a real delay can hold the approach. It does not show the deadline
 of a complete mission: docking of this fleet in this mode is not shown here, the simulated
 clock stands still while a job runs, and the feedback of all eight chasers in one process is
-about five times too slow near the target.
+several times too slow near the target.
 
 ### Computing time of every command
 
@@ -189,8 +190,12 @@ the next ones, also across updates. The record of each update holds the number o
 commands (`late_commands`) and the least margin (`least_command_margin_s`), and
 `orbexa-results show` prints both for the mission.
 
-Trials on 2026-12-26 continued saved states of the small satellite with two chasers and
-plans that start 12 updates ahead. The delay was 0.25 s.
+The small satellite with two chasers completed a mission in this mode on 2026-12-26, with
+plans that start 12 updates ahead and a delay of 0.25 s. All 32,736 commands of its approach
+were ready in time, the closest one 0.035 s before its hold, and so were all 60 plans that
+it flew ([record](claims.md#the-same-satellite-with-every-plan-and-command-in-time)). It used
+64 holds per update near the target. Earlier trials continued saved states of the same
+mission:
 
 | Part of the approach | Holds per update | Commands | Late commands | Least margin | Feedback per update of 0.96 s |
 |---|---|---|---|---|---|
@@ -207,8 +212,8 @@ plans that start 12 updates ahead. The delay was 0.25 s.
 - All five plans of the last part were ready in time, after 2.6 to 2.7 s of the 11.5 s that
   each had. The time of a plan includes the drag identification before it, about 0.2 s,
   because only the plan uses its result.
-- With the delay, the bounds on the states grow a little. Both docking parts still reached the
-  contact position.
+- With the delay, the bounds on the states grow a little. The mission and both docking parts
+  still reached the contact position.
 - In this mode Python frees memory once per update and examines only new objects
   (`UpdateCollections`). Before, a search of the whole memory took up to half a second in
   the middle of a hold.

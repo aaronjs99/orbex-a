@@ -206,6 +206,57 @@ perigee altitude of 80 km, and the perigee at the end of the record is 73.7 km. 
 missions ended their burn on the osculating perigee, which changes along the orbit. The
 current version ends the burn on the perigee predicted at entry.
 
+### The same satellite with every plan and command in time
+
+In the missions above, every update took longer than the time that it covers. Study
+`nonlinear-observer-ahead-2026-12-26-v3` gives the computations flight time: a plan starts
+12 updates after its observations, and every command is computed from measurements that are
+at least 0.25 s old
+([method](mission-readiness.md#computing-time-of-every-command)). This mission completed on
+2026-12-26 from commit `4423090`, in one run without a resumption. Its inputs are
+`config/observer.yaml`, `config/spacecraft/observer.json` and
+`config/observer-ahead-study.json`.
+
+| File | SHA-256 |
+|---|---|
+| `study-manifest.json` | `d64b8f6945d749b6c88809ec73a69d5c07ef95c1820e4f1d53168c39646ae6d6` |
+| `source-manifest.json` | `ab1b4c537a504db1267284129b8e3e2dd77b140f8fcd04cc4ceadd451f948798` |
+| `study-metrics.json` | `f2469c24648411ffb3346849d5b95a61ef04c5fdad3e99a04a8440f2d8826334` |
+| `nonlinear-certificates.jsonl.zst` | `38388c81c6ceaf631acfb24441c6be1fc2bde5ce9541f15d1c0b67b9f61e69bd` |
+| `approach/mission_data.json` | `8ca658b609381caae781b30356175512400ff3dd507869f3e3044c24c5a99988` |
+| `completion/chaser_attitude.json` | `353d4db1ed11727daaf82aed5e572e4c04006a0546c171a0b9ece51f4bdeeed0` |
+| `completion/lifecycle_data.json` | `313c52953bf23b8d071a230be8954320eb663a4d4814a64e7008ff6937661772` |
+| `completion/complete_mission.json` | `7b3ab841fe8f2d04cb667a509e9251b2efc0c57632df6b29d389c83fca5c968c` |
+
+| Quantity | Value |
+|---|---|
+| Updates until arrival | 722 |
+| Flight time of the approach | 694.2 s |
+| Commands of the approach, and how many were late | 32,736, none late |
+| Least time between a command and its hold | 0.035 s |
+| Computing time of all commands of an update, median and largest | 0.39 s and 0.83 s, for 0.96 s of flight |
+| Plans that were flown, all ready in time | 60 |
+| Computing time of a flown plan, median and largest | 2.7 s and 3.5 s of 11.5 s |
+| Shortest remaining plan | 30.3 s |
+| Smallest sampled clearance to the target | 0.294 m |
+| Smallest sampled spacing | 1.537 m |
+| Detumbling, from 0.042 rad/s to a proved dwell below 2e-5 rad/s | 562 s |
+| Burn | 71.6 N requested, 4,507 s, 209 m/s |
+| Largest turning rate in the disposal, with a declared limit of 0.03 rad/s | 0.0293 rad/s |
+| Fuel used in disposal | 110.6 kg of 199.4 kg |
+| Largest pad load | 0.24 of the declared capacity |
+| Flight time from release to the end | 17,724 s |
+
+The descending crossing of 120 km is proved for the whole state set, and the perigee at the
+end of the record is 79.5 km. The 61st plan, begun one update before the arrival, found no
+solution and was not needed.
+
+One process computed the commands of both chasers. The computer had four logical processors
+(Intel Xeon at 2.3 GHz) and ran other missions, but this process had a higher priority. The
+simulated clock stood still during every computation, so this compares recorded computing
+times with a schedule. It is not a flight in physical time, and the stages after the arrival
+have no such schedule.
+
 ## Mission of an upper stage
 
 A synthetic 2,810 kg spent upper stage with three chasers completed its mission on
@@ -329,10 +380,14 @@ These are limits, and the paper should state them as findings.
   `orbexa-identifiability --mission-record completion/lifecycle_data.json` computes this from the
   central mission ([method](drag-identifiability.md#certificate-that-drag-is-identified-on-a-coast)).
 
-- **L7, online deadline.** The deadline is missed in every update. If a new plan comes only
-  every 12.5 s, about the time of one update, the stored plan keeps every hold safe, but
-  near the target the fleet moves away: from 8.8 m to 15.6 m in 60 updates. This is measured
-  in two trials of one mission, not a proved limit, and it assumes that a plan takes no time
+- **L7, online deadline.** The deadline is missed in every update of the central mission. The
+  small satellite with two chasers completed a mission in which every plan and every command
+  of the approach was ready in time
+  ([record](#the-same-satellite-with-every-plan-and-command-in-time)). With eight chasers
+  this is not recorded. There, if a new plan comes only every 12.5 s, about the time of one
+  update, the stored plan keeps every hold safe, but near the target the fleet moves away:
+  from 8.8 m to 15.6 m in 60 updates. This is measured in two trials of one mission, not a
+  proved limit, and it assumes that a plan takes no time
   ([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
   Record: `rare-command-experiment-2026-12-24.json`, SHA-256
   `490e65b5c96ac589d19e449f0c8ee48af24d86227b69e5724a29e24d6afcad0e`.

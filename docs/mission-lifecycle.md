@@ -395,10 +395,12 @@ The optional `max_slew_rate_rad_s` limits the rate of the turn to the burn attit
 caps the attitude term of the pointing law at the damping term of that rate, so a long
 turn stops to accelerate there. The proved load of a hold grows with about the square of
 the body rate, because the measured rate has an error in proportion to the rate. Without a
-limit, two development missions of the small satellite stopped here on 2026-12-26: the
+limit, three development missions of the small satellite stopped here on 2026-12-26: the
 turn of 1.4 rad reached 0.068 rad/s, and the bound on the pad load then exceeded the
 capacity even without thrust, although the computed load was 12% of it. A turn that is
-already so fast cannot be braked with a proof, so the limit must act before.
+already so fast cannot be braked with a proof, so the limit must act before. With a limit of
+0.03 rad/s, the [next mission](claims.md#the-same-satellite-with-every-plan-and-command-in-time)
+completed; its turn reached 0.0293 rad/s.
 
 Composite completion injects `AxialBurnPlanner`: the force direction is selected
 from the installed nozzle directions and body axes using the actual assembly

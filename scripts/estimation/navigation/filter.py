@@ -17,7 +17,7 @@ from orbexa.common.metering import unmetered
 from orbexa.common.serialization import text_digest
 from orbexa.estimation.navigation.boxes import _product, intersect
 from orbexa.estimation.navigation.moments import AccelerationMoments
-from orbexa.estimation.navigation.records import NavigationEstimate
+from orbexa.estimation.navigation.records import NavigationEstimate, PacketLog
 from orbexa.estimation.navigation.target_pose import (
     infer_target_ephemeris,
     propagate_pose_estimate,
@@ -123,8 +123,7 @@ class BoundedNavigationFilter:
         self.position_observations = {
             key: deque(maxlen=int(history_length)) for key in self.boxes
         }
-        self.packet_ids, self.sensor_ids = [], set()
-        self._accepted_packet_ids, self._packet_history = set(), ()
+        self.packet_ids, self.sensor_ids = PacketLog(), set()
         self.packet_history_id = text_digest("")
         self.allowed_sensor_ids = set(sensor_fingerprints)
         self.attitude_flow = None
@@ -469,7 +468,7 @@ class BoundedNavigationFilter:
 
     def _consume_packet(self, packet):
         """Narrow the retained state with one packet; see ``consume``."""
-        if packet.packet_id in self._accepted_packet_ids:
+        if packet.packet_id in self.packet_ids:
             return
         if (
             packet.frame_id not in (FRAME, "inertial-cartesian-si-v1")
@@ -580,18 +579,12 @@ class BoundedNavigationFilter:
         else:
             return
         self.packet_ids.append(packet.packet_id)
-        self._accepted_packet_ids.add(packet.packet_id)
         self.packet_history_id = text_digest(self.packet_history_id + packet.packet_id)
         self.sensor_ids.add(packet.sensor_model_fingerprint)
         self.reason = reason
 
     def estimate(self):
-        """Return a NavigationEstimate snapshot of the current retained state.
-
-        Estimates share one tuple of accepted packet ids until the next acceptance.
-        """
-        if len(self._packet_history) != len(self.packet_ids):
-            self._packet_history = tuple(self.packet_ids)
+        """Return a NavigationEstimate snapshot of the current retained state."""
         return NavigationEstimate(
             self.q,
             self.time,
@@ -600,7 +593,7 @@ class BoundedNavigationFilter:
             self.rotation,
             self.rotation_error,
             self.omega,
-            self._packet_history,
+            self.packet_ids.history(),
             self.clock.fingerprint,
             self.model.fingerprint,
             tuple(sorted(self.sensor_ids)),
