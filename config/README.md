@@ -72,7 +72,9 @@ three held-out cases and the first missions of the second file.
 `adaptation-study.json` declares a new held-out case, once with the usual sensor errors
 and once with four times these errors. Its adaptive arms also
 [learn the navigation error](../docs/control-foundations.md#what-adaptation-can-improve),
-and the file states what is expected of each arm. No arm has run yet.
+and the file states what was expected of each arm. No arm has run. The expectation rested on
+arrival limits that have been [corrected](../docs/arrival-policy.md#why-the-earlier-limits-were-replaced)
+since, so this file will be replaced.
 `bandwidth-study.json` repeats the first held-out case with a wider bandwidth range and
 states the result that was predicted before the run. `ahead-study.json` flies the central
 case with [plans computed ahead of the motion](../docs/fleet-fallback.md#planning-ahead-of-the-motion)

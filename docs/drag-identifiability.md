@@ -156,6 +156,12 @@ in between changes the mean. Both lie inside their ranges. The records are the r
 simulated states with synthetic uniform noise. The mission did not use this estimate while
 it flew.
 
+The estimate would have changed little. From the recorded state after the last burn of the
+robustness case `dropout`, the coast to 120 km altitude was computed numerically for both
+ends of the prior. The crossing moves by 0.03 s and 0.23 km. For the range from one noisy
+record it moves by about 0.02 km. The study atmosphere falls by a factor of $e$ every 80 km
+and is far thinner than the real air at 120 km, so this says nothing about a real re-entry.
+
 ## What exact knowledge of the drag could change
 
 A tube grows with the bound on everything that pushes a chaser off its plan. Exact
