@@ -21,7 +21,6 @@ FEEDBACK = frozenset(
         "CONTROLLER_STATE_UPDATE",
         "MEMBERSHIP",
         "TERMINAL_CHECK",
-        "MEMORY_COLLECTION",
     }
 )
 

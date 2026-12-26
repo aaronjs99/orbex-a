@@ -24,7 +24,7 @@ is about the central cases of two other spacecraft.
 | L4 | Sensing after capture | Demonstrated | Chaser sensors drove detumbling and disposal; detumbling also completed with sensor gaps up to 120 s | A bounded assembly observer that handles gaps drives detumbling | [attached flight](attached-flight.md) |
 | L5 | Coupled attitude and thrust | Demonstrated | A proved bound charges the thrust direction error of a turning bus in every hold. The central case completed a mission in which the simulated thrust turned with the simulated buses. The fuel of the attitude control before contact is a simulated value, at most 0.0032 kg per chaser, not a proved bound | The error of the delivered body-frame force is enclosed and charged at admission | [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus), [record](claims.md#record-of-the-central-mission) |
 | L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,864 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
-| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. The small satellite with two chasers completed a mission in which every plan and every command of the approach was ready in time. With eight chasers this is shown in short trials for the plans only | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations), [record](claims.md#the-same-satellite-with-every-plan-and-command-in-time) |
+| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. The small satellite with two chasers completed a mission in which every plan and every command of the approach was ready in time. With eight chasers and a computer on each spacecraft, this is shown in trials from saved states: 64 updates of the deployment, and the last 106 updates before contact | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations), [record](claims.md#the-same-satellite-with-every-plan-and-command-in-time), [trials](#one-computer-on-each-spacecraft) |
 | L8 | Sensor visibility | Demonstrated | The central case completed a mission with a 30 deg camera fixed to each bus and occlusion checked. No sample was hidden, so the mission holds no gap. Gaps up to 4 s were flown on a 40-update prefix only | The central case completes with visibility on | [navigation](nonlinear-navigation.md#sensor-visibility), [record](claims.md#the-same-mission-with-a-declared-camera) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Open | Three held-out cases are declared in `config/heldout-study.json`. In the first two, all four arms completed the mission and flew the same approach to within 0.08 mm: no drag candidate was excluded, and the dynamic bandwidth stayed at its upper bound. The third case is not recorded yet | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
@@ -173,9 +173,9 @@ mode, with horizons of 16 points and the deployment of `config/ahead-study.json`
 - The stored plan always covered at least 21 s more.
 
 This shows that a plan with a real delay can hold the approach. It does not show the deadline
-of a complete mission: docking of this fleet in this mode is not shown here, the simulated
-clock stands still while a job runs, and the feedback of all eight chasers in one process is
-several times too slow near the target.
+of a complete mission: the simulated clock stands still while a job runs, and these trials
+did not time the commands. [Later trials](#one-computer-on-each-spacecraft) did, and one of
+them docked.
 
 ### Computing time of every command
 
@@ -214,10 +214,51 @@ mission:
   because only the plan uses its result.
 - With the delay, the bounds on the states grow a little. The mission and both docking parts
   still reached the contact position.
-- In this mode Python frees memory once per update and examines only new objects
-  (`UpdateCollections`). Before, a search of the whole memory took up to half a second in
-  the middle of a hold.
+- In this mode Python does not search its memory for unused cycles of objects during the
+  approach (`CollectionPause`). Such a search took up to half a second in the middle of a
+  hold. An update leaves fewer than 500 objects that only a search would free.
 
+### One computer on each spacecraft
+
+One process computes the feedback of the whole fleet, but in a flight every spacecraft has
+its own computer. While the fleet flies its stored plan, the command of a spacecraft needs
+only its own state bounds, its own tracking law and the shared estimate of the target: the
+distances between the spacecraft were proved before, for the whole plan. The mission
+therefore marks the work that only one spacecraft needs with `own` of a meter
+(`common/metering.py`, `StageClock`). Everything else counts as shared: the target estimate
+and its prediction and the checks of the plan. The record of each update then holds a
+second set of numbers, `own_computer_feedback_wall_s`, `own_computer_late_commands` and
+`own_computer_least_command_margin_s`. They assume that every computer repeats the shared
+part and computes its own part, each with a `CommandSchedule` of its own. The slowest
+computer counts.
+
+This rests on two assumptions. The computers have the speed of this one, and the
+measurements of the target reach every spacecraft within the processing delay. The work was
+measured in one process, not on separate computers.
+
+On 2026-12-26, saved states of an Envisat mission with eight chasers were continued with
+the settings of `config/ahead-study.json`: plans 14 updates ahead, a processing delay of
+0.25 s and 64 holds per update near the target. The feedback of one computer includes the
+shared part.
+
+| Part of the approach | Commands | Late commands | Least margin | One computer per update of 0.96 s | Whole fleet in one process |
+|---|---|---|---|---|---|
+| Deployment, updates 609 to 672 | 4,992 | 0 | 0.14 s | 0.46 to 0.86 s | 1.5 to 2.7 s |
+| Last stations until the contact position, updates 838 to 943 | 6,784 | 0 | 0.09 s | 0.46 to 0.75 s | 1.4 to 2.3 s |
+
+- The computation of 12 plans began in these parts. All were ready after 5.5 to 8.5 s of
+  the 13.4 s that each had.
+- Before each trial reached its first new plan, it flew the saved one with 128 holds per
+  update. In updates 822 to 837 of the second part this made 670 commands late. That is why
+  the study now uses 64 holds.
+- Four other missions ran on the computer. This process had a higher priority.
+- Two other trials flew the way to the last stations. In both, the plan that was started at
+  update 786 was refused. After an earlier retreat, one chaser waited 9 cm away from its
+  reference, because the optimizer saves fuel. Two chasers were then too close for any
+  return path. The fleet flew its stored retreat from 1.15 m to about 2.3 m. The next plan
+  was accepted and the fleet came back.
+
+A complete mission of this fleet in this mode is not shown here.
 
 ## Comparisons and generalization
 

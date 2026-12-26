@@ -383,11 +383,17 @@ These are limits, and the paper should state them as findings.
 - **L7, online deadline.** The deadline is missed in every update of the central mission. The
   small satellite with two chasers completed a mission in which every plan and every command
   of the approach was ready in time
-  ([record](#the-same-satellite-with-every-plan-and-command-in-time)). With eight chasers
-  this is not recorded. There, if a new plan comes only every 12.5 s, about the time of one
-  update, the stored plan keeps every hold safe, but near the target the fleet moves away:
-  from 8.8 m to 15.6 m in 60 updates. This is measured in two trials of one mission, not a
-  proved limit, and it assumes that a plan takes no time
+  ([record](#the-same-satellite-with-every-plan-and-command-in-time)). A complete mission of
+  eight chasers in time is not recorded. In
+  [trials from saved states](mission-readiness.md#one-computer-on-each-spacecraft) with a
+  computer on each spacecraft, all 11,776 commands were in time during 64 updates of the
+  deployment and the last 106 updates before contact. Record:
+  `ahead-trials-2026-12-26.json`, SHA-256
+  `272d079b629b433f3a0bf5b948fd14577ca3d311850d83ec67fd560ee0018426`. Without plans made
+  ahead, if a new plan comes only every 12.5 s, about the time of one update, the stored
+  plan keeps every hold safe, but near the target the fleet moves away: from 8.8 m to
+  15.6 m in 60 updates. This is measured in two trials of one mission, not a proved limit,
+  and it assumes that a plan takes no time
   ([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
   Record: `rare-command-experiment-2026-12-24.json`, SHA-256
   `490e65b5c96ac589d19e449f0c8ee48af24d86227b69e5724a29e24d6afcad0e`.
