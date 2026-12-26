@@ -233,9 +233,12 @@ second set of numbers, `own_computer_feedback_wall_s`, `own_computer_late_comman
 part and computes its own part, each with a `CommandSchedule` of its own. The slowest
 computer counts.
 
-This rests on two assumptions. The computers have the speed of this one, and the
-measurements of the target reach every spacecraft within the processing delay. The work was
-measured in one process, not on separate computers.
+This rests on two assumptions. The computers have the speed of this one, and two products
+of every spacecraft reach the others within the processing delay: its measurements of the
+target's pose, and the bounds on the target's orbit that follow from its satellite
+navigation and its own relative position. The time of this exchange would come out of the
+margins below: the work was measured in one process, not on separate computers, and no
+radio link is simulated.
 
 On 2026-12-26, saved states of an Envisat mission with eight chasers were continued with
 the settings of `config/ahead-study.json`: plans 14 updates ahead, a processing delay of
