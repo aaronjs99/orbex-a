@@ -80,6 +80,11 @@ class RunTable:
             for update in updates
             if "feedback_wall_s" in update
         ]
+        margins = [
+            update["least_command_margin_s"]
+            for update in updates
+            if update.get("least_command_margin_s") is not None
+        ]
         safety = metrics["safety"] or {}
         radii = [
             tube["max_position_radius_norm_m"] for tube in metrics["tubes"].values()
@@ -151,6 +156,18 @@ class RunTable:
             "Median time of estimation, proofs and commands in an update": (
                 median(feedback) if feedback else None,
                 ".1f",
+                " s",
+            ),
+            "Commands that were ready too late": (
+                sum(update.get("late_commands") or 0 for update in updates)
+                if margins
+                else None,
+                "d",
+                "",
+            ),
+            "Least time between a command and its hold": (
+                min(margins, default=None),
+                ".3f",
                 " s",
             ),
         }

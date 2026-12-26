@@ -149,6 +149,7 @@ files.
 | `mission/execution/blackout.py` | Finite causal observation propagation while the installed backup executes |
 | `control/actuation.py`, `control/pointing.py`, `control/tubes/sensed.py` | Declared actuator support/realization, thrust direction bound of a turning bus, exact sensed sliding-tube algebra, stage checks, feedback evaluation and physical tube witnesses |
 | `mission/execution/coordinator.py`, `mission/execution/contracts.py`, `mission/approach/state.py` | `NonlinearDenseExecutor`: admission, physical commit and failure ordering; explicit execution outcomes and controller estimate state |
+| `mission/execution/stages.py`, `mission/execution/collection.py` | `StageClock` and `CommandSchedule`: computing time of each stage and margin of each command; `UpdateCollections`: garbage collections that examine only the new objects of an update |
 | `mission/execution/plant.py`, `mission/execution/sensing.py` | `NonlinearFleetPlant` proposes numerical motion; `MissionSensorDelivery` owns acquisition and delayed packet queues |
 | `mission/execution/bindings.py`, `mission/execution/nominal.py` | `PerformanceStageBindings` checks planning sources; `NominalTubePropagator` owns certified nominal flow/cache and tube endpoint transfer |
 | `evidence/journal.py` | `ExecutionJournal` publishes durable events and retains acknowledged completed holds; later recorder failures preserve that prefix |

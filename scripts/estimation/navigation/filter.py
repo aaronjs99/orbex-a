@@ -42,7 +42,6 @@ class BoundedNavigationFilter:
         initial_target_rotation_error=2,
         target_rate_bound_rad_s="0.1",
         target_acceleration_bound_rad_s2="0.001",
-        encloser=None,
         sensor_fingerprints=(),
         initial_target_rate_box=None,
     ):
@@ -55,9 +54,9 @@ class BoundedNavigationFilter:
             maximum retained holds and observations per agent;
             initial_target_rotation: 3x3 matrix; initial_target_rotation_error:
             operator-error bound; target_rate_bound_rad_s and
-            target_acceleration_bound_rad_s2: norm bounds; encloser: flow encloser,
-            default NonlinearFlowEncloser(); sensor_fingerprints: allowed sensor
-            model fingerprints (if empty, the first admitted packet sets one);
+            target_acceleration_bound_rad_s2: norm bounds; sensor_fingerprints:
+            allowed sensor model fingerprints (if empty, the first admitted packet
+            sets one);
             initial_target_rate_box: body-rate box in rad/s, default a cube of
             half-width target_rate_bound_rad_s.
         Raises ValueError for an empty prior, a non-six-state box, a history_length
@@ -65,8 +64,6 @@ class BoundedNavigationFilter:
         a three-dimensional IntervalBox, or a rate box whose norm exceeds
         target_rate_bound_rad_s.
         """
-        from orbexa.proofs.nonlinear import NonlinearFlowEncloser
-
         self.boxes, self.target = dict(initial_relative_boxes), target_ephemeris_box
         if (
             not self.boxes
@@ -122,7 +119,6 @@ class BoundedNavigationFilter:
         self.position_observations = {
             key: deque(maxlen=int(history_length)) for key in self.boxes
         }
-        self.encloser = encloser or NonlinearFlowEncloser()
         self.packet_ids, self.sensor_ids = [], set()
         self._accepted_packet_ids, self._packet_history = set(), ()
         self.packet_history_id = text_digest("")

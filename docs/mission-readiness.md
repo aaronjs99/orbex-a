@@ -172,9 +172,42 @@ mode, with horizons of 16 points and the deployment of `config/ahead-study.json`
 - The stored plan always covered at least 21 s more.
 
 This shows that a plan with a real delay can hold the approach. It does not show the deadline
-of a complete mission: docking in this mode is not shown here, the simulated clock stands
-still while a job runs, and the feedback of all eight chasers in one process is about five
-times too slow near the target.
+of a complete mission: docking of this fleet in this mode is not shown here, the simulated
+clock stands still while a job runs, and the feedback of all eight chasers in one process is
+about five times too slow near the target.
+
+### Computing time of every command
+
+The feedback of an update can take less time than the update and a command can still be
+late, because some holds need more computing than others. The sensor setting
+`processing_delay_s` therefore gives the computation a time of its own. Every packet waits
+that long after its arrival before the navigation uses it, so the command of a hold can be
+computed from data that is already there. `CommandSchedule` (`mission/execution/stages.py`)
+then checks every command: its computation begins when the previous one has ended, but not
+before its last packets arrive, and it must end when the hold starts. A late command delays
+the next ones, also across updates. The record of each update holds the number of late
+commands (`late_commands`) and the least margin (`least_command_margin_s`), and
+`orbexa-results show` prints both for the mission.
+
+A trial on 2026-12-26 continued two saved states of the small satellite with two chasers
+and plans that start 12 updates ahead. The delay was 0.25 s, and near the target one update
+has 128 holds of 7.5 ms.
+
+| Part of the approach | Updates | Commands | Late commands | Least margin | Feedback per update of 0.96 s |
+|---|---|---|---|---|---|
+| Way to the stations, updates 422 to 431 | 10 | 1280 | 0 | 0.15 s | 0.87 to 0.94 s |
+| Docking until the contact position, updates 707 to 719 | 13 | 1664 | 0 | 0.04 s | 0.92 to 1.03 s |
+
+- The two chasers shared one process. The computer had four logical processors (Intel Xeon
+  at 2.3 GHz) and ran other missions, but this process had a higher priority.
+- The time for the simulated motion, the thruster realization and the storage of records is
+  not feedback and is left out.
+- The plan was computed in the same process while the simulated clock stood still. Its time
+  is compared with its own limit. In a flight it would need a second processor.
+- With the delay, the bounds on the states grow a little. Both parts still ended as before.
+- In this mode Python frees memory once per update and examines only new objects
+  (`UpdateCollections`). Before, a search of the whole memory took up to half a second in
+  the middle of a hold.
 
 
 ## Comparisons and generalization

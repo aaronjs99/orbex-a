@@ -13,7 +13,7 @@ are valid. A hold is the interval in which a chaser keeps one command. See
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
 | `boxes.py` | Exact intersection of two interval boxes, and the midpoint of a box as floats. | `common` | `estimation/adaptation`, `estimation/membership`, `filter`, `mission`, `mission/execution`, `mission/safety`, +1 more |
 | `filter.py` | Keeps a box around every relative state and around the target state. Proved bounds on the motion in a hold move the boxes, and packets narrow them. | `boxes`, `common`, `control/fallback`, `models/dynamics`, `moments`, `proofs`, +2 more | `mission` |
-| `moments.py` | Running sums of the acceleration bounds of past holds, for velocity bounds between two position fixes. | none | `filter` |
+| `moments.py` | Running sums of the acceleration bounds of past holds. They give velocity bounds between two position fixes and carry a late measurement to the present. | `common` | `filter` |
 | `noise.py` | Random draws fixed by seed, physical time bin, spacecraft and channel, so that paired runs see the same noise; the sensor profile selects them with the policy `physical-slot-keyed-v1`. | `numpy` | `records`, `sensors` |
 | `records.py` | Immutable sensor profile, sensor packet and navigation estimate. | `boxes`, `common`, `models/dynamics`, `noise`, `proofs` | `cli`, `filter`, `mission`, `mission/safety`, `sensors`, `studies` |
 | `sensors.py` | Simulated satellite navigation (GNSS), range and bearing, and target pose packets, made from truth with bounded noise, delay and dropouts. | `common`, `models/dynamics`, `noise`, `numpy`, `proofs`, `records`, +1 more | `mission` |

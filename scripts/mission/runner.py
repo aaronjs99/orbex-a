@@ -256,7 +256,6 @@ class NonlinearMissionRunner:
             target_acceleration_bound_rad_s2=self.options.target_acceleration_bound_rad_s2,
             initial_target_rate_box=spin_prior,
             sensor_fingerprints=(self.options.sensor.fingerprint,),
-            encloser=self.encloser,
         )
         for key in self.state.states:
             self.state.omega[key] = initial_radius[:3].copy()
@@ -931,6 +930,7 @@ class NonlinearMissionRunner:
         flown = PlanningStep(dynamics=None, parameters={}, success=False)
         planning, state, context_record = flown, self.state, {}
         if update and self.ahead.job is None:
+            self.executor.stages.enter("PLANNING")
             job = self.ahead.start(
                 update,
                 self.executor.runtime,

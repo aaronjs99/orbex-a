@@ -137,8 +137,8 @@ component supports and independent whole-hold checks remain active.
 
 Only the sensor generator receives truth. The navigator consumes priors,
 timestamped range/bearing, target pose/rate, own-chaser satellite navigation
-(GNSS) and proved input flows. Delayed packets are replayed through their actual
-acquisition history.
+(GNSS) and proved input flows. A delayed packet narrows the state at its
+acquisition time, and the proved motion since then carries the result to the present.
 Relative velocity follows position histories and enclosed acceleration; no packet
 measures it. GNSS reports each chaser's own inertial position and velocity with
 declared errors. The processed products and error supports

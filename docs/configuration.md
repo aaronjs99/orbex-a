@@ -192,7 +192,11 @@ default. These also need an explanation:
   last attitude measurement widens the spin interval, and so uses up docking tolerance.
   It is checked against the proved attitude motion at every update, and a bound that is
   too small stops planning.
-- The complete `sensor` record, and the command-dependent actuator error bounds
+- The complete `sensor` record. Its `processing_delay_s` (0 by default) is the time that every
+  packet waits before its use, so that the command of a hold can be computed meanwhile. With
+  a positive value the record of each update says how many commands were late
+  ([computing time of every command](mission-readiness.md#computing-time-of-every-command)).
+- The command-dependent actuator error bounds
   `actuator_gain_error`, `actuator_axis_error_rad` and `actuator_bias_m_per_rad2`.
 - `fallback_actuator_error_m_per_rad2`: the largest input error per axis that every
   fallback plan covers, 300 m/rad² by default. A start is refused when the actuator
