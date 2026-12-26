@@ -60,7 +60,7 @@ class NavigationAllowance:
         self.reached.append(reached)
         if self.reached.maxlen and len(self.reached) == self.reached.maxlen:
             learned = self.MARGIN * np.max(self.reached, axis=0) + 1e-7
-            record["learned"] = learned.tolist()
+            record["declared"] = allowance.tolist()
             allowance = np.minimum(allowance, learned)
         return allowance, record
 

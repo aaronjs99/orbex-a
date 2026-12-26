@@ -90,9 +90,21 @@ records then contain the version `held-ancillary-bounded-v1`. With a nonzero vec
 they contain `held-ancillary-observation-bounded-v2`. The nonlinear mission accepts
 only plans of this second version.
 
-The mission runner sets `N` for each plan from the current observation boxes and the
-sensor model. It never uses less than the study options `observation_position_floor_m`
-(0.0015 m by default) and `observation_velocity_floor_m_per_rad` (0.5 m/rad).
+The mission runner sets `N` for each plan with `NavigationAllowance`
+(`estimation/navigation/allowance.py`). The declared `N` follows from the current
+observation boxes and the sensor model. It is never less than the study options
+`observation_position_floor_m` (0.0015 m by default) and
+`observation_velocity_floor_m_per_rad` (0.5 m/rad).
+
+With `observation_learning_updates` above zero, the adaptive arms can plan with a smaller
+`N`. The runner keeps the largest half-width of the fleet's observation boxes on each axis
+for that many updates. The new `N` is 1.5 times the largest kept value, but never more than
+the declared `N`. Frozen arms always use the declared one. The learned `N` is not a proof
+about later errors: a later box can be wider. The check before each hold, described below,
+finds that before the command is used. The fallback plan then commands the rest of the
+update, and the next plan uses the wider boxes.
+[What adaptation can improve](control-foundations.md#what-adaptation-can-improve) explains
+the choice.
 
 The executor uses the first stage of a plan. It recomputes the bounds of that stage and
 refuses a plan whose stored values differ by more than a small tolerance. It then

@@ -437,7 +437,9 @@ class NonlinearMissionRunner:
             self.options.sensor,
             self.options.observation_position_floor_m,
             self.options.observation_velocity_floor_m_per_rad,
-            self.options.observation_learning_updates,
+            self.options.observation_learning_updates
+            if adaptation_mode == "adaptive"
+            else 0,
         )
         self._record_navigation(self.navigation.estimate())
         self.arrival_events = []

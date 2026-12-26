@@ -173,6 +173,11 @@ default. These also need an explanation:
   computer. Other programs on the same computer slow the plans down too. The number must
   be smaller than both horizons below
   ([planning ahead](fleet-fallback.md#planning-ahead-of-the-motion)).
+- `observation_learning_updates` (0 by default): with a positive number, the adaptive arms
+  learn the navigation error that the tubes allow for from this many past updates. Zero
+  uses the error of the sensor model. It excludes `planning_ahead_updates`, because the
+  stored plans that fly there have an error budget of their own
+  ([sensed tube](sensed-tube.md)).
 - `rendezvous_horizon_steps` and `docking_horizon_steps`: the number of time points in
   the optimizer's horizon, 8 and 6 by default.
 - `terminal_activation_distance_m` (0.25 m by default, 0.02 m in the shipped study): once

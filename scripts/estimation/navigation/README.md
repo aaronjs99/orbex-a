@@ -11,6 +11,7 @@ are valid. A hold is the interval in which a chaser keeps one command. See
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
+| `allowance.py` | Navigation error that the tubes of a plan allow for: from the sensor model, or learned from the errors of the last updates. | `boxes`, `numpy` | `mission` |
 | `boxes.py` | Exact intersection of two interval boxes, and the midpoint of a box as floats. | `common` | `estimation/adaptation`, `estimation/membership`, `filter`, `mission`, `mission/execution`, `mission/safety`, +1 more |
 | `filter.py` | Keeps a box around every relative state and around the target state. Proved bounds on the motion in a hold move the boxes, and packets narrow them. | `boxes`, `common`, `control/fallback`, `models/dynamics`, `moments`, `proofs`, +2 more | `mission` |
 | `moments.py` | Running sums of the acceleration bounds of past holds. They give velocity bounds between two position fixes and carry a late measurement to the present. | `common` | `filter` |

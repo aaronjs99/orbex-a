@@ -55,8 +55,9 @@ class NonlinearStudyOptions:
     precontact_velocity_tolerance_m_per_rad: float = 9.0
     observation_position_floor_m: float = 0.0015
     observation_velocity_floor_m_per_rad: float = 0.5
-    # Zero plans with the navigation error of the sensor model. A larger number plans
-    # with the largest error of this many updates and a margin, if that is smaller.
+    # Zero plans with the navigation error of the sensor model. With a larger number, the
+    # adaptive arms plan with the largest error of this many updates and a margin, if
+    # that is smaller.
     observation_learning_updates: int = 0
     nominal_position_transfer_budget_m: float = 1e-9
     nominal_velocity_transfer_budget_m_per_rad: float = 1e-8

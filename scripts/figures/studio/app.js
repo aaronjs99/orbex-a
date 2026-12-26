@@ -123,6 +123,7 @@ function renderFigures(container, figures = []) {
   }).map(figure => {
     const title = ({
       'nonlinear_navigation.png': 'Navigation error',
+      'nonlinear_navigation_allowance.png': 'Navigation allowance',
       'nonlinear_tubes_bandwidth.png': 'Tubes & bandwidth',
       'nonlinear_physical_set_widths.png': 'Parameter bounds',
       'nonlinear_execution_timeline.png': 'Control & timing',
