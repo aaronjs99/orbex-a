@@ -842,6 +842,20 @@ class RefugeController(WriteOnce):
             self.certificate.spec.reference_error_abs,
         )
 
+    @cached_property
+    def _observation_limits(self):
+        """Return the widest consistent errors of an observation.
+
+        The six components of the first tuple bound the error to the reference (m,
+        m/rad). The three of the second bound the sliding value (m/rad).
+        """
+        b = self.certificate.spec
+        rp, rv = b.reference_error_abs[:3], b.reference_error_abs[3:6]
+        return (
+            _add(b.omega, rp) + _add(self.certificate.velocity_error_bound, rv),
+            tuple(p + v + g * e for p, v, g, e in zip(b.phi, rv, b.lambda_gain, rp)),
+        )
+
     def reference_at(self, q):
         """Return the reference jet at clock value q after consistency checks.
 
@@ -922,6 +936,10 @@ class RefugeController(WriteOnce):
         Fleet runtime may retain the established relational tube invariant even
         when a rectangular sensor enclosure protrudes beyond that tube.
         """
+        return self._observed(observation, q)[0]
+
+    def _observed(self, observation, q):
+        """Return the box of ``observation_box`` and the reference jet at ``q``."""
         b = self.certificate.spec
         if (
             not isinstance(observation, RefugeObservation)
@@ -932,7 +950,7 @@ class RefugeController(WriteOnce):
         ):
             raise ValueError("Observation identity or exact sample clock changed")
         if any(
-            max(abs(lo - m), abs(hi - m)) > error
+            lo < m - error or hi > m + error
             for lo, hi, m, error in zip(
                 observation.state_enclosure.lower,
                 observation.state_enclosure.upper,
@@ -944,18 +962,15 @@ class RefugeController(WriteOnce):
                 "Observation enclosure exceeds the certified measurement-error budget"
             )
         reference = self.reference_at(q)
-        rp, rv = b.reference_error_abs[:3], b.reference_error_abs[3:6]
-        radius = tuple(o + e for o, e in zip(b.omega, rp)) + tuple(
-            v + e for v, e in zip(self.certificate.velocity_error_bound, rv)
-        )
-        hull = IntervalBox.from_center_radius(
-            reference.position + reference.velocity, radius
-        )
+        center = reference.position + reference.velocity
+        radius, sliding = self._observation_limits
         lower = tuple(
-            max(a, c) for a, c in zip(hull.lower, observation.state_enclosure.lower)
+            max(c - r, bound)
+            for c, r, bound in zip(center, radius, observation.state_enclosure.lower)
         )
         upper = tuple(
-            min(a, c) for a, c in zip(hull.upper, observation.state_enclosure.upper)
+            min(c + r, bound)
+            for c, r, bound in zip(center, radius, observation.state_enclosure.upper)
         )
         if any(a > c for a, c in zip(lower, upper)):
             raise ValueError(
@@ -974,10 +989,9 @@ class RefugeController(WriteOnce):
                 - reference.velocity[i]
                 + b.lambda_gain[i] * (upper[i] - reference.position[i])
             )
-            padding = rv[i] + b.lambda_gain[i] * rp[i]
-            if lo - padding > b.phi[i] or hi + padding < -b.phi[i]:
+            if lo > sliding[i] or hi < -sliding[i]:
                 raise ValueError("Observation contradicts the admitted sliding region")
-        return IntervalBox(lower, upper)
+        return IntervalBox(lower, upper), reference
 
     def command(
         self, observation: RefugeObservation, *, q, hold_width, admitted_invariant=False
@@ -993,14 +1007,14 @@ class RefugeController(WriteOnce):
             raise ValueError(
                 "The complete feedback hold must fit its finite clock scope"
             )
-        self.observation_box(observation, q)
+        _, reference = self._observed(observation, q)
         if not admitted_invariant and not self.contains(
             observation.state_enclosure, q, h
         ):
             raise ValueError(
                 "The complete fresh observation enclosure is outside the certified entry region"
             )
-        reference, measured = self.reference_at(q), observation.measurement
+        measured = observation.measurement
         nominal = _vec(
             self.builder.nominal_drift(q, measured), 3, "nominal drift evaluation"
         )

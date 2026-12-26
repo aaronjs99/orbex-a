@@ -199,7 +199,11 @@ class NonlinearZeroDriftBounds:
                     while len(self._target_boxes) > 1024:
                         self._target_boxes.popitem(last=False)
                 window = RelativeFieldWindow(
-                    ar.interval(interval), ar.vector(target_box), model, clock, ar, par
+                    clock.evaluate(ar.interval(interval), ar),
+                    ar.vector(target_box),
+                    model,
+                    ar,
+                    par,
                 )
                 local = ar.box(window(state, zero)[3:])
                 result = local if result is None else result.hull(local)

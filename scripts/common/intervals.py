@@ -22,6 +22,8 @@ SOURCE_SHA256 = file_digest(__file__)
 
 def _exact(value: Any) -> Fraction:
     """Interpret floats as their exact binary rational, strings as rationals."""
+    if type(value) is Fraction:
+        return value
     if isinstance(value, bool):
         raise ValueError("Boolean values are not numerical bounds")  # noqa: TRY004 - refused input is a ValueError
     if isinstance(value, Fraction):
@@ -36,6 +38,24 @@ def _exact(value: Any) -> Fraction:
         numerator, denominator = value.as_integer_ratio()
         return Fraction(int(numerator), int(denominator))
     raise TypeError("Use finite binary floats, integers, Fraction, or rational strings")
+
+
+def _less(left: Fraction, right: Fraction) -> bool:
+    """Return ``left < right`` without the type checks of the Fraction operators."""
+    a, b = left.as_integer_ratio()
+    c, d = right.as_integer_ratio()
+    return a * d < c * b
+
+
+def _coprime(numerator: int, denominator: int) -> Fraction:
+    """Return the Fraction of two integers that are already in lowest terms.
+
+    Inputs: ``denominator`` is positive. The constructor of Fraction would search for a
+    common factor again.
+    """
+    value = object.__new__(Fraction)
+    value._numerator, value._denominator = numerator, denominator
+    return value
 
 
 def _over_common_denominator(values: Sequence[Fraction]) -> tuple[list[int], int]:
@@ -116,10 +136,18 @@ class IntervalBox:
         ordered componentwise.
         """
         lo, hi = tuple(map(_exact, self.lower)), tuple(map(_exact, self.upper))
-        if not lo or len(lo) != len(hi) or any(a > b for a, b in zip(lo, hi)):
+        if not lo or len(lo) != len(hi) or any(map(_less, hi, lo)):
             raise ValueError("A box requires equally sized nonempty ordered endpoints")
         object.__setattr__(self, "lower", lo)
         object.__setattr__(self, "upper", hi)
+
+    @classmethod
+    def _ordered(cls, lower, upper) -> IntervalBox:
+        """Return the box of two tuples of Fractions that are known to be ordered."""
+        box = object.__new__(cls)
+        object.__setattr__(box, "lower", lower)
+        object.__setattr__(box, "upper", upper)
+        return box
 
     @classmethod
     def point(cls, values: Iterable[Any]) -> IntervalBox:
@@ -148,9 +176,9 @@ class IntervalBox:
 
     def contains(self, other: IntervalBox) -> bool:
         """Return True when ``other`` has this dimension and lies inside this box."""
-        return self.dimension == other.dimension and all(
-            a <= c and d <= b
-            for a, b, c, d in zip(self.lower, self.upper, other.lower, other.upper)
+        return self.dimension == other.dimension and not (
+            any(map(_less, other.lower, self.lower))
+            or any(map(_less, self.upper, other.upper))
         )
 
     def hull(self, other: IntervalBox) -> IntervalBox:
@@ -160,9 +188,9 @@ class IntervalBox:
         """
         if self.dimension != other.dimension:
             raise ValueError("Cannot hull different box dimensions")
-        return IntervalBox(
-            tuple(map(min, self.lower, other.lower)),
-            tuple(map(max, self.upper, other.upper)),
+        return self._ordered(
+            tuple(b if _less(b, a) else a for a, b in zip(self.lower, other.lower)),
+            tuple(b if _less(a, b) else a for a, b in zip(self.upper, other.upper)),
         )
 
     def grown_past(self, image: IntervalBox, margin: Fraction) -> IntervalBox:
@@ -254,7 +282,7 @@ class _ArbArithmetic:
 
     def exact_point(self, ball):
         """Return the exact rational value of an Arb ball."""
-        return Fraction(*self.exact_ratio(ball))
+        return _coprime(*self.exact_ratio(ball))
 
     def box(self, balls):
         """Return the exact IntervalBox whose endpoints are the ball bounds.
@@ -263,7 +291,7 @@ class _ArbArithmetic:
         """
         if not all(ball.is_finite() for ball in balls):
             raise _ProofUnresolved("Arb returned a nonfinite enclosure")
-        return IntervalBox(
+        return IntervalBox._ordered(
             tuple(self.exact_point(v.lower()) for v in balls),
             tuple(self.exact_point(v.upper()) for v in balls),
         )

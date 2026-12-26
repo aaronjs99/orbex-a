@@ -28,7 +28,7 @@ Public core operations are:
 - `clock.interval_bounds(q_interval)`: exact outward boxes for the nine rotation entries, the rate and its logarithmic q derivative.
 - `clock.elapsed_bounds(q_start,q_end, max_step=..., max_segments=...)`: finite-budget interval quadrature of physical duration.
 - `clock.to_inertial(relative_states,q,target_state)`: numerical transform of relative states `[p,w]` to inertial position in m and velocity in m/s.
-- `NonlinearRelativeDynamics(model,clock).target_rhs(q,target)` and `.relative_rhs(window,relative,u)`: numerical q derivatives. `window` is `.window(q,target)`, a `RelativeFieldWindow` that evaluates the frame rotation, its rate and the target-dependent factors of the gravity, J2 and drag differences once. Every chaser at the same anomaly shares it. The Arb enclosures use the same class with interval arithmetic.
+- `NonlinearRelativeDynamics(model,clock).target_rhs(q,target)` and `.relative_rhs(window,relative,u)`: numerical q derivatives. `window` is `.window(q,target)`, a `RelativeFieldWindow` that evaluates the frame rotation, its rate and the target-dependent factors of the gravity, J2 and drag differences once. Every chaser at the same anomaly shares it. The Arb enclosures use the same class with interval arithmetic. `NonlinearFlowEncloser` keeps its last windows, clock values and model parameters, because the target flow, the flow of every chaser and the replay of a late measurement query the same anomalies.
 
 ## Interval propagation and regional residuals
 
@@ -220,10 +220,8 @@ since its acquisition. The filter intersects this constraint for the oldest
 supported observation, for the supported one that arrived first, and for the
 observations 1, 2, 4, 8, … places before the current one. The filter keeps exact
 cumulative moments of the acceleration boxes, so one query of the integral is
-cheap. Each query first compares the retained holds with the holds from which the
-moments were built. It adds new holds and drops evicted ones, or builds the
-moments again. If a hold record has an unexpected form, the filter sums over the
-hold records directly. A contradiction latches `INCONSISTENT`; subsequent
+cheap. Each prediction adds the moments of its hold and drops those of an evicted
+hold. A contradiction latches `INCONSISTENT`; subsequent
 measurements cannot silently restart prediction. No position support or
 acquisition timestamp is narrowed by this construction.
 

@@ -23,6 +23,7 @@ from orbexa.common.serialization import file_digest, fingerprint
 from orbexa.models.dynamics.reference_frame import bounds
 from orbexa.models.dynamics.relative import (
     RelativeFieldWindow,
+    parameters,
     target_field,
     z,
 )
@@ -38,6 +39,7 @@ from orbexa.proofs.reachability import (
 
 FRAME = "reference-orbit-frame-v1"
 MODEL = "nonlinear-reference-relative-v1"
+_REGION_ESCAPE = "Complete relative region escapes its declared componentwise domain"
 _SOURCE_SHA256 = file_digest(__file__)
 
 
@@ -225,6 +227,13 @@ class RegionalResidualCertificate:
         }
 
 
+def _region_limits(model):
+    """Return the symmetric limit of each relative state component (m, m/rad)."""
+    return (model.relative_position_limit_m,) * 3 + (
+        model.relative_velocity_limit_m_per_rad,
+    ) * 3
+
+
 def _region(state_box, model):
     """Require a six-state box to lie inside the model's componentwise domain.
 
@@ -235,16 +244,13 @@ def _region(state_box, model):
     """
     if state_box.dimension != 6:
         raise ValueError("Relative regional domain requires six states")
-    limits = (model.relative_position_limit_m,) * 3 + (
-        model.relative_velocity_limit_m_per_rad,
-    ) * 3
     if any(
         lo < -limit or hi > limit
-        for lo, hi, limit in zip(state_box.lower, state_box.upper, limits)
-    ):
-        raise ValueError(
-            "Complete relative region escapes its declared componentwise domain"
+        for lo, hi, limit in zip(
+            state_box.lower, state_box.upper, _region_limits(model)
         )
+    ):
+        raise ValueError(_REGION_ESCAPE)
 
 
 def _target_box(flow, interval, *, shared_start=False):
@@ -279,27 +285,64 @@ def _target_box(flow, interval, *, shared_start=False):
     return result
 
 
+class _RecentValues:
+    """Keep the last values that were computed, each under the key of its inputs."""
+
+    def __init__(self, count):
+        """Keep at most ``count`` values."""
+        self._count, self._values = count, OrderedDict()
+
+    def __call__(self, key, compute):
+        """Return the value of ``key``; call ``compute`` when it is not kept."""
+        value = self._values.get(key)
+        if value is None:
+            value = self._values[key] = compute()
+            if len(self._values) > self._count:
+                self._values.popitem(last=False)
+        return value
+
+
 class NonlinearFlowEncloser:
     """Compute Arb Picard inclusions for the target ephemeris and the relative plant.
 
     The recent relative-field windows are kept, because every chaser of a hold and
-    every Picard iteration query the same target motion.
+    every Picard iteration query the same target motion. The recent values of the
+    reference clock and the model parameters are kept for the same reason.
     """
-
-    _retained_windows = 8
 
     def __init__(self, config=None):
         """Store the reachability config, defaulting to ReachabilityConfig()."""
         self.config = config or ReachabilityConfig()
-        self._windows = OrderedDict()
+        self._windows, self._frames = _RecentValues(8), _RecentValues(64)
+        self._parameters = _RecentValues(4)
 
     def __getstate__(self):
         """Return the config alone, because Arb balls cannot be saved."""
         return {"config": self.config}
 
     def __setstate__(self, state):
-        """Restore an encloser without windows."""
+        """Restore an encloser without kept values."""
         self.__init__(state["config"])
+
+    def _frame(self, q_bounds, clock, ar):
+        """Return the rotation, rate and kappa of the clock on an anomaly interval.
+
+        The caller holds the Arb lock at the configured precision.
+        """
+        return self._frames(
+            (q_bounds, clock.fingerprint),
+            lambda: clock.evaluate(ar.interval(q_bounds), ar),
+        )
+
+    def _model_parameters(self, model, ar):
+        """Return the Arb ``parameters`` of the plant and its ``region`` limits."""
+        return self._parameters(
+            model.fingerprint,
+            lambda: {
+                **parameters(model, ar),
+                "region": tuple(map(ar.scalar, _region_limits(model))),
+            },
+        )
 
     def _window(self, q_bounds, target_flow, model, clock, ar, *, shared_start=False):
         """Return the relative field around the target flow on an anomaly interval.
@@ -315,20 +358,18 @@ class NonlinearFlowEncloser:
             model.fingerprint,
             clock.fingerprint,
         )
-        window = self._windows.get(key)
-        if window is None:
-            window = self._windows[key] = RelativeFieldWindow(
-                ar.interval(q_bounds),
+        return self._windows(
+            key,
+            lambda: RelativeFieldWindow(
+                self._frame(q_bounds, clock, ar),
                 ar.vector(
                     _target_box(target_flow, q_bounds, shared_start=shared_start)
                 ),
                 model,
-                clock,
                 ar,
-            )
-            if len(self._windows) > self._retained_windows:
-                self._windows.popitem(last=False)
-        return window
+                self._model_parameters(model, ar),
+            ),
+        )
 
     @staticmethod
     def identity(flow):
@@ -394,10 +435,9 @@ class NonlinearFlowEncloser:
 
         def field(q_bounds, state, ar):
             """Return target state derivatives in q plus dt/dq = 1/clock rate."""
-            q = ar.interval(q_bounds)
-            return target_field(q, state[:6], model, clock, ar) + (
-                1 / clock.evaluate(q, ar)[1],
-            )
+            rate = self._frame(q_bounds, clock, ar)[1]
+            par = self._model_parameters(model, ar)
+            return target_field(state[:6], rate, model, ar, par) + (1 / rate,)
 
         initial = IntervalBox(
             initial_state.lower + time.lower, initial_state.upper + time.upper
@@ -454,7 +494,14 @@ class NonlinearFlowEncloser:
             Raises ValueError if the state box leaves the model domain or the target
             flow's model or clock fingerprint differs from the model's or clock's.
             """
-            _region(ar.box(state), model)
+            limits = self._model_parameters(model, ar)["region"]
+            if not all(value.is_finite() for value in state):
+                raise _ProofUnresolved("Arb returned a nonfinite enclosure")
+            if not all(
+                -limit <= value.lower() and value.upper() <= limit
+                for value, limit in zip(state, limits)
+            ):
+                raise ValueError(_REGION_ESCAPE)
             if (
                 target_flow.model_bounds.get("target_model_fingerprint")
                 != model.target_fingerprint
@@ -595,7 +642,7 @@ class NonlinearFlowEncloser:
                 ar.box(value[:6])
                 for value in (current, candidate, endpoint, image, derivative)
             )
-            rate = clock.evaluate(ar.interval(q_bounds), ar)[1]
+            rate = self._frame(q_bounds, clock, ar)[1]
             segment = SweptSegment(
                 (offset, offset + width), q_bounds, *boxes, iterations, ar.box((rate,))
             )

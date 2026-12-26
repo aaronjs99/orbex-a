@@ -15,7 +15,7 @@ from orbexa.common.intervals import (
 )
 from orbexa.common.serialization import text_digest
 from orbexa.estimation.navigation.boxes import _product, intersect
-from orbexa.estimation.navigation.moments import _AccelerationMomentLedger
+from orbexa.estimation.navigation.moments import AccelerationMoments
 from orbexa.estimation.navigation.records import NavigationEstimate
 from orbexa.estimation.navigation.target_pose import (
     infer_target_ephemeris,
@@ -117,7 +117,9 @@ class BoundedNavigationFilter:
                 "Initial target body-rate box exceeds the declared norm bound"
             )
         self.history = deque(maxlen=int(history_length))
-        self._acceleration_moments = {}
+        self.acceleration_moments = {
+            key: AccelerationMoments(int(history_length)) for key in self.boxes
+        }
         self.position_observations = {
             key: deque(maxlen=int(history_length)) for key in self.boxes
         }
@@ -214,6 +216,8 @@ class BoundedNavigationFilter:
                 "target_flow": target_flow,
             }
         )
+        for key, flow in flows_by_agent.items():
+            self.acceleration_moments[key].append(self.q, flow.segments)
         self.boxes = {key: flow.endpoint for key, flow in flows_by_agent.items()}
         new_time = target_flow.physical_time_endpoint
         self.rotation, self.rotation_error = propagate_pose_estimate(
@@ -303,37 +307,26 @@ class BoundedNavigationFilter:
             indexes.add(len(previous) - lookback)
             lookback *= 2
         selected = tuple(previous[index] for index in sorted(indexes))
-        ledger = self._acceleration_moments.get(agent)
-        if ledger is None:
-            ledger = _AccelerationMomentLedger()
-            self._acceleration_moments[agent] = ledger
-        integrals = ledger.integrals(
-            self.history, agent, tuple((q0, acquired) for q0, _ in selected)
+        integrals = self.acceleration_moments[agent].integrals(
+            tuple(q0 for q0, _ in selected), acquired
         )
         result = None
-        for index, (q0, p0) in enumerate(selected):
-            if integrals is NotImplemented:
-                candidate = self._velocity_constraint_scan(
-                    agent, acquired, position, (q0, p0)
-                )
-            else:
-                integral = integrals[index]
-                if integral is None:
-                    continue
-                lower, upper = integral
-                duration = acquired - q0
-                candidate = IntervalBox(
-                    tuple(
-                        (a - b + value) / duration
-                        for a, b, value in zip(position.lower, p0.upper, lower)
-                    ),
-                    tuple(
-                        (a - b + value) / duration
-                        for a, b, value in zip(position.upper, p0.lower, upper)
-                    ),
-                )
-            if candidate is None:
+        for (q0, p0), integral in zip(selected, integrals):
+            if integral is None:
                 continue
+            # w(q1) = (p1 - p0)/dq + integral((s - q0)*w'(s), q0, q1)/dq
+            lower, upper = integral
+            duration = acquired - q0
+            candidate = IntervalBox(
+                tuple(
+                    (a - b + value) / duration
+                    for a, b, value in zip(position.lower, p0.upper, lower)
+                ),
+                tuple(
+                    (a - b + value) / duration
+                    for a, b, value in zip(position.upper, p0.lower, upper)
+                ),
+            )
             result = candidate if result is None else intersect(result, candidate)
             if result is None:
                 self.status, self.reason = (
@@ -342,45 +335,6 @@ class BoundedNavigationFilter:
                 )
                 raise ValueError(self.reason)
         return result
-
-    def _velocity_constraint_scan(self, agent, acquired, position, previous):
-        """Bound endpoint velocity from two positions and certified acceleration.
-
-        w(q1)=(p1-p0)/dq + integral((s-q0)*w'(s),q0,q1)/dq.
-        Segment weights are nonnegative exact integrals, so interval sums are
-        rigorous. No measured or numerical truth velocity is used.
-
-        Inputs: previous: (q0, p0), the earlier anomaly and its position box.
-        Outputs: velocity IntervalBox, or None when the history has a gap.
-        """
-        q0, p0 = previous
-        duration, cursor = acquired - q0, q0
-        lower, upper = [exact(0)] * 3, [exact(0)] * 3
-        for hold in self.history:
-            for segment in hold["flows"][agent].segments:
-                lo = max(q0, hold["start"] + segment.offset[0])
-                hi = min(acquired, hold["start"] + segment.offset[1])
-                if hi <= lo:
-                    continue
-                if lo != cursor:
-                    return None
-                weight = ((hi - q0) ** 2 - (lo - q0) ** 2) / 2
-                for i in range(3):
-                    lower[i] += weight * segment.derivative.lower[i + 3]
-                    upper[i] += weight * segment.derivative.upper[i + 3]
-                cursor = hi
-        if cursor != acquired:
-            return None
-        return IntervalBox(
-            tuple(
-                (a - b + integral) / duration
-                for a, b, integral in zip(position.lower, p0.upper, lower)
-            ),
-            tuple(
-                (a - b + integral) / duration
-                for a, b, integral in zip(position.upper, p0.lower, upper)
-            ),
-        )
 
     def _observation_state(self, box, position, velocity=None):
         """Intersect box with the position constraint and, if given, the velocity one.

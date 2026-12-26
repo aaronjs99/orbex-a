@@ -341,16 +341,13 @@ def acceleration(state, model, par, arithmetic, sigma):
     )
 
 
-def target_field(q, state, model, clock, arithmetic, par=None):
+def target_field(state, rate, model, arithmetic, par):
     """Return the derivative of the target state with respect to q.
 
-    Inputs: ``q`` is the unwrapped anomaly in rad; ``state`` is target position
-    (m) followed by velocity (m/s); ``par`` optionally supplies precomputed
-    ``parameters``.
-    Outputs: tuple of six components, velocity / rate then acceleration / rate,
-    where rate is dq/dt in 1/s from ``clock``."""
-    par = parameters(model, arithmetic) if par is None else par
-    _, rate, _ = clock.evaluate(q, arithmetic)
+    Inputs: ``state`` is target position (m) followed by velocity (m/s); ``rate`` is
+    dq/dt of the reference clock at the queried anomaly (1/s); ``par`` is the
+    dictionary from ``parameters``.
+    Outputs: tuple of six components, velocity / rate then acceleration / rate."""
     force = acceleration(state, model, par, arithmetic, par["sigma_target"])
     return tuple(v / rate for v in state[3:]) + tuple(a / rate for a in force)
 
@@ -363,16 +360,16 @@ class RelativeFieldWindow:
     command.
     """
 
-    def __init__(self, q, target, model, clock, arithmetic, par=None):
-        """Evaluate the frame and the target terms.
+    def __init__(self, frame, target, model, arithmetic, par):
+        """Evaluate the target terms.
 
-        Inputs: ``q`` in rad; ``target`` is target position (m) and velocity (m/s);
-        ``par`` optionally supplies precomputed ``parameters``.
+        Inputs: ``frame`` is the rotation, rate and kappa that the reference clock
+        gives at the anomaly; ``target`` is target position (m) and velocity (m/s);
+        ``par`` is the dictionary from ``parameters``.
         Outputs: raises ValueError when the target radius is outside the model
-        domain or the clock denominator or rate is not positive."""
-        self.model, self.arithmetic = model, arithmetic
-        self.par = par = parameters(model, arithmetic) if par is None else par
-        self.rotation, self.rate, self.kappa = clock.evaluate(q, arithmetic)
+        domain."""
+        self.model, self.arithmetic, self.par = model, arithmetic, par
+        self.rotation, self.rate, self.kappa = frame
         self._to_frame = transpose(self.rotation)
         self._rate_squared = self.rate**2
         self.target = target
@@ -524,10 +521,9 @@ class NonlinearRelativeDynamics:
         self.clock.check_domain((q, q))
         return np.asarray(
             target_field(
-                float(q),
                 self._state(target, 6),
+                self.clock.evaluate(float(q), self.arithmetic)[1],
                 self.model,
-                self.clock,
                 self.arithmetic,
                 self.parameters,
             )
@@ -541,10 +537,9 @@ class NonlinearRelativeDynamics:
         is not a finite 6-vector or its radius is outside the model domain."""
         self.clock.check_domain((q, q))
         return RelativeFieldWindow(
-            float(q),
+            self.clock.evaluate(float(q), self.arithmetic),
             self._state(target, 6),
             self.model,
-            self.clock,
             self.arithmetic,
             self.parameters,
         )

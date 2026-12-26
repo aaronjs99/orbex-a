@@ -345,7 +345,7 @@ class _GravityGradient:
             _target_box(self.target_flow, interval, shared_start=True)
         )[:3]
         radius = radial(position, self.model, ar)
-        frame = self.clock.evaluate(ar.interval(interval), ar)[0]
+        frame = self.clock.rotation(ar.interval(interval), ar)
         return (
             tuple(value / radius for value in matvec(transpose(frame), position)),
             3 * ar.interval(self.model.mu_m3_s2) / radius**3,
