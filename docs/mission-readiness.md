@@ -274,18 +274,15 @@ outputs, the complete archives, the measured packets, the links between certific
 the exact fuel and effort ledgers. It did not rerun every interval differential proof.
 These cases informed development and are not held out.
 
-Two different synthetic spacecraft, with two and three chasers, have been flown in
-development runs. The first completed its mission in one run; [the claims](claims.md) give
-its record. The second stalled 2 to 3 m from its patches, because its fallback search could
-not keep three chasers in one row apart and the fleet did not return to its reference
-afterwards. Both causes are fixed, and the saved state of the stalled run then
-[continued into docking](deployment.md#return-after-a-fallback). With wider patches it
-arrived without that, and a copy of that run completed contact, lock and detumbling. The
-[completion plan](superpowers/plans/2026-11-24-completion.md) records the causes. The
-declaration of the satellite is in `config/`; that of the upper stage is not part of this
-repository.
+Two different synthetic spacecraft completed their missions in one run each: a satellite
+with two chasers and an [upper stage](claims.md#mission-of-an-upper-stage) with three. An
+earlier run of the upper stage stalled 2 to 3 m from its patches, because its fallback
+search could not keep three chasers in one row apart and the fleet did not return to its
+reference afterwards. Both causes are fixed, and the saved state of the stalled run then
+[continued into docking](deployment.md#return-after-a-fallback). The
+[completion plan](superpowers/plans/2026-11-24-completion.md) records the causes.
 [Mission configuration](configuration.md) describes the geometry, hardware, sensing,
-deployment and completion inputs.
+deployment and completion inputs of both.
 
 The near-target region covers the complete expanded target geometry, the size of the
 chaser and the offset of its attachment point. Its radius is `near_target_radius_m`
