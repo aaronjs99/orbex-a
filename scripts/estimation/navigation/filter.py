@@ -32,6 +32,9 @@ class BoundedNavigationFilter:
     ``meter`` measures the work that each spacecraft needs for itself.
     """
 
+    # Range and bearing from the target, and from another chaser that sees the target.
+    RANGE_BEARING = ("range_bearing", "peer_range_bearing")
+
     def __init__(
         self,
         initial_relative_boxes,
@@ -243,12 +246,43 @@ class BoundedNavigationFilter:
         self.reason = "Validated prediction; no observation narrowing"
         return self.estimate()
 
+    def _retained(self, agent, event):
+        """Return the state box of a chaser at the start of a retained hold, or None."""
+        return next(
+            (
+                hold["initial"][agent]
+                for hold in reversed(self.history)
+                if hold["start"] == event
+            ),
+            None,
+        )
+
+    def _peer_position(self, packet):
+        """Return the position box of the peer when it was measured, or None.
+
+        The state box at that event is intersected with the position that the peer's own
+        measurements of the same event gave, if they have arrived. None when the event
+        is not a single one, lies outside the retained holds or the peer is unknown.
+        """
+        event, peer = packet.acquired_q[0], packet.peer_id
+        if packet.acquired_q != (event, event) or peer not in self.boxes:
+            return None
+        state = self.boxes[peer] if event == self.q else self._retained(peer, event)
+        for measured, position in reversed(self.position_observations[peer]):
+            if state is None or measured < event:
+                break
+            if measured == event:
+                state = self._constrain(state, position)
+        return None if state is None else IntervalBox(state.lower[:3], state.upper[:3])
+
     def _position_box(self, packet):
         """Return the relative-position box implied by a range/bearing packet.
 
         The packet error box is measurement minus true value, so the true range and
-        bearing components are the value minus the support. Position components are
-        the interval products of the range with each bearing component.
+        bearing components are the value minus the support. Components of the measured
+        vector are the interval products of the range with each bearing component. The
+        vector starts at the target or at a peer, whose position box is then added.
+        None when that box is not available.
         Raises ValueError when the packet does not have four components or the range
         support is not proved positive.
         """
@@ -262,9 +296,15 @@ class BoundedNavigationFilter:
         )
         if true[0][0] <= 0:
             raise ValueError("Range support is not proved positive")
-        components = [_product(true[0], direction) for direction in true[1:]]
+        lower, upper = zip(*(_product(true[0], direction) for direction in true[1:]))
+        if packet.peer_id is None:
+            return IntervalBox(lower, upper)
+        peer = self._peer_position(packet)
+        if peer is None:
+            return None
         return IntervalBox(
-            tuple(pair[0] for pair in components), tuple(pair[1] for pair in components)
+            tuple(a + b for a, b in zip(lower, peer.lower)),
+            tuple(a + b for a, b in zip(upper, peer.upper)),
         )
 
     def _constrain(self, box, position):
@@ -366,14 +406,7 @@ class BoundedNavigationFilter:
         if packet.acquired_q[0] != packet.acquired_q[1]:
             return None, "Uncertain acquisition event retained without narrowing"
         acquired, agent = packet.acquired_q[0], packet.agent_id
-        prior = next(
-            (
-                h["initial"][agent]
-                for h in reversed(self.history)
-                if h["start"] == acquired
-            ),
-            None,
-        )
+        prior = self._retained(agent, acquired)
         if prior is None:
             return (
                 None,
@@ -459,7 +492,7 @@ class BoundedNavigationFilter:
             )
         for packet in packets:
             # Every spacecraft needs the target pose and the bounds on the target's orbit.
-            own = packet.measurement_kind == "range_bearing"
+            own = packet.measurement_kind in self.RANGE_BEARING
             with self.meter.own(packet.agent_id if own else None):
                 self._consume_packet(packet)
             if self.status == "INCONSISTENT":
@@ -486,11 +519,13 @@ class BoundedNavigationFilter:
             )
             return
         if (
-            packet.measurement_kind == "range_bearing"
+            packet.measurement_kind in self.RANGE_BEARING
             and packet.frame_id == FRAME
             and packet.agent_id in self.boxes
         ):
             position = self._position_box(packet)
+            if position is None:
+                return
             velocity = (
                 self._velocity_constraint(
                     packet.agent_id, packet.acquired_q[0], position

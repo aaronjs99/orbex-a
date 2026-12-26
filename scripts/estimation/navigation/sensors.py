@@ -36,9 +36,8 @@ class SensorSuite:
         """Create the generator, its seeded RNG and, if keyed, the noise field.
 
         Inputs: profile: StudySensorProfile, default StudySensorProfile();
-        visibility: optional callable ``(agent, relative_position_m,
-        target_rotation)`` returning a record with ``visible``, such as a
-        VisibilityGate. Without it every in-range sample is visible.
+        visibility: optional VisibilityGate. Without it every in-range sample is
+        visible.
         State: sequence starts at 0, per-agent range biases are empty, no
         acquisition time has been recorded and the outage ledger is empty.
         """
@@ -76,6 +75,22 @@ class SensorSuite:
             else self.noise.uniform(slot, agent, channel)
         )
 
+    def _peers(self, position, seeing, rotation):
+        """Return the nearest chasers that a chaser without the target in view measures.
+
+        Inputs: its position (m), the positions of the chasers that see the target and
+        the target rotation. A peer behind the target is left out.
+        """
+        if not self.profile.peer_links:
+            return ()
+        clear = [
+            peer
+            for peer, other in seeing.items()
+            if self.visibility.clear_between(position, other, rotation)
+        ]
+        clear.sort(key=lambda peer: float(np.linalg.norm(position - seeing[peer])))
+        return clear[: self.profile.peer_links]
+
     def sample(
         self,
         *,
@@ -102,7 +117,8 @@ class SensorSuite:
         range is outside [minimum_range_m, maximum_range_m], that the visibility
         gate hides or that drops out; the target pose, which the fleet shares, is
         omitted on a target dropout or while the gate hides the target from every
-        chaser.
+        chaser. With peer links, a chaser from which the gate hides the target measures
+        the range and bearing from its nearest peers that see the target.
         State: sets last_acquisition_s, advances sequence and caches range biases.
         Raises ValueError for a non-finite time, a time before the last acquisition,
         or non-finite or wrongly shaped truth inputs.
@@ -134,7 +150,9 @@ class SensorSuite:
         slot = None if self.noise is None else self.noise.slot_at(time)
         packets = []
 
-        def emit(agent, kind, value, radius, orientation_error=0, frame=FRAME):
+        def emit(
+            agent, kind, value, radius, orientation_error=0, frame=FRAME, peer=None
+        ):
             """Append one SensorPacket with the next sequence number.
 
             The packet's acquisition time is the sampled time, its delivery time adds a
@@ -159,10 +177,11 @@ class SensorSuite:
                     frame,
                     profile.fingerprint,
                     orientation_operator_error=orientation_error,
+                    peer_id=peer,
                 )
             )
 
-        in_view = self.visibility is None
+        in_view, hidden, seeing = self.visibility is None, {}, {}
         for agent, relative in relative_states.items():
             state = np.asarray(relative, dtype=float)
             if state.shape != (6,) or not np.all(np.isfinite(state)):
@@ -191,6 +210,7 @@ class SensorSuite:
             if self.visibility is not None:
                 seen = self.visibility(agent, state[:3], rotation).visible
                 self.outages.record(agent, time, seen)
+                (seeing if seen else hidden)[agent] = state[:3]
                 if not seen:
                     continue
                 in_view = True
@@ -256,6 +276,29 @@ class SensorSuite:
                 value,
                 (declared_error,) + (profile.bearing_component_noise + 1e-12,) * 3,
             )
+        for agent, position in hidden.items():
+            for peer in self._peers(position, seeing, rotation):
+                channel = "peer_range_bearing." + str(peer)
+                if (
+                    self._random(slot, agent, channel + ".dropout")
+                    < profile.dropout_probability
+                ):
+                    continue
+                baseline = position - seeing[peer]
+                distance = float(np.linalg.norm(baseline))
+                error = np.array(
+                    (profile.peer_range_error_m,) + (profile.peer_bearing_error,) * 3
+                )
+                value = np.r_[distance, baseline / distance] + self._uniform(
+                    slot, agent, channel + ".noise", -error, error
+                )
+                emit(
+                    agent,
+                    "peer_range_bearing",
+                    value,
+                    _reported_additive_support(value, error + 1e-12),
+                    peer=str(peer),
+                )
         if self.visibility is not None:
             self.outages.record("target_pose", time, in_view)
         if (

@@ -51,13 +51,18 @@ class StudySensorProfile:
     noise_time_quantum_s: float = 1e-9
     # Computing time kept free between the arrival of a packet and its first use.
     processing_delay_s: float = 0.0
+    # Number of chasers in view of the target that a chaser measures while the target is
+    # hidden from it, and the error bounds of that range and of its bearing components.
+    peer_links: int = 0
+    peer_range_error_m: float = 0.001
+    peer_bearing_error: float = 0.001
 
     def __post_init__(self):
         """Coerce numeric fields to float, validate them and normalize dropout bursts.
 
         Raises ValueError when a bound is not finite and nonnegative, the range limits
         are not 0 < minimum < maximum, dropout_probability exceeds 1,
-        range_noise_relative is at least 1, seed is not a nonnegative int,
+        range_noise_relative is at least 1, seed or peer_links is not a nonnegative int,
         declaration is blank or not a string, randomness_policy is unknown, or a noise
         epoch/quantum is set without the physical-slot-keyed policy. The keyed policy
         also builds a PhysicalSlotNoise, which raises for an invalid period, epoch or
@@ -78,6 +83,8 @@ class StudySensorProfile:
             "maximum_range_m",
             "gnss_position_error_m",
             "gnss_velocity_error_m_s",
+            "peer_range_error_m",
+            "peer_bearing_error",
         ):
             value = float(getattr(self, name))
             if not math.isfinite(value) or value < 0:
@@ -91,6 +98,8 @@ class StudySensorProfile:
             or isinstance(self.seed, bool)
             or not isinstance(self.seed, int)
             or self.seed < 0
+            or type(self.peer_links) is not int
+            or self.peer_links < 0
             or not isinstance(self.declaration, str)
             or not self.declaration.strip()
         ):
@@ -125,8 +134,9 @@ class StudySensorProfile:
         """Return the profile fields plus a scope statement as a dict.
 
         For the sequential-v1 policy the randomness_policy, acquisition_epoch_s and
-        noise_time_quantum_s keys are removed, and a zero processing_delay_s is left
-        out. dropout_bursts_s is returned as nested tuples of strings.
+        noise_time_quantum_s keys are removed. A zero processing_delay_s and, without
+        peer links, the three peer fields are left out. dropout_bursts_s is returned as
+        nested tuples of strings.
         """
         record = dict(
             self.__dict__,
@@ -143,6 +153,9 @@ class StudySensorProfile:
                 record.pop(name)
         if not self.processing_delay_s:
             record.pop("processing_delay_s")
+        if not self.peer_links:
+            for name in ("peer_links", "peer_range_error_m", "peer_bearing_error"):
+                record.pop(name)
         record["dropout_bursts_s"] = tuple(
             tuple(map(str, pair)) for pair in self.dropout_bursts_s
         )
@@ -165,7 +178,9 @@ class SensorPacket:
 
     acquisition_time_s and delivery_time_s are one-dimensional boxes in physical
     seconds. acquired_q is the unwrapped-anomaly interval of the acquisition event.
-    deterministic_error_box bounds measurement minus true value componentwise.
+    deterministic_error_box bounds measurement minus true value componentwise. peer_id
+    names the chaser from which a range and bearing between two chasers starts; it is
+    None for every other measurement.
     """
 
     sequence: int
@@ -181,6 +196,7 @@ class SensorPacket:
     sensor_model_fingerprint: str
     quality_status: str = "VALID"
     orientation_operator_error: object = 0
+    peer_id: str | None = None
 
     def __post_init__(self):
         """Normalize acquired_q, value and orientation_operator_error and validate them.
@@ -211,8 +227,11 @@ class SensorPacket:
         return fingerprint(self.as_dict())
 
     def as_dict(self):
-        """Return the packet fields as a dict; exact values and bounds are strings."""
-        return {
+        """Return the packet fields as a dict; exact values and bounds are strings.
+
+        peer_id is left out when it is None.
+        """
+        record = {
             "sequence": self.sequence,
             "agent_id": self.agent_id,
             "sensor_id": self.sensor_id,
@@ -227,6 +246,9 @@ class SensorPacket:
             "quality_status": self.quality_status,
             "orientation_operator_error": str(self.orientation_operator_error),
         }
+        if self.peer_id is not None:
+            record["peer_id"] = self.peer_id
+        return record
 
 
 class PacketLog:

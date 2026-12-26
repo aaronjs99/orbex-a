@@ -151,6 +151,19 @@ class VisibilityGate:
                 return False
         return True
 
+    def clear_between(self, first_m, second_m, target_rotation) -> bool:
+        """Return True when no component of the target hides one chaser from another.
+
+        Inputs: ``first_m`` and ``second_m`` are chaser positions relative to the target
+        centre of mass in the reference-orbit frame (m); ``target_rotation`` is the 3x3
+        rotation from the body to that frame. Other chasers are not obstacles.
+        """
+        rotation = np.asarray(target_rotation, dtype=float)
+        start, end = (
+            rotation.T @ np.asarray(point, dtype=float) for point in (first_m, second_m)
+        )
+        return not any(self.segment_hits_box(start, end, box) for box in self.boxes)
+
     def __call__(self, agent, relative_position_m, target_rotation) -> VisibilityRecord:
         """Return the visibility record of one chaser.
 
