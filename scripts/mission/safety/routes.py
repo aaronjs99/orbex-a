@@ -116,8 +116,8 @@ class RouteFamily:
 
     A planned path may use the share ``planned`` of the acceleration that a law can
     track, because the polynomials through its nodes exceed the planned value by up to 15
-    percent. ``reserve_m`` is added to the distance between two planned paths, because the
-    proof of a window sees every pair a little closer than it is.
+    percent. ``reserve_m`` is added to the distances of a planned path, because the proof
+    of a window sees every pair and every component a little closer than it is.
     """
 
     planned = 0.85
@@ -157,7 +157,9 @@ class RouteFamily:
             if law.reference_acceleration_limit is not None:
                 return PathLimits(
                     float(self.setting.peer_distance_m) + self.reserve_m,
+                    float(self.setting.target_distance_m) + self.reserve_m,
                     float(max(law.omega)),
+                    self.setting.design.geometry,
                     {
                         key: np.asarray(member.docking_point_body, dtype=float)
                         for key, member in self.setting.assignments.items()

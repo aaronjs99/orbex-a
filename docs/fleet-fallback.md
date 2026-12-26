@@ -161,16 +161,30 @@ component only when the AABB distance is not enough. It keeps the largest bound
 and stops at the first one that proves strict separation. The projections retain
 free space next to a tilted component face that an AABB fills.
 `CompositeOccupiedBoundsProvider` projects every exact expanded vertex, so
-declared component uncertainty is already included once.
+declared component uncertainty is already included once. It projects on the normals of
+the faces. When these are not enough, it also projects on the line from the nearest
+point of the component to the center of the chaser (`toward`). A chaser that passes an
+edge diagonally is farther from the component along this line than along any face normal.
 
 The pose source is injectable. `AnyProperTargetPose` analytically encloses
 arbitrary proper target rotations for distant refuges. For use near the target,
 `AttitudePoseBoundsProvider` takes a proved attitude flow (`proofs/attitude.py`). That
-flow holds a polynomial nominal attitude and a proved angle that bounds the turn from it
-to the physical attitude. Each rotation entry is the cosine of an angle between two
-axes, so the entry of the nominal matrix is widened by that angle and limited to
-[-1, 1]. The provider checks that the flow is proved, covers the queried window and
-belongs to the same target, clock and frame.
+flow holds a polynomial nominal attitude $N$ and a proved angle $a$ that bounds the turn
+from it to the physical attitude $R$. The product of a direction $n$ and a turned vertex
+$Rv$ is $\lVert n\rVert\lVert v\rVert$ times the cosine $c$ of the angle between them. This
+angle differs by at most $a$ from the one between $n$ and $Nv$, so
+
+$$
+ |n^\top Rv-n^\top Nv|\le \lVert n\rVert\lVert v\rVert
+ \left(a\sqrt{1-c^2}+\tfrac12a^2\right).
+$$
+
+The projection of every vertex is widened by this amount. Widening the nine entries of the
+matrix one by one also gives a bound, but it adds up errors that no single turn can have at
+the same time. With an angle of 0.03 rad and random attitudes of Envisat, the bounds of the
+projections exceed the farthest turned vertex by 2.3 cm in the median. Entry by entry it
+would be 11.8 cm. The provider checks that the flow is proved, covers the queried window
+and belongs to the same target, clock and frame.
 Future numerical attitude previews never supply occupied admission bounds.
 
 Repeated interval queries cache only continuous proof payloads. A plan, controller,

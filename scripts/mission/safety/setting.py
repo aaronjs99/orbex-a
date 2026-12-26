@@ -72,6 +72,14 @@ class SafetySetting:
         )
 
     @cached_property
+    def target_distance_m(self):
+        """Return the distance of a chaser center to any target component (m)."""
+        return (
+            self.design.chaser.body_radius_m
+            + self.scenario.config.mission.target_barrier_clearance
+        )
+
+    @cached_property
     def input_limits(self):
         """Return the hardware input box (m/rad^2)."""
         bounds = self.scenario.config.mpc.input_bounds

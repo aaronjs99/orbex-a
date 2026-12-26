@@ -215,13 +215,12 @@ class AttitudeFlowCertificate(CanonicalRecord):
             raise ValueError("The proved attitude does not cover the requested anomaly")
         return found[0]
 
-    def rotation_box(self, start, end, arithmetic):
-        """Return the nine entries of the body-to-reference rotation over [start, end].
+    def nominal_box(self, start, end, arithmetic):
+        """Return the nominal rotation over [start, end] and the largest error angle.
 
-        The angle between a row direction and a turned column direction changes by at
-        most the error angle a. An entry c is the cosine of such an angle, so it changes
-        by at most a sqrt(1 - c^2) + a^2 / 2. Raises ValueError when the proved flow does
-        not cover the window (rad).
+        Outputs: an IntervalBox with the nine entries of the nominal body-to-reference
+        rotation, and the largest angle (rad) between it and the physical one. Raises
+        ValueError when the proved flow does not cover the window (rad).
         """
         segments = self.segments_meeting(start, end) if self.proven else ()
         if (
@@ -235,19 +234,13 @@ class AttitudeFlowCertificate(CanonicalRecord):
             rotation = segment.nominal_rotation(
                 max(start, segment.anomaly[0]), min(end, segment.anomaly[1]), arithmetic
             )
-            angle = arithmetic.scalar(segment.angle)
-            entries = []
-            for value in (value for row in rotation for value in row):
-                lateral = (1 - value.abs_lower() ** 2).abs_upper().sqrt()
-                change = angle * lateral + angle * angle / 2
-                entries.append(value + arithmetic.arb(0, change.upper()))
-            box = arithmetic.box(entries)
+            box = arithmetic.box([value for row in rotation for value in row])
             box = IntervalBox(
                 tuple(max(Fraction(-1), value) for value in box.lower),
                 tuple(min(Fraction(1), value) for value in box.upper),
             )
             result = box if result is None else result.hull(box)
-        return result
+        return result, max(segment.angle for segment in segments)
 
     def as_dict(self):
         """Return the certificate as a dictionary with exact numbers as strings."""

@@ -104,9 +104,16 @@ present states:
   chasers released 1.8 m apart would come within 1.56 m of each other.
 - After the transfer, a small offset fades to zero in the same way and turns with the
   target. The schedule stays. If a chaser is further away than `rejoin_distance_m` (0.1 m
-  by default), chasers away from their staging points get new routes from where they are,
-  one after the other. The velocity that they still have fades to zero. If the search finds
-  no routes, the fleet returns to the old schedule instead.
+  by default), all chasers return together. They can return to the schedule as it is now,
+  or as it was when a chaser started one of its segments. In the second case the rest of
+  the schedule starts later. The mission checks 65 samples of each return. Every chaser
+  must stay outside the enlarged components of the target. A pair needs the room for two
+  fallback tubes. Where it has less at the start of the return or on the schedule, it may
+  come 2.5 cm closer than there, but never closer than the normal reference spacing. Of
+  the returns that pass, the fleet takes the one after which it is staged first.
+- If no joint return passes, chasers away from their staging points get new routes from
+  where they are, one after the other. The velocity that they still have fades to zero. If
+  the search finds no routes, the fleet returns to the present schedule instead.
 
 The speed and acceleration limits of the reference also limit the return, on top of the
 schedule. The record keeps every change under `deployment.rejoins`. Like the routes, the

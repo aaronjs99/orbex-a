@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 
 import numpy as np
+from numpy.polynomial.polynomial import polyval
 from orbexa.mission.approach.fleet import FleetInitializer
 from orbexa.mission.approach.models import ChaserConfig
 from orbexa.mission.approach.references.returning import FleetReturn
@@ -45,7 +46,7 @@ class CompositeDeploymentOptions:
     ones with room for two fallback tubes of fallback_tube_radius_m where the routes
     allow it. A fleet with a chaser further than return_distance_m from its reference
     gets a new reference that starts at its present state. Further than
-    rejoin_distance_m, this one also has new routes.
+    rejoin_distance_m, the schedule also gets a delay or new routes.
     """
 
     release_direction_body: tuple[float, float, float] | None = None
@@ -254,15 +255,13 @@ class CompositePatchDeployment:
                     raise ValueError(
                         "Carrier release cluster intersects an inflated spacecraft component"
                     )
-        self.routes = self.planner.plan(
+        routes = self.planner.plan(
             self.initial_body_positions,
             com_standoff_m=target.docking_standoff,
             staging_offset_m=self.options.staging_offset_m,
             patch_ids=self.options.attachment_patch_ids,
         )
-        self.schedule, self._staging_anomaly = self._timetable(
-            self.routes, self.transfer_anomaly
-        )
+        self._install(routes, self.transfer_anomaly)
         self.fleet_return, self.rejoins = None, []
         # A preview target answers past anomalies only until its next observation.
         self.release_states = tuple(
@@ -272,8 +271,8 @@ class CompositePatchDeployment:
             self.rotation_kinematics(0.0)[0] @ self.release_center
         )
 
-    def _timetable(self, routes, clock):
-        """Return the segments of every chaser from ``clock`` (rad) on and their end.
+    def _install(self, routes, clock):
+        """Take the routes and schedule the segments of every chaser from ``clock`` (rad).
 
         The chasers move one after the other in release order. A segment without length
         is left out. Raises ValueError if the target's anomaly domain ends too early.
@@ -302,17 +301,22 @@ class CompositePatchDeployment:
             raise ValueError(
                 f"Target domain must extend beyond the complete staged reference ({clock:.9g} rad)"
             )
-        return schedule, float(clock)
+        self.routes, self.schedule = routes, schedule
+        self._schedule_end, self.delay = float(clock), 0.0
 
     def rejoin(self, anomaly, states):
-        """Start a new reference at the present states of a displaced fleet.
+        """Bring a displaced fleet back to its reference from the present states.
 
         Nothing changes while every chaser is within ``return_distance_m`` of its
-        reference. Otherwise the offsets of the fleet fade to zero (``FleetReturn``); during
-        the transfer their mean keeps the axes of the orbit frame. After the transfer, if
-        a chaser is further than ``rejoin_distance_m`` from its reference, chasers away
-        from their staging points also get new routes from where they are, one after the
-        other; if the route search finds none, the old schedule stays.
+        reference. Otherwise the offsets of the fleet fade to zero (``FleetReturn``);
+        during the transfer their mean keeps the axes of the orbit frame. After the
+        transfer, if a chaser is further than ``rejoin_distance_m`` from its reference,
+        all chasers return together to the schedule as it is now, or as it was when a
+        chaser started a segment; the later segments then start later. Of these returns
+        the fleet takes the one that stages it first and keeps every chaser clear. If
+        there is none, chasers away from their staging points get new routes from where
+        they are, one after the other; if the route search finds none, the schedule
+        stays.
         Inputs: ``anomaly`` (rad) and ``states``, one 6-vector (m, m/rad) per chaser in
         the reference-orbit frame.
         Outputs: the record of the change, also kept in ``rejoins``, or None.
@@ -324,43 +328,86 @@ class CompositePatchDeployment:
         )
         if distance <= self.options.return_distance_m:
             return None
-        close, refusal = anomaly >= self.transfer_anomaly, None
-        reroute = close and distance > limit
-        rotation, derivative, _ = self.rotation_kinematics(anomaly)
-        if reroute:
-            points = states[:, :3] @ rotation
-            goals = np.array([route.staging_point_body_m for route in self.routes])
-            staged = np.linalg.norm(points - goals, axis=1) <= limit
-            try:
-                routes = self.planner.resequence(
-                    np.where(staged[:, None], goals, points), self.routes
-                )
-                self.schedule, self._staging_anomaly = self._timetable(routes, anomaly)
-                self.routes = routes
-            except ValueError as error:
-                refusal = str(error)
-        reference = [self._scheduled(index, anomaly)[0] for index in range(self.count)]
-        self.fleet_return = FleetReturn.plan(
-            anomaly,
-            (states - reference).reshape(self.count, 2, 3),
-            rotation,
-            derivative,
-            keep_mean=not close,
-            speed=self.options.reference_speed_m_per_rad,
-            acceleration=self.options.reference_acceleration_m_per_rad2,
-            minimum_duration=self.options.minimum_segment_duration_rad,
-        )
+        delay, rerouted, refusal = self.delay, False, None
+        self.fleet_return = self._return(anomaly, states)
+        if anomaly >= self.transfer_anomaly and distance > limit:
+            together = self._joint_return(anomaly, states)
+            if together is not None:
+                self.delay, self.fleet_return = together
+            else:
+                points = states[:, :3] @ self.rotation_kinematics(anomaly)[0]
+                goals = np.array([route.staging_point_body_m for route in self.routes])
+                staged = np.linalg.norm(points - goals, axis=1) <= limit
+                try:
+                    routes = self.planner.resequence(
+                        np.where(staged[:, None], goals, points), self.routes
+                    )
+                    self._install(routes, anomaly)
+                    self.fleet_return, rerouted = self._return(anomaly, states), True
+                except ValueError as error:
+                    refusal = str(error)
         self.rejoins.append(
             {
                 "anomaly": float(anomaly),
                 "largest_distance_m": float(distance),
                 "return_duration_rad": self.fleet_return.duration,
-                "rerouted": reroute and refusal is None,
+                "delay_rad": 0.0 if rerouted else self.delay - delay,
+                "rerouted": rerouted,
                 "route_refusal": refusal,
                 "staging_anomaly": self.staging_anomaly,
             }
         )
         return self.rejoins[-1]
+
+    def _joint_return(self, anomaly, states):
+        """Find the clear joint return that stages the fleet first.
+
+        Outputs: the delay of the schedule (rad) with its FleetReturn, or None.
+        """
+        present, options = self.delay, []
+        domain = getattr(self.target, "anomaly_domain", None)
+        starts = {row[0] for segments in self.schedule.values() for row in segments}
+        for time in (anomaly - present, *starts):
+            self.delay = delay = float(anomaly - time)
+            if delay < present or domain and self.staging_anomaly >= domain[1]:
+                continue
+            fade = self._return(anomaly, states)
+            staged = max(anomaly + fade.duration, self.staging_anomaly)
+            options.append((staged, delay, fade))
+        for _, self.delay, fade in sorted(options, key=lambda option: option[:2]):
+            if self._clear(fade):
+                break
+        else:
+            fade = None
+        delay, self.delay = self.delay, present
+        return None if fade is None else (delay, fade)
+
+    def _return(self, anomaly, states):
+        """Return the FleetReturn from the present states to the schedule."""
+        rotation, derivative, _ = self.rotation_kinematics(anomaly)
+        reference = [self._scheduled(index, anomaly)[0] for index in range(self.count)]
+        return FleetReturn.plan(
+            anomaly,
+            (states - reference).reshape(self.count, 2, 3),
+            rotation,
+            derivative,
+            keep_mean=anomaly < self.transfer_anomaly,
+            speed=self.options.reference_speed_m_per_rad,
+            acceleration=self.options.reference_acceleration_m_per_rad2,
+            minimum_duration=self.options.minimum_segment_duration_rad,
+        )
+
+    def _clear(self, fade):
+        """Tell whether a FleetReturn keeps every chaser clear, at 65 samples."""
+        elapsed = np.linspace(0.0, fade.duration, 65)
+        reference = np.array(
+            [
+                [self.body_kinematics(index, fade.start + time)[0] for time in elapsed]
+                for index in range(self.count)
+            ]
+        )
+        offsets = np.array([polyval(elapsed, own).T for own in fade.turning])
+        return self.planner.motion_clear(reference + offsets, reference)
 
     def release_direction(self):
         """Return the unit body-frame direction from the target to the release centre.
@@ -393,7 +440,7 @@ class CompositePatchDeployment:
     @property
     def staging_anomaly(self):
         """Return the anomaly (rad) at which the last scheduled route segment ends."""
-        return self._staging_anomaly
+        return self._schedule_end + self.delay
 
     def rotation_kinematics(self, anomaly):
         """Return the body-to-reference-orbit-frame rotation and two derivatives.
@@ -426,6 +473,7 @@ class CompositePatchDeployment:
         if not np.isfinite(anomaly):
             raise ValueError("Composite reference anomaly must be finite")
         route, segments = self.routes[index], self.schedule[index]
+        anomaly = anomaly - self.delay
         if segments and anomaly <= segments[0][0]:
             return segments[0][2].copy(), np.zeros(3), np.zeros(3)
         for start, end, first, last in segments:
@@ -531,7 +579,7 @@ class CompositePatchDeployment:
                         "waypoints_body_m": route.waypoints_body_m.tolist(),
                         "length_m": route.length_m,
                         "schedule_anomaly": [
-                            [row[0], row[1]]
+                            [row[0] + self.delay, row[1] + self.delay]
                             for row in self.schedule[route.chaser_index]
                         ],
                     }

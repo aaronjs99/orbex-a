@@ -130,6 +130,19 @@ class OccupiedProjection:
             raise ValueError("A proved one-dimensional occupied projection is required")
         object.__setattr__(self, "direction", direction)
 
+    def distance_squared(self, box):
+        """Return a lower bound of the squared distance of a 3D box to the component."""
+        products = [
+            sorted((d * low, d * high))
+            for d, low, high in zip(self.direction, box.lower, box.upper)
+        ]
+        gap = max(
+            Fraction(0),
+            sum(low for low, _ in products) - self.projected_interval.upper[0],
+            self.projected_interval.lower[0] - sum(high for _, high in products),
+        )
+        return gap * gap / sum(d * d for d in self.direction)
+
 
 @dataclass(frozen=True)
 class SeparationRecord:
@@ -315,6 +328,23 @@ class FleetGeometryOracle(WriteOnce):
             )
         return value
 
+    def _projections(self, target, part, box, start, end):
+        """Yield the projections of one component: the declared ones, then the nearest.
+
+        The last one runs along the line from the component to the center of ``box``. Near
+        an edge it proves more distance than any face direction does. The provider of the
+        occupied bounds supplies it, if it has the method ``toward``.
+        """
+        for projection in target.support_projections:
+            if projection.component_id == part:
+                yield projection
+        toward = getattr(self.occupied_provider, "toward", None)
+        if toward is not None:
+            center = [float(a + b) / 2 for a, b in zip(box.lower, box.upper)]
+            projection = toward(part, center, start, end)
+            if projection is not None:
+                yield projection
+
     def _records(self, boxes, start, end, peer_relative_bounds=()):
         """Return the separation records and refusal reasons for swept position boxes.
 
@@ -364,28 +394,10 @@ class FleetGeometryOracle(WriteOnce):
                 # strict separation, further axes cannot change admission.
                 # Unseparated components still exhaust all declared axes.
                 if distance <= needed:
-                    for projection in target.support_projections:
-                        if projection.component_id == part:
-                            direction = projection.direction
-                            products = tuple(
-                                (d * lo, d * hi)
-                                for d, lo, hi in zip(direction, box.lower, box.upper)
-                            )
-                            lower, upper = (
-                                sum(min(a, b) for a, b in products),
-                                sum(max(a, b) for a, b in products),
-                            )
-                            occupied_interval = projection.projected_interval
-                            gap = max(
-                                Fraction(0),
-                                lower - occupied_interval.upper[0],
-                                occupied_interval.lower[0] - upper,
-                            )
-                            distance = max(
-                                distance, gap * gap / sum(d * d for d in direction)
-                            )
-                            if distance > needed:
-                                break
+                    for projection in self._projections(target, part, box, start, end):
+                        distance = max(distance, projection.distance_squared(box))
+                        if distance > needed:
+                            break
                 records.append(
                     SeparationRecord(
                         "target_component",

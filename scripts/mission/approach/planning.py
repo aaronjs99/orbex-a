@@ -103,8 +103,11 @@ class CoupledMissionPlanner:
         """Return one chaser's state and input bounds; a subclass supplies them."""
         raise NotImplementedError
 
-    def geometry_reserve(self, anomaly: float, count: int) -> float:
-        """Return the target preview's length reserve (m); a subclass supplies it."""
+    def target_rotation_errors(self, count: int) -> tuple[float, ...]:
+        """Return the errors of the previewed target rotation; a subclass supplies them.
+
+        Outputs: one bound on the operator norm per node.
+        """
         raise NotImplementedError
 
     def tube_profile_assumptions(self, spec):
@@ -222,14 +225,14 @@ class CoupledMissionPlanner:
                 and target.get("shape") == "cylinder",
                 docking_normal_body=chaser.docking_normal_body,
                 safety_reserve=cfg.mission.target_barrier_clearance
-                + scenario.safety.chaser_body_radius
-                + self.geometry_reserve(q, count),
+                + scenario.safety.chaser_body_radius,
             )
             if target.get("shape") == "composite":
                 target.update(
                     attachment_patch_id=chaser.attachment_patch_id,
                     attachment_component_id=chaser.attachment_component_id,
                     robust_attachment_corridor=phase.operation == "docking",
+                    orientation_matrix_errors=self.target_rotation_errors(count),
                 )
             if phase.operation == "rendezvous" and target.get("shape") != "composite":
                 target["rendezvous_radius"] += target["safety_reserve"]
@@ -269,7 +272,10 @@ class CoupledMissionPlanner:
             }
             if self.path_limits is not None:
                 kwargs["path_half_spaces"] = self.path_limits.half_spaces(
-                    peer_paths, key
+                    peer_paths,
+                    key,
+                    target["rotation_matrices"],
+                    target["orientation_matrix_errors"],
                 )
             prior = previous_plans.get(key)
             if prior is not None:
