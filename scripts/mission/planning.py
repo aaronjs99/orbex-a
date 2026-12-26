@@ -362,8 +362,8 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
         residual records in residuals. Raises ValueError for a missing context, centre
         or chaser_id, an empty local domain, an unresolved residual, a non-uniform
         bandwidth under frozen bandwidth, an arrival deadline beyond the horizon, a
-        docking tolerance not exceeding its moving-goal error, or a missing contact
-        forecast for a docking terminal agent.
+        docking tolerance not exceeding its moving-goal error once the deadline is
+        anchored, or a missing contact forecast for a docking terminal agent.
         """
         ctx, cfg, tube = self.context, self.config, self.config.tube
         if ctx is None or center is None or not chaser_id:
@@ -442,6 +442,8 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
                 "Fixed-bandwidth comparison requires one declared initial bandwidth"
             )
         terminal_index = None
+        position_tolerance = cfg.mpc.docking_position_tolerance
+        velocity_tolerance = cfg.mpc.docking_velocity_tolerance
         if self.absolute_deadline_q is not None:
             remaining = (exact(self.absolute_deadline_q) - q0) / h
             terminal_index = max(
@@ -453,16 +455,15 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
                 raise ValueError(
                     "Inherited arrival deadline escapes the terminal horizon"
                 )
-        position_tolerance = cfg.mpc.docking_position_tolerance - (
-            ctx.goal_position_error_m if self.operation == "docking" else 0.0
-        )
-        velocity_tolerance = cfg.mpc.docking_velocity_tolerance - (
-            ctx.goal_velocity_error_m_per_rad if self.operation == "docking" else 0.0
-        )
-        if min(position_tolerance, velocity_tolerance) <= 0:
-            raise ValueError(
-                "Moving-goal observation/preview uncertainty exceeds the complete terminal budget"
-            )
+            # Without a deadline the terminal constraints are absent. The goal error
+            # of a plan made ahead can then exceed the tolerance without a conflict.
+            if self.operation == "docking":
+                position_tolerance -= ctx.goal_position_error_m
+                velocity_tolerance -= ctx.goal_velocity_error_m_per_rad
+            if min(position_tolerance, velocity_tolerance) <= 0:
+                raise ValueError(
+                    "Moving-goal observation/preview uncertainty exceeds the complete terminal budget"
+                )
         contact = None
         if (
             self.operation == "docking"
