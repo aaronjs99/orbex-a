@@ -24,7 +24,7 @@ is about the central cases of two other spacecraft.
 | L4 | Sensing after capture | Demonstrated | Chaser sensors drove detumbling and disposal; detumbling also completed with sensor gaps up to 120 s | A bounded assembly observer that handles gaps drives detumbling | [attached flight](attached-flight.md) |
 | L5 | Coupled attitude and thrust | Demonstrated | A proved bound charges the thrust direction error of a turning bus in every hold. The central case completed a mission in which the simulated thrust turned with the simulated buses. The fuel of the attitude control before contact is a simulated value, at most 0.0032 kg per chaser, not a proved bound | The error of the delivered body-frame force is enclosed and charged at admission | [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus), [record](claims.md#record-of-the-central-mission) |
 | L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,864 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
-| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. With a new plan only every 12.5 s the stored fallback plan kept every hold safe in two trials, but near the target the fleet moved away | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations) |
+| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. In trials, plans that start 11.5 s after their observations kept the fleet on its reference near the target; a complete mission of this kind is not recorded | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations) |
 | L8 | Sensor visibility | Demonstrated | The central case completed a mission with a 30 deg camera fixed to each bus and occlusion checked. No sample was hidden, so the mission holds no gap. Gaps up to 4 s were flown on a 40-update prefix only | The central case completes with visibility on | [navigation](nonlinear-navigation.md#sensor-visibility), [record](claims.md#the-same-mission-with-a-declared-camera) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Open | Three held-out cases are declared in `config/heldout-study.json`. In the first two, all four arms completed the mission and flew the same approach to within 0.08 mm: no drag candidate was excluded, and the dynamic bandwidth stayed at its upper bound. The third case is not recorded yet | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | issue 67 |
@@ -152,7 +152,30 @@ stored plan for at least a part of the update.
 
 ### Plans that start after their computing time
 
-@@AHEAD@@
+With the study option `planning_ahead_updates`, a plan gets the flight time of several
+updates to be computed. The stored plan now follows the optimized path and retreats only
+if no new plan takes over ([method](fleet-fallback.md#planning-ahead-of-the-motion)). On
+2026-12-26, saved states of an Envisat mission with eight chasers were continued in this
+mode, with horizons of 16 points and the deployment of `config/ahead-study.json`.
+
+| Part of the approach | Flight time for a plan | Plans | Computing per plan | Distance to the reference after the return |
+|---|---|---|---|---|
+| Deployment, updates 585 to 618 | 11.5 s | 3 | 8.5 to 10.5 s | up to 7 mm |
+| Way to the last stations, updates 746 to 783 | 11.5 s | 4 | 8.6 to 11.8 s, one too late | up to 7 mm |
+
+- Each trial began with a [return](deployment.md#return-after-a-fallback) to the slower
+  reference of this study, over up to 3 m. After that the fleet stayed on it, although no
+  hold flew a performance plan. With rare plans that begin a retreat at once, the fleet
+  moved away from the target, as shown above.
+- The late plan was dropped, as the rule demands. The computer ran five other programs at
+  that time. The study now gives a plan 14 updates (13.4 s).
+- The stored plan always covered at least 21 s more.
+
+This shows that a plan with a real delay can hold the approach. It does not show the deadline
+of a complete mission: docking in this mode is not shown here, the simulated clock stands
+still while a job runs, and the feedback of all eight chasers in one process is about five
+times too slow near the target.
+
 
 ## Comparisons and generalization
 
