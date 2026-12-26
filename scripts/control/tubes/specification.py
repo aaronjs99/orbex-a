@@ -287,6 +287,7 @@ class DynamicTubeSpec:
     terminal_velocity_tolerance: float
     enforce_terminal: bool = False
     terminal_start_index: int | None = None
+    terminal_end_index: int | None = None
     measurement_error_abs: np.ndarray | None = None
     nominal_endpoint_error_abs: np.ndarray | None = None
     stage_peak_padding_abs: np.ndarray | None = None
@@ -302,8 +303,10 @@ class DynamicTubeSpec:
         lambda_gain, hold_width, tolerances and ordered positive alpha_bounds that
         contain alpha_initial. Replaces arrays with float copies, alpha_bounds with a
         float tuple, a contact_terminal mapping with a
-        ``ProspectiveContactConstraint`` and terminal_start_index with an int.
-        Terminal start index and contact evidence require enforce_terminal; contact
+        ``ProspectiveContactConstraint`` and the terminal indices with ints. The
+        terminal nodes run from terminal_start_index through terminal_end_index, or to
+        the end of the horizon without one.
+        Terminal indices and contact evidence require enforce_terminal; contact
         evidence must have ``horizon_steps`` nodes. Raises ValueError when any check
         fails.
         """
@@ -418,6 +421,19 @@ class DynamicTubeSpec:
                     "An enabled terminal suffix requires an integer start index inside the horizon"
                 )
             self.terminal_start_index = int(self.terminal_start_index)
+        if self.terminal_end_index is not None:
+            if (
+                self.terminal_start_index is None
+                or isinstance(self.terminal_end_index, bool)
+                or not isinstance(self.terminal_end_index, (int, np.integer))
+                or not self.terminal_start_index
+                <= self.terminal_end_index
+                < self.horizon_steps
+            ):
+                raise ValueError(
+                    "The last terminal node must be an integer index from the start index to the end of the horizon"
+                )
+            self.terminal_end_index = int(self.terminal_end_index)
         if self.contact_terminal is not None:
             if isinstance(self.contact_terminal, Mapping):
                 self.contact_terminal = ProspectiveContactConstraint.from_dict(
@@ -448,6 +464,7 @@ class DynamicTubeSpec:
             if item.name
             not in (
                 "terminal_start_index",
+                "terminal_end_index",
                 "measurement_error_abs",
                 "nominal_endpoint_error_abs",
                 "stage_peak_padding_abs",
@@ -465,6 +482,8 @@ class DynamicTubeSpec:
             result["stage_peak_padding_abs"] = self.stage_peak_padding_abs.copy()
         if self.terminal_start_index is not None:
             result["terminal_start_index"] = self.terminal_start_index
+        if self.terminal_end_index is not None:
+            result["terminal_end_index"] = self.terminal_end_index
         if self.contact_terminal is not None:
             result["contact_terminal"] = self.contact_terminal.as_dict()
         if self.applied_actuator_input_error_abs is not None:

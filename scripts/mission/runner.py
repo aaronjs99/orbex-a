@@ -785,6 +785,9 @@ class NonlinearMissionRunner:
             observation,
             np.full(3, self.options.fallback_actuator_error_m_per_rad2),
             reach * rotation,
+            # The arrival may be lost before a plan made ahead starts.
+            cfg.mpc.terminal_dwell_updates
+            - (self.recorder.dwell if initial is None else 0),
             self.bandwidth_mode == "fixed",
             outward_upper(bounds["position_error_norm_upper"]),
             outward_upper(bounds["velocity_error_norm_upper"]),

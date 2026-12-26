@@ -51,15 +51,15 @@ class DynamicTubeProgram:
         """Validate the dynamic-tube specification and build the nonlinear program.
 
         Reads problem.extra_params["dynamic_tube"], the optional prospective contact
-        terminal and the terminal-suffix policy, then calls _build.
+        terminal and the terminal nodes, then calls _build.
         Inputs:
             problem: MPCProblem with the dynamic_tube mapping in extra_params.
             config: Solver options (composite_geometry_mode, terminal_solve_reserve,
                 residual_tolerance, ... and those of the model).
             model_class: TubeModel subclass that states and solves the program.
         Outputs:
-            Raises ValueError for an invalid terminal policy, reserve or suffix
-            index, or contact evidence that does not match
+            Raises ValueError for an invalid terminal policy, reserve or terminal
+            nodes, or contact evidence that does not match
             the problem clock grid. The model is cleaned up if _build fails.
         """
         self.problem = problem
@@ -108,17 +108,21 @@ class DynamicTubeProgram:
         if not np.isfinite(reserve) or not 0 <= reserve < 1:
             raise ValueError("terminal_solve_reserve must be a finite real in [0,1)")
         self.terminal_solve_reserve = reserve if self.explicit_terminal_policy else 0.0
-        self.terminal_start_index = self.spec.get("terminal_start_index")
-        if self.terminal_start_index is None:
-            self.terminal_start_index = problem.num_steps - 1
+        start, end = (
+            problem.num_steps - 1 if self.spec.get(key) is None else self.spec[key]
+            for key in ("terminal_start_index", "terminal_end_index")
+        )
         if (
-            isinstance(self.terminal_start_index, bool)
-            or not isinstance(self.terminal_start_index, (int, np.integer))
-            or not 0 <= self.terminal_start_index < problem.num_steps
+            any(
+                isinstance(index, bool) or not isinstance(index, (int, np.integer))
+                for index in (start, end)
+            )
+            or not 0 <= start <= end < problem.num_steps
         ):
             raise ValueError(
-                "Terminal suffix start must be an integer index inside the prediction horizon"
+                "Terminal nodes must be ordered integer indices inside the prediction horizon"
             )
+        self.terminal_nodes = range(int(start), int(end) + 1)
         if (
             self.explicit_terminal_policy
             and self.spec.get("enforce_terminal") is not True
@@ -975,7 +979,7 @@ class DynamicTubeProgram:
             )
             if self.contact_terminal is not None:
                 xguess, phi_guess, omega_guess = contact_seeds
-            for k in range(self.terminal_start_index, p.num_steps):
+            for k in self.terminal_nodes:
                 # Fixed data at node zero must satisfy the outer admission set; every
                 # future node keeps the solve reserve for finite-precision export.
                 native_fraction = 1.0 - self.terminal_solve_reserve if k > 0 else 1.0
@@ -1133,7 +1137,7 @@ class DynamicTubeProgram:
         )
 
     def _terminal_suffix_readback(self, states, tube):
-        """Recheck the printed full tube at every explicitly requested suffix node."""
+        """Recheck the printed full tube at every explicitly requested terminal node."""
         if not self.explicit_terminal_policy:
             return None
         spec = self.spec
@@ -1141,7 +1145,7 @@ class DynamicTubeProgram:
         position_tolerance = float(spec["terminal_position_tolerance"])
         velocity_tolerance = float(spec["terminal_velocity_tolerance"])
         nodes, violation = [], 0.0
-        for k in range(self.terminal_start_index, self.problem.num_steps):
+        for k in self.terminal_nodes:
             reference = self.problem.reference_states[:, k]
             dp = float(
                 np.linalg.norm(np.abs(states[:3, k] - reference[:3]) + tube["omega"][k])
@@ -1171,7 +1175,8 @@ class DynamicTubeProgram:
                 }
             )
         return {
-            "start_index": int(self.terminal_start_index),
+            "start_index": self.terminal_nodes.start,
+            "end_index": self.terminal_nodes[-1],
             "checked_nodes": nodes,
             "maximum_normalized_violation": violation,
             "native_solve_reserve": {
@@ -1215,7 +1220,7 @@ class DynamicTubeProgram:
         )
         nodes = []
         for k, bound in enumerate(fresh.node_bounds()):
-            if k < self.terminal_start_index:
+            if k not in self.terminal_nodes:
                 continue
             center = tuple(map(exact, states[:, k]))
             phi = tuple(map(exact, tube["phi"][k]))
@@ -1279,7 +1284,8 @@ class DynamicTubeProgram:
             "source": record["source"],
             "limits": limits,
             "lambda_gain_per_rad": tuple(map(str, lam)),
-            "start_index": int(self.terminal_start_index),
+            "start_index": self.terminal_nodes.start,
+            "end_index": self.terminal_nodes[-1],
             "checked_nodes": nodes,
             "admissible": bool(nodes) and all(node["admissible"] for node in nodes),
             "reach_policy": None if reach_policy is None else reach_policy.as_dict(),

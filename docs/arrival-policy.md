@@ -32,13 +32,46 @@ nor a retreat resets it.
 ## Terminal constraints in each plan
 
 At exact anomaly $q_0$, `NonlinearMissionPlanner.tube_spec`
-(`scripts/mission/planning.py`) starts the terminal suffix at node
+(`scripts/mission/planning.py`) finds the node of the deadline
 
-$$k_D=\max\left(0,\left\lceil\frac{q_D-q_0}{h}\right\rceil\right).$$
+$$k_D=\max\left(0,\left\lceil\frac{q_D-q_0}{h}\right\rceil\right)$$
 
-Every node from $k_D$ through $N-1$ has hard whole-tube terminal constraints.
-The suffix is the last node when the deadline is anchored, grows as the clock
-advances, and covers the whole horizon once the deadline has passed.
+and the last node that the arrival still needs. With $n_w$ the declared
+`terminal_dwell_updates` and $c$ the admissible endpoints in a row so far, this is
+
+$$k_E=\min\left(N-1,\ \max(k_D,\ n_w-c)\right).$$
+
+Every node from $k_D$ through $k_E$ has hard whole-tube terminal constraints. The
+approach ends at $k_E$ if no endpoint is lost, so later nodes carry only the
+constraints on clearance, input and speed. In the usual case the deadline is
+anchored at $k_D=N-1$ and every later endpoint is admissible. Then $k_E=k_D$: one
+node is constrained, and it comes one step closer with every update.
+
+The distance to this node matters because the tube grows along the horizon. Each
+update [restarts the tube](sensed-tube.md#the-tube-restarts-from-each-navigation-box)
+at the size that navigation proves. A node five steps away asks for the tube after
+five steps of growth, and a node one step away for one step. If the nominal path of the
+last plan is kept, the restarted tube is no wider than the plan predicted and the goal
+forecast has not become worse, then the rest of that path still meets the terminal
+constraints. Until 2026-12-26 all nodes from $k_D$ to the end of the horizon were
+constrained. The last of them always asked for the full growth, although the approach
+would have ended before.
+
+A plan that is made ahead of its start uses $c=0$, because an endpoint can be lost
+before the plan starts.
+
+Trials on 2026-12-26 continued the saved state of update 837 of the case `heldout-c`
+with larger range and bearing errors, frozen parameters and a fixed bandwidth. The
+deadline was the end of update 868.
+
+| Range and bearing errors | All nodes from $k_D$ constrained | Nodes from $k_D$ to $k_E$ constrained |
+| --- | --- | --- |
+| 6 times | No plan in updates 864 to 868. Deadline missed | No plan in updates 864 and 865. Arrived, contact speed bound 4.7 mm/s |
+| 8 times | No plan in updates 864 to 868. Deadline missed | No plan in updates 864 to 867. Arrived, contact speed bound 5.3 mm/s |
+
+An update has a plan only if all eight chasers got one. Without a plan the fleet flew its
+stored plan, which kept the endpoints admissible for four updates and lost the fifth. With the usual errors the rule changed
+nothing: the contact speed bound was 3.0 mm/s both times.
 
 Let $e_p$ and $e_v$ be the nominal position and velocity errors from the
 previewed goal, $\Omega$ the position half widths, $\Phi$ the sliding half widths
@@ -54,7 +87,7 @@ made several updates before they start: the predicted goal error at the end of t
 horizon can exceed the position tolerance. A planning context with a contact forecast adds
 contact-speed and reach constraints at the same nodes.
 
-At suffix nodes after node zero, the GEKKO backend solves with tolerances
+At constrained nodes after node zero, the GEKKO backend solves with tolerances
 multiplied by one minus `terminal_solve_reserve` ($10^{-6}$ by default). It then
 rechecks the returned arrays against the unreduced tolerances, allowing the
 solver's `residual_tolerance` ($10^{-8}$ by default) on the squared ratio. The
