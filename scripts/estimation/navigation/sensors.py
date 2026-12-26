@@ -94,7 +94,8 @@ class SensorSuite:
             three truth components in rad/s; chaser_inertial_states: optional agent
             to six truth inertial components (m, m/s) for GNSS packets.
         Outputs: tuple of SensorPacket. Each has a point acquisition time and a
-        delivery time later by a uniform latency in [0, max_latency_s].
+        delivery time later by a uniform latency in [0, max_latency_s] and by
+        processing_delay_s.
         Returns () without recording the time when it is less than
         acquisition_period_s after the last acquisition. A time inside a dropout burst
         is recorded and returns (). Range/bearing is omitted for an agent whose truth
@@ -137,11 +138,11 @@ class SensorSuite:
             """Append one SensorPacket with the next sequence number.
 
             The packet's acquisition time is the sampled time, its delivery time adds a
-            latency drawn on [0, max_latency_s], and its error box is centered at zero
-            with the given radius.
+            latency drawn on [0, max_latency_s] and the processing delay, and its error
+            box is centered at zero with the given radius.
             """
             self.sequence += 1
-            latency = float(
+            latency = profile.processing_delay_s + float(
                 self._uniform(slot, agent, kind + ".latency", 0, profile.max_latency_s)
             )
             packets.append(

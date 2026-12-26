@@ -23,7 +23,6 @@ from orbexa.estimation.navigation.target_pose import (
 )
 from orbexa.models.dynamics.reference_frame import bounds, exact
 from orbexa.proofs.nonlinear import FRAME, MODEL
-from orbexa.proofs.reachability import HeldInputRequest
 
 
 class BoundedNavigationFilter:
@@ -353,69 +352,48 @@ class BoundedNavigationFilter:
         )
 
     def _delayed(self, packet, position, velocity=None):
-        """Replay a range/bearing observation from its acquisition event to q.
+        """Carry a range/bearing observation from its acquisition event to q.
 
+        The proved flows of the holds since then bound the acceleration of the true
+        motion, so their moments carry the narrowed box in one step.
         Outputs: (box, reason). (None, reason) retains the state without narrowing
-        when acquired_q is not a single event, the event is not the start of a
-        retained hold, or a replayed flow is not proven. (False, reason) means the
-        observation contradicts the box at its acquisition event. Otherwise box is
-        the intersection of the current agent box with the replayed candidate (None
-        if empty).
+        when acquired_q is not a single event or the event is not the start of a
+        retained hold. (False, reason) means the observation contradicts the box at its
+        acquisition event. Otherwise box is the intersection of the current agent box
+        with the carried box (None if empty).
         """
         if packet.acquired_q[0] != packet.acquired_q[1]:
             return None, "Uncertain acquisition event retained without narrowing"
-        acquired = packet.acquired_q[0]
-        history = list(self.history)
-        index = next(
-            (i for i, hold in enumerate(history) if hold["start"] == acquired), None
+        acquired, agent = packet.acquired_q[0], packet.agent_id
+        prior = next(
+            (
+                h["initial"][agent]
+                for h in reversed(self.history)
+                if h["start"] == acquired
+            ),
+            None,
         )
-        if index is None:
+        if prior is None:
             return (
                 None,
                 "Acquisition event outside finite prediction history; retained without narrowing",
             )
-        candidate = self._observation_state(
-            history[index]["initial"][packet.agent_id], position, velocity
-        )
+        candidate = self._observation_state(prior, position, velocity)
         if candidate is None:
             return False, "Delayed observation contradicts its acquisition prior"
-        for hold in history[index:]:
-            source = hold["flows"][packet.agent_id]
-            request_record = source.request
-            request = HeldInputRequest(
-                candidate,
-                IntervalBox(
-                    request_record["held_input"]["exact_lower"],
-                    request_record["held_input"]["exact_upper"],
-                ),
-                source.start_anomaly,
-                source.hold_width,
-                IntervalBox(
-                    request_record["acceleration_disturbance"]["exact_lower"],
-                    request_record["acceleration_disturbance"]["exact_upper"],
-                ),
-            )
-            flow = self.encloser.enclose_relative(
-                request, hold["target_flow"], self.model, self.clock
-            )
-            if not flow.proven:
-                return (
-                    None,
-                    "Delayed-observation replay unresolved; retained without narrowing",
-                )
-            candidate = flow.endpoint
+        carried = self.acceleration_moments[agent].carried(candidate, acquired, self.q)
         return intersect(
-            self.boxes[packet.agent_id], candidate
+            self.boxes[agent], carried
         ), "Delayed observation replayed through certified holds"
 
     def _gnss(self, packet):
         """Return the target ephemeris box inferred from a chaser GNSS packet.
 
-        Outputs: the inferred box at the current event, or replayed through the
-        retained target holds to the current q for an earlier single acquisition
-        event. None when acquired_q is not a single event, the event is outside
-        history, or a replayed target flow is not proven. False when the inferred box
-        does not meet the target flow's initial state at the acquisition event.
+        Outputs: the inferred box at the current event. For an earlier single
+        acquisition event the box is carried to the current q with the derivatives that
+        the retained target flows prove. None when acquired_q is not a single event or
+        the event is outside history. False when the inferred box does not meet the
+        target flow's initial state at the acquisition event.
         """
         if packet.acquired_q == (self.q, self.q):
             return infer_target_ephemeris(
@@ -423,36 +401,36 @@ class BoundedNavigationFilter:
             )
         if packet.acquired_q[0] != packet.acquired_q[1]:
             return None
-        history = list(self.history)
-        index = next(
-            (
-                i
-                for i, hold in enumerate(history)
-                if hold["start"] == packet.acquired_q[0]
-            ),
-            None,
-        )
-        if index is None:
+        holds = []
+        for hold in reversed(self.history):
+            holds.append(hold)
+            if hold["start"] <= packet.acquired_q[0]:
+                break
+        if not holds or holds[-1]["start"] != packet.acquired_q[0]:
             return None
         candidate = infer_target_ephemeris(
-            packet, history[index]["initial"][packet.agent_id], self.clock
+            packet, holds[-1]["initial"][packet.agent_id], self.clock
         )
-        candidate = intersect(candidate, history[index]["target_flow"].initial_state)
+        prior = holds[-1]["target_flow"].initial_state
+        candidate = intersect(candidate, prior)
         if candidate is None:
             return False
-        for hold in history[index:]:
-            source = hold["target_flow"]
-            flow = self.encloser.enclose_target(
-                candidate,
-                source.start_anomaly,
-                source.hold_width,
-                self.model,
-                self.clock,
-                source.physical_time_initial,
-            )
-            if not flow.proven:
-                return None
-            candidate = flow.endpoint
+        if candidate == prior:
+            # A motion that this packet does not exclude is already in the current box.
+            return self.target
+        for hold in reversed(holds):
+            for segment in hold["target_flow"].segments:
+                width = segment.offset[1] - segment.offset[0]
+                candidate = IntervalBox(
+                    tuple(
+                        x + width * d
+                        for x, d in zip(candidate.lower, segment.derivative.lower)
+                    ),
+                    tuple(
+                        x + width * d
+                        for x, d in zip(candidate.upper, segment.derivative.upper)
+                    ),
+                )
         return candidate
 
     def consume(self, packets, event_q=None, physical_time_box=None):

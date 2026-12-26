@@ -202,7 +202,7 @@ class NonlinearDenseExecutor:
             None,
             None,
         )
-        self.stages = StageClock()
+        self.stages = StageClock(self.sensors.profile.processing_delay_s)
         self.maximum_blackout_q = exact(maximum_blackout_q)
         if self.maximum_blackout_q <= 0:
             raise ValueError("Declare a finite positive blackout duration")
@@ -1095,7 +1095,10 @@ class NonlinearDenseExecutor:
         """
         from orbexa.control.fallback.refuge import exact_record
 
-        self.stages.enter("ARCHIVE_BEFORE_MOTION")
+        self.stages.command(
+            self.truth_target.physical_time_at(self.truth_target.current_q),
+            "ARCHIVE_BEFORE_MOTION",
+        )
         record = {
             "exact_start": str(q),
             "exact_end": str(q + h),
