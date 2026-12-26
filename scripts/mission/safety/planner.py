@@ -132,6 +132,10 @@ class NonlinearSafetyPlanner:
         prepared = PreparedRefuge(self.setting, initial, estimate, result, budget)
         return result.plan, prepared.publish(certificate_sink)
 
+    def path_limits(self, initial, estimate):
+        """Return the PathLimits of a path that starts at an initial set, or None."""
+        return self._routes(initial, estimate).path_limits()
+
     def _routes(self, initial, estimate, path=None):
         """Return the near family when the whole fleet is close, else the far one."""
         radius = self.setting.target_proximity.comparison_radius_m

@@ -15,6 +15,7 @@ from functools import cached_property
 
 import numpy as np
 from orbexa.mission.safety.braking import coordinated_braking, eased_braking
+from orbexa.mission.safety.limits import PathLimits
 from orbexa.mission.safety.path import RouteDeparture
 from orbexa.mission.safety.reference import (
     C2RefugeReference,
@@ -24,9 +25,11 @@ from orbexa.mission.safety.reference import (
 from orbexa.mission.safety.tracking import (
     FAR_MEDIUM,
     FAR_WIDE,
+    NARROW,
     NEAR_SHAPES,
     FleetLaws,
     TrackingLaw,
+    TrackingShape,
     sensing_budget,
 )
 from orbexa.mission.safety.turning import TargetTurning, turning_pieces
@@ -107,12 +110,21 @@ class FleetRoute:
 class RouteFamily:
     """Base of the route proposals for one initial fleet state.
 
-    A subclass sets ``shapes``, ``holding`` (length of the final hold) and ``windows``
-    (widest and narrowest proof window), both in base command holds, and defines
-    ``maximum_hold`` (rad) and ``batches``.
+    A subclass sets ``shapes``, the ``usual`` one among them, ``holding`` (length of the
+    final hold) and ``windows`` (widest and narrowest proof window), both in base command
+    holds, and defines ``maximum_hold`` (rad) and ``batches``.
+
+    A planned path may use the share ``planned`` of the acceleration that a law can
+    track, because the polynomials through its nodes exceed the planned value by up to 15
+    percent. ``reserve_m`` is added to the distance between two planned paths, because the
+    proof of a window sees every pair a little closer than it is.
     """
 
+    planned = 0.85
+    reserve_m = 0.01
+
     shapes: tuple
+    usual: TrackingShape
     holding: int
     windows: tuple[int, int]
     maximum_hold: Fraction
@@ -134,6 +146,28 @@ class RouteFamily:
             )
             for shape in self.shapes
         )
+
+    def path_limits(self):
+        """Return the PathLimits of the first law that can hold a resting reference.
+
+        The law of the ``usual`` shape comes first. Without such a law there is no limit
+        to give, and the outcome is None.
+        """
+        for law in sorted(self.laws, key=lambda law: law.label != self.usual.label):
+            if law.reference_acceleration_limit is not None:
+                return PathLimits(
+                    float(self.setting.peer_distance_m) + self.reserve_m,
+                    float(max(law.omega)),
+                    {
+                        key: np.asarray(member.docking_point_body, dtype=float)
+                        for key, member in self.setting.assignments.items()
+                    },
+                    tuple(
+                        self.planned * float(limit)
+                        for limit in law.reference_acceleration_limit
+                    ),
+                )
+        return None
 
     def departures(self):
         """Yield the retreat starts, the departure nodes of the planned path or now."""
@@ -173,6 +207,7 @@ class NearRoutes(RouteFamily):
     """
 
     shapes = NEAR_SHAPES
+    usual = NARROW
     holding = 96
     windows = 48, 6
     durations = 480, 642, 800, 1024
@@ -304,6 +339,7 @@ class FarRoutes(RouteFamily):
     """
 
     shapes = FAR_WIDE, FAR_MEDIUM
+    usual = FAR_MEDIUM
     holding = 320
     windows = 64, 16
     transition = 64

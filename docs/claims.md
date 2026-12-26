@@ -350,11 +350,12 @@ fleet flew on along its stored plan and the next plan was accepted. The check no
 ## Envisat with a computer on each spacecraft
 
 Study `nonlinear-envisat-ahead-2026-12-26-v2` flies the central case with plans that start 14
-updates after their observations and a processing delay of 0.25 s. The first mission, from
-commit `40ba809`, **failed** on 2026-12-26: it did not arrive within 1,200 updates. Its inputs
-are `config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/ahead-study.json`.
+updates after their observations and a processing delay of 0.25 s. Its inputs are
+`config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/ahead-study.json`. Two
+missions flew on 2026-12-26, the first from commit `40ba809` and the second from commit
+`ab3b062`. Both **failed**: they did not arrive within 1,200 updates.
 
-| File | SHA-256 |
+| File | First mission, SHA-256 |
 |---|---|
 | `study-manifest.json` | `bf2c7cf62f517217300ef4f84252d8ab94e8ab3559531e9c6d87bdd767add4a0` |
 | `source-manifest.json` | `6b30c00d8b30fbf77dc6edace0f061bd87da05237a70a816328c70dc8c848efb` |
@@ -362,22 +363,35 @@ are `config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/ahead-st
 | `nonlinear-certificates.jsonl.zst` | `e871dd3696058bbbb84f625fac0a9d91d1aac86cf56e89dfa8bd4ca8a44c8a18` |
 | `approach/mission_data.json` | `707b115386a5628025d90ef9ab9ecf7f2fb149def3ec7485c6fd0303abb25fde` |
 
-| Quantity | Value |
+| File | Second mission, SHA-256 |
 |---|---|
-| Status | Not arrived after 1,200 updates, 1,154.1 s |
-| Commands, and how many were late with a computer on each spacecraft | 62,880, none late |
-| Least time between a command and its hold, with a computer on each spacecraft | 0.082 s |
-| Commands that were late with one process for the whole fleet | 50,752 |
-| Plans that were flown, all ready in time | 83 |
-| Computing time of a flown plan, median and largest | 6.6 s and 10.8 s of 13.5 s |
-| Plans that were refused | 7, at updates 813, 818, 935, 939, 1,041, 1,102 and 1,163 |
-| Shortest remaining plan | 20.7 s |
-| Smallest sampled clearance to the target | 0.376 m |
-| Smallest sampled spacing | 1.486 m |
+| `study-manifest.json` | `a407fb44ca857887620d9c781a8f6aa2ef50674beb730466ca306b0e9140a892` |
+| `source-manifest.json` | `7014b97923cdd5cf403adb2460842e3ba965d0552731a80246dbbeaa97d32c10` |
+| `study-metrics.json` | `a63fd950d4c5a7eed6a23aaa4520427cca96f1da86d819c0e9e6d187c17211c5` |
+| `nonlinear-certificates.jsonl.zst` | `873a781708f25912f11c056816d7f3551434f1cdb60d30ee41c5737babb15bb4` |
+| `approach/mission_data.json` | `914fb6ff440ceff454c3c77e0c2bbc53b68ac6497b478cf99ba967ad70decfba` |
 
-All seven refusals concern the first guess of `chaser_2`, which lay inside the distance
-reserved around a component of the target. The [readiness guide](mission-readiness.md#one-computer-on-each-spacecraft)
-describes the consequence and the correction.
+| Quantity | First mission | Second mission |
+|---|---|---|
+| Status | Not arrived after 1,200 updates, 1,154.1 s | Not arrived after 1,200 updates, 1,154.1 s |
+| Commands, and how many were late with a computer on each spacecraft | 62,880, none late | 62,880, none late |
+| Least time between a command and its hold, with a computer on each spacecraft | 0.082 s | 0.079 s |
+| Commands that were late with one process for the whole fleet | 50,752 | 62,453 |
+| Plans that were flown, all ready in time | 83 | 82 |
+| Computing time of a flown plan, median and largest | 6.6 s and 10.8 s of 13.5 s | 6.8 s and 10.7 s of 13.5 s |
+| Plans that were refused | 7, at updates 813, 818, 935, 939, 1,041, 1,102 and 1,163 | 3, at updates 995, 1,029 and 1,077 |
+| Plans that were ready too late | none | 1, at update 799, after 14.1 s |
+| Shortest remaining plan | 20.7 s | 14.9 s |
+| Smallest sampled clearance to the target | 0.376 m | 0.292 m |
+| Smallest sampled spacing | 1.486 m | 1.453 m |
+
+All seven refusals of the first mission concern the first guess of `chaser_2`, which lay
+inside the distance reserved around a component of the target. The second mission flew with a
+correction of this. Its first retreat followed a plan that was ready 0.6 s too late, while
+two other programs used the same four processor cores. Its three refusals concern two
+chasers that were planned too close for the tubes of the next stored plan. The
+[readiness guide](mission-readiness.md#one-computer-on-each-spacecraft) describes the
+consequences and the corrections.
 
 ## Held-out comparison of the four arms
 

@@ -330,6 +330,62 @@ the drag identification before it, because only the next plan uses its result. T
 computing time of the holds does not delay them, but the record says which commands would
 have been late ([timing](mission-readiness.md#computing-time-of-every-command)).
 
+### Limits of a path that a stored plan will follow
+
+The optimizer works with its own tubes and its own feedback. The stored plan that follows
+its path puts a wider tube around it, 6 cm per axis near the target, and its law can track
+only part of the acceleration of the thrusters. A path that the optimizer finds good can
+therefore be one for which no stored plan has a proof. The fleet then flies its stored
+retreat. A plan made ahead respects two limits (`PathLimits`, `mission/safety/limits.py`),
+taken from the law that the stored plan will usually have.
+
+**Room between two paths.** Two boxes with the half-width $w$ around the positions $p_i$ and
+$p_j$ are at least $D$ apart if some unit vector $n$ satisfies
+
+$$
+n^\top(p_i-p_j)\ge D+2w\lVert n\rVert_1 .
+$$
+
+All chasers are planned at the same time, each against the expected positions $\bar p$ of
+the others, so no chaser knows what the others will plan. For each pair and each node after
+the first, $n$ is the direction in which the boxes around $\bar p_i$ and $\bar p_j$ are
+farthest apart. Each chaser then gets half of the distance:
+
+$$
+n^\top p_i\ge n^\top\frac{\bar p_i+\bar p_j}{2}+\frac{D+2w\lVert n\rVert_1}{2},
+\qquad
+-n^\top p_j\ge -n^\top\frac{\bar p_i+\bar p_j}{2}+\frac{D+2w\lVert n\rVert_1}{2}.
+$$
+
+The sum of the two is the condition above, wherever each chaser is planned to be. These
+half-spaces are linear, and the nonlinear distance constraint of the optimizer stays. $D$ is
+the minimum distance plus 1 cm, because the proof of a window sees every pair a little
+closer than it is. The distance asked for is never larger than the one between the expected
+positions or, less 1 cm, the one between the docking points. The stations of the Envisat
+patch are 1.50 m apart in one direction, which leaves less than the full room when that
+direction lies diagonal to the axes of the tubes.
+
+**Acceleration.** The nominal input per axis stays below 85% of what the law can track, about
+45,000 of 100,000 m/rad² near the target. The rest covers the polynomials through the planned
+nodes, whose acceleration exceeded the planned one by up to 15%.
+
+The limits only shape the plan. The proof still decides whether it is flown. Plans that start
+at once have no such limits, because their retreat may leave the path at any node.
+
+The limits come from the second mission of study `nonlinear-envisat-ahead-2026-12-26-v2`,
+which [did not arrive](claims.md#envisat-with-a-computer-on-each-spacecraft). From its saved state at
+update 1,014 the approach was flown again with the two limits. These are development
+trials in which the computing time counted as free:
+
+| Approach from update 1,014 | Plans | Refused |
+|---|---|---|
+| As flown, without the limits, to update 1,077 | 5 | 1,029 and 1,077: two chasers too close |
+| With room only, to update 1,183 | 13 | 1,085 and 1,183: acceleration above the limit of the law. 1,127: the optimizer diverged. 1,169: chaser 2 too close to the reflector of an antenna |
+| With room and the limit of the acceleration, to update 1,155 | 11 | none |
+
+The trials do not show an arrival. The limits do not cover the room between a chaser and
+the target.
+
 ## Same-time peer geometry
 
 Fallback polynomial references retain their common exact clock. For each pair,

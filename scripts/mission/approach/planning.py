@@ -68,8 +68,11 @@ class CoupledMissionPlanner:
     """Form one shared update; preserve sequential warm starts and joint checks.
 
     A subclass supplies the tube specification, bounds and other plant-specific hooks.
-    Here they raise NotImplementedError.
+    Here they raise NotImplementedError. ``path_limits`` holds the PathLimits that let a
+    stored plan follow the planned paths, or None when no stored plan will follow them.
     """
+
+    path_limits = None
 
     def __init__(self, scenario: MissionScenario, controller: CoupledController):
         """Store the scenario, its config and the controller that solves each step."""
@@ -264,6 +267,10 @@ class CoupledMissionPlanner:
                 "target_params": target,
                 "pairwise_constraints": pairwise,
             }
+            if self.path_limits is not None:
+                kwargs["path_half_spaces"] = self.path_limits.half_spaces(
+                    peer_paths, key
+                )
             prior = previous_plans.get(key)
             if prior is not None:
                 path = np.asarray(prior.result.state_trajectory)

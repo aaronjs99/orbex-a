@@ -408,7 +408,9 @@ velocity to that node. A chaser without a plan is expected to follow its referen
 keep its present offset from it, which changes at its present rate. A straight line would
 be wrong next to a turning target: over 15 updates at 4 m it misses by up to 0.7 m. In
 both cases the mission then checks all new tubes together at the shared nodes before it
-accepts any of them. Checks at nodes and at integrator samples alone do not exclude
+accepts any of them. A plan made ahead also keeps
+[the limits of the stored plan](fleet-fallback.md#limits-of-a-path-that-a-stored-plan-will-follow)
+that will follow it. Checks at nodes and at integrator samples alone do not exclude
 collisions between samples. The mission therefore admits a performance command only
 after it proves an enclosure of the complete held interval, including finite bus
 volumes and target rotation; see [continuous-motion safety](continuous-safety.md) and

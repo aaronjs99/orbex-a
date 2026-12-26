@@ -28,6 +28,7 @@ from orbexa.models.dynamics.reference_frame import exact
 from orbexa.solvers.base import SolverResult
 from orbexa.solvers.constraints import (
     affine_rows,
+    half_space_rows,
     pairwise_rows,
     target_poses,
 )
@@ -44,7 +45,13 @@ class DynamicTubeProgram:
     """Coupled MPC formulation with six states and three accelerations."""
 
     supported_features = frozenset(
-        {"affine_constraints", "dynamic_tube", "pairwise_constraints", "target_params"}
+        {
+            "affine_constraints",
+            "dynamic_tube",
+            "pairwise_constraints",
+            "path_half_spaces",
+            "target_params",
+        }
     )
 
     def __init__(self, problem, config, model_class):
@@ -830,8 +837,9 @@ class DynamicTubeProgram:
 
         Covers state bounds enlarged by the tube envelope, the target exclusion
         (composite geometry, rendezvous sphere or docking cylinder), pairwise
-        separation, affine constraints, and, when enabled, the terminal tolerance
-        and prospective contact constraints.
+        separation, the half-spaces of the path itself after node zero, affine
+        constraints, and, when enabled, the terminal tolerance and prospective contact
+        constraints.
         Inputs:
             contact_seeds: (state, phi, omega) initial iterates; required for the
                 reference-corridor geometry mode and the contact terminal.
@@ -870,6 +878,7 @@ class DynamicTubeProgram:
                         "this does not establish dynamic infeasibility"
                     )
         pair_data, affine_data = pairwise_rows(p), affine_rows(p)
+        half_spaces = half_space_rows(p)
         for k, x in enumerate(self.states):
             self.constraint_context = f"geometry_and_state_bounds[{k}]"
             omega = self.omega[k]
@@ -960,6 +969,11 @@ class DynamicTubeProgram:
                 self._ge(
                     sum(v * v for v in delta),
                     (separation + float(radii[k]) + radius_tube) ** 2,
+                )
+            for normals, offsets in half_spaces if k else ():
+                self._ge(
+                    sum(float(normals[k, i]) * x[i] for i in range(3)),
+                    float(offsets[k]),
                 )
             for row, offset in affine_data:
                 robust = sum(abs(float(row[i])) * envelope[i] for i in range(len(row)))
