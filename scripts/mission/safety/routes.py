@@ -20,12 +20,13 @@ from orbexa.mission.safety.path import RouteDeparture
 from orbexa.mission.safety.reference import (
     C2RefugeReference,
     retreat_pieces,
+    sample_anomalies,
     sample_pieces,
 )
 from orbexa.mission.safety.tracking import (
+    CLOSEST,
     FAR_MEDIUM,
     FAR_WIDE,
-    NARROW,
     NEAR_SHAPES,
     FleetLaws,
     TrackingLaw,
@@ -92,6 +93,25 @@ class FleetRoute:
         gap = np.maximum(apart - (widths[first] + widths[second])[:, None], 0)
         return float(np.linalg.norm(gap, axis=-1).min(initial=np.inf))
 
+    def target_distance(self, geometry, turning, step=4):
+        """Return the smallest sampled distance of each chaser to the target (m).
+
+        Inputs: the SpacecraftGeometry of the target and the TargetTurning that
+        predicts its attitude; every ``step``-th sample is used. The distances are those
+        to the components with their uncertainty.
+        """
+        anomalies = sample_anomalies(next(iter(self.pieces.values())))[::step]
+        body = np.einsum(
+            "sji,csj->csi", turning.rotations(anomalies), self._samples[0][:, ::step]
+        )
+        distance = np.full(len(body), np.inf)
+        for part in geometry.components:
+            local = (body - part.center_m) @ np.array(part.rotation_component_to_body)
+            outside = np.maximum(np.abs(local) - part.half_extents_m, 0)
+            apart = np.linalg.norm(outside, axis=-1) - part.uncertainty_m
+            distance = np.minimum(distance, apart.min(axis=1))
+        return dict(zip(self.pieces, distance))
+
     def as_dict(self):
         """Return the exact route data that a record keeps."""
         boundaries = next(iter(self.references.values())).boundaries
@@ -112,16 +132,18 @@ class RouteFamily:
 
     A subclass sets ``shapes``, the ``usual`` one among them, ``holding`` (length of the
     final hold) and ``windows`` (widest and narrowest proof window), both in base command
-    holds, and defines ``maximum_hold`` (rad) and ``batches``.
+    holds, and defines ``maximum_hold`` (rad) and ``batches``. ``turning`` is the
+    TargetTurning that predicts the attitude of a near target, or None.
 
     A planned path may use the share ``planned`` of the acceleration that a law can
     track, because the polynomials through its nodes exceed the planned value by up to 15
-    percent. ``reserve_m`` is added to the distance between two planned paths, because the
-    proof of a window sees every pair a little closer than it is.
+    percent. ``reserve_m`` is added to the distances of a planned path, because the proof
+    of a window sees every pair and every component a little closer than it is.
     """
 
     planned = 0.85
     reserve_m = 0.01
+    turning = None
 
     shapes: tuple
     usual: TrackingShape
@@ -157,7 +179,9 @@ class RouteFamily:
             if law.reference_acceleration_limit is not None:
                 return PathLimits(
                     float(self.setting.peer_distance_m) + self.reserve_m,
+                    float(self.setting.target_distance_m) + self.reserve_m,
                     float(max(law.omega)),
+                    self.setting.design.geometry,
                     {
                         key: np.asarray(member.docking_point_body, dtype=float)
                         for key, member in self.setting.assignments.items()
@@ -197,8 +221,8 @@ class RouteFamily:
 class NearRoutes(RouteFamily):
     """Retreats along the docking normals for a fleet close to the target.
 
-    Every chaser moves 1.5 meters outward in the target's body frame and all share one
-    offset along the attachment patch. The fleet also fans out, which gives neighbors
+    Every chaser moves 1.5 or 3 meters outward in the target's body frame and all share
+    one offset along the attachment patch. The fleet also fans out, which gives neighbors
     room when their direction lies diagonal to the axes of their tubes. A chaser that is
     still moving also gets the way that it needs to stop gradually, but stops above the
     others. Each one uses the narrowest tube that can follow its route. The chasers turn
@@ -207,13 +231,13 @@ class NearRoutes(RouteFamily):
     """
 
     shapes = NEAR_SHAPES
-    usual = NARROW
+    usual = CLOSEST
     holding = 96
     windows = 48, 6
     durations = 480, 642, 800, 1024
     piece = 48
     stopping = 336
-    outward_m = 1.5
+    outward_m = 1.5, 3.0
     offsets = (0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)
     spread = 0.1
     glide = 0.5
@@ -241,17 +265,21 @@ class NearRoutes(RouteFamily):
     def batches(self, laws):
         """Yield (FleetLaws, route) pairs, shorter retreats of each departure first.
 
-        A second pass over the routes leaves out the narrowest law, and so on.
+        The longer way outward and then the additional durations come last. A second pass
+        over the routes leaves out the narrowest law, and so on.
         """
+        near, far = self.outward_m
+        extra = self.setting.options.near_refuge_extra_holds
         for departure in self.departures():
-            for durations in (
-                self.durations,
-                self.setting.options.near_refuge_extra_holds,
+            for outward, durations in (
+                (near, self.durations),
+                (far, self.durations),
+                (near, extra),
             ):
                 routes = [
                     route
                     for holds in durations
-                    for route in self._retreats(departure, holds)
+                    for route in self._retreats(departure, holds, outward)
                     if route is not None
                 ]
                 pairs = {}
@@ -288,8 +316,8 @@ class NearRoutes(RouteFamily):
             )
         return result
 
-    def _retreats(self, departure, holds):
-        """Yield the routes, one per offset, that retreat for ``holds`` base holds."""
+    def _retreats(self, departure, holds, outward):
+        """Yield the routes, one per offset, of one duration (base holds) and way (m)."""
         dense = self.setting.dense_hold
         turned = departure.start + holds * dense
         rest = turned + self.stopping * dense
@@ -310,7 +338,7 @@ class NearRoutes(RouteFamily):
                     anomalies,
                     points,
                     (state[:3], state[3:], departure.acceleration(key)),
-                    self.outward_m * self.normals[key] + shift + extra[key],
+                    outward * self.normals[key] + shift + extra[key],
                 )
                 pieces[key] = (
                     *turning,
@@ -323,7 +351,8 @@ class NearRoutes(RouteFamily):
                     ),
                 )
             yield self.route(
-                f"turning retreat of {holds} holds, tangent offset {offset}",
+                f"turning retreat of {holds} holds, {outward:g} m outward, "
+                f"tangent offset {offset}",
                 departure,
                 pieces,
             )

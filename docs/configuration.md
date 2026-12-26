@@ -128,7 +128,7 @@ staging checks. Their tolerances are `staging_position_tolerance_m` and
 `staging_velocity_tolerance_m_per_rad` in `options.deployment`, 0.2 m and 15 m/rad when
 omitted. In the same group, `return_distance_m` (0.04 m) is the distance from the reference
 at which the fleet [returns to it](deployment.md#return-after-a-fallback),
-`rejoin_distance_m` (0.1 m) the distance at which it also gets new routes, and
+`rejoin_distance_m` (0.1 m) the distance at which its schedule can also change, and
 `fallback_tube_radius_m` (0.11 m) sets the room that a moving chaser leaves for the
 fallback tubes of its neighbors. The orbit/controller YAML keys `mission.rendezvous_standoff`,
 `mission.rendezvous_capture_radius`, `mission.rendezvous_position_tolerance` and

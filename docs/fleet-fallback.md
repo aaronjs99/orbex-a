@@ -161,16 +161,30 @@ component only when the AABB distance is not enough. It keeps the largest bound
 and stops at the first one that proves strict separation. The projections retain
 free space next to a tilted component face that an AABB fills.
 `CompositeOccupiedBoundsProvider` projects every exact expanded vertex, so
-declared component uncertainty is already included once.
+declared component uncertainty is already included once. It projects on the normals of
+the faces. When these are not enough, it also projects on the line from the nearest
+point of the component to the center of the chaser (`toward`). A chaser that passes an
+edge diagonally is farther from the component along this line than along any face normal.
 
 The pose source is injectable. `AnyProperTargetPose` analytically encloses
 arbitrary proper target rotations for distant refuges. For use near the target,
 `AttitudePoseBoundsProvider` takes a proved attitude flow (`proofs/attitude.py`). That
-flow holds a polynomial nominal attitude and a proved angle that bounds the turn from it
-to the physical attitude. Each rotation entry is the cosine of an angle between two
-axes, so the entry of the nominal matrix is widened by that angle and limited to
-[-1, 1]. The provider checks that the flow is proved, covers the queried window and
-belongs to the same target, clock and frame.
+flow holds a polynomial nominal attitude $N$ and a proved angle $a$ that bounds the turn
+from it to the physical attitude $R$. The product of a direction $n$ and a turned vertex
+$Rv$ is $\lVert n\rVert\lVert v\rVert$ times the cosine $c$ of the angle between them. This
+angle differs by at most $a$ from the one between $n$ and $Nv$, so
+
+$$
+ |n^\top Rv-n^\top Nv|\le \lVert n\rVert\lVert v\rVert
+ \left(a\sqrt{1-c^2}+\tfrac12a^2\right).
+$$
+
+The projection of every vertex is widened by this amount. Widening the nine entries of the
+matrix one by one also gives a bound, but it adds up errors that no single turn can have at
+the same time. With an angle of 0.03 rad and random attitudes of Envisat, the bounds of the
+projections exceed the farthest turned vertex by 2.3 cm in the median. Entry by entry it
+would be 11.8 cm. The provider checks that the flow is proved, covers the queried window
+and belongs to the same target, clock and frame.
 Future numerical attitude previews never supply occupied admission bounds.
 
 Repeated interval queries cache only continuous proof payloads. A plan, controller,
@@ -333,11 +347,11 @@ have been late ([timing](mission-readiness.md#computing-time-of-every-command)).
 ### Limits of a path that a stored plan will follow
 
 The optimizer works with its own tubes and its own feedback. The stored plan that follows
-its path puts a wider tube around it, 6 cm per axis near the target, and its law can track
-only part of the acceleration of the thrusters. A path that the optimizer finds good can
-therefore be one for which no stored plan has a proof. The fleet then flies its stored
-retreat. A plan made ahead respects two limits (`PathLimits`, `mission/safety/limits.py`),
-taken from the law that the stored plan will usually have.
+its path puts a wider tube around it, 5 to 10 cm per axis near the target, and its law can
+track only part of the acceleration of the thrusters. A path that the optimizer finds good
+can therefore be one for which no stored plan has a proof. The fleet then flies its stored
+retreat. A plan made ahead respects three limits (`PathLimits`, `mission/safety/limits.py`).
+Near the target they are those of the narrowest law, which has a half-width of 5.3 cm.
 
 **Room between two paths.** Two boxes with the half-width $w$ around the positions $p_i$ and
 $p_j$ are at least $D$ apart if some unit vector $n$ satisfies
@@ -360,13 +374,27 @@ $$
 The sum of the two is the condition above, wherever each chaser is planned to be. These
 half-spaces are linear, and the nonlinear distance constraint of the optimizer stays. $D$ is
 the minimum distance plus 1 cm, because the proof of a window sees every pair a little
-closer than it is. The distance asked for is never larger than the one between the expected
-positions or, less 1 cm, the one between the docking points. The stations of the Envisat
-patch are 1.50 m apart in one direction, which leaves less than the full room when that
-direction lies diagonal to the axes of the tubes.
+closer than it is. The distance asked for along $n$ is never larger than the one between
+the expected positions or, less 5 mm, the one between the docking points at that node.
+The stations of the Envisat patch are 1.50 m apart in one direction. Two tubes of 6 cm
+leave too little room there when that direction lies diagonal to their axes. Two tubes of
+5.3 cm always leave enough.
+
+**Room to the target.** For each component and each node after the first, $n$ points from
+the nearest point $s$ of the component to the expected position. The component lies behind
+the plane through $s$, so
+
+$$
+n^\top p\ge n^\top s+D_t+w\lVert n\rVert_1+\gamma r
+$$
+
+keeps the tube $D_t$ away from it. $D_t$ is the distance that the proof requires plus 1 cm,
+$\gamma$ the bound of the rotation error at the node and $r$ the distance of the farthest
+vertex of the component from the center of mass. The right side never asks for more than
+the expected position has.
 
 **Acceleration.** The nominal input per axis stays below 85% of what the law can track, about
-45,000 of 100,000 m/rad² near the target. The rest covers the polynomials through the planned
+25,000 of 100,000 m/rad² near the target. The rest covers the polynomials through the planned
 nodes, whose acceleration exceeded the planned one by up to 15%.
 
 The limits only shape the plan. The proof still decides whether it is flown. Plans that start
@@ -374,8 +402,9 @@ at once have no such limits, because their retreat may leave the path at any nod
 
 The limits come from the second mission of study `nonlinear-envisat-ahead-2026-12-26-v2`,
 which [did not arrive](claims.md#envisat-with-a-computer-on-each-spacecraft). From its saved state at
-update 1,014 the approach was flown again with the two limits. These are development
-trials in which the computing time counted as free:
+update 1,014 the approach was flown again. These are development trials in which the
+computing time counted as free. The first ones had no limit against the target, a
+half-width of 6 cm and 1 cm instead of 5 mm between docking points:
 
 | Approach from update 1,014 | Plans | Refused |
 |---|---|---|
@@ -383,8 +412,22 @@ trials in which the computing time counted as free:
 | With room only, to update 1,183 | 13 | 1,085 and 1,183: acceleration above the limit of the law. 1,127: the optimizer diverged. 1,169: chaser 2 too close to the reflector of an antenna |
 | With room and the limit of the acceleration, to update 1,155 | 11 | none |
 
-The trials do not show an arrival. The limits do not cover the room between a chaser and
-the target.
+Later trials went on from there. The docking point of chaser 2 lies beside the reflector of
+the Ka-band antenna. At update 1,067 the proof found no separation between the two, and at
+update 1,081 the optimizer found no plan. Four changes followed: the limits to the target,
+a reserve for the rotation error [of each component](composite-approach.md), the
+[projection on the nearest line](#whole-fleet-geometry) with the bound by one angle, and
+the retreat of 3 m. From update 1,080 the outcomes were:
+
+| Approach from update 1,080 | Plans | Refused |
+|---|---|---|
+| With the limits to the target, a half-width of 6 cm and 1 cm between docking points, to update 1,161 | 7 | 1,123: two chasers too close. 1,161: chaser 2 too close to the reflector, after 38 s |
+| With a half-width of 5.3 cm and 5 mm | 12 | none. All eight chasers arrived at update 1,246, with a bound of 4.3 mm/s on the contact speed (limit 10 mm/s) |
+
+The second trial needed no retreat of 3 m. This one and the screening against the target were
+tried from a repetition of the first trial: its last plan was refused after 28 s without
+them and accepted after 15 s with them. The trials flew with up to four other programs on
+the same computer, so their computing times say little about the deadline.
 
 ## Same-time peer geometry
 
@@ -449,8 +492,8 @@ for the complete route.
 space. A near retreat therefore turns with the target while it moves away
 (`mission/safety/turning.py`):
 
-1. Every chaser moves 1.5 m outward along its docking normal in the target's body frame,
-   and the fleet shares one tangent offset of 0 or 1 m. The fleet also fans out by a
+1. Every chaser moves outward along its docking normal in the target's body frame, first
+   by 1.5 m and in later routes by 3 m, and the fleet shares one tangent offset of 0 or 1 m. The fleet also fans out by a
    tenth of each chaser's distance to its middle. A chaser that is still coming in gets
    the additional way that it needs to stop gradually, but no closer than 1.5 m above the
    lowest chaser. The move takes 480, 642, 800 or 1024 base holds. Quintics of 48 base
@@ -473,14 +516,16 @@ Every chaser therefore gets the narrowest law that can track its own route. The 
 repeats the routes without the narrowest law, then without the two narrowest, and so on.
 
 The search combines the durations with 5 offsets and these choices of laws. If a departure
-gives no plan with them, it adds the durations of the study option
-`near_refuge_extra_holds`. The study option `near_feedback_subdivisions` divides each base
+gives no plan with them, it repeats them with the longer way outward. An antenna beside a
+station can sweep through the place where the shorter way ends. Then it adds the durations
+of the study option `near_refuge_extra_holds` with the shorter way. The study option `near_feedback_subdivisions` divides each base
 hold into shorter executed holds.
 
-**Screening.** Two sampled values exclude a route before any proof: a reference
-acceleration above the limit of the law, and a distance between two tubes that is not
-above the required one. The proof of a window covers all its samples, so it would refuse
-these routes as well.
+**Screening.** Three sampled values exclude a route before any proof: a reference
+acceleration above the limit of the law, a distance between two tubes that is not above
+the required one, and near the target the same for a tube and a component. The last one
+uses the predicted attitude of the target. The proof of a window covers all its samples and
+the predicted attitude, so it would refuse these routes as well.
 
 **Far routes.** The order is:
 
@@ -511,7 +556,7 @@ estimate if that is wider. The laws are listed in `mission/safety/tracking.py`.
 ### What a refusal costs
 
 Before any proof, the planner drops a law that cannot hold even a resting reference and a
-route whose sampled acceleration its laws cannot track. The exact proof would refuse both.
+route that the screening excludes. The exact proof would refuse both.
 `RefugePlanBuilder` then proves a route window by window. It proves the final hold first,
 because most refused routes end too close to the turning target. A window starts wide (48
 base holds near the target, 64 far from it). A refused window is halved down to 6 or 16

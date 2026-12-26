@@ -16,7 +16,7 @@ passed. See [the fallback guide](../../../docs/fleet-fallback.md).
 | `endpoint.py` | The fleet states from which a fallback route starts: an estimate, the proved end of a performance hold, or a later state of the stored plan. | `common`, `control/fallback`, `estimation/navigation`, `models/dynamics`, `proofs` | `mission`, `mission/execution`, `planner`, `witness` |
 | `forecast.py` | Proves the target motion and attitude, the occupied volume and the drift that a search needs. | `control/fallback`, `drift`, `geometry`, `models/dynamics`, `proofs`, `providers` | `planner`, `search` |
 | `geometry.py` | Proved boxes around the target's components, from a proved attitude flow or for every attitude. | `common`, `control/fallback`, `proofs`, `python-flint` | `forecast` |
-| `limits.py` | Limits that let a stored plan follow the planned paths: the room between them and the acceleration that a law can track. | `numpy` | `mission`, `routes` |
+| `limits.py` | Limits that let a stored plan follow the planned paths: the room between them, the room to the target and the acceleration that a law can track. | `models/geometry`, `numpy` | `mission`, `routes` |
 | `path.py` | The planned states that a fallback route follows before it retreats. | `common`, `control/fallback`, `reference` | `mission`, `mission/execution`, `routes` |
 | `planner.py` | Prepares fallback plans of the fleet from an estimate, from the end of a hold or for a later start. | `control/fallback`, `endpoint`, `forecast`, `models/dynamics`, `numpy`, `reuse`, +3 more | `mission` |
 | `providers.py` | Returns one stored proof on every call. Unlike a local function, this object can be sent to a separate planning process; the receiver still checks the scope of the proof. | none | `forecast` |

@@ -211,6 +211,27 @@ class CompositeAttachmentPlanner:
         self._edge_cache[key] = True
         return True
 
+    def motion_clear(self, paths, reference):
+        """Tell whether chasers that move together stay clear at every sample.
+
+        Inputs: ``paths`` and ``reference`` hold body-frame positions (m) with the shape
+        (chasers, samples, 3). Every chaser must stay outside the enlarged components. A
+        pair needs the room for two fallback tubes; where it has less at the start or on
+        the reference, it may come one tube radius closer than there, but never closer
+        than the pair radius.
+        """
+        for inverse, center, half in self._components:
+            if np.any(np.all(np.abs((paths - center) @ inverse.T) <= half, axis=-1)):
+                return False
+        first, second = np.triu_indices(len(paths), 1)
+        distance, usual = (
+            np.linalg.norm(points[first] - points[second], axis=-1)
+            for points in (paths, reference)
+        )
+        least = np.minimum(usual, distance[:, :1]) - self.tube_radius
+        needed = np.clip(least, self.pair_radius, self.fallback_pair_radius)
+        return bool(np.all(distance >= needed))
+
     def roomy_route(self, start, goal, normal, stationary_points):
         """Return a simple route with room for the fallback tubes, or None.
 

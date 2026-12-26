@@ -65,7 +65,9 @@ class GekkoSolver(SolverBase):
         disp (bool): Display solver output. Default: False
     """
 
-    supported_features = DynamicTubeProgram.supported_features
+    supported_features = frozenset(
+        {"affine_constraints", "pairwise_constraints", "target_params"}
+    )
 
     def __init__(self, config: dict[str, Any] | None = None):
         """Read the GEKKO options from config and clear the model state.
@@ -83,6 +85,12 @@ class GekkoSolver(SolverBase):
         self._states = None
         self._inputs = None
         self._dynamic_tube = None
+
+    def features(self, problem: MPCProblem) -> frozenset[str]:
+        """Return the features of the tube program or those of a plain problem."""
+        if problem.extra_params.get("dynamic_tube") is not None:
+            return DynamicTubeProgram.supported_features
+        return self.supported_features
 
     def setup(self, problem: MPCProblem) -> None:
         """

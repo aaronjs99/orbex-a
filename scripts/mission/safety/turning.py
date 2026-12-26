@@ -92,6 +92,7 @@ class TargetTurning:
             @ np.asarray(estimate.target_orientation_matrix, dtype=float)
         )
         self._initial = np.r_[inertial.as_quat(), rate]
+        self._rotations = {}
 
     def _slope(self, q, state):
         """Return the anomaly derivative of the inertial quaternion and body rate."""
@@ -132,6 +133,18 @@ class TargetTurning:
                 TurningPoint(rotation, spin - axis, slope + _cross(spin, axis))
             )
         return tuple(result)
+
+    def rotations(self, anomalies):
+        """Return the stacked body-to-reference matrices at increasing anomalies (rad).
+
+        Routes of one duration share their anomalies, so each result is kept.
+        """
+        key = tuple(anomalies)
+        if key not in self._rotations:
+            self._rotations[key] = np.array(
+                [point.rotation for point in self.points(anomalies)]
+            )
+        return self._rotations[key]
 
 
 def turning_pieces(anomalies, points, initial, displacement):

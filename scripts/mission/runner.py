@@ -639,12 +639,6 @@ class NonlinearMissionRunner:
             step=self.config.anom_step,
             rate_s_inv=self.clock.point(q).rate_s_inv,
         )
-        reach = max(
-            np.linalg.norm(np.array(v, dtype=float))
-            for c in self.design.geometry.components
-            for v in c.vertices_body_m
-        )
-        rotation = outward_upper(bounds["rotation_operator_error_upper"])
         model = self.adaptation.active_model
         residual_target = future
         if model.fingerprint != self.model.fingerprint:
@@ -784,7 +778,10 @@ class NonlinearMissionRunner:
             residual_target,
             observation,
             np.full(3, self.options.fallback_actuator_error_m_per_rad2),
-            reach * rotation,
+            tuple(
+                outward_upper(Fraction(row["rotation_operator_error_upper"]))
+                for row in bounds["records"]
+            ),
             # The arrival may be lost before a plan made ahead starts.
             cfg.mpc.terminal_dwell_updates
             - (self.recorder.dwell if initial is None else 0),
@@ -932,13 +929,14 @@ class NonlinearMissionRunner:
         """
         boxes = self.navigation.estimate().relative_state_box_by_agent
         for key, box in boxes.items():
-            self.state.phi[key], self.state.omega[key] = restart_tube(
-                box,
-                self.state.centers[key],
-                self.state.phi[key],
-                self.state.omega[key],
-                self.config.tube.sliding_gains,
-            )
+            with self.executor.stages.own(key):
+                self.state.phi[key], self.state.omega[key] = restart_tube(
+                    box,
+                    self.state.centers[key],
+                    self.state.phi[key],
+                    self.state.omega[key],
+                    self.config.tube.sliding_gains,
+                )
 
     def _terminal(self, estimate, phase):
         """Evaluate whole-tube terminal admission for the current estimate.
@@ -1237,8 +1235,9 @@ class NonlinearMissionRunner:
                     )
                     valid = False
                     break
-            self.executor.stages.enter("RECORDING")
+            self.executor.stages.enter("CONTROLLER_STATE_UPDATE")
             self._restart_tubes()
+            self.executor.stages.enter("RECORDING")
             self.recorder.record_execution(
                 self.state,
                 outcome,

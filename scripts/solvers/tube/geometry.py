@@ -42,16 +42,16 @@ class CompositeTargetGeometry:
 
         Inputs:
             target: Mapping with the required "geometry" (SpacecraftGeometry or its
-                dict) and optional "safety_reserve" (m), "orientation_matrix_error"
-                (dimensionless matrix error), "center_radius_m" (m),
+                dict) and optional "safety_reserve" (m), "orientation_matrix_errors"
+                (operator norm, one per node), "center_radius_m" (m),
                 "robust_attachment_corridor", "attachment_patch_id" and
                 "attachment_component_id".
             rotations: Target body-to-LVLH rotation matrices, one per node.
             center: Target center position (m), subtracted from the chaser position.
         Outputs:
             Raises ValueError if the geometry is missing, a reserve is not a finite
-            nonnegative scalar, or the corridor IDs are missing or name a patch of
-            another component.
+            nonnegative scalar, the rotation errors do not match the nodes, or the
+            corridor IDs are missing or name a patch of another component.
         """
         payload = target.get("geometry")
         if payload is None:
@@ -68,9 +68,14 @@ class CompositeTargetGeometry:
         self.reserve = self._nonnegative(
             target.get("safety_reserve", 0.0), "Composite finite-body/clearance reserve"
         )
-        self.rotation_error = self._nonnegative(
-            target.get("orientation_matrix_error", 0.0), "Composite rotation error"
-        )
+        self.rotation_errors = [
+            self._nonnegative(value, "Composite rotation error")
+            for value in target.get(
+                "orientation_matrix_errors", (0.0,) * len(self.rotations)
+            )
+        ]
+        if len(self.rotation_errors) != len(self.rotations):
+            raise ValueError("Each node needs its own composite rotation error")
         self.center_error = self._nonnegative(
             target.get("center_radius_m", 0.0), "Composite center error"
         )
@@ -90,7 +95,7 @@ class CompositeTargetGeometry:
                     "The attachment corridor patch belongs to a different component"
                 )
         self.normals = []
-        self._component_reserves = {}
+        self._extents = {}
 
     @staticmethod
     def _nonnegative(value, name):
@@ -119,31 +124,41 @@ class CompositeTargetGeometry:
         normal[axis] = -1.0 if local[axis] < 0 else 1.0
         return normal
 
-    def _component_reserve(self, component):
-        """Return the reserve (m) added to a component's support inequality.
+    def _component_reserve(self, node, component):
+        """Return the reserve (m) added to a component's support inequality at a node.
 
-        It is the safety reserve plus the center error plus the rotation error times
-        (largest nominal vertex norm + component uncertainty). The uncertainty itself
-        is added by the support inequality, not here. Results are cached under a key
-        of the exact built-in component inputs when one exists.
+        It is the safety reserve plus the center error plus the rotation error of the
+        node times the extent of the component. The component uncertainty itself is added
+        by the support inequality, not here.
+        """
+        return (
+            self.reserve
+            + self.center_error
+            + self.rotation_errors[node] * self._extent(component)
+        )
+
+    def _extent(self, component):
+        """Return the largest nominal vertex norm plus the component uncertainty (m).
+
+        Results are cached under a key of the exact built-in component inputs when one
+        exists.
         """
         # The declared component matrix is used as an affine map. Include its
         # small permitted departure from orthogonality in the rotation reserve.
-        key = self._component_reserve_key(component)
-        if key is not None and key in self._component_reserves:
-            return self._component_reserves[key]
-        extent = (
+        key = self._extent_key(component)
+        if key is not None and key in self._extents:
+            return self._extents[key]
+        result = (
             max(np.linalg.norm(point) for point in component.nominal_vertices_body_m)
             + component.uncertainty_m
         )
-        result = self.reserve + self.center_error + self.rotation_error * extent
-        if key is not None and key == self._component_reserve_key(component):
-            if len(self._component_reserves) >= 64:
-                self._component_reserves.pop(next(iter(self._component_reserves)))
-            self._component_reserves[key] = result
+        if key is not None and key == self._extent_key(component):
+            if len(self._extents) >= 64:
+                self._extents.pop(next(iter(self._extents)))
+            self._extents[key] = result
         return result
 
-    def _component_reserve_key(self, component):
+    def _extent_key(self, component):
         """Reuse only the exact built-in calculation under its current inputs.
 
         Whole geometry identities and every admission/source check remain live.
@@ -164,9 +179,6 @@ class CompositeTargetGeometry:
             return None
         values = tuple(value for row in rows for value in row) + (
             component.uncertainty_m,
-            self.reserve,
-            self.center_error,
-            self.rotation_error,
         )
         if any(
             type(value) is not float or not math.isfinite(value) for value in values
@@ -223,7 +235,7 @@ class CompositeTargetGeometry:
                 box_support
                 + tube_support
                 + uncertainty_support
-                + self._component_reserve(component),
+                + self._component_reserve(node, component),
             )
             if (
                 self.corridor_patch is not None
@@ -248,7 +260,7 @@ class CompositeTargetGeometry:
                     float(
                         face_support
                         + face_uncertainty
-                        + self._component_reserve(component)
+                        + self._component_reserve(node, component)
                     )
                     + sum(abs(float(face[i])) * omega[i] for i in range(3)),
                 )
@@ -283,7 +295,7 @@ class CompositeTargetGeometry:
                 - np.abs(combined_rotation.T @ normal) @ component.half_extents_m
                 - np.abs(normal) @ omega[node]
                 - component.uncertainty_m * np.linalg.norm(rotation.T @ normal)
-                - self._component_reserve(component)
+                - self._component_reserve(node, component)
             )
             if not np.isfinite(margin):
                 raise ValueError("Composite support-plane margin is not finite")
@@ -522,7 +534,7 @@ class ReferenceCorridorGeometry(CompositeTargetGeometry):
         local = self._numeric_dot(combined.T, normal)
         target_local = self._numeric_dot(rotation.T, normal)
         world_center = rotation @ np.asarray(component.center_m)
-        reserve = self._component_reserve(component)
+        reserve = self._component_reserve(node, component)
         reference_margin = self._reference_margin(
             normal,
             reference - self.center - world_center,

@@ -49,7 +49,7 @@ class NonlinearPlanningContext:
     target_flow: object
     observation_error_abs: np.ndarray
     acceleration_error_abs: np.ndarray
-    target_position_preview_error_m: float
+    target_rotation_errors: tuple[float, ...]
     dwell_updates_left: int
     frozen_bandwidth: bool = False
     goal_position_error_m: float = 0.0
@@ -83,8 +83,11 @@ class NonlinearPlanningContext:
             object.__setattr__(self, name, value)
         if (
             not self.target_flow.proven
-            or self.target_position_preview_error_m < 0
-            or not np.isfinite(self.target_position_preview_error_m)
+            or not self.target_rotation_errors
+            or any(
+                not np.isfinite(value) or value < 0
+                for value in self.target_rotation_errors
+            )
         ):
             raise ValueError("A bounded physical target preview is required")
         if self.dwell_updates_left < 0:
@@ -553,11 +556,11 @@ class NonlinearMissionPlanner(CoupledMissionPlanner):
             phase.operation == "docking" and self.absolute_deadline_q is not None
         )
 
-    def geometry_reserve(self, anomaly, count):
-        """Return the target position preview error (m) used as the geometry reserve.
+    def target_rotation_errors(self, count):
+        """Return the error bound of the previewed target rotation at every node.
 
-        Raises ValueError when no planning context is installed.
+        Raises ValueError when no planning context for this number of nodes is installed.
         """
-        if self.context is None:
+        if self.context is None or len(self.context.target_rotation_errors) != count:
             raise ValueError("No current target preview bound")
-        return float(self.context.target_position_preview_error_m)
+        return self.context.target_rotation_errors
