@@ -133,6 +133,29 @@ over it. With the start tube no plan of these trials needed a shortfall, and the
 within 0.01 mm/s with trials that had no arrival limits at all. With the usual errors the
 three versions agree in every printed digit.
 
+### Larger range errors
+
+The same trials were flown with the merged limits and still larger errors. Then the filter
+learned to [cancel the constant part of the range error](nonlinear-navigation.md#sensor-products-and-state-estimation)
+in its velocity bound, and three of them were flown again. All have frozen parameters and a
+fixed bandwidth, except the one with the usual errors, which flew with the adaptive options
+of its mission. The speeds are the largest contact speed bound of the last five endpoints.
+
+| Range errors | Constant part counted twice | Constant part cancelled |
+| --- | --- | --- |
+| Usual | Arrived by the deadline, 3.38 mm/s | Arrived by the deadline, 3.26 mm/s |
+| 24 times | Arrived by the deadline, 9.17 mm/s | Not flown |
+| 30 times | Deadline missed. First admitted endpoint in update 868, up to 10.5 mm/s before | Arrived by the deadline, 9.73 mm/s |
+| 40 times | Deadline missed, 11.0 to 16.3 mm/s | Deadline missed, 10.5 to 18.0 mm/s |
+
+With the usual errors the sliding tube at the start of the last plan is 23% smaller. With 18,
+24, 30 and 40 times the errors, the arms that learn the navigation error and use a dynamic
+bandwidth gave the same outcome as the frozen ones, with speeds within 1%.
+
+The trials say little about a whole mission with such errors. They start with the narrow
+navigation boxes of a mission with the usual errors, and these boxes were still widening when
+the trials ended.
+
 ## Entry and dwell
 
 After each committed update, the runner evaluates $D_p$ and $D_v$ at the endpoint

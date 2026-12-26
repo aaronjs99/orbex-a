@@ -6,6 +6,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 from collections import deque
+from typing import NamedTuple
 
 from orbexa.common.intervals import (
     _ARB_LOCK,
@@ -24,6 +25,52 @@ from orbexa.estimation.navigation.target_pose import (
 )
 from orbexa.models.dynamics.reference_frame import bounds, exact
 from orbexa.proofs.nonlinear import FRAME, MODEL
+
+
+class PositionFix(NamedTuple):
+    """One measured position of a chaser relative to the target.
+
+    ``event`` is the anomaly of the measurement (rad) and ``position`` its box (m).
+    ``uncorrected`` is the box without the persistent part of the range error, and
+    ``direction`` the box of the unit vector from the target to the chaser. Both are None
+    for a position that was measured from a peer.
+    """
+
+    event: object
+    position: IntervalBox
+    uncorrected: IntervalBox | None = None
+    direction: IntervalBox | None = None
+
+    def displacement(self, earlier, persistent):
+        """Return a box around the motion since an earlier fix (m).
+
+        Inputs: ``persistent`` bounds the range error b that both fixes share (m). The
+        two positions differ by the uncorrected ones minus b times the change of the
+        direction. The error b itself cancels.
+        """
+        plain = self._difference(self.position, earlier.position)
+        if self.uncorrected is None or earlier.uncorrected is None:
+            return plain
+        turn = self._difference(self.direction, earlier.direction)
+        slack = tuple(
+            persistent * max(abs(a), abs(b)) for a, b in zip(turn.lower, turn.upper)
+        )
+        shared = self._difference(self.uncorrected, earlier.uncorrected)
+        return intersect(
+            plain,
+            IntervalBox(
+                tuple(a - s for a, s in zip(shared.lower, slack)),
+                tuple(b + s for b, s in zip(shared.upper, slack)),
+            ),
+        )
+
+    @staticmethod
+    def _difference(later, earlier):
+        """Return the box of a point of one box minus a point of another."""
+        return IntervalBox(
+            tuple(a - b for a, b in zip(later.lower, earlier.upper)),
+            tuple(a - b for a, b in zip(later.upper, earlier.lower)),
+        )
 
 
 class BoundedNavigationFilter:
@@ -51,6 +98,7 @@ class BoundedNavigationFilter:
         target_acceleration_bound_rad_s2="0.001",
         sensor_fingerprints=(),
         initial_target_rate_box=None,
+        persistent_range_error_m=0,
     ):
         """Store the priors and validate them.
 
@@ -65,11 +113,13 @@ class BoundedNavigationFilter:
             allowed sensor model fingerprints (if empty, the first admitted packet
             sets one);
             initial_target_rate_box: body-rate box in rad/s, default a cube of
-            half-width target_rate_bound_rad_s.
+            half-width target_rate_bound_rad_s;
+            persistent_range_error_m: part of the range error bound that covers an error
+            which is the same in every range of a chaser.
         Raises ValueError for an empty prior, a non-six-state box, a history_length
         that is a bool or below 1, a negative error or bound, a rate box that is not
-        a three-dimensional IntervalBox, or a rate box whose norm exceeds
-        target_rate_bound_rad_s.
+        a three-dimensional IntervalBox, a rate box whose norm exceeds
+        target_rate_bound_rad_s, or a negative persistent error.
         """
         self.boxes, self.target = dict(initial_relative_boxes), target_ephemeris_box
         if (
@@ -92,12 +142,14 @@ class BoundedNavigationFilter:
         self.rotation_error = exact(initial_target_rotation_error)
         self.rate_bound = exact(target_rate_bound_rad_s)
         self.acceleration_bound = exact(target_acceleration_bound_rad_s2)
+        self.persistent_range_error = exact(persistent_range_error_m)
         if (
             self.rotation_error < 0
             or self.rate_bound < 0
             or self.acceleration_bound < 0
+            or self.persistent_range_error < 0
         ):
-            raise ValueError("Pose/rate error bounds must be nonnegative")
+            raise ValueError("Pose, rate and range error bounds must be nonnegative")
         self.omega = (
             IntervalBox.from_center_radius((0, 0, 0), (self.rate_bound,) * 3)
             if initial_target_rate_box is None
@@ -268,21 +320,22 @@ class BoundedNavigationFilter:
         if packet.acquired_q != (event, event) or peer not in self.boxes:
             return None
         state = self.boxes[peer] if event == self.q else self._retained(peer, event)
-        for measured, position in reversed(self.position_observations[peer]):
-            if state is None or measured < event:
+        for fix in reversed(self.position_observations[peer]):
+            if state is None or fix.event < event:
                 break
-            if measured == event:
-                state = self._constrain(state, position)
+            if fix.event == event:
+                state = self._constrain(state, fix.position)
         return None if state is None else IntervalBox(state.lower[:3], state.upper[:3])
 
-    def _position_box(self, packet):
-        """Return the relative-position box implied by a range/bearing packet.
+    def _position_fix(self, packet):
+        """Return the PositionFix implied by a range/bearing packet, or None.
 
         The packet error box is measurement minus true value, so the true range and
         bearing components are the value minus the support. Components of the measured
         vector are the interval products of the range with each bearing component. The
         vector starts at the target or at a peer, whose position box is then added.
-        None when that box is not available.
+        None when that box is not available. The support of a range from the target
+        includes the persistent error, which the uncorrected position leaves out.
         Raises ValueError when the packet does not have four components or the range
         support is not proved positive.
         """
@@ -296,16 +349,30 @@ class BoundedNavigationFilter:
         )
         if true[0][0] <= 0:
             raise ValueError("Range support is not proved positive")
-        lower, upper = zip(*(_product(true[0], direction) for direction in true[1:]))
+        event, measured = packet.acquired_q[0], self._along(true[0], true[1:])
         if packet.peer_id is None:
-            return IntervalBox(lower, upper)
+            (near, far), shared = true[0], self.persistent_range_error
+            return PositionFix(
+                event,
+                measured,
+                self._along((near + shared, far - shared), true[1:]),
+                IntervalBox(*zip(*true[1:])),
+            )
         peer = self._peer_position(packet)
         if peer is None:
             return None
-        return IntervalBox(
-            tuple(a + b for a, b in zip(lower, peer.lower)),
-            tuple(a + b for a, b in zip(upper, peer.upper)),
+        return PositionFix(
+            event,
+            IntervalBox(
+                tuple(a + b for a, b in zip(measured.lower, peer.lower)),
+                tuple(a + b for a, b in zip(measured.upper, peer.upper)),
+            ),
         )
+
+    @staticmethod
+    def _along(distance, direction):
+        """Return the box of a distance times the components of a direction."""
+        return IntervalBox(*zip(*(_product(distance, value) for value in direction)))
 
     def _constrain(self, box, position):
         """Intersect box with the box fixing its position part to position.
@@ -317,7 +384,7 @@ class BoundedNavigationFilter:
             IntervalBox(position.lower + box.lower[3:], position.upper + box.upper[3:]),
         )
 
-    def _velocity_constraint(self, agent, acquired, position):
+    def _velocity_constraint(self, agent, fix):
         """Intersect genuine short and long position-baseline constraints.
 
         The longest baseline alone eventually magnifies acceleration
@@ -325,20 +392,23 @@ class BoundedNavigationFilter:
         without assuming an independent sensor draw or a measured velocity.
         """
         earliest = self.history[0]["start"] if self.history else self.q
+        acquired = fix.event
         previous = [
-            (q, p)
-            for q, p in self.position_observations[agent]
-            if earliest <= q < acquired
+            earlier
+            for earlier in self.position_observations[agent]
+            if earliest <= earlier.event < acquired
         ]
         if not previous:
             return None
-        original_first_q = previous[0][0]
-        previous.sort(key=lambda item: item[0])
+        original_first_q = previous[0].event
+        previous.sort(key=lambda earlier: earlier.event)
         indexes, lookback = (
             {
                 0,
                 next(
-                    i for i, item in enumerate(previous) if item[0] == original_first_q
+                    i
+                    for i, earlier in enumerate(previous)
+                    if earlier.event == original_first_q
                 ),
             },
             1,
@@ -348,27 +418,23 @@ class BoundedNavigationFilter:
             lookback *= 2
         selected = tuple(previous[index] for index in sorted(indexes))
         integrals = self.acceleration_moments[agent].integrals(
-            tuple(q0 for q0, _ in selected), acquired
+            tuple(earlier.event for earlier in selected), acquired
         )
         result = None
-        for (q0, p0), integral in zip(selected, integrals):
+        for earlier, integral in zip(selected, integrals):
             if integral is None:
                 continue
             # w(q1) = (p1 - p0)/dq + integral((s - q0)*w'(s), q0, q1)/dq
             lower, upper = integral
-            duration = acquired - q0
-            candidate = IntervalBox(
-                tuple(
-                    (a - b + value) / duration
-                    for a, b, value in zip(position.lower, p0.upper, lower)
-                ),
-                tuple(
-                    (a - b + value) / duration
-                    for a, b, value in zip(position.upper, p0.lower, upper)
-                ),
-            )
-            result = candidate if result is None else intersect(result, candidate)
-            if result is None:
+            duration = acquired - earlier.event
+            motion = fix.displacement(earlier, self.persistent_range_error)
+            if motion is not None:
+                candidate = IntervalBox(
+                    tuple((a + b) / duration for a, b in zip(motion.lower, lower)),
+                    tuple((a + b) / duration for a, b in zip(motion.upper, upper)),
+                )
+                result = candidate if result is None else intersect(result, candidate)
+            if motion is None or result is None:
                 self.status, self.reason = (
                     "INCONSISTENT",
                     "Linked position and acceleration supports imply disjoint velocities",
@@ -523,13 +589,12 @@ class BoundedNavigationFilter:
             and packet.frame_id == FRAME
             and packet.agent_id in self.boxes
         ):
-            position = self._position_box(packet)
-            if position is None:
+            fix = self._position_fix(packet)
+            if fix is None:
                 return
+            position = fix.position
             velocity = (
-                self._velocity_constraint(
-                    packet.agent_id, packet.acquired_q[0], position
-                )
+                self._velocity_constraint(packet.agent_id, fix)
                 if packet.acquired_q[0] == packet.acquired_q[1]
                 else None
             )
@@ -552,9 +617,7 @@ class BoundedNavigationFilter:
                     )
                 return
             self.boxes[packet.agent_id] = narrowed
-            self.position_observations[packet.agent_id].append(
-                (packet.acquired_q[0], position)
-            )
+            self.position_observations[packet.agent_id].append(fix)
             if velocity is not None:
                 reason += "; velocity constrained by certified acceleration integral"
         elif packet.measurement_kind == "chaser_gnss" and packet.agent_id in self.boxes:

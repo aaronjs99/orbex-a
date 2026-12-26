@@ -541,8 +541,8 @@ reference case and eight cases with one change each, all with the adaptive arm a
 bandwidth. Three cases completed on 2026-12-26 with commit `0ef8689`. Then the controller
 changed: each tube now [restarts from the navigation box](sensed-tube.md) after an update.
 The study began again from the reference case with commit `910df1e`, so that all nine cases
-fly with one controller. Of these nine, three have completed so far, and the camera case has
-[failed](#the-camera-that-lost-the-target). The other five are not recorded yet.
+fly with one controller. Of these nine, four have completed so far, and the camera case has
+[failed](#the-camera-that-lost-the-target). The other four are not recorded yet.
 
 | Case, commit | File | SHA-256 |
 |---|---|---|
@@ -558,6 +558,8 @@ fly with one controller. Of these nine, three have completed so far, and the cam
 | | `approach/mission_data.json` | `ca40171420bcf83134857d8cb9fdeb32f56a53c4370abfffe80f97db10d70865` |
 | `actuator-error`, `910df1e` | `study-metrics.json` | `128447df132e57252b946feac55e22fd54703ed3f37f6f9b0edf8ed3c8942bdc` |
 | | `approach/mission_data.json` | `21c2b16129a3f10b282dd81ba34440d4a09018450e6e488eac7b3689e26312e7` |
+| `sensor-noise`, `910df1e` | `study-metrics.json` | `98b193ef833572c49b178bc7c695cab449872015829d8f8928e0233fa547d9b1` |
+| | `approach/mission_data.json` | `2ae1ca1313f916f3d967818da6164184d89ed239d444647b7c7138b1a6b64a83` |
 | `visibility`, `910df1e`, failed | `study-metrics.json` | `53931466ff3ff35bb50cb6a484ed9d81b3879a05748c50dc4f8a2172df8e723c` |
 | | `approach/mission_data.json` | `f5c80f5881a27272222e2db8eeed8b274620ff520ace2dd30b72fec01facebb9` |
 
@@ -582,25 +584,27 @@ faster spin cost eight more updates and nine more fallback updates.
 
 The next table has the completed cases of the restarted study. In `dropout` every measurement
 is lost with a probability of 5%. In `actuator-error` the thrusters have twice the gain and
-alignment error, and the stored plan allows for 1.5 times the acceleration error.
+alignment error, and the stored plan allows for 1.5 times the acceleration error. In
+`sensor-noise` the range and bearing errors are 1.5 times as large.
 
-| Quantity, commit `910df1e` | `reference` | `dropout` | `actuator-error` |
-|---|---|---|---|
-| Updates until arrival | 869 | 869 | 869 |
-| Updates that flew the stored plan | 1 | 1 | 1 |
-| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.38 mm/s | 3.36 mm/s | 3.49 mm/s |
-| Smallest sampled clearance to the target | 0.186 m | 0.190 m | 0.191 m |
-| Smallest sampled spacing | 1.488 m | 1.485 m | 1.485 m |
-| Largest radius of a position tube | 16 mm | 16 mm | 16 mm |
-| Largest radius of a sliding tube | 9.8 m/rad | 9.7 m/rad | 9.8 m/rad |
-| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.34 to 0.43 kg | 0.37 to 0.45 kg |
-| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.46 kg | 4.43 kg |
-| Largest pad load while the spin stops, of its capacity | 0.78 | 0.78 | 0.78 |
-| Fuel used in disposal | 615.0 kg of 795.6 kg | 614.8 kg of 795.7 kg | 614.8 kg of 795.4 kg |
-| Flight time from release to the end | 17,867 s | 17,866 s | 17,863 s |
+| Quantity, commit `910df1e` | `reference` | `dropout` | `actuator-error` | `sensor-noise` |
+|---|---|---|---|---|
+| Updates until arrival | 869 | 869 | 869 | 870 |
+| Updates that flew the stored plan | 1 | 1 | 1 | 1 |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.38 mm/s | 3.36 mm/s | 3.49 mm/s | 3.55 mm/s |
+| Smallest sampled clearance to the target | 0.186 m | 0.190 m | 0.191 m | 0.195 m |
+| Smallest sampled spacing | 1.488 m | 1.485 m | 1.485 m | 1.481 m |
+| Largest radius of a position tube | 16 mm | 16 mm | 16 mm | 19 mm |
+| Largest radius of a sliding tube | 9.8 m/rad | 9.7 m/rad | 9.8 m/rad | 10.5 m/rad |
+| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.34 to 0.43 kg | 0.37 to 0.45 kg | 0.34 to 0.43 kg |
+| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.46 kg | 4.43 kg | 4.46 kg |
+| Largest pad load while the spin stops, of its capacity | 0.78 | 0.78 | 0.78 | 0.79 |
+| Fuel used in disposal | 615.0 kg of 795.6 kg | 614.8 kg of 795.7 kg | 614.8 kg of 795.4 kg | 614.9 kg of 795.6 kg |
+| Flight time from release to the end | 17,867 s | 17,866 s | 17,863 s | 17,867 s |
 
-Lost measurements changed almost nothing, because the sensors measure 32 times or more
+Lost measurements changed almost nothing, because every sensor measures 16 times
 between two updates. The larger thruster error cost about 0.03 kg more fuel per chaser.
+The larger sensor errors widened the position tubes by about a sixth and cost one more update.
 
 ### The camera that lost the target
 

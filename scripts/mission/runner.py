@@ -257,6 +257,7 @@ class NonlinearMissionRunner:
             target_acceleration_bound_rad_s2=self.options.target_acceleration_bound_rad_s2,
             initial_target_rate_box=spin_prior,
             sensor_fingerprints=(self.options.sensor.fingerprint,),
+            persistent_range_error_m=self.options.sensor.range_bias_m,
         )
         for key in self.state.states:
             self.state.omega[key] = initial_radius[:3].copy()
