@@ -25,7 +25,7 @@ is about the central cases of two other spacecraft.
 | L4 | Sensing after capture | Demonstrated | Chaser sensors drove detumbling and disposal; detumbling also completed with sensor gaps up to 120 s | A bounded assembly observer that handles gaps drives detumbling | [attached flight](attached-flight.md) |
 | L5 | Coupled attitude and thrust | Demonstrated | A proved bound charges the thrust direction error of a turning bus in every hold. The central case completed a mission in which the simulated thrust turned with the simulated buses. The fuel of the attitude control before contact is a simulated value, at most 0.0032 kg per chaser, not a proved bound | The error of the delivered body-frame force is enclosed and charged at admission | [thrust pointing](nonlinear-navigation.md#thrust-direction-of-a-turning-bus), [record](claims.md#record-of-the-central-mission) |
 | L6 | Detumbling, disposal burn and 120 km crossing in one record | Demonstrated | One record of 17,864 s of flight, from the release to the whole-set crossing | One closed record from release to the descending whole-set crossing | [plan W4](superpowers/plans/2026-11-24-completion.md) |
-| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. The small satellite with two chasers completed a mission in which every plan and every command of the approach was ready in time. With eight chasers and a computer on each spacecraft, this is shown in trials from saved states: 64 updates of the deployment, and the last 106 updates before contact | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations), [record](claims.md#the-same-satellite-with-every-plan-and-command-in-time), [trials](#one-computer-on-each-spacecraft) |
+| L7 | Online deadline | Bounded | The deadline is missed: 869 of 869 updates took longer than the time that they cover, 8.3 s in the median for about 0.96 s. The small satellite with two chasers and the upper stage with three completed missions in which every command of the approach and every plan that was flown was ready in time. With eight chasers and a computer on each spacecraft, the same held for 1,200 updates of an approach that did not arrive, and in trials from saved states until contact | Each hold meets the deadline on the declared computer, or the plant advances during the delay and the fallback keeps the hold safe | [timing](#identification-and-timing-remain-measurable-obligations), [satellite](claims.md#the-same-satellite-with-every-plan-and-command-in-time), [stage](claims.md#the-same-stage-with-every-plan-and-command-in-time), [Envisat](#one-computer-on-each-spacecraft) |
 | L8 | Sensor visibility | Demonstrated | The central case completed a mission with a 30 deg camera fixed to each bus and occlusion checked. No sample was hidden, so the mission holds no gap. Gaps up to 4 s were flown on a 40-update prefix only | The central case completes with visibility on | [navigation](nonlinear-navigation.md#sensor-visibility), [record](claims.md#the-same-mission-with-a-declared-camera) |
 | L9 | Drag identification | Bounded | No estimator can guarantee a smaller drag range on the recorded approach if the thruster bias may drift. A constant bias is checked numerically only. After capture, a certificate proves that drag is identified on the two low coasts of the recorded disposal; the mission did not use it while flying | A certified contraction on a mission, or a certified bound that excludes it | [drag identifiability](drag-identifiability.md) |
 | L10 | Benefit of adaptation | Bounded | Adapting to drag has no benefit in this mission. All twelve arms of three held-out cases completed, and the arms of a case flew the same approach to within 0.08 mm. No drag candidate was excluded, and exact knowledge of the drag would change the tubes by at most about 0.01%. The dynamic bandwidth stayed at its upper bound. Most of the tube comes from the navigation error; adapting to it is an option with no recorded mission yet | A held-out factorial of adaptive or frozen estimate and dynamic or fixed tube | [record](claims.md#held-out-comparison-of-the-four-arms), [what adaptation can improve](control-foundations.md#what-adaptation-can-improve) |
@@ -191,12 +191,17 @@ the next ones, also across updates. The record of each update holds the number o
 commands (`late_commands`) and the least margin (`least_command_margin_s`), and
 `orbexa-results show` prints both for the mission.
 
-The small satellite with two chasers completed a mission in this mode on 2026-12-26, with
-plans that start 12 updates ahead and a delay of 0.25 s. All 32,736 commands of its approach
-were ready in time, the closest one 0.035 s before its hold, and so were all 60 plans that
-it flew ([record](claims.md#the-same-satellite-with-every-plan-and-command-in-time)). It used
-64 holds per update near the target. Earlier trials continued saved states of the same
-mission:
+Two spacecraft completed a mission in this mode on 2026-12-26, with plans that start 12
+updates ahead, a delay of 0.25 s and 64 holds per update near the target. Every command of the
+approach and every plan that was flown was ready in time:
+
+| Target | Chasers | Commands | Least margin | Plans flown | Longest plan, of 11.5 s | Record |
+|---|---|---|---|---|---|---|
+| Small satellite | 2 | 32,736 | 0.035 s | 60 | 3.5 s | [claims](claims.md#the-same-satellite-with-every-plan-and-command-in-time) |
+| Upper stage | 3 | 35,040 | 0.094 s | 62 | 3.5 s | [claims](claims.md#the-same-stage-with-every-plan-and-command-in-time) |
+
+One command here is one hold of the whole fleet, and one process computed it for all chasers.
+Earlier trials continued saved states of the mission of the small satellite:
 
 | Part of the approach | Holds per update | Commands | Late commands | Least margin | Feedback per update of 0.96 s |
 |---|---|---|---|---|---|
@@ -239,8 +244,9 @@ reach every spacecraft within the processing delay: the measurement of the targe
 which the fleet shares, and the bounds on the target's orbit that each spacecraft infers
 from its satellite navigation and its own relative position. Every computer intersects
 these bounds, which is shared work. The time of this exchange would come out of the margins
-below: the work was measured in one process, not on separate computers, and no radio link is
-simulated.
+below, and no radio link is simulated. The mission measures the work in one process, not on
+separate computers. The [next section](#each-spacecraft-in-a-process-of-its-own) checks this
+split.
 
 On 2026-12-26, saved states of an Envisat mission with eight chasers were continued with
 the settings of `config/ahead-study.json`: plans 14 updates ahead, a processing delay of
@@ -266,7 +272,59 @@ shared part.
   about 2.3 m. The next plan was accepted and the fleet came back. Now a return begins at
   4 cm. With it, the same 64 updates passed without a refusal.
 
-A complete mission of this fleet in this mode is not shown here.
+Study `nonlinear-envisat-ahead-2026-12-26-v2` then flew the whole approach in this mode and
+**failed**: the fleet did not arrive within the 1,200 updates of the study
+([record](claims.md#envisat-with-a-computer-on-each-spacecraft)). The timing held. All 62,880
+commands of 1,200 updates were ready in time with a computer on each spacecraft, the closest
+one 0.08 s before its hold, and so were all 83 plans that it flew, after at most 10.8 s of
+13.5 s. The optimizer refused seven other plans, because its first guess for one chaser lay
+inside the distance reserved around a component of the target. After each refusal the fleet
+flew on along its stored retreat, and it was still up to 3 m from its goals at the end.
+Plans may now [start there](composite-approach.md). The mission is being flown again. A
+complete mission of this fleet in this mode is not shown yet.
+
+### Each spacecraft in a process of its own
+
+On 2026-12-26, two saved states of an Envisat mission with eight chasers were continued, and
+everything that the spacecraft measured, exchanged and commanded was saved. Then the feedback
+of each chaser ran again in a process of its own. This process forgot the state bounds, the
+measurements and the tracking laws of the other seven. For each hold it got the chaser's own
+measurements, the measurement of the target's pose and the bounds on the target's orbit from
+the others.
+
+| | From the first station, updates 202 to 217 | Near the target, updates 803 to 820 |
+|---|---|---|
+| Commands that are bit for bit those of the mission | 4,096 of 4,096 | 9,216 of 9,216 |
+| Processor time per update of 0.96 s, median and largest | 0.10 s, 0.12 s | 0.17 s, 0.27 s |
+| Elapsed time per update, median and largest | 0.11 s, 0.25 s | 0.27 s, 0.73 s |
+| Longest feedback of one hold | 0.06 s | 0.08 s |
+| Satellite navigation measurements of the fleet | 2,048 | 2,304 |
+| Of these, narrowed the bounds on the target's orbit | 391 | 340 |
+
+- The target bounds and the own state bounds were also identical after every hold. The
+  mission's feedback is therefore not a central computation: each spacecraft can make it from
+  its own data and these two products.
+- A spacecraft only has to send its bounds when its measurement narrows those of the fleet.
+  This was so for about one measurement in six. A message is 12 exact numbers in fewer than
+  400 bytes, so the fleet sent 7 to 9 kB per update.
+- The elapsed time is longer because four missions and other work shared the four cores.
+- The replay computes the commands and the navigation. It leaves out the fuel account, the
+  check that the state bounds are still inside the tube and the records. The times are
+  therefore shorter than those of one computer in the table above.
+- The plans came from the saved mission. Planning is still one computation for the whole
+  fleet. The messages arrived in the order of the mission.
+
+**Without any message.** In a second replay each chaser got nothing from the others: no bounds
+on the target's orbit and no measurement of the target's pose. The commands of all 13,312
+holds differed from those of the mission by at most `1.3e-10 m/s^2`, less than four parts in
+a hundred million of the largest command. The bounds on its own state were less than one part in a million wider. The position
+bounds on the target were 4 to 8 times wider, up to 0.7 m, but they enter the relative motion
+only through small differences of gravity. While the fleet flies a stored plan, a lost link
+between the spacecraft therefore does not matter. A new plan does need the link. After 17 s
+without a measurement of the pose, its error bound had grown from 1.1 mrad to 9 mrad.
+
+This replay kept the motion of the mission and computed the commands beside it. It covers 16
+and 18 updates. A longer time without messages was not computed.
 
 ## Comparisons and generalization
 

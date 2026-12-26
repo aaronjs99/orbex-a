@@ -297,6 +297,88 @@ crossing is 79.5 km, so the run reports the perigee target of 80 km as achieved.
 update was late: 3.2 s in the median for about 0.96 s of flight, with four missions on one
 computer.
 
+### The same stage with every plan and command in time
+
+Study `nonlinear-stage-ahead-2026-12-26-v1` flies this case with plans that start 12 updates
+after their observations. Every command is computed from measurements that are at least
+0.25 s old. The mission completed on 2026-12-26 from commit `40ba809`, in one run without a
+resumption. Its inputs are `config/stage.yaml`, `config/spacecraft/stage.json` and
+`config/stage-ahead-study.json`.
+
+| File | SHA-256 |
+|---|---|
+| `study-manifest.json` | `10cfbc63e4f581c25181a7db68f312954f438f29eab3730eac22a71484a00851` |
+| `source-manifest.json` | `ff13e9735668ad8d6ed2d6dd8ce5c7fb706972aa38e4bf23fc728099f175988a` |
+| `study-metrics.json` | `8bf0068a86a4e02769a07267225437f03327c12a6826f328992002d400593104` |
+| `nonlinear-certificates.jsonl.zst` | `afdfa179bf407f8599c442a7e7c2450ec7c2f77213ef800ea988e11a7126f958` |
+| `approach/mission_data.json` | `fb8cc10dc0886273fcdc235d11216c557f9570ba8a2285ba5432635ecb962725` |
+| `completion/chaser_attitude.json` | `3b0feb908ad9ef4a2e42a63b6479393a87474e04e8a66354e87a3c14cd4814ce` |
+| `completion/lifecycle_data.json` | `6b82ef2c8230f543d11922223d77250b4cb90c8c6cb3547cca1e9ce11aa90aa1` |
+| `completion/complete_mission.json` | `f6145cc2f5a6a0a85fe5688c4c1e562bb3f01c6d6379cdee1a03fa902c33135c` |
+
+| Quantity | Value |
+|---|---|
+| Updates until arrival | 758 |
+| Flight time of the approach | 728.8 s |
+| Commands of the approach, and how many were late | 35,040, none late |
+| Least time between a command and its hold | 0.094 s |
+| The same with a computer on each spacecraft | 0.115 s |
+| Computing time of all commands of an update, median and largest | 0.52 s and 1.00 s, for 0.96 s of flight |
+| Plans that were flown, all ready in time | 62 |
+| Computing time of a flown plan, median and largest | 2.4 s and 3.5 s of 11.5 s |
+| Shortest remaining plan | 29.3 s |
+| Smallest sampled clearance to the target | 0.296 m |
+| Smallest sampled spacing | 1.707 m |
+| Detumbling, from 0.042 rad/s to a proved dwell below 2e-5 rad/s | 853 s |
+| Burns | 74.7 N requested, 8,629 s in total, 209 m/s |
+| Fuel used in disposal | 227.4 kg of 299.0 kg |
+| Largest pad load | 0.25 of the declared capacity |
+| Flight time from release to the end | 35,071 s |
+
+The descending crossing of 120 km is proved for the whole state set, and the perigee at the
+end of the record is 79.5 km. The conditions of the timing are those of the
+[satellite's mission](#the-same-satellite-with-every-plan-and-command-in-time): one process
+for the whole fleet, a simulated clock that stood still during every computation, and no
+schedule for the stages after the arrival.
+
+Eight other plans were not flown. The last one was not needed after the arrival. The first
+guess of the other seven was refused near the end of docking, because the uncertainty of the
+goal exceeded the terminal tolerance although no arrival deadline was set yet. Each time the
+fleet flew on along its stored plan and the next plan was accepted. The check now
+[waits for the deadline](arrival-policy.md).
+
+## Envisat with a computer on each spacecraft
+
+Study `nonlinear-envisat-ahead-2026-12-26-v2` flies the central case with plans that start 14
+updates after their observations and a processing delay of 0.25 s. The first mission, from
+commit `40ba809`, **failed** on 2026-12-26: it did not arrive within 1,200 updates. Its inputs
+are `config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/ahead-study.json`.
+
+| File | SHA-256 |
+|---|---|
+| `study-manifest.json` | `bf2c7cf62f517217300ef4f84252d8ab94e8ab3559531e9c6d87bdd767add4a0` |
+| `source-manifest.json` | `6b30c00d8b30fbf77dc6edace0f061bd87da05237a70a816328c70dc8c848efb` |
+| `study-metrics.json` | `0f2958c8d86b4be3b7b8bfd3735523b3967fb76ee0899fb76c45bcecca66232a` |
+| `nonlinear-certificates.jsonl.zst` | `e871dd3696058bbbb84f625fac0a9d91d1aac86cf56e89dfa8bd4ca8a44c8a18` |
+| `approach/mission_data.json` | `707b115386a5628025d90ef9ab9ecf7f2fb149def3ec7485c6fd0303abb25fde` |
+
+| Quantity | Value |
+|---|---|
+| Status | Not arrived after 1,200 updates, 1,154.1 s |
+| Commands, and how many were late with a computer on each spacecraft | 62,880, none late |
+| Least time between a command and its hold, with a computer on each spacecraft | 0.082 s |
+| Commands that were late with one process for the whole fleet | 50,752 |
+| Plans that were flown, all ready in time | 83 |
+| Computing time of a flown plan, median and largest | 6.6 s and 10.8 s of 13.5 s |
+| Plans that were refused | 7, at updates 813, 818, 935, 939, 1,041, 1,102 and 1,163 |
+| Shortest remaining plan | 20.7 s |
+| Smallest sampled clearance to the target | 0.376 m |
+| Smallest sampled spacing | 1.486 m |
+
+All seven refusals concern the first guess of `chaser_2`, which lay inside the distance
+reserved around a component of the target. The [readiness guide](mission-readiness.md#one-computer-on-each-spacecraft)
+describes the consequence and the correction.
+
 ## Held-out comparison of the four arms
 
 Study `nonlinear-envisat-heldout-2026-12-25-v2`, commit `0ef8689`, inputs
