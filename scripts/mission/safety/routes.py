@@ -101,8 +101,9 @@ class FleetRoute:
         to the components with their uncertainty.
         """
         anomalies = sample_anomalies(next(iter(self.pieces.values())))[::step]
-        rotations = np.array([point.rotation for point in turning.points(anomalies)])
-        body = np.einsum("sji,csj->csi", rotations, self._samples[0][:, ::step])
+        body = np.einsum(
+            "sji,csj->csi", turning.rotations(anomalies), self._samples[0][:, ::step]
+        )
         distance = np.full(len(body), np.inf)
         for part in geometry.components:
             local = (body - part.center_m) @ np.array(part.rotation_component_to_body)

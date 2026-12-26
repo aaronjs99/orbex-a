@@ -120,13 +120,14 @@ schedule. The record keeps every change under `deployment.rejoins`. Like the rou
 return is a proposal: every hold still needs its own admission.
 
 In the recorded approaches without a fallback, the largest distance from the reference
-was 0.024 m, so nothing changes there. Two development runs show the difference that new
-routes make:
+was 0.024 m, so nothing changes there. Development runs show the difference that a return
+makes. The last row is about the joint return, the others are about new routes:
 
 | Run | Before | With the return |
 |---|---|---|
 | Upper stage with patches 1.8 m apart, from update 1055 | The fleet closed 1.8 m by about 2 mm per update | All chasers at their staging points after 38 updates, docking started, 17 mm from the docked state after 145 updates; no fallback hold |
 | Two-chaser satellite with input limits of 64,000 m/rad², from update 248 | 68.8 m behind the schedule, with fallback holds in every update since 124; the stored plan ran out at update 261 | Back on the schedule at update 420, 3 mm away; no fallback hold. The far braking limited to its law was part of this change |
+| Envisat with eight chasers, retreats near the stations | The recorded mission changed its schedule seven times, with routes one after the other. Together they moved the time at which the fleet was due at its staging points by 405 updates | In a trial from update 1,014, a return from 1.4 m took 61 updates and moved this time by 6 updates. A return from 3.3 m took 69 and moved it by 50 |
 
 The satellite run also shows a limit. From update 424, 24 m from the target, its renewals
 were refused again. With 64,000 m/rad² the tracking laws for the near region can hardly
