@@ -26,7 +26,7 @@ from orbexa.control.terminal.contact import (
 )
 from orbexa.control.tubes.specification import ProspectiveContactConstraint
 from orbexa.estimation.adaptation.nonlinear import NonlinearMissionAdaptation
-from orbexa.estimation.navigation.boxes import half_widths
+from orbexa.estimation.navigation.allowance import NavigationAllowance
 from orbexa.estimation.navigation.filter import BoundedNavigationFilter
 from orbexa.estimation.navigation.sensors import SensorSuite
 from orbexa.estimation.navigation.visibility import VisibilityGate
@@ -433,6 +433,12 @@ class NonlinearMissionRunner:
             if self.options.planning_ahead_updates
             else None
         )
+        self.allowance = NavigationAllowance(
+            self.options.sensor,
+            self.options.observation_position_floor_m,
+            self.options.observation_velocity_floor_m_per_rad,
+            self.options.observation_learning_updates,
+        )
         self._record_navigation(self.navigation.estimate())
         self.arrival_events = []
         self.first_terminal_entry_q = None
@@ -624,52 +630,12 @@ class NonlinearMissionRunner:
                 for key, value in serialized_bounds.items()
                 if key != "records"
             }
-        observed = np.max(
-            np.array(
-                [
-                    half_widths(box)
-                    for box in estimate.relative_state_box_by_agent.values()
-                ]
-            ),
-            axis=0,
+        observation, allowance_record = self.allowance(
+            estimate,
+            span=span,
+            step=self.config.anom_step,
+            rate_s_inv=self.clock.point(q).rate_s_inv,
         )
-        floors = np.r_[
-            np.full(3, self.options.observation_position_floor_m),
-            np.full(3, self.options.observation_velocity_floor_m_per_rad),
-        ]
-        # A prospective measurement-product allowance prevents a temporarily
-        # narrow intersection from being mistaken for the support of every
-        # future packet. Actual support is still checked on every held action.
-        sensor = self.options.sensor
-        distance = max(
-            np.linalg.norm(
-                np.abs(np.asarray(estimate.point_relative_by_agent[key])[:3])
-                + half_widths(box)[:3]
-            )
-            for key, box in estimate.relative_state_box_by_agent.items()
-        )
-        distance += float(span) * max(
-            np.linalg.norm(np.asarray(value)[3:])
-            for value in estimate.point_relative_by_agent.values()
-        )
-        distance += 0.5 * 100000.0 * float(span) ** 2
-        radial = (
-            sensor.range_noise_m
-            + sensor.range_bias_m
-            + sensor.range_noise_relative * distance
-        )
-        product = (
-            radial * (1 + sensor.bearing_component_noise)
-            + distance * sensor.bearing_component_noise
-        )
-        age = (
-            sensor.maximum_delay_s
-            + sensor.acquisition_period_s
-            + float(self.config.anom_step) / self.clock.point(q).rate_s_inv
-        )
-        propagated = age * self.clock.point(q).rate_s_inv * max(observed[3:])
-        floors[:3] = np.maximum(floors[:3], 1.5 * product + propagated)
-        observation = np.maximum(floors, 1.5 * observed + 1e-7)
         reach = max(
             np.linalg.norm(np.array(v, dtype=float))
             for c in self.design.geometry.components
@@ -831,9 +797,7 @@ class NonlinearMissionRunner:
             observation_error_abs=observation.tolist(),
             actuator_error_abs=[self.options.fallback_actuator_error_m_per_rad2] * 3,
             observation_planning_allowance={
-                "predicted_range_m": distance,
-                "product_radius_m": product,
-                "propagated_position_allowance_m": propagated,
+                **allowance_record,
                 "scope": "Prospective planning budget; per-hold navigation-support gate remains authoritative",
             },
             preview_error=retained_bounds,

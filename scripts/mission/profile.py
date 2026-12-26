@@ -55,6 +55,9 @@ class NonlinearStudyOptions:
     precontact_velocity_tolerance_m_per_rad: float = 9.0
     observation_position_floor_m: float = 0.0015
     observation_velocity_floor_m_per_rad: float = 0.5
+    # Zero plans with the navigation error of the sensor model. A larger number plans
+    # with the largest error of this many updates and a margin, if that is smaller.
+    observation_learning_updates: int = 0
     nominal_position_transfer_budget_m: float = 1e-9
     nominal_velocity_transfer_budget_m_per_rad: float = 1e-8
     sliding_peak_padding_m_per_rad: float = 1e-6
@@ -117,6 +120,7 @@ class NonlinearStudyOptions:
                 "planning_workers",
                 "planning_period_updates",
                 "planning_ahead_updates",
+                "observation_learning_updates",
                 "initial_orbit_conditioning",
                 "membership_policy",
                 "membership_window_holds",
@@ -169,6 +173,15 @@ class NonlinearStudyOptions:
         ):
             raise ValueError(
                 "planning_ahead_updates must be a nonnegative integer below both horizons and excludes a planning period"
+            )
+        if (
+            isinstance(self.observation_learning_updates, bool)
+            or not isinstance(self.observation_learning_updates, int)
+            or self.observation_learning_updates < 0
+            or (self.observation_learning_updates and self.planning_ahead_updates)
+        ):
+            raise ValueError(
+                "observation_learning_updates must be a nonnegative integer and excludes plans made ahead"
             )
         if not isinstance(
             self.initial_orbit_conditioning, str
@@ -351,6 +364,8 @@ class NonlinearStudyOptions:
             result.pop("planning_period_updates")
         if self.planning_ahead_updates == 0:
             result.pop("planning_ahead_updates")
+        if self.observation_learning_updates == 0:
+            result.pop("observation_learning_updates")
         if self.fallback_actuator_error_m_per_rad2 == 300.0:
             result.pop("fallback_actuator_error_m_per_rad2")
         # Old saved cohorts keep their exact declarations and identities.

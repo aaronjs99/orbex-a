@@ -234,9 +234,9 @@ part and computes its own part, each with a `CommandSchedule` of its own. The sl
 computer counts.
 
 This rests on two assumptions. The computers have the speed of this one, and two products
-of every spacecraft reach the others within the processing delay: its measurements of the
-target's pose, and the bounds on the target's orbit that follow from its satellite
-navigation and its own relative position. The time of this exchange would come out of the
+reach every spacecraft within the processing delay: the measurement of the target's pose,
+which the fleet shares, and the bounds on the target's orbit that each spacecraft infers
+from its satellite navigation and its own relative position. The time of this exchange would come out of the
 margins below: the work was measured in one process, not on separate computers, and no
 radio link is simulated.
 
