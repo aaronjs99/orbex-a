@@ -71,6 +71,14 @@ Velocity contraction is obtained from two acquired position boxes and the certif
     w(q1) = (p(q1)-p(q0))/(q1-q0)
             + integral((s-q0)*w'(s),s=q0..q1)/(q1-q0).
 
+A part $b$ of the range error stays the same in all ranges of one chaser (`range_bias_m`). It must not count twice in `p(q1)-p(q0)`. With the range $r$ that still holds $b$ and the unit vector $u$ from the target to the chaser, $p = r u - b u$, so
+
+$$
+p(q_1) - p(q_0) = r_1 u_1 - r_0 u_0 - b\,(u_1 - u_0).
+$$
+
+The direction hardly turns between two measurements, so $b$ nearly cancels. The filter intersects this box with the difference of the two position boxes. The position itself keeps the whole error, because no measurement separates $b$ from the distance.
+
 All segment acceleration boxes and nonnegative integral weights are exact. The same sums carry a delayed box from its acquisition `q0` to the current event `q1` in one step before the intersection:
 
     w(q1) = w(q0) + integral(w'(s),s=q0..q1)
