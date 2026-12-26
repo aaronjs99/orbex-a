@@ -10,6 +10,7 @@ import time
 from contextlib import contextmanager
 
 # What a spacecraft must compute between two holds: estimation, proofs and the command.
+# Only the next plan uses the result of IDENTIFICATION, so it is not a part of this.
 FEEDBACK = frozenset(
     {
         "UPDATE_START",

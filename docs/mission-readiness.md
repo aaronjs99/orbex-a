@@ -189,14 +189,14 @@ the next ones, also across updates. The record of each update holds the number o
 commands (`late_commands`) and the least margin (`least_command_margin_s`), and
 `orbexa-results show` prints both for the mission.
 
-A trial on 2026-12-26 continued two saved states of the small satellite with two chasers
-and plans that start 12 updates ahead. The delay was 0.25 s, and near the target one update
-has 128 holds of 7.5 ms.
+Trials on 2026-12-26 continued saved states of the small satellite with two chasers and
+plans that start 12 updates ahead. The delay was 0.25 s.
 
-| Part of the approach | Updates | Commands | Late commands | Least margin | Feedback per update of 0.96 s |
+| Part of the approach | Holds per update | Commands | Late commands | Least margin | Feedback per update of 0.96 s |
 |---|---|---|---|---|---|
-| Way to the stations, updates 422 to 431 | 10 | 1280 | 0 | 0.15 s | 0.87 to 0.94 s |
-| Docking until the contact position, updates 707 to 719 | 13 | 1664 | 0 | 0.04 s | 0.92 to 1.03 s |
+| Way to the stations, updates 422 to 431 | 128 | 1280 | 0 | 0.15 s | 0.87 to 0.94 s |
+| End of docking, updates 707 to 719 | 128 | 1664 | 0 | 0.04 s | 0.92 to 1.03 s |
+| Docking until the contact position, updates 656 to 720 | 64 | 4160 | 0 | 0.09 s | 0.50 to 0.87 s |
 
 - The two chasers shared one process. The computer had four logical processors (Intel Xeon
   at 2.3 GHz) and ran other missions, but this process had a higher priority.
@@ -204,7 +204,11 @@ has 128 holds of 7.5 ms.
   not feedback and is left out.
 - The plan was computed in the same process while the simulated clock stood still. Its time
   is compared with its own limit. In a flight it would need a second processor.
-- With the delay, the bounds on the states grow a little. Both parts still ended as before.
+- All five plans of the last part were ready in time, after 2.6 to 2.7 s of the 11.5 s that
+  each had. The time of a plan includes the drag identification before it, about 0.2 s,
+  because only the plan uses its result.
+- With the delay, the bounds on the states grow a little. Both docking parts still reached the
+  contact position.
 - In this mode Python frees memory once per update and examines only new objects
   (`UpdateCollections`). Before, a search of the whole memory took up to half a second in
   the middle of a hold.

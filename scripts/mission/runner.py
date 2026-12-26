@@ -1268,6 +1268,7 @@ class NonlinearMissionRunner:
             )
             if update > 0 and update % 20 == 0:
                 # All agents contribute; no failed NLP is a negative truth label.
+                self.executor.stages.enter("IDENTIFICATION")
                 consistent = self.adaptation.contract(update=update)
                 if not consistent:
                     failure = {
@@ -1280,6 +1281,8 @@ class NonlinearMissionRunner:
                     messages.append(failure["stage"] + ": " + failure["reason"])
                     valid = False
             self.executor.stages.enter("TERMINAL_CHECK")
+            if self.ahead is not None:
+                self.ahead.charge(self.executor.stages.wall_s.get("IDENTIFICATION", 0))
             self.recorder.arrays.record_belief(self.adaptation.belief)
             estimate = self.navigation.estimate()
             self._record_navigation(estimate)
