@@ -121,6 +121,13 @@ def sample_pieces(pieces, per_piece=33):
     return np.concatenate(positions), np.concatenate(accelerations)
 
 
+def sample_anomalies(pieces, per_piece=33):
+    """Return the anomalies (rad) of the samples of ``sample_pieces``."""
+    return np.concatenate(
+        [np.linspace(float(row.start), float(row.end), per_piece) for row in pieces]
+    )
+
+
 def retreat_pieces(start, retreat_end, hold_end, initial, goal):
     """Return a quintic retreat to rest and the constant hold that follows it.
 

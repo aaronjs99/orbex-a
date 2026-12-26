@@ -82,7 +82,7 @@ class RefugeSearch:
         forecast = build = None
         blocked = set()
         for batch in routes.batches(usable):
-            candidates = self._screen(batch, attempts)
+            candidates = self._screen(batch, routes.turning, attempts)
             if not candidates:
                 continue
             end = max(route.end for _, route in candidates)
@@ -141,30 +141,20 @@ class RefugeSearch:
             if law not in usable
         ]
 
-    def _screen(self, batch, attempts):
-        """Return the pairs that the laws can track with the chasers far enough apart.
+    def _screen(self, batch, turning, attempts):
+        """Return the pairs that the laws can track with room to peers and the target.
 
-        Both properties are sampled. The number of excluded routes per laws and reason is
-        added to ``attempts``.
+        All properties are sampled. ``turning`` predicts the attitude of the target;
+        without it the target is not checked here. The number of excluded routes per laws
+        and reason is added to ``attempts``.
         """
         candidates, excluded = [], Counter()
         for laws, route in batch:
-            if not all(
-                law.tracks(route.peak_acceleration[key])
-                for key, law in laws.members.items()
-            ):
-                reason = "Reference acceleration exceeds the limit of the law"
-            elif (
-                route.peer_distance(
-                    {key: law.omega for key, law in laws.members.items()}
-                )
-                <= self.setting.peer_distance_m
-            ):
-                reason = "Two chasers come too close on the reference routes"
-            else:
+            reason = self._obstacle(laws, route, turning)
+            if reason is None:
                 candidates.append((laws, route))
-                continue
-            excluded[route.departure.node, laws.label, reason] += 1
+            else:
+                excluded[route.departure.node, laws.label, reason] += 1
         attempts.extend(
             {
                 "status": "SCREENED",
@@ -176,6 +166,29 @@ class RefugeSearch:
             for (node, label, reason), count in excluded.items()
         )
         return candidates
+
+    def _obstacle(self, laws, route, turning):
+        """Return why no proof can accept a route with these laws, or None.
+
+        The proof of a window covers the samples in it. A tube reaches at least its
+        half-width towards the nearest point of the target.
+        """
+        members = laws.members
+        if not all(
+            law.tracks(route.peak_acceleration[key]) for key, law in members.items()
+        ):
+            return "Reference acceleration exceeds the limit of the law"
+        widths = {key: law.omega for key, law in members.items()}
+        if route.peer_distance(widths) <= self.setting.peer_distance_m:
+            return "Two chasers come too close on the reference routes"
+        if turning is not None and any(
+            distance - float(min(widths[key])) <= self.setting.target_distance_m
+            for key, distance in route.target_distance(
+                self.setting.design.geometry, turning
+            ).items()
+        ):
+            return "A chaser comes too close to the target on the reference routes"
+        return None
 
     @staticmethod
     def _require_admission(plan, initial, budget):

@@ -28,7 +28,7 @@ class PathLimits:
     geometry: SpacecraftGeometry
     stations: Mapping[str, np.ndarray]
     acceleration_m_per_rad2: tuple[float, float, float]
-    slack_m: float = 0.01
+    slack_m: float = 0.005
 
     def input_bounds(self, bounds):
         """Return the input bounds (m/rad^2) without the values that no law can track.
@@ -55,7 +55,9 @@ class PathLimits:
         ``normal @ position >= offset`` (m).
         """
         path, turns = np.asarray(paths[key], dtype=float), np.asarray(rotations)
-        return [self._peer(paths, key, other) for other in paths if other != key] + [
+        return [
+            self._peer(paths, key, other, turns) for other in paths if other != key
+        ] + [
             self._component(component, path, turns, np.asarray(rotation_errors))
             for component in self.geometry.components
         ]
@@ -85,7 +87,7 @@ class PathLimits:
         )
         return normals, np.sum(normals * nearest, axis=1) + np.minimum(needed, distance)
 
-    def _peer(self, paths, key, other):
+    def _peer(self, paths, key, other, rotations):
         """Return the normals and offsets against one peer.
 
         The peer gets the opposite normals and the same middle. When both chasers stay
@@ -100,9 +102,12 @@ class PathLimits:
         overlap = np.linalg.norm(gap, axis=1) == 0
         gap[overlap] = apart[overlap]
         normals = gap / np.linalg.norm(gap, axis=1, keepdims=True)
-        docked = np.linalg.norm(self.stations[key] - self.stations[other])
+        docked = rotations @ (self.stations[key] - self.stations[other])
         needed = np.minimum(
             self.distance_m + 2 * self.half_width_m * np.abs(normals).sum(axis=1),
-            np.maximum(np.sum(normals * apart, axis=1), docked - self.slack_m),
+            np.maximum(
+                np.sum(normals * apart, axis=1),
+                np.sum(normals * docked, axis=1) - self.slack_m,
+            ),
         )
         return normals, (np.sum(normals * (own + peer), axis=1) + needed) / 2
