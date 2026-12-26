@@ -203,6 +203,7 @@ class NonlinearDenseExecutor:
             None,
         )
         self.stages = StageClock(self.sensors.profile.processing_delay_s)
+        self.navigation.meter = self.stages
         self.maximum_blackout_q = exact(maximum_blackout_q)
         if self.maximum_blackout_q <= 0:
             raise ValueError("Declare a finite positive blackout duration")
@@ -343,6 +344,7 @@ class NonlinearDenseExecutor:
                     )
         self.runtime = runtime
         self.runtime.flow_provider = self.flow_provider
+        self.runtime.meter = self.stages
 
     @property
     def actual_committed_q(self):
@@ -371,19 +373,20 @@ class NonlinearDenseExecutor:
             if self.runtime is None
             else dict(self.runtime.active_fallback.segment_at(q).controllers)
         )
-        return {
-            key: RefugeObservation(
-                q,
-                midpoint(box),
-                box,
-                contexts[key].certificate.spec.context.sensor_id
-                if key in contexts
-                else self.sensor_id,
-                FRAME,
-                self.clock.fingerprint,
-            )
-            for key, box in boxes.items()
-        }
+        result = {}
+        for key, box in boxes.items():
+            with self.stages.own(key):
+                result[key] = RefugeObservation(
+                    q,
+                    midpoint(box),
+                    box,
+                    contexts[key].certificate.spec.context.sensor_id
+                    if key in contexts
+                    else self.sensor_id,
+                    FRAME,
+                    self.clock.fingerprint,
+                )
+        return result
 
     def flow_provider(self, agent, request):
         """Return the cached relative flow enclosure for an agent and request.
@@ -395,16 +398,14 @@ class NonlinearDenseExecutor:
         """
         if self.current_target_flow is None or not self.current_target_flow.proven:
             raise ValueError("No currently proved nonlinear target hold")
-        key = (
-            str(agent),
-            fingerprint(request.as_dict()),
-            self.current_target_flow.fingerprint,
-        )
-        if key not in self.flow_cache:
-            self.flow_cache[key] = self.encloser.enclose_relative(
-                request, self.current_target_flow, self.model, self.clock
-            )
-        result = self.flow_cache[key]
+        target_id = self.current_target_flow.fingerprint
+        with self.stages.own(agent):
+            key = str(agent), fingerprint(request.as_dict()), target_id
+            if key not in self.flow_cache:
+                self.flow_cache[key] = self.encloser.enclose_relative(
+                    request, self.current_target_flow, self.model, self.clock
+                )
+            result = self.flow_cache[key]
         if (
             self._checking_performance
             and result.proven
@@ -725,10 +726,10 @@ class NonlinearDenseExecutor:
                 "Actuation prior or realization changed after independent validation"
             )
         full = dict(decision.applied_inputs)
-        result = {
-            key: self.actuation_prior.support(command)
-            for key, command in decision.float_commands().items()
-        }
+        result = {}
+        for key, command in decision.float_commands().items():
+            with self.stages.own(key):
+                result[key] = self.actuation_prior.support(command)
         if any(
             not full[key].contains(value.applied_input) for key, value in result.items()
         ):
@@ -1332,121 +1333,127 @@ class NonlinearDenseExecutor:
         committed = self.runtime.commit(decision, endpoint_observations, q=q + h)
         centers, phi, omega, bandwidth = {}, {}, {}, {}
         for key in ids:
-            self.stages.enter("CONTROLLER_STATE_UPDATE")
-            box = endpoint_observations[key].state_enclosure
-            if decision.source == "PERFORMANCE":
-                centers[key], phi[key], omega[key], _, _ = nominal[key]
-                bandwidth[key] = stage[key]["alpha"]
-                reserve = np.maximum(stage[key]["input_reserve"], 1e-12)
-                outcome.reserve_ratios[key] = max(
-                    outcome.reserve_ratios[key],
-                    float(np.max(np.abs(feedbacks[key]) / reserve)),
-                )
-                defect = nominal[key][4]
-                outcome.nominal_center_defect[key] = defect.copy()
-                outcome.max_nominal_discretization_residual = max(
-                    outcome.max_nominal_discretization_residual,
-                    float(np.linalg.norm(defect)),
-                )
-            else:
-                centers[key] = np.array(midpoint(box))
-                radius = self._measurement_radius(box, centers[key])
-                omega[key] = radius[:3]
-                phi[key] = np.array(
-                    [
-                        _upper(exact(v) + exact(gain) * exact(p))
-                        for v, gain, p in zip(radius[3:], lam, radius[:3])
-                    ]
-                )
-                bandwidth[key] = np.array(state.bandwidth[key])
-            self.stages.enter("ENDPOINT_DIAGNOSTICS")
-            delivered = np.asarray(
-                self.actuator.apply(key, decision.float_commands()[key], float(q)),
-                dtype=float,
-            )
-            outcome.applied[key].append(delivered)
-            outcome.ancillary[key].append(feedbacks.get(key, np.zeros(3)))
-            error = truth[key] - centers[key]
-            outcome.containment[key] = min(
-                outcome.containment[key],
-                float(
-                    min(
-                        np.min(omega[key] - abs(error[:3])),
-                        np.min(phi[key] - abs(error[3:] + lam * error[:3])),
+            with self.stages.own(key):
+                self.stages.enter("CONTROLLER_STATE_UPDATE")
+                box = endpoint_observations[key].state_enclosure
+                if decision.source == "PERFORMANCE":
+                    centers[key], phi[key], omega[key], _, _ = nominal[key]
+                    bandwidth[key] = stage[key]["alpha"]
+                    reserve = np.maximum(stage[key]["input_reserve"], 1e-12)
+                    outcome.reserve_ratios[key] = max(
+                        outcome.reserve_ratios[key],
+                        float(np.max(np.abs(feedbacks[key]) / reserve)),
                     )
-                ),
-            )
-            if flows and (
-                not flows[key].endpoint.contains(IntervalBox.point(truth[key]))
-                or any(
-                    not flows[key].swept_state.contains(
-                        IntervalBox.point(solutions[key].y[:, i])
+                    defect = nominal[key][4]
+                    outcome.nominal_center_defect[key] = defect.copy()
+                    outcome.max_nominal_discretization_residual = max(
+                        outcome.max_nominal_discretization_residual,
+                        float(np.linalg.norm(defect)),
                     )
-                    for i in range(solutions[key].y.shape[1])
-                )
-            ):
-                outcome.success = False
-                outcome.messages.append(
-                    key + ": numerical truth outside conditional flow enclosure"
-                )
-            if navigation_flows and (
-                not navigation_flows[key].endpoint.contains(
-                    IntervalBox.point(truth[key])
-                )
-                or any(
-                    not navigation_flows[key].swept_state.contains(
-                        IntervalBox.point(solutions[key].y[:, i])
+                else:
+                    centers[key] = np.array(midpoint(box))
+                    radius = self._measurement_radius(box, centers[key])
+                    omega[key] = radius[:3]
+                    phi[key] = np.array(
+                        [
+                            _upper(exact(v) + exact(gain) * exact(p))
+                            for v, gain, p in zip(radius[3:], lam, radius[:3])
+                        ]
                     )
-                    for i in range(solutions[key].y.shape[1])
+                    bandwidth[key] = np.array(state.bandwidth[key])
+                self.stages.enter("ENDPOINT_DIAGNOSTICS")
+                delivered = np.asarray(
+                    self.actuator.apply(key, decision.float_commands()[key], float(q)),
+                    dtype=float,
                 )
-            ):
-                outcome.success = False
-                outcome.messages.append(
-                    key + ": numerical truth outside conditional navigation-subset flow"
+                outcome.applied[key].append(delivered)
+                outcome.ancillary[key].append(feedbacks.get(key, np.zeros(3)))
+                error = truth[key] - centers[key]
+                outcome.containment[key] = min(
+                    outcome.containment[key],
+                    float(
+                        min(
+                            np.min(omega[key] - abs(error[:3])),
+                            np.min(phi[key] - abs(error[3:] + lam * error[:3])),
+                        )
+                    ),
                 )
-            for index, value in enumerate(solutions[key].t):
-                clearance = self._numeric_clearance(
-                    solutions[key].y[:, index], float(value), phase
-                )
-                outcome.clearance[key] = min(outcome.clearance[key], float(clearance))
-            if not blackout:
-                self.stages.enter("MEMBERSHIP")
-                outcome.membership_transitions.append(
-                    (
-                        key,
-                        NonlinearTransitionObservation(
-                            initial_boxes[key],
-                            box,
-                            navigation_supports[key].applied_input,
-                            (q, q),
-                            (h, h),
-                            tf.initial_state,
-                            tf.physical_time_initial,
-                            self.runtime.acceleration_disturbance,
-                            observation_id=fingerprint(
-                                {
-                                    "observation": endpoint_observations[
-                                        key
-                                    ].fingerprint,
-                                    "input_support": navigation_supports[
-                                        key
-                                    ].fingerprint,
-                                    "actuation_prior": self.actuation_prior.fingerprint,
-                                    "agent_id": key,
-                                    "actuation_persistence": "fixed-affine-per-agent-v1",
-                                    "navigation": membership_navigation_id,
-                                    "target_endpoint_q": str(estimate.exact_event_q),
-                                    "target_observed": membership_target_record,
-                                }
+                if flows and (
+                    not flows[key].endpoint.contains(IntervalBox.point(truth[key]))
+                    or any(
+                        not flows[key].swept_state.contains(
+                            IntervalBox.point(solutions[key].y[:, i])
+                        )
+                        for i in range(solutions[key].y.shape[1])
+                    )
+                ):
+                    outcome.success = False
+                    outcome.messages.append(
+                        key + ": numerical truth outside conditional flow enclosure"
+                    )
+                if navigation_flows and (
+                    not navigation_flows[key].endpoint.contains(
+                        IntervalBox.point(truth[key])
+                    )
+                    or any(
+                        not navigation_flows[key].swept_state.contains(
+                            IntervalBox.point(solutions[key].y[:, i])
+                        )
+                        for i in range(solutions[key].y.shape[1])
+                    )
+                ):
+                    outcome.success = False
+                    outcome.messages.append(
+                        key
+                        + ": numerical truth outside conditional navigation-subset flow"
+                    )
+                for index, value in enumerate(solutions[key].t):
+                    clearance = self._numeric_clearance(
+                        solutions[key].y[:, index], float(value), phase
+                    )
+                    outcome.clearance[key] = min(
+                        outcome.clearance[key], float(clearance)
+                    )
+                if not blackout:
+                    self.stages.enter("MEMBERSHIP")
+                    outcome.membership_transitions.append(
+                        (
+                            key,
+                            NonlinearTransitionObservation(
+                                initial_boxes[key],
+                                box,
+                                navigation_supports[key].applied_input,
+                                (q, q),
+                                (h, h),
+                                tf.initial_state,
+                                tf.physical_time_initial,
+                                self.runtime.acceleration_disturbance,
+                                observation_id=fingerprint(
+                                    {
+                                        "observation": endpoint_observations[
+                                            key
+                                        ].fingerprint,
+                                        "input_support": navigation_supports[
+                                            key
+                                        ].fingerprint,
+                                        "actuation_prior": self.actuation_prior.fingerprint,
+                                        "agent_id": key,
+                                        "actuation_persistence": "fixed-affine-per-agent-v1",
+                                        "navigation": membership_navigation_id,
+                                        "target_endpoint_q": str(
+                                            estimate.exact_event_q
+                                        ),
+                                        "target_observed": membership_target_record,
+                                    }
+                                ),
+                                target_observed=membership_target,
+                                agent_id=key,
+                                commanded_input=navigation_supports[key].command,
+                                actuation_prior=self.actuation_prior,
+                                actuation_persistence="fixed-affine-per-agent-v1",
                             ),
-                            target_observed=membership_target,
-                            agent_id=key,
-                            commanded_input=navigation_supports[key].command,
-                            actuation_prior=self.actuation_prior,
-                            actuation_persistence="fixed-affine-per-agent-v1",
-                        ),
+                        )
                     )
-                )
         self.stages.enter("ENDPOINT_DIAGNOSTICS")
         if not outcome.success:
             raise ValueError(

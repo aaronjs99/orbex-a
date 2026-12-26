@@ -333,17 +333,22 @@ class FleetFallbackPlan(WriteOnce):
         q = _exact(q)
         if not self._start <= q <= self.segments[-1].end:
             raise ValueError("Fuel query is outside the finite fallback route")
-        needed = dict.fromkeys(self.ids, Fraction(0))
-        for segment in self.segments:
-            if segment.end <= q:
-                continue
-            for key in needed:
-                needed[key] += (
-                    segment.fuel[key]
-                    if q <= segment.start
-                    else (segment.end - q) * segment.fuel_rates[key]
-                )
-        return needed
+        for segment, later in zip(self.segments, self._fuel_after):
+            if segment.end > q:
+                width = segment.end - max(q, segment.start)
+                return {
+                    key: later[key] + width * segment.fuel_rates[key]
+                    for key in self.ids
+                }
+        return dict.fromkeys(self.ids, Fraction(0))
+
+    @cached_property
+    def _fuel_after(self):
+        """Return per segment the fuel bound of each member after its end (kg)."""
+        sums = [dict.fromkeys(self.ids, Fraction(0))]
+        for segment in reversed(self.segments[1:]):
+            sums.append({key: sums[-1][key] + segment.fuel[key] for key in self.ids})
+        return tuple(reversed(sums))
 
     def suffix(self, start):
         """Restrict a proved route's clock domain without rebuilding bounds.

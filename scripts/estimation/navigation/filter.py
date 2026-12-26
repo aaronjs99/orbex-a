@@ -13,6 +13,7 @@ from orbexa.common.intervals import (
     _Arithmetic,
     _sqrt_upper,
 )
+from orbexa.common.metering import unmetered
 from orbexa.common.serialization import text_digest
 from orbexa.estimation.navigation.boxes import _product, intersect
 from orbexa.estimation.navigation.moments import AccelerationMoments
@@ -26,7 +27,10 @@ from orbexa.proofs.nonlinear import FRAME, MODEL
 
 
 class BoundedNavigationFilter:
-    """Set prediction/intersection with no truth center or covariance shortcut."""
+    """Set prediction/intersection with no truth center or covariance shortcut.
+
+    ``meter`` measures the work that each spacecraft needs for itself.
+    """
 
     def __init__(
         self,
@@ -124,6 +128,7 @@ class BoundedNavigationFilter:
         self.packet_history_id = text_digest("")
         self.allowed_sensor_ids = set(sensor_fingerprints)
         self.attitude_flow = None
+        self.meter = unmetered
         self.status, self.reason = "VALID", "Initial declared navigation prior"
 
     def _coasted_rate(self, end):
@@ -212,7 +217,8 @@ class BoundedNavigationFilter:
             }
         )
         for key, flow in flows_by_agent.items():
-            self.acceleration_moments[key].append(self.q, flow.segments)
+            with self.meter.own(key):
+                self.acceleration_moments[key].append(self.q, flow.segments)
         self.boxes = {key: flow.endpoint for key, flow in flows_by_agent.items()}
         new_time = target_flow.physical_time_endpoint
         self.rotation, self.rotation_error = propagate_pose_estimate(
@@ -453,136 +459,131 @@ class BoundedNavigationFilter:
                 "Measurement consumer must use the retained physical-time enclosure"
             )
         for packet in packets:
-            if packet.packet_id in self._accepted_packet_ids:
-                continue
-            if (
-                packet.frame_id not in (FRAME, "inertial-cartesian-si-v1")
-                or packet.acquired_q[1] > self.q
-                or packet.delivery_time_s.upper[0] > self.time.lower[0]
-                or packet.quality_status != "VALID"
-            ):
-                continue
-            if not self.allowed_sensor_ids:
-                self.allowed_sensor_ids.add(packet.sensor_model_fingerprint)
-            elif packet.sensor_model_fingerprint not in self.allowed_sensor_ids:
+            # Every spacecraft needs the target pose, whichever camera measured it.
+            shared = packet.measurement_kind == "target_pose"
+            with self.meter.own(None if shared else packet.agent_id):
+                self._consume_packet(packet)
+            if self.status == "INCONSISTENT":
+                break
+        return self.estimate()
+
+    def _consume_packet(self, packet):
+        """Narrow the retained state with one packet; see ``consume``."""
+        if packet.packet_id in self._accepted_packet_ids:
+            return
+        if (
+            packet.frame_id not in (FRAME, "inertial-cartesian-si-v1")
+            or packet.acquired_q[1] > self.q
+            or packet.delivery_time_s.upper[0] > self.time.lower[0]
+            or packet.quality_status != "VALID"
+        ):
+            return
+        if not self.allowed_sensor_ids:
+            self.allowed_sensor_ids.add(packet.sensor_model_fingerprint)
+        elif packet.sensor_model_fingerprint not in self.allowed_sensor_ids:
+            self.status, self.reason = (
+                "INCONSISTENT",
+                "Sensor model identity changed without a declared transition",
+            )
+            return
+        if (
+            packet.measurement_kind == "range_bearing"
+            and packet.frame_id == FRAME
+            and packet.agent_id in self.boxes
+        ):
+            position = self._position_box(packet)
+            velocity = (
+                self._velocity_constraint(
+                    packet.agent_id, packet.acquired_q[0], position
+                )
+                if packet.acquired_q[0] == packet.acquired_q[1]
+                else None
+            )
+            if packet.acquired_q == (self.q, self.q):
+                narrowed = self._observation_state(
+                    self.boxes[packet.agent_id], position, velocity
+                )
+                reason = "Current processed range/bearing support intersection"
+            else:
+                narrowed, reason = self._delayed(packet, position, velocity)
+            if narrowed is False or narrowed is None and "contradict" in reason:
+                self.status, self.reason = "INCONSISTENT", reason
+                return
+            if narrowed is None:
+                # Distinguish an empty replay intersection from unavailable replay.
+                if reason.startswith(("Delayed observation replayed", "Current")):
+                    self.status, self.reason = (
+                        "INCONSISTENT",
+                        "Observation contradicts validated state enclosure",
+                    )
+                return
+            self.boxes[packet.agent_id] = narrowed
+            self.position_observations[packet.agent_id].append(
+                (packet.acquired_q[0], position)
+            )
+            if velocity is not None:
+                reason += "; velocity constrained by certified acceleration integral"
+        elif packet.measurement_kind == "chaser_gnss" and packet.agent_id in self.boxes:
+            inferred = self._gnss(packet)
+            if inferred is None:
+                return
+            narrowed = None if inferred is False else intersect(self.target, inferred)
+            if narrowed is None:
                 self.status, self.reason = (
                     "INCONSISTENT",
-                    "Sensor model identity changed without a declared transition",
+                    "GNSS/relative geometry contradicts target ephemeris prior",
                 )
-                return self.estimate()
-            if (
-                packet.measurement_kind == "range_bearing"
-                and packet.frame_id == FRAME
-                and packet.agent_id in self.boxes
-            ):
-                position = self._position_box(packet)
-                velocity = (
-                    self._velocity_constraint(
-                        packet.agent_id, packet.acquired_q[0], position
-                    )
-                    if packet.acquired_q[0] == packet.acquired_q[1]
-                    else None
+                return
+            self.target = narrowed
+            reason = "Target ephemeris inferred from chaser GNSS plus relative geometry"
+        elif packet.measurement_kind == "target_pose":
+            if len(packet.value) != 12:
+                raise ValueError(
+                    "Processed target pose packet requires matrix and angular rate"
                 )
-                if packet.acquired_q == (self.q, self.q):
-                    narrowed = self._observation_state(
-                        self.boxes[packet.agent_id], position, velocity
-                    )
-                    reason = "Current processed range/bearing support intersection"
-                else:
-                    narrowed, reason = self._delayed(packet, position, velocity)
-                if narrowed is False or narrowed is None and "contradict" in reason:
-                    self.status, self.reason = "INCONSISTENT", reason
-                    return self.estimate()
-                if narrowed is None:
-                    # Distinguish an empty replay intersection from unavailable replay.
-                    if reason.startswith(("Delayed observation replayed", "Current")):
-                        self.status, self.reason = (
-                            "INCONSISTENT",
-                            "Observation contradicts validated state enclosure",
-                        )
-                        return self.estimate()
-                    continue
-                self.boxes[packet.agent_id] = narrowed
-                self.position_observations[packet.agent_id].append(
-                    (packet.acquired_q[0], position)
-                )
-                if velocity is not None:
-                    reason += (
-                        "; velocity constrained by certified acceleration integral"
-                    )
-            elif (
-                packet.measurement_kind == "chaser_gnss"
-                and packet.agent_id in self.boxes
-            ):
-                inferred = self._gnss(packet)
-                if inferred is None:
-                    continue
-                narrowed = (
-                    None if inferred is False else intersect(self.target, inferred)
-                )
-                if narrowed is None:
-                    self.status, self.reason = (
-                        "INCONSISTENT",
-                        "GNSS/relative geometry contradicts target ephemeris prior",
-                    )
-                    return self.estimate()
-                self.target = narrowed
-                reason = (
-                    "Target ephemeris inferred from chaser GNSS plus relative geometry"
-                )
-            elif packet.measurement_kind == "target_pose":
-                if len(packet.value) != 12:
-                    raise ValueError(
-                        "Processed target pose packet requires matrix and angular rate"
-                    )
-                age = max(
-                    exact(0), self.time.upper[0] - packet.acquisition_time_s.lower[0]
-                )
-                support = packet.deterministic_error_box
-                acquisition_rate = IntervalBox(
-                    tuple(v - hi for v, hi in zip(packet.value[9:], support.upper[9:])),
-                    tuple(v - lo for v, lo in zip(packet.value[9:], support.lower[9:])),
-                )
-                self.rotation, self.rotation_error = propagate_pose_estimate(
-                    tuple(tuple(packet.value[3 * i : 3 * i + 3]) for i in range(3)),
-                    packet.orientation_operator_error,
-                    acquisition_rate,
-                    packet.acquired_q,
-                    self.q,
-                    packet.acquisition_time_s,
-                    self.time,
-                    self.clock,
-                    self.acceleration_bound,
-                )
-                rate = IntervalBox(
-                    tuple(
-                        v - hi - self.acceleration_bound * age
-                        for v, hi in zip(packet.value[9:], support.upper[9:])
-                    ),
-                    tuple(
-                        v - lo + self.acceleration_bound * age
-                        for v, lo in zip(packet.value[9:], support.lower[9:])
-                    ),
-                )
-                narrowed = intersect(self.omega, rate)
-                if narrowed is None:
-                    self.status, self.reason = (
-                        "INCONSISTENT",
-                        "Target rate observation contradicts retained rate bounds",
-                    )
-                    return self.estimate()
-                self.omega = narrowed
-                reason = "Processed pose/rate support with acquisition-age padding"
-            else:
-                continue
-            self.packet_ids.append(packet.packet_id)
-            self._accepted_packet_ids.add(packet.packet_id)
-            self.packet_history_id = text_digest(
-                self.packet_history_id + packet.packet_id
+            age = max(exact(0), self.time.upper[0] - packet.acquisition_time_s.lower[0])
+            support = packet.deterministic_error_box
+            acquisition_rate = IntervalBox(
+                tuple(v - hi for v, hi in zip(packet.value[9:], support.upper[9:])),
+                tuple(v - lo for v, lo in zip(packet.value[9:], support.lower[9:])),
             )
-            self.sensor_ids.add(packet.sensor_model_fingerprint)
-            self.reason = reason
-        return self.estimate()
+            self.rotation, self.rotation_error = propagate_pose_estimate(
+                tuple(tuple(packet.value[3 * i : 3 * i + 3]) for i in range(3)),
+                packet.orientation_operator_error,
+                acquisition_rate,
+                packet.acquired_q,
+                self.q,
+                packet.acquisition_time_s,
+                self.time,
+                self.clock,
+                self.acceleration_bound,
+            )
+            rate = IntervalBox(
+                tuple(
+                    v - hi - self.acceleration_bound * age
+                    for v, hi in zip(packet.value[9:], support.upper[9:])
+                ),
+                tuple(
+                    v - lo + self.acceleration_bound * age
+                    for v, lo in zip(packet.value[9:], support.lower[9:])
+                ),
+            )
+            narrowed = intersect(self.omega, rate)
+            if narrowed is None:
+                self.status, self.reason = (
+                    "INCONSISTENT",
+                    "Target rate observation contradicts retained rate bounds",
+                )
+                return
+            self.omega = narrowed
+            reason = "Processed pose/rate support with acquisition-age padding"
+        else:
+            return
+        self.packet_ids.append(packet.packet_id)
+        self._accepted_packet_ids.add(packet.packet_id)
+        self.packet_history_id = text_digest(self.packet_history_id + packet.packet_id)
+        self.sensor_ids.add(packet.sensor_model_fingerprint)
+        self.reason = reason
 
     def estimate(self):
         """Return a NavigationEstimate snapshot of the current retained state.
@@ -623,8 +624,9 @@ class BoundedNavigationFilter:
             raise ValueError("Fallback conditioning fleet changed")
         updated = {}
         for key, controller in plan.segment_at(self.q).controllers:
-            candidate = controller.observation_box(observations[key], self.q)
-            updated[key] = intersect(self.boxes[key], candidate)
+            with self.meter.own(key):
+                candidate = controller.observation_box(observations[key], self.q)
+                updated[key] = intersect(self.boxes[key], candidate)
             if updated[key] is None:
                 raise ValueError("Admitted invariant contradicts navigation")
         self.boxes = updated

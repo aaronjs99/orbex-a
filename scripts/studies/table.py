@@ -80,11 +80,6 @@ class RunTable:
             for update in updates
             if "feedback_wall_s" in update
         ]
-        margins = [
-            update["least_command_margin_s"]
-            for update in updates
-            if update.get("least_command_margin_s") is not None
-        ]
         safety = metrics["safety"] or {}
         radii = [
             tube["max_position_radius_norm_m"] for tube in metrics["tubes"].values()
@@ -158,8 +153,26 @@ class RunTable:
                 ".1f",
                 " s",
             ),
+        } | {
+            label + computer: value
+            for prefix, computer in (
+                ("", ""),
+                ("own_computer_", ", with a computer on each spacecraft"),
+            )
+            for label, value in RunTable._commands(updates, prefix).items()
+        }
+
+    @staticmethod
+    def _commands(updates, prefix):
+        """Return the late commands and the least margin of one schedule by label."""
+        margins = [
+            update[prefix + "least_command_margin_s"]
+            for update in updates
+            if update.get(prefix + "least_command_margin_s") is not None
+        ]
+        return {
             "Commands that were ready too late": (
-                sum(update.get("late_commands") or 0 for update in updates)
+                sum(update.get(prefix + "late_commands") or 0 for update in updates)
                 if margins
                 else None,
                 "d",
