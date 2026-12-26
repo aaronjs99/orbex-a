@@ -252,6 +252,7 @@ Baseline at `0fd25e6`: 278 of 340 Python files need `ruff format`. `ruff check` 
   - The upper stage completed its mission on 2026-12-25, in one run of 708 updates and 40,820 s of flight. `docs/claims.md` gives the record.
   - With patches 1.8 m apart, the upper stage arrived after 728 updates and detumbled. Its last burn arc then ended at a perigee of 88 km, above the aim, and the assembly entered under attitude control, which cannot prove the crossing. The last arc now lasts until the burn is complete, and the final coast starts above the interface ([guide](../../mission-lifecycle.md)).
 - [ ] Run the robustness sweep: spin, drag truth, noise, dropout, visibility and actuator error.
+  - Three of nine cases completed on 2026-12-26 with commit `0ef8689`. The sweep began again with commit `910df1e`, which restarts each tube after an update. Its reference case has completed. `docs/claims.md` gives the record.
 - [ ] Audit: matching source and input hashes, the complete grid, and the archived journals.
 
 ## W9 Paper results package

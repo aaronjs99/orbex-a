@@ -509,13 +509,13 @@ fly with one controller. One of these nine has completed so far. No case has fai
 | Largest radius of a position tube | 90 mm | 91 mm | 89 mm | 16 mm |
 | Largest radius of a sliding tube | 21.8 m/rad | 22.3 m/rad | 21.9 m/rad | 9.8 m/rad |
 | Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.32 to 0.38 kg | 0.39 to 0.51 kg | 0.34 to 0.43 kg |
-| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.51 kg | 4.33 kg | not computed yet |
+| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.51 kg | 4.33 kg | 4.46 kg |
 | Largest pad load while the spin stops, of its capacity | 0.78 | 0.81 | 0.81 | 0.78 |
 | Fuel used in disposal | 615.0 kg of 795.6 kg | 612.6 kg of 796.1 kg | 612.8 kg of 794.8 kg | 615.0 kg of 795.6 kg |
 | Flight time from release to the end | 17,867 s | 17,809 s | 23,432 s | 17,867 s |
 
 The restart changed the tubes and almost nothing else: the two reference missions have the
-same arrival update, and their fuel, clearance and spacing agree to three digits. The
+same arrival update, and their fuel, clearance and spacing differ by less than 0.1%. The
 faster spin cost eight more updates and nine more fallback updates. The other cases (drag,
 sensor noise, lost measurements, the view of the camera and thruster error) are not recorded
 yet.
