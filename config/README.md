@@ -68,7 +68,7 @@ The first declares three cases that no development run used, for the comparison 
 four arms. The second declares one reference case and eight cases that each change one
 thing: spin, drag, sensor noise, lost measurements, the camera's view or thruster error.
 Both files state how their cases were chosen. The [claims](../docs/claims.md) record the
-three held-out cases; the results of the second file are not recorded yet.
+three held-out cases and the first missions of the second file.
 `adaptation-study.json` declares a new held-out case, once with the usual sensor errors
 and once with four times these errors. Its adaptive arms also
 [learn the navigation error](../docs/control-foundations.md#what-adaptation-can-improve),

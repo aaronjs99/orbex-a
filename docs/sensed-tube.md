@@ -168,8 +168,10 @@ chasers at the end of the last update.
 | Reserve in the reach of the mechanism, mm | 6.7 | 22.0 | 19.7 |
 
 The last column was flown with frozen parameters and a fixed bandwidth. Without the
-restart the same trial missed its arrival deadline. No complete mission has flown with the
-restart yet.
+restart the same trial missed its arrival deadline. The first
+[complete mission with the restart](claims.md#robustness-study-first-missions) repeated an
+earlier one. The largest radius of a position tube fell from 90 to 16 mm, and the path, the
+fuel and the arrival stayed the same.
 
 These expressions prove a conditional result: the tube contains the error if the
 declared bounds hold. Actual navigation coverage, nonlinear residual bounds, swept

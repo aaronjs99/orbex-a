@@ -478,6 +478,48 @@ The arms of one case differ far less than the table can show:
   plan. The largest sliding tube radius is 22.2 m/rad in every arm of `heldout-a`, 22.1 m/rad
   in `heldout-b` and 22.4 m/rad in `heldout-c`.
 
+## Robustness study, first missions
+
+Study `nonlinear-envisat-robustness-2026-12-25-v2`, inputs `config/envisat.yaml`,
+`config/spacecraft/envisat.json` and `config/robustness-study.json`. The study declares a
+reference case and eight cases with one change each, all with the adaptive arm and a dynamic
+bandwidth. Three cases completed on 2026-12-26 with commit `0ef8689`. Then the controller
+changed: each tube now [restarts from the navigation box](sensed-tube.md) after an update.
+The study began again from the reference case with commit `910df1e`, so that all nine cases
+fly with one controller. One of these nine has completed so far. No case has failed.
+
+| Case, commit | File | SHA-256 |
+|---|---|---|
+| `reference`, `0ef8689` | `study-metrics.json` | `35d0e170fe94f8e33899944df0b0acf200863d418bb515c2d30390c741a8cc0e` |
+| | `approach/mission_data.json` | `ef1377cd3ff580de5e589539b5b951b43cd1857e98c41404134d81650ded62cb` |
+| `slow-spin`, `0ef8689` | `study-metrics.json` | `e4e7d4acf20008c6650be6dd54225b32971c471a630bc6c0b26b3a88a5ec424d` |
+| | `approach/mission_data.json` | `5d8bf925926bd6a3c5cf26ebe68b9000bfe010343738a8eb3202fa0ca290b9d1` |
+| `fast-spin`, `0ef8689` | `study-metrics.json` | `a48c58e03f75174f5b1b2f01ec404a633acccb1e9bd6d79ba42cbd134084479c` |
+| | `approach/mission_data.json` | `5f180bbf32f83cd0210f6f9b94083807a771128d24efd630a4af1962a40b175f` |
+| `reference`, `910df1e` | `study-metrics.json` | `961b0de7cd8a6a967f41dafa52d0ec8e875fc7d2aac8c76251c08ec43367f1f3` |
+| | `approach/mission_data.json` | `28b1d16117500a469ea48aa41bdc7b733c7c7118e49f5a31d42d19305ccfb893` |
+
+| Quantity | `reference`, `0ef8689` | `slow-spin`, `0ef8689` | `fast-spin`, `0ef8689` | `reference`, `910df1e` |
+|---|---|---|---|---|
+| Spin of the target | 2.4°/s | 1.987°/s | 2.813°/s | 2.4°/s |
+| Updates until arrival | 869 | 869 | 877 | 869 |
+| Updates that flew the stored plan | 1 | 1 | 10 | 1 |
+| Smallest sampled clearance to the target | 0.185 m | 0.199 m | 0.191 m | 0.186 m |
+| Smallest sampled spacing | 1.488 m | 1.494 m | 1.477 m | 1.488 m |
+| Largest radius of a position tube | 90 mm | 91 mm | 89 mm | 16 mm |
+| Largest radius of a sliding tube | 21.8 m/rad | 22.3 m/rad | 21.9 m/rad | 9.8 m/rad |
+| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.32 to 0.38 kg | 0.39 to 0.51 kg | 0.34 to 0.43 kg |
+| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.51 kg | 4.33 kg | not computed yet |
+| Largest pad load while the spin stops, of its capacity | 0.78 | 0.81 | 0.81 | 0.78 |
+| Fuel used in disposal | 615.0 kg of 795.6 kg | 612.6 kg of 796.1 kg | 612.8 kg of 794.8 kg | 615.0 kg of 795.6 kg |
+| Flight time from release to the end | 17,867 s | 17,809 s | 23,432 s | 17,867 s |
+
+The restart changed the tubes and almost nothing else: the two reference missions have the
+same arrival update, and their fuel, clearance and spacing agree to three digits. The
+faster spin cost eight more updates and nine more fallback updates. The other cases (drag,
+sensor noise, lost measurements, the view of the camera and thruster error) are not recorded
+yet.
+
 ## Bounded results
 
 These are limits, and the paper should state them as findings.
@@ -515,4 +557,4 @@ These are limits, and the paper should state them as findings.
 
 The development comparison v6 and the results in the [history](history.md) are not supported by
 a record that this page can name. The paper should not use them as evidence for the current
-mission. Robustness (L12) has no record yet.
+mission. Robustness (L12) has a [partial record](#robustness-study-first-missions).
