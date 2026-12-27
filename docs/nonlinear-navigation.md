@@ -203,11 +203,12 @@ $$
 where slab $k$ bounds $n_k \cdot p$ and the state box bounds the last term. The bound holds for
 every choice of the weights. Floating-point numbers therefore only choose them: three slabs
 at a time give $w = N^{-1} e$, and the three with the smallest width are kept. The bounds
-themselves are exact rational numbers.
+themselves are exact rational numbers, rounded outward to floating-point numbers at the end.
 
 The filter does this (`locate`) once for every chaser and event after it has read the new
-packets, so the order in which they arrive does not matter. All results are intersections of valid boxes.
-With `peer_links_in_view` 0, the default, nothing changes.
+packets, so the order in which they arrive does not matter. All results are intersections
+of valid boxes. [Trials](arrival-policy.md#directions-instead-of-distances) show what this is
+worth at the arrival. With `peer_links_in_view` 0, the default, nothing changes.
 
 ### Checks at recorded times
 
