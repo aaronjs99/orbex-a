@@ -47,14 +47,22 @@ class Sighting(NamedTuple):
     distance: tuple
     direction: IntervalBox
 
+    # Relative bound of the rounding errors of a difference, its length and direction.
+    ROUNDING = 2.0**-49
+
     @classmethod
     def expected(cls, vector, distance_error_m, direction_error):
         """Return the bounds that measurements of a vector (m) leave around it.
+
+        They contain the vector also when both errors are zero, because the rounding of
+        its length and direction is added.
 
         Inputs: ``direction_error`` is the error of each component of the unit vector.
         """
         length = float(np.linalg.norm(vector))
         unit = np.asarray(vector) / length
+        distance_error_m += cls.ROUNDING * length
+        direction_error += cls.ROUNDING
         return cls(
             (
                 exact(max(length - distance_error_m, 0.0)),
