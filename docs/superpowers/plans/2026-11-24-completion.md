@@ -256,6 +256,7 @@ Baseline at `0fd25e6`: 278 of 340 Python files need `ruff format`. `ruff check` 
   - Three of nine cases completed on 2026-12-26 with commit `0ef8689`. The sweep began again with commit `910df1e`, which restarts each tube after an update. The cases `reference`, `sensor-noise`, `dropout` and `actuator-error` have completed, and the case `visibility` failed: four chasers lost sight of the target near their patches. `docs/claims.md` gives the record.
   - With `peer_links`, a chaser that loses the target now measures the peers that still see it. In trials from the saved state of the failed case the fleet then arrived. `config/visibility-study.json` declares the complete mission.
 - [ ] Audit: matching source and input hashes, the complete grid, and the archived journals.
+  - Done on 2026-12-27 for every mission recorded so far ([result](../../claims.md#audit-of-the-records)). The remaining robustness cases and the central arms are left.
 
 ## W9 Paper results package
 

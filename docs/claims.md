@@ -75,8 +75,8 @@ shows that a second run of the same case repeats the first one exactly on this c
 ### The earlier version
 
 Study `nonlinear-envisat-2026-12-24-v14` flew the same case on 2026-12-24 with thrust that
-had the commanded direction exactly, and solved with GEKKO. Its inputs are the three files
-as commit `532d3c5` has them. The bus rates in the table come from its attitude replay.
+had the commanded direction exactly, and solved with GEKKO. The source is commit `5457d82`.
+Its inputs are the three files as commit `532d3c5` has them. The bus rates in the table come from its attitude replay.
 The limits on [drag identification](drag-identifiability.md) and the trials with rare plans
 were computed from this study.
 
@@ -672,6 +672,27 @@ These are limits, and the paper should state them as findings.
   `490e65b5c96ac589d19e449f0c8ee48af24d86227b69e5724a29e24d6afcad0e`. Plans that are made
   ahead of the motion remove this limit
   ([record](#envisat-with-a-computer-on-each-spacecraft)).
+
+## Audit of the records
+
+On 2026-12-27 the records of this page were checked against the repository and against each
+other. The cases of the robustness study that were still flying are not included.
+
+- **Source.** The package files of each audited mission were compared with the history. They
+  equal those of the commit that this page names.
+- **Inputs.** The configuration, spacecraft and study files of each mission are versions that
+  the history holds. The study of the
+  [mission with a declared camera](#the-same-mission-with-a-declared-camera) is the only
+  exception. That section states its one additional option.
+- **Grid.** The twelve arms of the held-out comparison are all present, each with status
+  `COMPLETED`, 869 updates and 27,808 holds.
+- **Archives.** In every completed mission the number of holds admitted before the motion
+  equals the number of holds completed.
+- **Hashes.** This page cites 127 hashes. A file or its archived copy was found for 119 of
+  them. Two more belong to proof archives that were deleted, and the manifests that remain
+  still name them. The other six belong to the
+  [lower and upper case](#approaches-of-the-other-cases) of study v14, whose files no longer
+  exist.
 
 ## Results without a record hash
 
