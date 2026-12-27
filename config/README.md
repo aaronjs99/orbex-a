@@ -83,6 +83,9 @@ and beyond the arrival with
 [further arrival attempts](../docs/arrival-policy.md#further-attempts). Every 20 updates
 these missions also
 [rehearse a loss of all sensors](../docs/fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements).
+`observer-outage-study.json` flies the small satellite through longer outages, of 150 s
+after the release and of 86 s before the arrival, with
+[plans computed ahead](../docs/fleet-fallback.md#plans-made-ahead-of-the-motion).
 `bandwidth-study.json` repeats the first held-out case with a wider bandwidth range and
 states the result that was predicted before the run. `ahead-study.json` flies the central
 case with [plans computed ahead of the motion](../docs/fleet-fallback.md#planning-ahead-of-the-motion)
@@ -97,6 +100,7 @@ same with the small satellite and the upper stage, which take less computing.
 | `observer.yaml` | The orbit and controller settings for a small synthetic satellite with two chasers. | `models/configuration` loads it | `run.py` with `--config` |
 | `observer-study.json` | The study profile for that satellite. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `observer-ahead-study.json` | The central case of that satellite with plans that start 12 updates after their observations. | `studies/request.py` validates it for a run | `run.py` with `--study` |
+| `observer-outage-study.json` | Two cases of that satellite with such plans and a loss of every sensor for 150 s after the release or 86 s before the arrival. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `stage.yaml` | The orbit and controller settings for a synthetic upper stage with three chasers. | `models/configuration` loads it | `run.py` with `--config` |
 | `stage-ahead-study.json` | The central case of that upper stage with plans that start 12 updates after their observations. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `stage-study.json` | The study profile for that upper stage. | `studies/request.py` validates it for a run | `run.py` with `--study` |
