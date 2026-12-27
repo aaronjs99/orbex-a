@@ -549,3 +549,18 @@ class FarRoutes(RouteFamily):
         return self.route(
             f"independent braking at {acceleration:g} m/rad^2", departure, pieces
         )
+
+
+class LeavingRoutes(FarRoutes):
+    """Braking routes away from a near target for a fleet without measurements.
+
+    Without measurements the position error grows with the thrust. A chaser that turns
+    with the target needs more thrust the farther away it is, and one that brakes and
+    drifts apart from the others needs little. The search leaves out the routes on which
+    the target could sweep past a chaser.
+    """
+
+    def __init__(self, setting, initial, estimate, path=None):
+        """Store the initial set and predict the turning from the current estimate."""
+        super().__init__(setting, initial, path)
+        self.turning = TargetTurning(setting, estimate)

@@ -5,14 +5,16 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 from orbexa.control.fallback.fuel import FleetFuelBudget
 from orbexa.control.fallback.runtime import FleetAdmissionRuntime
 from orbexa.mission.safety.endpoint import FleetInitialSet, ProspectiveFleetEndpoint
 from orbexa.mission.safety.forecast import FallbackForecaster
 from orbexa.mission.safety.reuse import RuntimeReuse
-from orbexa.mission.safety.routes import FarRoutes, NearRoutes
-from orbexa.mission.safety.search import RefugeSearch
+from orbexa.mission.safety.routes import FarRoutes, LeavingRoutes, NearRoutes
+from orbexa.mission.safety.search import RefugeSearch, RefugeSearchRefusal
 from orbexa.mission.safety.witness import PreparedRefuge
 from orbexa.models.dynamics.reference_frame import exact
 
@@ -85,7 +87,7 @@ class NonlinearSafetyPlanner:
         Inputs: ``projection`` is a ProspectiveFleetEndpoint of the estimate
         ``sensing_prior``. ``certificate_sink`` receives the complete witness.
         ``planned_path`` is the PlannedFleetPath that the routes follow first, if any,
-        and ``accept`` the additional condition of the RefugeSearch.
+        and ``accept`` the additional condition for chasers without measurements.
         Outputs: (FleetFallbackPlan, record). Raises TypeError for another projection
         type, ValueError when the projection does not start from this estimate and
         setting, and RefugeSearchRefusal when no route is proved.
@@ -94,13 +96,7 @@ class NonlinearSafetyPlanner:
         self._require_projection(projection, sensing_prior)
         initial = FleetInitialSet.projected(projection)
         budget = projection.fuel_budget
-        result = self.search(
-            initial,
-            sensing_prior,
-            self._routes(initial, sensing_prior, planned_path),
-            budget,
-            accept,
-        )
+        result = self._search(initial, sensing_prior, planned_path, budget, accept)
         prepared = PreparedRefuge(
             self.setting, initial, sensing_prior, result, budget, projection
         )
@@ -115,6 +111,7 @@ class NonlinearSafetyPlanner:
         planned_path=None,
         certificate_sink=None,
         accept=None,
+        beyond=None,
     ):
         """Prove a plan that starts where a runtime is or where its plan will lead.
 
@@ -126,7 +123,8 @@ class NonlinearSafetyPlanner:
         ``FleetInitialSet.observed`` for a plan that starts now, and ``estimate`` the
         current navigation estimate. ``planned_path`` is the PlannedFleetPath that the
         routes follow first, if any. ``certificate_sink`` receives the complete witness
-        when given. ``accept`` is the additional condition of the RefugeSearch.
+        when given. ``accept`` is the additional condition for chasers without
+        measurements and ``beyond`` the anomaly (rad) that a refused plan must reach.
         Outputs: (FleetFallbackPlan, record). Raises ValueError for an unusable estimate
         or spent fuel and RefugeSearchRefusal when no route is proved.
         """
@@ -142,19 +140,32 @@ class NonlinearSafetyPlanner:
             },
             self.setting.propulsion.fingerprint,
         )
-        result = self.search(
-            initial,
-            estimate,
-            self._routes(initial, estimate, planned_path),
-            budget,
-            accept,
-        )
+        result = self._search(initial, estimate, planned_path, budget, accept, beyond)
         prepared = PreparedRefuge(self.setting, initial, estimate, result, budget)
         return result.plan, prepared.publish(certificate_sink)
 
     def path_limits(self, initial, estimate):
         """Return the PathLimits of a path that starts at an initial set, or None."""
         return self._routes(initial, estimate).path_limits()
+
+    def _search(self, initial, estimate, path, budget, accept, beyond=None):
+        """Return the RefugeSearchResult for a fleet with or without measurements.
+
+        ``accept`` is given when a chaser has none. A fleet near the target then tries
+        to leave it before it tries to turn with it. The arguments are those of the
+        RefugeSearch. Raises RefugeSearchRefusal when no route is proved.
+        """
+        families, attempts = [self._routes(initial, estimate, path)], []
+        if accept is not None and isinstance(families[0], NearRoutes):
+            families.insert(0, LeavingRoutes(self.setting, initial, estimate, path))
+        for routes in families:
+            try:
+                result = self.search(initial, estimate, routes, budget, accept, beyond)
+            except RefugeSearchRefusal as refusal:
+                attempts += refusal.attempts
+            else:
+                return replace(result, attempts=(*attempts, *result.attempts))
+        raise RefugeSearchRefusal(initial, attempts)
 
     def _routes(self, initial, estimate, path=None):
         """Return the near family when the whole fleet is close, else the far one."""

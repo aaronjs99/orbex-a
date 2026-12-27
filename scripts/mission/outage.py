@@ -15,9 +15,10 @@ class OutageRetreat:
     A plan that was accepted with measurements may end early without them. When a chaser
     has had no measured position for one update, the active plan is rehearsed. If it is
     not proved to its end, or has less than two updates left, the fleet changes to a
-    retreat that starts now and lasts. The errors are still small then, so such a retreat
-    usually exists. The check is repeated after every update in which the optimizer flew.
-    Without a lasting retreat the fleet keeps its plan, and the next update tries again.
+    retreat that starts now and is proved for longer. The errors are still small then, so
+    one that is proved to its end usually exists. The check is repeated after every
+    update in which the optimizer flew. Without a longer proof the fleet keeps its plan,
+    and the next update tries again.
     """
 
     def __init__(self, safety, rehearsal, update):
@@ -37,21 +38,28 @@ class OutageRetreat:
         ):
             self.rehearsal.forget()
 
-    def __call__(self, runtime, estimate, *, certificate_sink=None):
+    def __call__(self, runtime, estimate, *, certificate_sink=None, last=False):
         """Check the active plan of a runtime and exchange it if necessary.
 
         Inputs: ``estimate`` is the navigation estimate at the runtime clock.
-        ``certificate_sink`` receives the witness of a new plan.
+        ``certificate_sink`` receives the witness of a new plan. With ``last`` the plan
+        is exchanged only if its remembered proof ends within one update. That is the
+        last resort when the plans are made ahead of the motion and none was in time.
         Outputs: the record of the change or of its refusal, or None when the fleet is
-        measured or the active plan lasts.
+        measured or the active plan lasts long enough.
         """
         q = exact(estimate.exact_event_q)
         silent = self.rehearsal.silent(q)
         if not silent:
             return None
         plan, boxes = runtime.active_fallback, estimate.relative_state_box_by_agent
-        end = self.rehearsal.proved_end(plan, q, boxes, silent)
-        if end == plan.certificate.end and end >= q + 2 * self.update:
+        if last:
+            needed = q + self.update
+            end = self.rehearsal.known_end(plan, silent)
+        else:
+            needed = max(plan.certificate.end, q + 2 * self.update)
+            end = self.rehearsal.proved_end(plan, q, boxes, silent)
+        if end is None or end >= needed:
             return None
         record = {
             "kind": "outage_retreat",
@@ -67,6 +75,7 @@ class OutageRetreat:
                 estimate,
                 certificate_sink=certificate_sink,
                 accept=self.rehearsal.condition(q, boxes, silent),
+                beyond=end + self.update,
             )
             runtime.exchange(retreat, self.safety.setting.observations(estimate))
         except (ValueError, ArithmeticError) as error:
@@ -76,5 +85,6 @@ class OutageRetreat:
             status="RETREAT_INSTALLED",
             plan_id=retreat.fingerprint,
             exact_end=str(retreat.certificate.end),
+            proved_until_q=str(self.rehearsal.known_end(retreat, silent)),
             preparation=preparation,
         )
