@@ -817,7 +817,7 @@ same way when they ended on that day.
   `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 131 hashes. A file or its archived copy was found for 123 of
+- **Hashes.** This page cites 137 hashes. A file or its archived copy was found for 129 of
   them. Two more belong to proof archives that were deleted, and the manifests that remain
   still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14, whose files no longer
