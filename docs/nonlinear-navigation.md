@@ -173,6 +173,11 @@ with earlier positions and carries the result to the present. The error of the p
 in full, so the boxes stay valid although both chasers use the same measurement. With
 `peer_links` 0, the default, nothing changes.
 
+With two peers the failed case then
+[completed its mission](claims.md#the-camera-mission-with-measurements-between-the-chasers). Its
+four blind chasers knew their positions to 3 mm at the arrival, where the failed mission had
+reached 29 mm.
+
 This needs a link between the chasers and a sensor that works between them in every
 direction. The model of both is a declaration, not a real device.
 

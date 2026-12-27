@@ -643,8 +643,50 @@ the same day.
 | Coarser sensor | 1 | 10 mm and 0.01 | 6.4 mm/s | Yes |
 
 With the fine sensor the bound is close to that of the reference case, 3.4 mm/s. These are trials of
-the last 28 updates, not missions. `config/visibility-study.json` declares the complete
-mission; it has not been flown yet.
+the last 28 updates, not missions.
+
+### The camera mission with measurements between the chasers
+
+The complete mission **completed** on 2026-12-27, in study
+`nonlinear-envisat-visibility-2026-12-26-v1` with commit `ffef636`. It repeats the failed case
+with the same truth, seed and camera. A chaser that loses the target measures up to two peers
+that see it, with errors of up to 5 mm in range and 0.005 in each bearing component. The study
+file declared the case after the failure and before this flight, and predicted that it would
+complete.
+
+| File | SHA-256 |
+|---|---|
+| `study-metrics.json` | `f89fa354cd00137cad993bc56c5677c2eb6c735179ab2d8fce1082016631efb7` |
+| `approach/mission_data.json` | `e7ebb0155c04e4c9f911bdc4d0cc9df55903c986d85c832b6ba8736ac9aa6734` |
+
+The same four chasers lost the target and did not see it again before the arrival. The table
+gives the largest proved position error on any axis after each of them lost the target.
+
+| Chaser | Lost the target at | Time without the target in view | Without peers, failed | With peers, completed |
+|---|---|---|---|---|
+| `chaser_5` | 767.2 s | 68.4 s | 29.3 mm | 3.1 mm |
+| `chaser_4` | 784.1 s | 51.5 s | 17.3 mm | 3.0 mm |
+| `chaser_8` | 787.0 s | 48.6 s | 12.3 mm | 3.1 mm |
+| `chaser_1` | 798.0 s | 37.6 s | 7.3 mm | 2.2 mm |
+
+| Quantity | `reference`, `910df1e` | Camera and peers, `ffef636` |
+|---|---|---|
+| Updates until arrival | 869 | 869 |
+| Updates that flew the stored plan | 1 | 1 |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.38 mm/s | 4.45 mm/s |
+| Smallest sampled clearance to the target | 0.186 m | 0.189 m |
+| Smallest sampled spacing | 1.488 m | 1.489 m |
+| Largest radius of a position tube | 16 mm | 15 mm |
+| Largest radius of a sliding tube | 9.8 m/rad | 10.0 m/rad |
+| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.34 to 0.43 kg |
+| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.46 kg |
+| Largest pad load while the spin stops, of its capacity | 0.78 | 0.78 |
+| Fuel used in disposal | 615.0 kg of 795.6 kg | 615.5 kg of 795.6 kg |
+| Flight time from release to the end | 17,867 s | 17,877 s |
+
+The four blind chasers therefore arrived with position errors of 2 to 3 mm, and the mission kept
+the margins of the reference case. The four other chasers saw the target all the time; the
+mission does not show what happens when none does.
 
 ## Bounded results
 
@@ -676,7 +718,9 @@ These are limits, and the paper should state them as findings.
 ## Audit of the records
 
 On 2026-12-27 the records of this page were checked against the repository and against each
-other. The cases of the robustness study that were still flying are not included.
+other. The cases of the robustness study that were still flying are not included. The
+[camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers) was
+checked in the same way when it ended on that day.
 
 - **Source.** The package files of each audited mission were compared with the history. They
   equal those of the commit that this page names.
@@ -688,7 +732,7 @@ other. The cases of the robustness study that were still flying are not included
   `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 127 hashes. A file or its archived copy was found for 119 of
+- **Hashes.** This page cites 129 hashes. A file or its archived copy was found for 121 of
   them. Two more belong to proof archives that were deleted, and the manifests that remain
   still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14, whose files no longer
