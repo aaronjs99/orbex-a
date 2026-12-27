@@ -5,6 +5,7 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from fractions import Fraction
 from functools import partial
 
@@ -25,6 +26,27 @@ def _observed(context, q, box):
         context.frame,
         context.clock_id,
     )
+
+
+class RehearsalStop(ValueError):
+    """The hold of a plan that a chaser cannot be proved to fly.
+
+    ``chaser`` is None if the reason concerns the whole fleet.
+    """
+
+    def __init__(self, reason, chaser=None):
+        """Store the reason as the message, and the chaser."""
+        super().__init__(reason)
+        self.chaser = chaser
+
+
+@contextmanager
+def _flown_by(chaser):
+    """Name the chaser in the errors of its part of a hold."""
+    try:
+        yield
+    except (ValueError, ArithmeticError) as error:
+        raise RehearsalStop(str(error), chaser) from error
 
 
 class BlindRehearsal:
@@ -49,11 +71,11 @@ class BlindRehearsal:
         Inputs: observations: agent to RefugeObservation at one shared q.
         Outputs: a dictionary with the exact start, the exact end of the proved flight
         and of the plan, the number of holds, the largest position half-width (m) of
-        each chaser at that end, and the reason for the stop. The reason is None when
-        the whole plan is proved.
+        each chaser at that end, and the reason and the chaser of the RehearsalStop.
+        Both are None when the whole plan is proved.
         """
         start, end = next(iter(observations.values())).q, self.plan.segments[-1].end
-        observations, holds, reason = self.fly(observations, end)
+        observations, holds, stop = self.fly(observations, end)
         return {
             "exact_start": str(start),
             "exact_end": str(next(iter(observations.values())).q),
@@ -68,29 +90,32 @@ class BlindRehearsal:
                 )
                 for key, value in observations.items()
             },
-            "reason": reason,
+            "reason": None if stop is None else str(stop),
+            "chaser": None if stop is None else stop.chaser,
         }
 
     def fly(self, observations, end):
         """Fly the plan to the anomaly end, or as far as it is proved.
 
-        Outputs: the observations there, the number of holds and the reason for an
-        earlier stop, which is None at the end.
+        Outputs: the observations there, the number of holds and the RehearsalStop,
+        which is None at the end.
         """
         q, holds = next(iter(observations.values())).q, 0
         while q < end:
             try:
                 observations = self._hold(observations, q)
+            except RehearsalStop as stop:
+                return observations, holds, stop
             except (ValueError, ArithmeticError, _ProofUnresolved) as error:
-                return observations, holds, str(error)
+                return observations, holds, RehearsalStop(str(error))
             q, holds = next(iter(observations.values())).q, holds + 1
         return observations, holds, None
 
     def _hold(self, observations, q):
         """Return the observations after one hold of the plan from q.
 
-        Raises ValueError when a box exceeds the sensing budget of the law at the end of
-        the hold, or when a command exceeds the input limits.
+        Raises RehearsalStop when a box exceeds the sensing budget of the law at the end
+        of the hold, or when a command exceeds the input limits.
         """
         segment = self.plan.segment_at(q)
         h = min(
@@ -100,9 +125,10 @@ class BlindRehearsal:
         flown = [item for item in segment.controllers if item[0] in observations]
         applied, swept = {}, {}
         for key, controller in flown:
-            command = controller.command(
-                observations[key], q=q, hold_width=h, admitted_invariant=True
-            )
+            with _flown_by(key):
+                command = controller.command(
+                    observations[key], q=q, hold_width=h, admitted_invariant=True
+                )
             applied[key] = self.actuation.support(command.float_command()).applied_input
             swept[key] = self._swept(
                 observations[key].state_enclosure,
@@ -125,7 +151,8 @@ class BlindRehearsal:
             # Outward rounding keeps the exact numbers short.
             box = IntervalBox(*box.float_bounds())
             result[key] = _observed(context, q + h, box)
-            following[key].observation_box(result[key], q + h)
+            with _flown_by(key):
+                following[key].observation_box(result[key], q + h)
         return result
 
     @staticmethod
@@ -151,7 +178,8 @@ class OutageRehearsal:
 
     The last two plans that passed are remembered with their chasers: the one that the
     fleet flies and a possible successor. The proof of a plan stays valid while the fleet
-    flies the feedback of that plan and those chasers get no measurement.
+    flies the feedback of that plan, those chasers get no measurement and every hold is
+    proved.
     """
 
     def __init__(self, executor):
@@ -171,7 +199,7 @@ class OutageRehearsal:
         return chasers
 
     def forget(self):
-        """Drop the remembered plans, because the fleet left their feedback."""
+        """Drop the remembered plans, because their proofs do not hold any more."""
         self._proved = []
 
     def proved_end(self, plan, q, boxes, chasers):
@@ -198,19 +226,19 @@ class OutageRehearsal:
         is not proved until q.
         """
         present = self.executor.observations()
-        observations, _, reason = self._flight(plan).fly(
+        observations, _, stop = self._flight(plan).fly(
             {key: present[key] for key in chasers}, q
         )
-        if reason is not None:
-            raise ValueError("The stored plan ends without measurements: " + reason)
+        if stop is not None:
+            raise ValueError(f"The stored plan ends without measurements: {stop}")
         return {key: value.state_enclosure for key, value in observations.items()}
 
     def require(self, plan, q, boxes, chasers, *, reserve=0):
         """Raise PlanRefusal unless some chasers can fly the plan to its end unmeasured.
 
         The rehearsal starts at anomaly q from their boxes, widened by the fraction
-        ``reserve``. The refusal names the end of the last proved hold. A plan that
-        passes is remembered.
+        ``reserve``. The refusal names the end of the last proved hold and the chaser
+        that stopped there. A plan that passes is remembered.
         """
         observations = {}
         for key, controller in plan.segment_at(q).controllers:
@@ -232,6 +260,7 @@ class OutageRehearsal:
                 "The plan is not proved to its end without measurements: "
                 + flight["reason"],
                 Fraction(flight["exact_end"]),
+                flight["chaser"],
             )
         self._remember(plan.segments[-1], set(chasers))
 

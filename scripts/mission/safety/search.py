@@ -55,12 +55,15 @@ class RefugeSearchRefusal(ValueError):
 
 
 class PlanRefusal(ValueError):
-    """An additional condition refused a proved plan at the anomaly ``q`` (rad)."""
+    """An additional condition refused a proved plan at the anomaly ``q`` (rad).
 
-    def __init__(self, reason, q):
-        """Store the reason as the message, and the anomaly."""
+    ``chaser`` is the one whose position error was too large there, or None.
+    """
+
+    def __init__(self, reason, q, chaser=None):
+        """Store the reason as the message, the anomaly and the chaser."""
         super().__init__(reason)
-        self.q = q
+        self.q, self.chaser = q, chaser
 
 
 class RefugeSearch:
@@ -85,8 +88,9 @@ class RefugeSearch:
         Inputs: ``initial`` is the FleetInitialSet, ``estimate`` the current navigation
         estimate, ``routes`` a RouteFamily for that set and ``budget`` a FleetFuelBudget
         or None. ``accept`` is called with every proved plan, and the search goes on
-        after a PlanRefusal. Routes whose laws allow for no larger error at the refused
-        anomaly are then left out. Raises RefugeSearchRefusal if every route is refused,
+        after a PlanRefusal. If that names a chaser, the routes with the smallest
+        acceleration of this chaser come next, and routes that can hardly pass are left
+        out (``_require_better``). Raises RefugeSearchRefusal if every route is refused,
         and ValueError if the budget describes another fleet, anomaly or propulsion.
         """
         if budget is not None:
@@ -124,20 +128,25 @@ class RefugeSearch:
                     )
                     continue
                 build = RefugePlanBuilder(self.setting, forecast, routes.windows)
-            for laws, route in candidates:
+            while candidates:
+                laws, route = candidates.pop(0)
                 if (route.departure.node, laws.label) in blocked:
                     continue
                 grown = self._grown(laws, route, routes.turning)
                 try:
-                    self._require_wider(grown, route, limits)
+                    self._require_better(grown, route, limits)
                     plan = build(grown, route)
                     self._require_admission(plan, initial, budget)
                     if accept is not None:
                         accept(plan)
                 except ValueError as error:
                     attempts.append(self._refusal(laws, route, error))
-                    if isinstance(error, PlanRefusal):
-                        limits.append((error.q, grown.position_errors(error.q)))
+                    if isinstance(error, PlanRefusal) and error.chaser is not None:
+                        key, room = error.chaser, grown.position_errors(error.q)
+                        limits.append(
+                            (error.q, key, room[key], self._effort(route, key))
+                        )
+                        candidates.sort(key=lambda item: self._effort(item[1], key))
                     if (
                         isinstance(error, RefugeWindowRefusal)
                         and error.end <= route.departure.start
@@ -244,16 +253,29 @@ class RefugeSearch:
         return replace(laws, growth=tuple(growth))
 
     @staticmethod
-    def _require_wider(laws, route, limits):
-        """Raise ValueError if the laws only repeat those of a refused plan.
+    def _effort(route, key):
+        """Return the norm of a chaser's largest sampled accelerations (m/rad^2)."""
+        return float(np.linalg.norm(route.peak_acceleration[key]))
 
-        ``limits`` lists the anomaly of each PlanRefusal and the position errors that
-        the refused laws accepted there.
+    @classmethod
+    def _require_better(cls, laws, route, limits):
+        """Raise ValueError if a route is no better than one that ``accept`` refused.
+
+        Without measurements the position error grows with the thrust. If a route gives
+        the refused chaser no more room and asks for no less acceleration, it would hardly
+        pass. This saves time but proves nothing. ``limits`` lists the anomaly of each
+        PlanRefusal, its chaser, the position error (m) that the laws accepted there and
+        the effort of the chaser.
         """
-        for q, refused in limits:
-            accepted = laws.position_errors(q)
-            if q < route.end and all(accepted[key] <= refused[key] for key in refused):
-                raise ValueError("The tubes are no wider than those of a refused plan")
+        for q, key, room, effort in limits:
+            if (
+                q < route.end
+                and laws.position_errors(q)[key] <= room
+                and cls._effort(route, key) >= effort
+            ):
+                raise ValueError(
+                    "The route has no more room and no less thrust than a refused one"
+                )
 
     @staticmethod
     def _require_admission(plan, initial, budget):
