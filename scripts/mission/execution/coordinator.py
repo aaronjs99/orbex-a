@@ -232,10 +232,6 @@ class NonlinearDenseExecutor:
         if admission_runtime is not None:
             self.install_runtime(admission_runtime)
 
-    def measured_since(self, q):
-        """Return whether navigation got a measurement after anomaly q."""
-        return self.sensor_delivery.measured_q > q
-
     # Retain established execution attributes while their owners are explicit.
     @property
     def journal(self):
@@ -1020,7 +1016,7 @@ class NonlinearDenseExecutor:
         self.blackout_holds = []
         self.blackout_observer = None
         self.blackout_time = None
-        self.sensor_delivery.accept(ready, exact(estimate.exact_event_q))
+        self.sensor_delivery.accept(ready)
         return estimate
 
     def _stage_admitted_hold(

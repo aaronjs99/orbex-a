@@ -232,6 +232,9 @@ default. These also need an explanation:
   [is located by its peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers).
   With `peer_links_in_view` the chasers that see the target measure their peers too, and
   their [directions replace the distance](nonlinear-navigation.md#directions-from-several-chasers-replace-the-distance).
+  `hidden_target_s` in the `sensor` option hides the target from single chasers at declared
+  times (s), as if their sensors had failed. For example, `{"chaser_2": [[5, 55]]}` does so
+  for one chaser from 5 to 55 s. `dropout_bursts_s` stops every measurement of the fleet.
 - `initial_orbit_conditioning`: whether the first satellite-navigation (GNSS)
   measurements narrow the eccentricity interval. `enabled` does this in every arm and
   `disabled` in none. The default `legacy` does it only in adaptive arms. The shipped

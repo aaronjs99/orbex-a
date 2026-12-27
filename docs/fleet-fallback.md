@@ -733,13 +733,14 @@ is enough, because the next measurements make the error small. Without them a ne
 much worse than the old one: 4 updates into an outage after the release, the newest plan was
 proved for only 5.6 of its 57.5 s.
 
-`RehearsedSuccessors` therefore rehearses every new plan when no measurement has arrived
-during the last 0.001 rad, which is one update. The plan is accepted only if it is proved to
-its end without measurements. The rehearsal starts from boxes that are 5% wider than the
+`OutageRehearsal` therefore asks before every new plan which chasers have no measured
+position from the last 0.001 rad, which is one update. The plan is accepted only if it is
+proved to its end for each of them without measurements. A position that follows from
+[peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers)
+counts as measured. The rehearsal starts from boxes that are 5% wider than the
 present ones, because the thruster errors of the next optimizer commands are not known yet.
 If a plan is refused, the fleet flies the plan that it already has, and the optimizer tries
-again in the next update. Plans that are
-[made ahead of the motion](#planning-ahead-of-the-motion) are not rehearsed.
+again in the next update.
 
 A trial shows the difference. The fleet is released as in the reference case, and no chaser
 gets any measurement from 5 to 55 s after the release.
@@ -765,6 +766,44 @@ Near the target the check changes when the fleet gives up. In the
 [trials near the arrival](arrival-policy.md#further-attempts) it accepts the new plans of the
 first 32 s of an outage. After that the fleet flies its stored retreat, and it comes back when
 the sensors do. An arrival that is due within that time is not affected.
+
+#### Plans made ahead of the motion
+
+When plans are [made ahead of the motion](#planning-ahead-of-the-motion), there is no time
+for a rehearsal at the moment of the exchange. The job that makes the plan does it instead.
+For the chasers without measurements it first flies the stored plan in advance to the start
+of the new plan. The boxes at that point belong to the initial set of the new plan, and the
+new plan is then rehearsed to its end. The 5% are not needed, because every hold flies a
+stored plan. The time of the rehearsal belongs to the time of the job, so a plan that is not
+ready in time is dropped as always. A plan whose job began before a chaser lost its
+measurements has not been rehearsed for it. The fleet does not change to that plan while the
+chaser is without measurements, and stays on the plan that it has.
+
+Trials on 2026-12-27 flew the two-chaser satellite of `config/observer-ahead-study.json` with
+plans made 12 updates, or 11.5 s, ahead. The first two cover 80 updates after the release,
+or 76.9 s.
+
+| Sensors that failed | Without this rule | With this rule |
+|---|---|---|
+| All, 5 to 55 s | Mission lost after 28.8 s | All 80 updates flown, position error up to 214 mm and back to 9 mm |
+| Target sensor of one chaser, 5 to 55 s | Mission lost after 28.8 s | All 80 updates flown, position error up to 214 mm and back to 9 mm |
+
+In the second row, the comparison flight rehearsed new plans only while no chaser was
+measured. Its computing time counted as zero in both flights. With plans made in each update
+the satellite also flew all 80 updates while one chaser had no target sensor.
+
+The rule does not yet save a mission near the arrival, which is due after 694 s. Two more
+trials lost it there. The errors that a plan allows for are small near the target, and after
+the failure of all sensors no new plan was entered.
+
+| All sensors failed | Mission lost |
+|---|---|
+| 655 to 700 s | 40 s after the failure |
+| 674 to 760 s | 65 s after the failure |
+
+Part of the reason is the computing time. A rehearsal is long there, and on the busy computer
+of these trials the jobs needed 16 to 23 s of the 11.5 s that they had. Three plans that were
+proved to their end were dropped because they were late.
 
 ## Evidence boundary
 

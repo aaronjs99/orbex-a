@@ -180,15 +180,13 @@ class MissionSensorDelivery:
     """Hold pending and delivered sensor packets and drive their audited delivery.
 
     Packets are sampled from truth into `pending` and handed to navigation once their
-    delivery time has passed. `measured_q` is the anomaly of the last delivery. Before
-    the first one it is the start, where the release box is known.
+    delivery time has passed.
     """
 
     def __init__(self, initial_packets=(), *, acquisition_audit=None):
         """Store the initial packets as pending, with an optional acquisition audit."""
         self.pending = list(initial_packets)
         self.delivered = []
-        self.measured_q = None
         self.acquisition_audit = acquisition_audit
         self._initial_recorded = not bool(self.pending)
 
@@ -254,18 +252,16 @@ class MissionSensorDelivery:
         estimate = navigation.consume(ready)
         if ready and self.acquisition_audit is not None:
             self.acquisition_audit.delivered(ready, navigation, estimate=estimate)
-        self.accept(ready, exact(estimate.exact_event_q))
+        self.accept(ready)
         return estimate
 
-    def accept(self, packets, q):
-        """Move the packets that navigation consumed at anomaly q to `delivered`."""
+    def accept(self, packets):
+        """Move the packets that navigation consumed from `pending` to `delivered`."""
         identifiers = {packet.packet_id for packet in packets}
         self.pending = [
             packet for packet in self.pending if packet.packet_id not in identifiers
         ]
         self.delivered.extend(packets)
-        if packets or self.measured_q is None:
-            self.measured_q = q
 
     def drain(self):
         """Return the delivered packets as a tuple and clear the delivered list."""

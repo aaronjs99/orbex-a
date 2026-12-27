@@ -41,6 +41,9 @@ class StudySensorProfile:
     gnss_position_error_m: float = 1.0
     gnss_velocity_error_m_s: float = 0.005
     dropout_bursts_s: tuple = ()
+    # Pairs of a chaser and the times (s) at which its target sensor fails. A mapping is
+    # accepted too.
+    hidden_target_s: tuple = ()
     seed: int = 0
     declaration: str = "Illustrative processed COM range/bearing and target-pose study products; no device qualification"
     # Sequential is the original replay policy. The keyed policy defines a
@@ -133,15 +136,23 @@ class StudySensorProfile:
             "dropout_bursts_s",
             tuple(bounds(pair) for pair in self.dropout_bursts_s),
         )
+        object.__setattr__(
+            self,
+            "hidden_target_s",
+            tuple(
+                (str(agent), tuple(bounds(pair) for pair in pairs))
+                for agent, pairs in dict(self.hidden_target_s).items()
+            ),
+        )
 
     def as_dict(self):
         """Return the profile fields plus a scope statement as a dict.
 
         For the sequential-v1 policy the randomness_policy, acquisition_epoch_s and
         noise_time_quantum_s keys are removed. A zero processing_delay_s, a zero
-        peer_links_in_view and, without any peer links, the other peer fields are left
-        out. dropout_bursts_s is returned as
-        nested tuples of strings.
+        peer_links_in_view, an empty hidden_target_s and, without any peer links, the
+        other peer fields are left out. The times of dropout_bursts_s and
+        hidden_target_s are returned as nested tuples of strings.
         """
         record = dict(
             self.__dict__,
@@ -166,6 +177,12 @@ class StudySensorProfile:
         record["dropout_bursts_s"] = tuple(
             tuple(map(str, pair)) for pair in self.dropout_bursts_s
         )
+        hidden = record.pop("hidden_target_s")
+        if hidden:
+            record["hidden_target_s"] = {
+                agent: tuple(tuple(map(str, pair)) for pair in pairs)
+                for agent, pairs in hidden
+            }
         return record
 
     @property

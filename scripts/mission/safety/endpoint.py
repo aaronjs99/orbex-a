@@ -381,16 +381,21 @@ class FleetInitialSet:
         )
 
     @classmethod
-    def ahead(cls, plan, estimate, target_flow, acceleration_disturbance):
+    def ahead(cls, plan, estimate, target_flow, acceleration_disturbance, unmeasured):
         """Return where a stored plan leads the fleet, for planning ahead of the motion.
 
         The boxes lie around the references of ``plan`` at the end of ``target_flow``, a
         proved flow from the current estimate, and are as wide as the boxes of that
-        estimate. They forecast a later observation and prove nothing about it, so a
-        plan built from them must be entered with the real one.
+        estimate. ``unmeasured`` gives the boxes to which the plan leads the chasers that
+        get no measurement until then. All boxes forecast a later observation and prove nothing about it, so
+        a plan built from them must be entered with the real one.
         """
-        q, boxes = target_flow.start_anomaly[0] + target_flow.hold_width[0], {}
+        q = target_flow.start_anomaly[0] + target_flow.hold_width[0]
+        boxes = {}
         for key, controller in plan.segment_at(q).controllers:
+            if key in unmeasured:
+                boxes[key] = unmeasured[key]
+                continue
             reference = controller.reference_at(q)
             box = estimate.relative_state_box_by_agent[key]
             boxes[key] = IntervalBox.from_center_radius(

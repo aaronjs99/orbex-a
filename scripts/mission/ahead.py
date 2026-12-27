@@ -52,16 +52,21 @@ class AheadPlanner:
     that the stored plan does not run out. One job runs at a time. ``records`` holds the
     wall time and the outcome of every job, so a mission in this mode depends on the speed
     of the computer.
+
+    For a chaser that gets no measurements a job starts from the box to which the stored
+    plan leads without them, and the new plan must last without them. The fleet does not
+    change to a plan that was made before that chaser lost its measurements.
     """
 
-    def __init__(self, scenario, safety, planner, clock, *, updates):
+    def __init__(self, scenario, safety, planner, clock, rehearsal, *, updates):
         """Store the services and the number of updates that one job may last.
 
         Inputs: ``safety`` is the NonlinearSafetyPlanner and ``planner`` the
-        NonlinearMissionPlanner of the ``scenario``; ``clock`` is the reference clock.
+        NonlinearMissionPlanner of the ``scenario``; ``clock`` is the reference clock
+        and ``rehearsal`` the OutageRehearsal of the mission.
         """
         self.scenario, self.safety, self.planner = scenario, safety, planner
-        self.clock, self.updates = clock, updates
+        self.clock, self.rehearsal, self.updates = clock, rehearsal, updates
         self.job, self.records, self._charged_s = None, [], 0.0
 
     def charge(self, wall_s):
@@ -84,6 +89,9 @@ class AheadPlanner:
         try:
             if not job.record["in_time"]:
                 raise ValueError("The plan was ready only after its start")
+            silent = set(self.rehearsal.silent(job.start_q))
+            if not silent <= set(job.record["rehearsed"]):
+                raise ValueError("A chaser lost its measurements after the job began")
             runtime.exchange(job.plan, self.safety.setting.observations(estimate))
         except ValueError as error:
             reason = str(error)
@@ -121,12 +129,13 @@ class AheadPlanner:
         started, reference = time.perf_counter(), self.scenario.reference
         q, step = exact(estimate.exact_event_q), exact(self.scenario.config.anom_step)
         count = reference.horizon_steps_for_phase(phase)
-        start_q = q + self.updates * step
+        start_q, silent = q + self.updates * step, self.rehearsal.silent(q)
         record = {
             "update": update,
             "exact_start_q": str(start_q),
             "available_s": float(self.clock.elapsed_bounds(q, start_q).lower[0]),
             "charged_wall_s": self._charged_s,
+            "rehearsed": silent,
             "entered": False,
         }
         planning, context_record = PlanningStep(None, {}, success=False), {}
@@ -137,6 +146,9 @@ class AheadPlanner:
                 estimate,
                 self.safety.forecaster.target(estimate, start_q - q),
                 runtime.acceleration_disturbance,
+                self.rehearsal.forecast(runtime.active_fallback, start_q, silent)
+                if silent
+                else {},
             )
             centers = {key: np.array(value) for key, value in initial.centers.items()}
             expected = CoupledMissionState(
@@ -154,29 +166,26 @@ class AheadPlanner:
             record["planning_wall_s"] = time.perf_counter() - started
             if not planning.success:
                 raise ValueError("; ".join(planning.messages))
-            plan, record["preparation"] = self.safety.prepare_ahead(
+            plan = self._prove(
+                record,
                 runtime,
                 initial,
                 estimate,
-                planned_path=PlannedFleetPath.from_plans(
+                PlannedFleetPath.from_plans(
                     start_q,
                     step,
                     planning.plans,
                     range(count - 1, self.updates - 1, -1),
                 ),
-                certificate_sink=certificate_sink,
+                certificate_sink,
             )
         except (ValueError, ArithmeticError) as error:
             record["reason"] = str(error)
         end = runtime.active_fallback.certificate.end
         if plan is None and initial is not None and end < start_q + self.updates * step:
             try:
-                plan, record["preparation"] = self.safety.prepare_ahead(
-                    runtime,
-                    initial,
-                    estimate,
-                    planned_path=None,
-                    certificate_sink=certificate_sink,
+                plan = self._prove(
+                    record, runtime, initial, estimate, None, certificate_sink
                 )
             except (ValueError, ArithmeticError) as error:
                 record["renewal_reason"] = str(error)
@@ -197,3 +206,27 @@ class AheadPlanner:
             context_record,
         )
         return self.job
+
+    def _prove(self, record, runtime, initial, estimate, path, certificate_sink):
+        """Return a proved plan from the initial set and add its preparation to a record.
+
+        ``path`` is the PlannedFleetPath to follow first, or None for a retreat at once.
+        Raises ValueError when no plan is proved, or when a chaser without measurements
+        cannot fly it to its end.
+        """
+        plan, preparation = self.safety.prepare_ahead(
+            runtime,
+            initial,
+            estimate,
+            planned_path=path,
+            certificate_sink=certificate_sink,
+        )
+        if record["rehearsed"]:
+            self.rehearsal.require(
+                plan,
+                initial.exact_event_q,
+                initial.relative_state_box_by_agent,
+                record["rehearsed"],
+            )
+        record["preparation"] = preparation
+        return plan
