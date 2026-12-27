@@ -961,15 +961,20 @@ approach again with this change, from the saved state of 694.2 s, 20 s after the
 | All sensors failed | Flown without measurements | Largest position error | Retreats in time | Result |
 |---|---|---|---|---|
 | 674 to 760 s | 86 s | 0.15 m | 2 of 2 | Arrival after 930.9 s |
-| 674 s to the end | 172 s | 0.45 m | 4 of 4 | Still proved for 47 s when the trial was stopped |
+| 674 s to the end | 274 s | 1.15 m | 7 of 7 | Flight ended, because the rotation of the target was no longer proved |
 
 In the first trial the fleet moved up to 8.8 m from the center of the target. All 15 jobs after
 the outage were in time as well, and no two chasers came closer than 1.59 m. In the second trial
-it was 15 m from the target at the end. Without the routes that leave the target, the same
-endless outage ended the flight 87.5 s after the failure.
+it was 30 m from the target at the end, and its last plan was still proved for 23 s. Navigation
+also needs a proved prediction of the target's rotation, and its uncertainty grows without
+measurements. After 274 s the angular acceleration in this prediction exceeded the declared
+bound. Without the routes that leave the target, the same endless outage ended the flight
+87.5 s after the failure.
 
 `config/observer-outage-study.json` declares the two long outages of this section as complete
-missions.
+missions. The one near the arrival
+[completed](claims.md#the-same-satellite-without-any-sensor-near-the-arrival) before the fleet
+learned to leave the target first.
 
 ## Evidence boundary
 

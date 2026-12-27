@@ -258,6 +258,45 @@ times with a schedule. It is not a flight in physical time, and the stages after
 have no such schedule. `nonlinear_command_timing.png` of `orbexa-figures mission RUN` shows
 the time of every command and plan.
 
+### The same satellite without any sensor near the arrival
+
+The case `blind-arrival` of study `nonlinear-observer-outage-2026-12-27-v1` **completed** on
+2026-12-27 from commit `19b8a70`. It has the options and the seed of the mission above, but no chaser gets
+any measurement from 674 to 760 s. The usual arrival is after 694 s. The study file declared
+the case before this flight, but after a trial had survived the same outage.
+
+| File | SHA-256 |
+|---|---|
+| `study-metrics.json` | `5406415dae8f53d64bb4550cb56f48a2cbaea46e7c2a6b4d61297ba087fc5259` |
+| `approach/mission_data.json` | `7aa9eb74cc7df67aa5009e844eab9b1080ee44721b0b336b2e2e285681c4aade` |
+
+| Time after the release | Largest proved position error on any axis | Largest distance to the center of the target |
+|---|---|---|
+| 673 s | 0.6 mm | 2.0 m |
+| 692 s | 5 mm | 2.8 m |
+| 721 s | 47 mm | 4.8 m |
+| 760 s, the last update without measurements | 181 mm | 6.5 m |
+| 808 s | 0.7 mm | 4.1 m |
+| 927 s, the arrival | 0.6 mm | 2.0 m |
+
+| Quantity | Value |
+|---|---|
+| Updates until arrival | 964 |
+| Flight time of the approach | 927.0 s |
+| Retreats during the outage, both ready in time | 2 |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.41 mm/s |
+| Smallest sampled clearance to the target | 0.288 m |
+| Smallest sampled spacing | 1.535 m |
+| Proved translation fuel per chaser | 0.53 to 0.60 kg |
+| Smallest fallback fuel left of 10 kg | 3.74 kg |
+| Fuel used in disposal | 110.5 kg of 198.8 kg |
+| Flight time from release to the end | 17,727 s |
+
+The second retreat was proved until 4 s after the outage, and two later jobs found no other.
+A longer outage could therefore have ended this mission. The fleet now
+[leaves the target first](fleet-fallback.md#leaving-the-target), and a trial then flew 274 s
+without measurements.
+
 ## Mission of an upper stage
 
 A synthetic 2,810 kg spent upper stage with three chasers completed its mission on
@@ -853,9 +892,10 @@ These are limits, and the paper should state them as findings.
 On 2026-12-27 the records of this page were checked against the repository and against each
 other. The [camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers),
 the two drag cases, the two cases with another spin, the mission with
-[100 times the range errors](#a-mission-with-100-times-the-range-errors) and the one
-[without any sensor after the release](#a-mission-without-any-sensor-after-the-release) were
-checked in the same way when they ended on that day.
+[100 times the range errors](#a-mission-with-100-times-the-range-errors) and the two missions
+without any sensor [after the release](#a-mission-without-any-sensor-after-the-release) and
+[near the arrival](#the-same-satellite-without-any-sensor-near-the-arrival) were checked in the
+same way when they ended on that day.
 
 - **Source.** The package files of each audited mission were compared with the history. They
   equal those of the commit that this page names.
@@ -867,7 +907,7 @@ checked in the same way when they ended on that day.
   `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 141 hashes. A file or its archived copy was found for 133 of
+- **Hashes.** This page cites 143 hashes. A file or its archived copy was found for 135 of
   them. Two more belong to proof archives that were deleted, and the manifests that remain
   still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14, whose files no longer
