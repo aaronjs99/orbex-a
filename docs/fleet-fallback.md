@@ -838,6 +838,10 @@ optimizer. It then proves [a retreat that lasts](#a-retreat-that-lasts), which i
 quicker. The retreat starts as soon as usual if the proof ends early, but in time before that
 end. Otherwise it starts one update before the stored plan ends.
 
+On a slow computer a job with the optimizer can be late again and again, and little time may
+be left for the retreat. After such a late job the planner therefore waits until less than 2n
+updates are left, and proves the retreat then.
+
 Trials on 2026-12-27 flew the two-chaser satellite of `config/observer-ahead-study.json` with
 plans made 12 updates, or 11.5 s, ahead. The first two cover 80 updates after the release,
 or 76.9 s.
@@ -869,7 +873,9 @@ No two chasers came closer than 1.799 m. During the outage no plan with an optim
 ready in time on the busy computer of this trial. The fleet flew its first stored plan to the
 end and then two retreats. The first of them had been made ahead. The jobs for the second were
 1.3 and 7.5 s late, so the runner installed it from the current boxes, as in the default mode.
-Rehearsals have become quicker since then.
+Since then the planner waits after a late job, and rehearsals are quicker. The first 185
+updates were flown again with both changes. Three retreats after each other were then made
+ahead, in 8.3 to 8.8 s of the 21 s that each of them had.
 
 Before these additions, two trials lost the mission near the arrival, which is due after
 694 s. The errors that a plan allows for are small near the target, a rehearsal is long there,

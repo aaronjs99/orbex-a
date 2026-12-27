@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import time
+from contextlib import suppress
 from dataclasses import dataclass, field
 from fractions import Fraction
 
@@ -60,7 +61,9 @@ class AheadPlanner:
     A job leaves out the optimizer and only proves a retreat when a new plan is urgent. If
     the stored plan would not last without measurements, the retreat starts as soon as
     usual, but before the proof ends. If the plan ends too soon for a usual job, or for two
-    of them without measurements, the retreat starts one update before that end.
+    of them without measurements, the retreat starts one update before that end. After a
+    late job with the optimizer, the planner waits for such a retreat if a chaser gets no
+    measurements. The retreat then has the most time.
 
     Every job first proves the rotation of the target until after the next job. The
     navigation needs this proof in every hold, also when a job never gets to the optimizer.
@@ -77,6 +80,7 @@ class AheadPlanner:
         self.scenario, self.safety, self.planner = scenario, safety, planner
         self.navigation, self.rehearsal, self.updates = navigation, rehearsal, updates
         self.job, self.records, self._charged_s = None, [], 0.0
+        self._slow = False
 
     def charge(self, wall_s):
         """Add the time of a computation whose result only the next job uses (s)."""
@@ -135,7 +139,8 @@ class AheadPlanner:
         CoupledMissionState. ``context_for(estimate, phase, initial)`` returns the
         planning context and its record. ``certificate_sink`` receives the witnesses.
         Outputs: the AheadJob, which is also kept until its plan starts. Its time
-        includes the charged time.
+        includes the charged time. A job that only waits lasts one update, is not
+        recorded, and its unused time pays for the charged time.
         """
         started, reference = time.perf_counter(), self.scenario.reference
         q, step = exact(estimate.exact_event_q), exact(self.scenario.config.anom_step)
@@ -150,18 +155,24 @@ class AheadPlanner:
         elif left < (2 if silent else 1) * updates:
             urgent = "The stored plan ends too soon for a usual job"
             updates = max(1, left - 1)
+        planning, context_record = PlanningStep(None, {}, success=False), {}
+        if silent and self._slow and urgent is None:
+            with suppress(ValueError, ArithmeticError):
+                self._prove_rotation(estimate, (1 + self.updates) * step)
+            self._charged_s += time.perf_counter() - started - self._flight_s(q, step)
+            self._charged_s = max(0.0, self._charged_s)
+            waiting = {"rehearsed": silent}
+            self.job = AheadJob(q + step, q + step, state, None, waiting, planning)
+            return self.job
         start_q = q + updates * step
         record = {
             "update": update,
             "exact_start_q": str(start_q),
-            "available_s": float(
-                self.navigation.clock.elapsed_bounds(q, start_q).lower[0]
-            ),
+            "available_s": self._flight_s(q, start_q - q),
             "charged_wall_s": self._charged_s,
             "rehearsed": silent,
             "entered": False,
         }
-        planning, context_record = PlanningStep(None, {}, success=False), {}
         plan = initial = expected = None
         try:
             initial = FleetInitialSet.ahead(
@@ -217,6 +228,7 @@ class AheadPlanner:
         self._charged_s = 0.0
         used = record["wall_s"] / record["available_s"]
         record["in_time"] = used <= 1
+        self._slow = used > 1 and urgent is None
         self.records.append(record)
         free = plan is None and used < 1
         busy = math.ceil(used * updates) if free else updates
@@ -230,6 +242,10 @@ class AheadPlanner:
             context_record,
         )
         return self.job
+
+    def _flight_s(self, q, width):
+        """Return the proved lower bound (s) of the time from q to ``width`` (rad) later."""
+        return float(self.navigation.clock.elapsed_bounds(q, q + width).lower[0])
 
     def _prove_rotation(self, estimate, width):
         """Prove the rotation of the target over ``width`` (rad) for the navigation.
