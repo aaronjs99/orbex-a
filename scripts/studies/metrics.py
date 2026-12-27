@@ -202,6 +202,24 @@ class ApproachHistoryMetrics:
                 }
         return tracking
 
+    def contact_speeds(self):
+        """Return the largest proved contact speed (m/s) of each chaser, or None.
+
+        It covers the endpoints of updates that met every condition of the arrival. None
+        when no endpoint did.
+        """
+        admitted = [
+            record["contact_speed_admission"]["certificates"]
+            for record in self.approach.metadata.get("terminal_bound_records", ())
+            if record["admitted"]
+        ]
+        if not admitted:
+            return None
+        return {
+            key: max(float(row[key]["speed_upper_m_s"]) for row in admitted)
+            for key in admitted[0]
+        }
+
     def visibility_gaps(self):
         """Return the times without a view of the target, or None if not declared.
 
@@ -450,6 +468,7 @@ class StudyMetricsCollector:
             "effort": {},
             "effort_equity": None,
             "tracking": {},
+            "contact_speed_bound_m_s": None,
             "visibility_gaps": None,
             "fuel_bound": None,
             "fuel_equity": None,
@@ -532,6 +551,7 @@ class StudyMetricsCollector:
                 "scope": "Sharing of the per-chaser applied squared-input integral",
             },
             "tracking": history.tracking(),
+            "contact_speed_bound_m_s": history.contact_speeds(),
             "visibility_gaps": history.visibility_gaps(),
             "command_source_counts": history.command_sources(),
         }
