@@ -208,12 +208,30 @@ A missed deadline is not a loss of safety: the fleet still has a proved plan and
 beside its docking points. The study option `arrival_attempts` (1 by default) therefore
 allows more than one attempt. After a miss the deadline is cleared, and the plans have no
 terminal limits. The next attempt begins with a new deadline at the first docking update
-where every nominal centre is within the activation distance. This can be the next update.
+where every nominal center is within the activation distance. This can be the next update.
 The entry and the dwell of the missed attempt do not count.
 
 Within an attempt nothing changes: its deadline is fixed, and no plan can postpone it. The
 number of attempts is declared before the flight, so the arrival cannot be postponed
 without end either.
+
+Three trials show what this is for. Each continues the saved state of update 819 of the
+reference mission, whose arrival is due at 835.6 s, with frozen parameters and a fixed
+bandwidth. No chaser gets any measurement during the outage.
+
+| Outage of all sensors | Half-width of the widest position box at the first deadline | Attempts used | Result |
+| --- | --- | --- | --- |
+| From 812.5 s to the end | 9.7 mm | 1 | Arrives on time, 23 s after the last measurement, 8.51 mm/s |
+| 799.5 s to 844.5 s | 18.2 mm | 4 | Misses three deadlines and arrives at 852 s, 2.72 mm/s |
+| From 790.5 s to the end | 27.5 mm | 1 allowed | Misses the only deadline, 45 s after the last measurement |
+
+In the second trial the fleet flew a new plan in 66 of 67 updates and its stored plan in
+the other one. The sensors came back 7.5 s before the arrival. The third attempt had an
+admissible endpoint by its deadline, but lost it afterwards: the new measurements showed how
+far the chasers had drifted, and they corrected their positions. An outage cannot last
+without limit. The plans near the target allow for a position error of 30 mm, and in the
+third trial the error reached 27.5 mm after 45 s. These are trials of the last updates, not
+missions.
 
 ## Records and limits
 
