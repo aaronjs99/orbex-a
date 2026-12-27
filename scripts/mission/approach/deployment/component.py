@@ -165,6 +165,8 @@ class CompositePatchDeployment:
     reference that starts at the present states.
     """
 
+    turning_share = 0.5
+
     def __init__(self, config, target, *, body_radius_m, options=None):
         """Build the release cluster, patch routes and anomaly schedule.
 
@@ -351,6 +353,7 @@ class CompositePatchDeployment:
                 "anomaly": float(anomaly),
                 "largest_distance_m": float(distance),
                 "return_duration_rad": self.fleet_return.duration,
+                "return_kind": self.fleet_return.kind,
                 "delay_rad": 0.0 if rerouted else self.delay - delay,
                 "rerouted": rerouted,
                 "route_refusal": refusal,
@@ -383,22 +386,80 @@ class CompositePatchDeployment:
         return None if fade is None else (delay, fade)
 
     def _return(self, anomaly, states):
-        """Return the FleetReturn from the present states to the schedule."""
-        rotation, derivative, _ = self.rotation_kinematics(anomaly)
-        reference = [self._scheduled(index, anomaly)[0] for index in range(self.count)]
-        return FleetReturn.plan(
+        """Return the FleetReturn from the present states to the schedule.
+
+        An offset that turns with the target needs the acceleration of the turn. During
+        the transfer the chasers can be far apart. If this acceleration is more than
+        ``turning_share`` of the limit, they fly straight to the cluster instead.
+        """
+        limit = self.options.reference_acceleration_m_per_rad2
+        rotation, derivative, second = turns = self.rotation_kinematics(anomaly)
+        reference = [
+            self._scheduled(index, anomaly, turns)[0] for index in range(self.count)
+        ]
+        fade = FleetReturn.plan(
             anomaly,
             (states - reference).reshape(self.count, 2, 3),
             rotation,
             derivative,
             keep_mean=anomaly < self.transfer_anomaly,
             speed=self.options.reference_speed_m_per_rad,
-            acceleration=self.options.reference_acceleration_m_per_rad2,
+            acceleration=limit,
             minimum_duration=self.options.minimum_segment_duration_rad,
         )
+        turning = max(np.linalg.norm(second @ path[0]) for path in fade.turning)
+        if anomaly < self.transfer_anomaly and turning > self.turning_share * limit:
+            return self._straight_return(anomaly, states, turns) or fade
+        return fade
+
+    def _straight_return(self, anomaly, states, turns):
+        """Return the first clear straight FleetReturn to the cluster, or None.
+
+        The chasers must arrive with the arrangement that the cluster has at that time. On
+        the way two of them can come too close if the cluster has turned too far, so
+        arrivals within one more turn of the target are tried.
+        Inputs: ``turns`` holds the target rotation at ``anomaly`` and its derivatives.
+        """
+        points = self.initial_body_positions - self.release_center
+        center = self.carrier_transfer.kinematics(anomaly, np.zeros(3), *turns)[0]
+        own = (states - center).reshape(self.count, 2, 3)
+        position, velocity = np.linalg.norm(own, axis=-1).max(axis=0)
+        farthest = np.linalg.norm(points, axis=1).max()
+        rate = np.linalg.norm(turns[1]) / np.sqrt(2)
+        shortest = FleetReturn.shortest(
+            position + farthest,
+            velocity + rate * farthest,
+            self.options.reference_speed_m_per_rad,
+            self.options.reference_acceleration_m_per_rad2,
+        )
+        self.target.extend(anomaly + shortest + 2 * np.pi / rate)
+        for duration in shortest + np.linspace(0.0, 2 * np.pi / rate, 17):
+            arrival = self.rotation_kinematics(float(anomaly + duration))
+            flight = FleetReturn.straight(anomaly, duration, own, points, arrival)
+            if self.planner.motion_clear(*self._body_paths(flight)):
+                return flight
+        return None
+
+    def _body_paths(self, flight):
+        """Return the paths of a FleetReturn and of the schedule at 65 samples.
+
+        Outputs: two (chasers, samples, 3) arrays of body-frame positions (m).
+        """
+        samples = []
+        for time in np.linspace(flight.start, flight.start + flight.duration, 65):
+            turns = self.rotation_kinematics(float(time))
+            for index in range(self.count):
+                reference = self._scheduled(index, time, turns)[0][:3]
+                offset = flight.kinematics(index, time, *turns)[0]
+                samples.append(((reference + offset) @ turns[0], reference @ turns[0]))
+        samples = np.array(samples).reshape(65, self.count, 2, 3)
+        return samples[:, :, 0].swapaxes(0, 1), samples[:, :, 1].swapaxes(0, 1)
 
     def _clear(self, fade):
-        """Tell whether a FleetReturn keeps every chaser clear, at 65 samples."""
+        """Tell whether a return near the target keeps every chaser clear.
+
+        Such a FleetReturn turns with the target. It is checked at 65 samples.
+        """
         elapsed = np.linspace(0.0, fade.duration, 65)
         reference = np.array(
             [
@@ -490,22 +551,22 @@ class CompositePatchDeployment:
         and velocity, and the 6-vector of velocity and acceleration. They follow the
         schedule and the return to it after the last rejoin.
         """
-        state, rate = self._scheduled(index, anomaly)
+        turns = self.rotation_kinematics(float(anomaly))
+        state, rate = self._scheduled(index, anomaly, turns)
         if self.fleet_return is None:
             return state, rate
-        offset = self.fleet_return.kinematics(
-            index, anomaly, *self.rotation_kinematics(float(anomaly))
-        )
+        offset = self.fleet_return.kinematics(index, anomaly, *turns)
         return state + offset[:2].ravel(), rate + offset[1:].ravel()
 
-    def _scheduled(self, index, anomaly):
+    def _scheduled(self, index, anomaly, turns):
         """Return the state and rate of the schedule in the reference-orbit frame.
 
         Before transfer_anomaly the carrier transfer reference supplies them; afterwards
-        the body-frame route is rotated into that frame.
+        the body-frame route is rotated into that frame. ``turns`` holds the target
+        rotation at the anomaly and its two derivatives.
         """
         point, velocity, acceleration = self.body_kinematics(index, anomaly)
-        rotation, derivative, second = self.rotation_kinematics(float(anomaly))
+        rotation, derivative, second = turns
         if self.carrier_transfer is not None and anomaly < self.transfer_anomaly:
             return self.carrier_transfer.kinematics(
                 anomaly,

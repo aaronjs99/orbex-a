@@ -603,10 +603,10 @@ How long such a plan lasts without sensors is measured
 **Starting with a large error.** A plan that starts after a long time without measurements
 has to accept a large error at once. The laws above accept at most 95 mm far from the target
 and 65 mm near it. If none of them accepts the present error, `RouteFamily.laws` scales all of
-them by the smallest of the same factors with which one does. A factor of 1.5 is enough for
-100 mm near the target, with a tube of 150 mm, and a factor of 2 for 135 mm. Such a plan
-needs room between the chasers, and the retreat before it has made that room. With a small
-error nothing changes.
+them by the smallest factor with which one does. A factor of 1.5 is enough for 100 mm near
+the target, with a tube of 150 mm, and a factor of 2 for 135 mm. The factors are those above
+and six times each of them, so the largest is 36. Such a plan needs room between the
+chasers, and the retreat before it has made that room. With a small error nothing changes.
 
 ### What a refusal costs
 
@@ -799,11 +799,23 @@ release. The table compares its stored plan with a new retreat from the same sav
 | 11.3 s | 8.8 s | 58 of 58 s |
 | 17.1 s | 3.0 s | none found |
 
+The same holds in four saved states of the eight-chaser fleet, if all sensors fail there. The
+last column is the processor time of the search with its rehearsals.
+
+| Saved state | Stored plan is proved for | A retreat that starts now is proved for | Search |
+|---|---|---|---|
+| Reference mission, 787.5 s | 28.9 of 33.2 s | 32 of 32 s | 27 s |
+| 1.5 times the sensor errors, 808.7 s | 25.7 of 31.3 s | 27 of 27 s | 22 s |
+| Narrow camera, 808.7 s | 17.5 of 31.3 s | 32 of 32 s | 48 s |
+| 18 times the range errors, 290.3 s | 6.5 of 55.8 s | 67 of 67 s | 15 s |
+
 A retreat can also be followed by another one, because it has spread the fleet out and the
 next one can [start with wider tubes](#tubes-that-grow). In a computation without flight,
 with a new retreat every 40 s, the satellite stayed proved for 178.8 s without any
-measurement, and its spacing grew from 1.8 to 24.5 m. From a state 3.1 m from the center of
-the target, with a new retreat every 20 s, it stayed proved for 84.8 s.
+measurement, and its spacing grew from 1.8 to 24.5 m. From a state 131 s after the failure,
+with an error of 0.79 m and a new retreat every 50 s, it stayed proved for another 257.7 s.
+The error then reaches 4.3 m, and the chasers are 100 m apart. From a state 3.1 m from the
+center of the target, with a new retreat every 20 s, it stayed proved for 84.8 s.
 
 #### Plans made ahead of the motion
 
