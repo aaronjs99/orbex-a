@@ -244,7 +244,8 @@ gap was measured with declared blackouts instead (`dropout_bursts_s`). A central
 The values are the largest over the fleet and the axes, taken at the update points. The
 true states stayed inside the estimate at every update. All holds after the first update
 ran under the optimizer's commands, as in the run without blackouts. This run covers the
-transfer near 300 m only; a blackout close to the target was not run.
+transfer near 300 m only. Trials with longer blackouts close to the target are described
+with the [arrival attempts](arrival-policy.md#further-attempts).
 
 ## Nonlinear target truth, observed preview and occupied pose
 

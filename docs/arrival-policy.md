@@ -231,7 +231,8 @@ admissible endpoint by its deadline, but lost it afterwards: the new measurement
 far the chasers had drifted, and they corrected their positions. An outage cannot last
 without limit. The plans near the target allow for a position error of 30 mm, and in the
 third trial the error reached 27.5 mm after 45 s. These are trials of the last updates, not
-missions.
+missions. `config/outage-study.json` declares two complete missions with such outages; they
+have not been flown yet.
 
 ## Records and limits
 

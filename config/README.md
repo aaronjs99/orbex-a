@@ -72,6 +72,9 @@ three held-out cases and the first missions of the second file.
 `visibility-study.json` repeats the case of the robustness study in which chasers lost sight
 of the target, now with
 [measurements between the chasers](../docs/nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers).
+`outage-study.json` repeats the reference case with an outage of all sensors near the arrival,
+once until the arrival and once beyond it with
+[further arrival attempts](../docs/arrival-policy.md#further-attempts).
 `bandwidth-study.json` repeats the first held-out case with a wider bandwidth range and
 states the result that was predicted before the run. `ahead-study.json` flies the central
 case with [plans computed ahead of the motion](../docs/fleet-fallback.md#planning-ahead-of-the-motion)
@@ -92,6 +95,7 @@ same with the small satellite and the upper stage, which take less computing.
 | `heldout-study.json` | Three held-out cases for the comparison of the four arms. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
 | `robustness-study.json` | One reference case and eight cases with one change each. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
 | `visibility-study.json` | The camera case of the robustness study with measurements between the chasers. | `studies/request.py` validates it for a run | `run.py` with `--study` |
+| `outage-study.json` | Two cases that lose every sensor near the arrival. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `bandwidth-study.json` | One development case with a bandwidth of up to 5000/rad. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `ahead-study.json` | The central case with plans that start 14 updates after their observations. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `nonlinear-study.json` | The prospective study profile: explicit options and the independently selected truth and noise cases. | `studies/request.py` validates it for a run | `run.py`, `orbexa-run-nonlinear`, `orbexa-identifiability` |
