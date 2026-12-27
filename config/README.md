@@ -73,6 +73,10 @@ three held-out cases and the first missions of the second file.
 of the target, now with
 [measurements between the chasers](../docs/nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers).
 That mission [completed](../docs/claims.md#the-camera-mission-with-measurements-between-the-chasers).
+`range-study.json` repeats the reference case with such measurements and with 100 and 1000
+times the range errors. The first of these missions
+[completed](../docs/claims.md#a-mission-with-100-times-the-range-errors); the second has only
+been flown in a trial of the last updates.
 `outage-study.json` repeats the reference case with an outage of all sensors: for 50 s
 [after the release](../docs/fleet-fallback.md#new-plans-during-an-outage), until the arrival,
 and beyond the arrival with
@@ -99,6 +103,7 @@ same with the small satellite and the upper stage, which take less computing.
 | `heldout-study.json` | Three held-out cases for the comparison of the four arms. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
 | `robustness-study.json` | One reference case and eight cases with one change each. | `studies/request.py` validates it for a run | `orbexa-run-batch` or `run.py` with `--study` |
 | `visibility-study.json` | The camera case of the robustness study with measurements between the chasers. | `studies/request.py` validates it for a run | `run.py` with `--study` |
+| `range-study.json` | Two development cases with 100 and 1000 times the range errors and measurements between the chasers. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `outage-study.json` | Three cases that lose every sensor, one after the release and two near the arrival. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `bandwidth-study.json` | One development case with a bandwidth of up to 5000/rad. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `ahead-study.json` | The central case with plans that start 14 updates after their observations. | `studies/request.py` validates it for a run | `run.py` with `--study` |

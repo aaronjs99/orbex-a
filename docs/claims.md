@@ -541,8 +541,8 @@ reference case and eight cases with one change each, all with the adaptive arm a
 bandwidth. Three cases completed on 2026-12-26 with commit `0ef8689`. Then the controller
 changed: each tube now [restarts from the navigation box](sensed-tube.md) after an update.
 The study began again from the reference case with commit `910df1e`, so that all nine cases
-fly with one controller. Of these nine, four have completed so far, and the camera case has
-[failed](#the-camera-that-lost-the-target). The other four are not recorded yet.
+fly with one controller. Of these nine, six have completed so far, and the camera case has
+[failed](#the-camera-that-lost-the-target). The two spin cases are not recorded yet.
 
 | Case, commit | File | SHA-256 |
 |---|---|---|
@@ -560,6 +560,10 @@ fly with one controller. Of these nine, four have completed so far, and the came
 | | `approach/mission_data.json` | `21c2b16129a3f10b282dd81ba34440d4a09018450e6e488eac7b3689e26312e7` |
 | `sensor-noise`, `910df1e` | `study-metrics.json` | `98b193ef833572c49b178bc7c695cab449872015829d8f8928e0233fa547d9b1` |
 | | `approach/mission_data.json` | `2ae1ca1313f916f3d967818da6164184d89ed239d444647b7c7138b1a6b64a83` |
+| `low-drag`, `910df1e` | `study-metrics.json` | `99c933592db0c19e49151a5df9a68e156426557b8e92e51b328dddc1d6337878` |
+| | `approach/mission_data.json` | `1a5b62a57e6bf5665cce33e1cd4e6dd8e81cb7214a21419abc9bdad227566ee8` |
+| `high-drag`, `910df1e` | `study-metrics.json` | `1cb2a3abf1cad181627468ce804f9e79824df8e0a7a2354a920241f2573c73b3` |
+| | `approach/mission_data.json` | `f483c92c8372eb4075373d125e91d5085cb8dfe8728c476b2259d3099a5bc90e` |
 | `visibility`, `910df1e`, failed | `study-metrics.json` | `53931466ff3ff35bb50cb6a484ed9d81b3879a05748c50dc4f8a2172df8e723c` |
 | | `approach/mission_data.json` | `f5c80f5881a27272222e2db8eeed8b274620ff520ace2dd30b72fec01facebb9` |
 
@@ -585,26 +589,31 @@ faster spin cost eight more updates and nine more fallback updates.
 The next table has the completed cases of the restarted study. In `dropout` every measurement
 is lost with a probability of 5%. In `actuator-error` the thrusters have twice the gain and
 alignment error, and the stored plan allows for 1.5 times the acceleration error. In
-`sensor-noise` the range and bearing errors are 1.5 times as large.
+`sensor-noise` the range and bearing errors are 1.5 times as large. In `low-drag` and
+`high-drag` the target and the chasers have 0.4 and 1.6 times the drag of the reference case.
+The controller is not told, and both values lie inside its declared range.
 
-| Quantity, commit `910df1e` | `reference` | `dropout` | `actuator-error` | `sensor-noise` |
-|---|---|---|---|---|
-| Updates until arrival | 869 | 869 | 869 | 870 |
-| Updates that flew the stored plan | 1 | 1 | 1 | 1 |
-| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.38 mm/s | 3.36 mm/s | 3.49 mm/s | 3.55 mm/s |
-| Smallest sampled clearance to the target | 0.186 m | 0.190 m | 0.191 m | 0.195 m |
-| Smallest sampled spacing | 1.488 m | 1.485 m | 1.485 m | 1.481 m |
-| Largest radius of a position tube | 16 mm | 16 mm | 16 mm | 19 mm |
-| Largest radius of a sliding tube | 9.8 m/rad | 9.7 m/rad | 9.8 m/rad | 10.5 m/rad |
-| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.34 to 0.43 kg | 0.37 to 0.45 kg | 0.34 to 0.43 kg |
-| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.46 kg | 4.43 kg | 4.46 kg |
-| Largest pad load while the spin stops, of its capacity | 0.78 | 0.78 | 0.78 | 0.79 |
-| Fuel used in disposal | 615.0 kg of 795.6 kg | 614.8 kg of 795.7 kg | 614.8 kg of 795.4 kg | 614.9 kg of 795.6 kg |
-| Flight time from release to the end | 17,867 s | 17,866 s | 17,863 s | 17,867 s |
+| Quantity, commit `910df1e` | `reference` | `dropout` | `actuator-error` | `sensor-noise` | `low-drag` | `high-drag` |
+|---|---|---|---|---|---|---|
+| Updates until arrival | 869 | 869 | 869 | 870 | 869 | 870 |
+| Updates that flew the stored plan | 1 | 1 | 1 | 1 | 1 | 1 |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.38 mm/s | 3.36 mm/s | 3.49 mm/s | 3.55 mm/s | 3.34 mm/s | 3.28 mm/s |
+| Smallest sampled clearance to the target | 0.186 m | 0.190 m | 0.191 m | 0.195 m | 0.196 m | 0.186 m |
+| Smallest sampled spacing | 1.488 m | 1.485 m | 1.485 m | 1.481 m | 1.487 m | 1.485 m |
+| Largest radius of a position tube | 16 mm | 16 mm | 16 mm | 19 mm | 18 mm | 17 mm |
+| Largest radius of a sliding tube | 9.8 m/rad | 9.7 m/rad | 9.8 m/rad | 10.5 m/rad | 9.8 m/rad | 10.2 m/rad |
+| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.34 to 0.43 kg | 0.37 to 0.45 kg | 0.34 to 0.43 kg | 0.34 to 0.43 kg | 0.34 to 0.43 kg |
+| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.46 kg | 4.43 kg | 4.46 kg | 4.46 kg | 4.46 kg |
+| Largest pad load while the spin stops, of its capacity | 0.78 | 0.78 | 0.78 | 0.79 | 0.78 | 0.79 |
+| Fuel used in disposal | 615.0 kg of 795.6 kg | 614.8 kg of 795.7 kg | 614.8 kg of 795.4 kg | 614.9 kg of 795.6 kg | 615.0 kg of 795.6 kg | 615.0 kg of 795.6 kg |
+| Flight time from release to the end | 17,867 s | 17,866 s | 17,863 s | 17,867 s | 17,866 s | 17,867 s |
 
 Lost measurements changed almost nothing, because every sensor measures 16 times
 between two updates. The larger thruster error cost about 0.03 kg more fuel per chaser.
 The larger sensor errors widened the position tubes by about a sixth and cost one more update.
+The two drag cases differ from the reference no more than the other cases do. The whole
+declared range of the drag is smaller than the declared thruster bias
+([guide](drag-identifiability.md)).
 `orbexa-figures cases NAME RUN...` draws these numbers beside their limits.
 
 ### The camera that lost the target
@@ -688,6 +697,47 @@ The four blind chasers therefore arrived with position errors of 2 to 3 mm, and 
 the margins of the reference case. The four other chasers saw the target all the time; the
 mission does not show what happens when none does.
 
+### A mission with 100 times the range errors
+
+This mission **completed** on 2026-12-27, in study `nonlinear-envisat-range-development` with
+commit `2552f40`. It is the reference case of the robustness study with the same truth and
+seed. The noise and the constant part of every distance are 100 times as large: up to 50 mm
+each instead of 0.5 mm. The part that grows with the distance stays at 20 ppm. Every chaser also measures its two nearest peers, with errors of up
+to 1 mm in range and 0.001 in each bearing component, so the
+[directions of all chasers together](nonlinear-navigation.md#directions-from-several-chasers-replace-the-distance)
+give the distance. This is a development run, not a held-out case: trials of the last updates
+[came first](arrival-policy.md#directions-instead-of-distances), and
+`config/range-study.json`, the file that the mission read, entered the repository after the
+flight.
+
+| File | SHA-256 |
+|---|---|
+| `study-metrics.json` | `665b0de864be502e05f2deb713bd333b0727df3161643fa4c4a60510efe75253` |
+| `approach/mission_data.json` | `9bfe6321238e181b8b60821402ff825a8d568a9df58911c8ce741286eb7e99c7` |
+
+| Quantity | `reference`, `910df1e` | 100 times the range errors, `2552f40` |
+|---|---|---|
+| Largest proved position error on any axis | 11 mm | 41 mm |
+| The same, after 400 updates | 1.7 mm | 30 mm |
+| The same, after 700 updates | 0.8 mm | 3.0 mm |
+| The same, in the last five updates | 0.8 mm | 1.2 mm |
+| Updates until arrival | 869 | 869 |
+| Updates that flew the stored plan | 1 | 3 |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.38 mm/s | 3.78 mm/s |
+| Smallest sampled clearance to the target | 0.186 m | 0.187 m |
+| Smallest sampled spacing | 1.488 m | 1.493 m |
+| Largest radius of a position tube | 16 mm | 45 mm |
+| Largest radius of a sliding tube | 9.8 m/rad | 9.7 m/rad |
+| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.34 to 0.43 kg |
+| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.46 kg |
+| Largest pad load while the spin stops, of its capacity | 0.78 | 0.78 |
+| Fuel used in disposal | 615.0 kg of 795.6 kg | 615.1 kg of 795.6 kg |
+| Flight time from release to the end | 17,867 s | 17,868 s |
+
+Far from the target the directions of eight chasers that are 1.8 m apart say little about the
+distance, and the position error stays large. It shrinks as the fleet comes near, so the
+arrival is almost as exact as with the usual sensor.
+
 ## Bounded results
 
 These are limits, and the paper should state them as findings.
@@ -718,9 +768,11 @@ These are limits, and the paper should state them as findings.
 ## Audit of the records
 
 On 2026-12-27 the records of this page were checked against the repository and against each
-other. The cases of the robustness study that were still flying are not included. The
-[camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers) was
-checked in the same way when it ended on that day.
+other. The spin cases of the robustness study that were still flying are not included. The
+[camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers), the
+two drag cases and the mission with
+[100 times the range errors](#a-mission-with-100-times-the-range-errors) were checked in the
+same way when they ended on that day.
 
 - **Source.** The package files of each audited mission were compared with the history. They
   equal those of the commit that this page names.

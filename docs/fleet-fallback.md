@@ -738,7 +738,8 @@ during the last 0.001 rad, which is one update. The plan is accepted only if it 
 its end without measurements. The rehearsal starts from boxes that are 5% wider than the
 present ones, because the thruster errors of the next optimizer commands are not known yet.
 If a plan is refused, the fleet flies the plan that it already has, and the optimizer tries
-again in the next update.
+again in the next update. Plans that are
+[made ahead of the motion](#planning-ahead-of-the-motion) are not rehearsed.
 
 A trial shows the difference. The fleet is released as in the reference case, and no chaser
 gets any measurement from 5 to 55 s after the release.
@@ -746,10 +747,24 @@ gets any measurement from 5 to 55 s after the release.
 | Version | Result |
 | --- | --- |
 | New plans accepted without a rehearsal | Stops 13.6 s after the release: the position error exceeds the budget of the newest plan |
-RESULT_ROW
+| New plans rehearsed, without the 5% and with a first-order bound of the position | Stops after 22.4 s |
+| New plans rehearsed as above | Flies on |
 
-Near the target the check does not end the approach, as the
-[trials near the arrival](arrival-policy.md#further-attempts) show.
+The second version stopped because navigation in flight lost 5.4 mm per update, while the
+rehearsal expected 4.6 mm. Both now use the same
+[bound of the position](nonlinear-navigation.md#interval-propagation-and-regional-residuals).
+
+In the last version the largest position error grew to 0.28 m until the sensors came back,
+and the first measurements reduced it to 10 mm. During the outage the optimizer flew 40% of
+the holds and the stored plan flew the others. This carried the fleet 3.6 m further out.
+After the outage the optimizer flew every hold. The smallest sampled spacing in the 80
+updates of the trial was 1.79 m, and 1.3 m are required. This trial covers the outage only.
+`config/outage-study.json` declares the complete mission as case `release-outage`.
+
+Near the target the check changes when the fleet gives up. In the
+[trials near the arrival](arrival-policy.md#further-attempts) it accepts the new plans of the
+first 32 s of an outage. After that the fleet flies its stored retreat, and it comes back when
+the sensors do. An arrival that is due within that time is not affected.
 
 ## Evidence boundary
 
