@@ -44,6 +44,12 @@ class PositionFix(NamedTuple):
     direction: IntervalBox | None = None
     uncorrected: IntervalBox | None = None
 
+    def slabs(self):
+        """Return the slabs around the measured line of sight; none without one."""
+        if self.direction is None:
+            return ()
+        return sight_slabs(self.distance, self.direction)
+
     def displacement(self, earlier, persistent):
         """Return a box around the motion since an earlier fix (m).
 
@@ -406,34 +412,23 @@ class BoundedNavigationFilter:
         although several chasers use the same measurement.
         """
         state = self._state(agent, event)
-        links = [
-            link
-            for link in self.peer_links[event]
-            if agent in (link.observer, link.peer)
-        ]
         if state is None:
             return
         own = self._fix_at(agent, event)
-        box = IntervalBox(state.lower[:3], state.upper[:3])
-        slabs = []
+        boxes, slabs = [IntervalBox(state.lower[:3], state.upper[:3])], []
         if own is not None:
-            box = intersect(box, own.position)
-            if own.direction is not None:
-                slabs += sight_slabs(own.distance, own.direction)
-        for link in links:
+            boxes.append(own.position)
+            slabs += own.slabs()
+        for link in self.peer_links[event]:
+            if agent not in (link.observer, link.peer):
+                continue
             other, baseline = link.seen_from(agent)
-            position = self._state(other, event)
+            boxes.append(self._sum(self._state(other, event), baseline))
             fix = self._fix_at(other, event)
             if fix is not None:
-                position = self._constrain(position, fix.position)
-                if fix.direction is not None:
-                    slabs += (
-                        slab.moved(baseline)
-                        for slab in sight_slabs(fix.distance, fix.direction)
-                    )
-            moved = None if position is None else self._sum(position, baseline)
-            box = None if box is None or moved is None else intersect(box, moved)
-        box = None if box is None else slab_enclosure(box, slabs)
+                boxes.append(self._sum(fix.position, baseline))
+                slabs += (slab.moved(baseline) for slab in fix.slabs())
+        box = slab_enclosure(boxes, slabs)
         if box is None:
             self.status, self.reason = (
                 "INCONSISTENT",
@@ -446,11 +441,23 @@ class BoundedNavigationFilter:
             self.status, self.reason = "INCONSISTENT", reason
             return
         self.boxes[agent] = narrowed
-        observations = self.position_observations[agent]
-        if own is None:
-            observations.append(fix)
-        else:
-            observations[observations.index(own)] = fix
+        self._remember(agent, fix)
+
+    def _remember(self, agent, fix):
+        """Store a fix of a chaser. It replaces a fix of the same event, whose position
+        box is kept too. Boxes that do not meet make the filter INCONSISTENT."""
+        fixes, old = self.position_observations[agent], self._fix_at(agent, fix.event)
+        if old is None:
+            fixes.append(fix)
+            return
+        position = intersect(old.position, fix.position)
+        if position is None:
+            self.status, self.reason = (
+                "INCONSISTENT",
+                "Two positions of one chaser at one event do not meet",
+            )
+            return
+        fixes[fixes.index(old)] = fix._replace(position=position)
 
     @staticmethod
     def _sum(state, offset):
@@ -749,7 +756,9 @@ class BoundedNavigationFilter:
                     )
                 return
             self.boxes[packet.agent_id] = narrowed
-            self.position_observations[packet.agent_id].append(fix)
+            self._remember(packet.agent_id, fix)
+            if self.status == "INCONSISTENT":
+                return
         elif packet.measurement_kind == "chaser_gnss" and packet.agent_id in self.boxes:
             # Its own spacecraft infers these bounds. Every spacecraft intersects them.
             with self.meter.own(packet.agent_id):

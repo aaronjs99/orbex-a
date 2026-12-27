@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
-from orbexa.estimation.navigation.boxes import _product, midpoint
+from orbexa.estimation.navigation.boxes import _product, intersect, midpoint
 from orbexa.models.dynamics.reference_frame import exact
 
 
@@ -56,15 +56,20 @@ class SlabEnclosure:
 
     singular = 1e-9
 
-    def __call__(self, box, slabs):
-        """Return a box around the points of ``box`` that lie in every slab, or None.
+    def __call__(self, boxes, slabs):
+        """Return a box around the points that lie in every box and slab, or None.
 
         For an axis e and any weights w, the slabs with the normals n_i give
-        ``e . p = sum_i w_i (n_i . p) + (e - sum_i w_i n_i) . p``, and ``box`` bounds the
+        ``e . p = sum_i w_i (n_i . p) + (e - sum_i w_i n_i) . p``, and the boxes bound the
         last term. Floating-point numbers only choose the three slabs and the weights.
         The bounds are exact for every choice and are then rounded outward to floats, so
         that the numbers stay short. None when the bounds prove that no such point exists.
         """
+        box, *others = boxes
+        for other in others:
+            box = intersect(box, other)
+            if box is None:
+                return None
         axes = tuple(tuple(map(exact, row)) for row in np.eye(3, dtype=int).tolist())
         slabs = (*map(Slab, axes, box.lower, box.upper), *slabs)
         half = np.array([float(slab.upper - slab.lower) / 2 for slab in slabs])
