@@ -96,6 +96,7 @@ class RunTable:
         eccentricity = metrics["set_width"].get("eccentricity") or {}
         gaps = metrics.get("visibility_gaps")
         speeds = metrics.get("contact_speed_bound_m_s")
+        blind = metrics.get("blind_flight") or {}
         bandwidth = [
             value
             for chaser in (metrics.get("bandwidth") or {}).values()
@@ -146,6 +147,11 @@ class RunTable:
                 None
                 if gaps is None
                 else max((gap["longest_s"] for gap in gaps.values()), default=0.0),
+                ".1f",
+                " s",
+            ),
+            "Shortest proved flight without sensors": (
+                blind.get("shortest_proved_s"),
                 ".1f",
                 " s",
             ),

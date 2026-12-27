@@ -75,7 +75,9 @@ of the target, now with
 That mission [completed](../docs/claims.md#the-camera-mission-with-measurements-between-the-chasers).
 `outage-study.json` repeats the reference case with an outage of all sensors near the arrival,
 once until the arrival and once beyond it with
-[further arrival attempts](../docs/arrival-policy.md#further-attempts).
+[further arrival attempts](../docs/arrival-policy.md#further-attempts). Every 20 updates
+these missions also
+[rehearse a loss of all sensors](../docs/fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements).
 `bandwidth-study.json` repeats the first held-out case with a wider bandwidth range and
 states the result that was predicted before the run. `ahead-study.json` flies the central
 case with [plans computed ahead of the motion](../docs/fleet-fallback.md#planning-ahead-of-the-motion)

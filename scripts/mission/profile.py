@@ -91,6 +91,8 @@ class NonlinearStudyOptions:
     terminal_activation_distance_m: float = 0.25
     # A missed arrival deadline ends the mission after this many attempts.
     arrival_attempts: int = 1
+    # Rehearse a loss of all sensors after every so many updates; zero never does.
+    blind_rehearsal_updates: int = 0
     initial_target_orientation_error: float = 0.02
     target_rate_bound_rad_s: float = 0.08
     target_acceleration_bound_rad_s2: float = 0.005
@@ -127,6 +129,7 @@ class NonlinearStudyOptions:
                 "rendezvous_horizon_steps",
                 "docking_horizon_steps",
                 "arrival_attempts",
+                "blind_rehearsal_updates",
                 "controller_parameter_prior",
                 "near_feedback_subdivisions",
                 "near_target_radius_m",
@@ -193,6 +196,12 @@ class NonlinearStudyOptions:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError(name + " must be a positive integer")
+        if (
+            isinstance(self.blind_rehearsal_updates, bool)
+            or not isinstance(self.blind_rehearsal_updates, int)
+            or self.blind_rehearsal_updates < 0
+        ):
+            raise ValueError("blind_rehearsal_updates must be a nonnegative integer")
         for name in ("rendezvous_horizon_steps", "docking_horizon_steps"):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 2:
@@ -357,6 +366,8 @@ class NonlinearStudyOptions:
             result.pop("planning_ahead_updates")
         if self.arrival_attempts == 1:
             result.pop("arrival_attempts")
+        if self.blind_rehearsal_updates == 0:
+            result.pop("blind_rehearsal_updates")
         if self.fallback_actuator_error_m_per_rad2 == 300.0:
             result.pop("fallback_actuator_error_m_per_rad2")
         # Old saved cohorts keep their exact declarations and identities.

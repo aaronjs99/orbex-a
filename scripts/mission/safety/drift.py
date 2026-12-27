@@ -136,6 +136,47 @@ class NonlinearZeroDriftBounds:
             )
         return True
 
+    def on_boxes(self, state_boxes, interval):
+        """Return the actual drift range of each chaser on its own state box.
+
+        A call bounds the drift on the whole tube of a plan and keeps only its size.
+        On a small box the range is much narrower.
+
+        Inputs: state_boxes: agent to IntervalBox of position (m) and velocity (m/rad).
+        interval: exact (start, end) in q, within the target ephemeris.
+        Outputs: agent to an IntervalBox of acceleration (m/rad^2), widened by
+        extra_acceleration_abs. Raises ValueError outside the ephemeris or the region
+        of the model.
+        """
+        import flint
+
+        for box in state_boxes.values():
+            _region(box, self.model)
+        self.clock.check_domain(interval)
+        target = _target_box(self.target_provider(*interval), interval)
+        with _ARB_LOCK, flint.ctx.workprec(self.precision_bits):
+            ar = _Arithmetic(flint)
+            window = RelativeFieldWindow(
+                self.clock.evaluate(ar.interval(interval), ar),
+                ar.vector(target),
+                self.model,
+                ar,
+                parameters(self.model, ar),
+            )
+            zero = (ar.scalar(0),) * 3
+            ranges = {
+                key: ar.box(window(ar.vector(box), zero)[3:])
+                for key, box in state_boxes.items()
+            }
+        extra = self.extra_acceleration_abs
+        return {
+            key: IntervalBox(
+                tuple(low - e for low, e in zip(value.lower, extra)),
+                tuple(high + e for high, e in zip(value.upper, extra)),
+            )
+            for key, value in ranges.items()
+        }
+
     def __call__(self, spec, reference, state_box, sensing_box):
         """Return the actual nonlinear drift bounds of a tracking spec over its window.
 
