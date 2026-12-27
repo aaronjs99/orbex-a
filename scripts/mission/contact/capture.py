@@ -821,7 +821,7 @@ class CaptureModel:
         exact_time = (
             Fraction(truth.time_s)
             + Fraction(continuous["exact_accepted_duration_s"])
-            + Fraction(self.contact_options.lock_duration_s)
+            + Fraction(lock.audit["duration_s"])
         )
         carried = AssemblyStateEnclosure(
             lock.state.hull(IntervalBox.point(packed_state(state))),

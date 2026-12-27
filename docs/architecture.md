@@ -338,7 +338,7 @@ replay must pass its attitude and fuel checks before the finite contact starts.
 
 `FiniteContactSimulator` simulates compliant contact pads and the local feedback from
 observed states. `FiniteLockTransition` then brakes the small remaining relative motion
-over a finite time. If the capture is accepted, detumbling starts with the attached
+over a finite time, and takes longer if the pad loads are not proved. If the capture is accepted, detumbling starts with the attached
 assembly and with its actual pose, rate and remaining fuel.
 
 `ThrusterSystem` applies hardware and fuel limits before controlled motion. An

@@ -271,7 +271,8 @@ then keeps the refusal as its result, so start the corrected study in a new dire
     "handoff_rule": "load_bounded_finite_lock",
     "max_duration_s": 60,
     "max_step_s": 0.005,
-    "lock_duration_s": 0.25
+    "lock_duration_s": 0.25,
+    "max_lock_duration_s": 1
   },
   "detumbling": {
     "rate_tolerance_rad_s": 0.00001,
@@ -375,7 +376,8 @@ These properties of a declaration mattered:
   to about 2 N m, and the turn overshot until the spin itself overloaded the pads. With
   1.6 N m/rad and 290 N m s/rad, the same turn settled.
 - The upper stage locked with a `lock_duration_s` of 0.5 s. With 0.25 s, the load
-  check of the lock refused one pad.
+  check of the lock refused one pad. A refused lock is now
+  [tried with twice the duration](finite-contact.md), up to `max_lock_duration_s`.
 - `max_burn_s` must cover the coasts between the burns. The upper stage needs about 10 h.
 
 See [mission readiness](mission-readiness.md).

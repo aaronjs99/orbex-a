@@ -356,19 +356,23 @@ class StudyFailures:
 
 
 class AttachedFlightMetrics:
-    """Main numbers of detumbling and disposal, so a reader needs no lifecycle file."""
+    """Main numbers of the stages after the approach, so a reader needs no other file."""
 
     def __call__(self, completion):
         """Return one record per stage, or None for a stage that did not run.
 
         Inputs: ``completion`` is the completion result or None.
-        Outputs: dictionary with ``detumbling`` and ``disposal``. A number that the
-        stage did not reach is None.
+        Outputs: dictionary with ``lock``, ``detumbling`` and ``disposal``. A number
+        that the stage did not reach is None.
         """
         lifecycle = None if completion is None else completion.lifecycle
+        capture = getattr(lifecycle, "capture", None)
         detumbling = getattr(lifecycle, "detumbling", None)
         disposal = getattr(lifecycle, "deorbit", None)
         return {
+            "lock": None
+            if capture is None or "finite_lock" not in capture.audit
+            else self._lock(capture.audit),
             "detumbling": None
             if detumbling is None
             else self._stage(detumbling)
@@ -379,6 +383,37 @@ class AttachedFlightMetrics:
             "disposal": None
             if disposal is None
             else self._stage(disposal) | self._disposal(disposal.audit),
+        }
+
+    @staticmethod
+    def _lock(audit):
+        """Return the time (s) of the lock, the refused times and the largest pad load.
+
+        The load is a proved upper bound, as a fraction of the declared pad capacity.
+        """
+        lock, pads = audit["finite_lock"], audit["surface_contacts"]
+        return {
+            "elapsed_s": lock["accepted_elapsed_s"],
+            "refused_attempts": lock["refused_attempts"],
+            "maximum_capacity_ratio": max(
+                (
+                    float(
+                        max(
+                            Fraction(load["peak_moment_nm"])
+                            / Fraction(pads[key]["moment_limit_nm"]),
+                            Fraction(load["peak_force_n"])
+                            / Fraction(
+                                min(
+                                    pads[key]["tensile_limit_n"],
+                                    pads[key]["shear_limit_n"],
+                                )
+                            ),
+                        )
+                    )
+                    for key, load in lock["pad_transfer_upper"].items()
+                ),
+                default=None,
+            ),
         }
 
     @staticmethod
