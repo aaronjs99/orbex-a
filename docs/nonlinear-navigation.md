@@ -187,7 +187,7 @@ A chaser at $p = r u$ measures $r \in [r^-, r^+]$ and $u \in U$. For any vector 
 $n \cdot p$ lies in $[r^-, r^+] \cdot (n \cdot U)$, the space between two parallel planes. If $n$ is
 perpendicular to the measured direction, this slab contains the line of sight, and its width
 is the error of the direction times the distance. The error of the distance hardly matters.
-`sight_slabs` makes one slab along the line of sight and two that contain it.
+`Sighting.slabs` makes one slab along the line of sight and two that contain it.
 
 Every slab around a peer $p_j$, moved by the box $D$ of the measured vector $d = p_i - p_j$,
 also holds $p_i$. Two lines of sight that are not parallel then bound $p_i$ in every
@@ -205,8 +205,8 @@ every choice of the weights. Floating-point numbers therefore only choose them: 
 at a time give $w = N^{-1} e$, and the three with the smallest width are kept. The bounds
 themselves are exact rational numbers.
 
-The filter does this once for every chaser and event after it has read the new packets, so
-the order in which they arrive does not matter. All results are intersections of valid boxes.
+The filter does this (`locate`) once for every chaser and event after it has read the new
+packets, so the order in which they arrive does not matter. All results are intersections of valid boxes.
 With `peer_links_in_view` 0, the default, nothing changes.
 
 ### Checks at recorded times

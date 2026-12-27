@@ -381,52 +381,32 @@ the shares of the forcing on the velocity-like error are:
 
 A perfectly known drag would therefore change the tubes by at most about 0.01%. That is why
 the adaptive and the frozen arms fly almost the same trajectory in all three cases. The
-measurement error is the only large part that flight data can reduce. The declared bound
-$N$ covers the worst error that the sensor model allows. In these records the error that
+measurement error is the only large part that flight data can reduce. The bound $N$ of a
+plan covers the worst error that the sensor model allows. In these records the error that
 navigation reached is mostly between a tenth and two thirds of it.
 
-`observation_learning_updates` gives adaptation this quantity. With the largest error
-$\hat N_k$ that was reached in the last $n$ updates and the declared $N_{\rm decl}$,
+An option of 2026-12-26 let the adaptive arms learn this error. They planned with 1.5 times
+the largest error of their last 16 updates, if that was smaller than $N$. Three results led
+to its removal on 2026-12-27.
 
-$$
-N=\min\left(N_{\rm decl},\ 1.5\max_{k-n<i\le k}\hat N_i\right).
-$$
+- **It did not change the arrival.** Trials continued the saved state of update 819 of the
+  robustness reference case with 24 times the range errors. Learning and the dynamic
+  bandwidth together halved the growth of the sliding tube inside a plan, from 12.9 to
+  6.6 m/rad at its end. Both arms arrived by the deadline, with 9.17 and 9.15 mm/s. The
+  [arrival check](arrival-policy.md#the-limits-forecast-the-arrival-check) sees the tube
+  right after a restart, and the restart already takes the error that navigation reached.
+- **It did not change a whole approach.** Two missions flew from the release with 18 times
+  the range errors, one frozen with a fixed bandwidth and one with both options. Their
+  nominal paths differ by at most 0.005 mm. Both
+  [arrived by the deadline](arrival-policy.md#larger-range-errors).
+- **It ended a mission.** With 100 times the range errors the boxes still widened when the
+  first 16 updates were over. A box left the learned bound in the next update. The fleet
+  changed to its stored plan, whose own error budget was too small as well, and no valid
+  plan was left. The frozen arm passed this point.
 
-This is not a contraction of a set that contains the truth: a later error can be larger.
-Safety does not rest on it. Before each hold the executor compares the present observation
-box with the $N$ of the plan, and it flies the stored fallback plan when the box is wider
-([sensed tube](sensed-tube.md)). A wrong value costs an update, not the enclosure. In the
-steady-tube formula, a smaller $N$ lowers $m_0$ and $m_1$ in proportion and with them the
-floor $m_1$ that no bandwidth can cross. The bandwidth with the smallest tube then rises,
-so learning and a dynamic bandwidth should help more together than alone.
-
-Trials on 2026-12-26 measured what this is worth near the arrival. They continued the saved
-state of update 819 of the robustness reference case with 24 times the range errors. The
-values are medians over the last 160 plans of the approach, and a radius is the length of
-the vector of the three half widths.
-
-| 24 times the range errors | Frozen, fixed bandwidth | Learned error, dynamic bandwidth |
-| --- | --- | --- |
-| Bandwidth | 1,000/rad | 3,045/rad |
-| Radius of the position tube at the start and the end of a plan | 13 and 48 mm | 13 and 29 mm |
-| Radius of the sliding tube at the start and the end of a plan | 2.6 and 12.9 m/rad | 2.5 and 6.6 m/rad |
-| Arrival | By the deadline | By the deadline |
-| Largest contact speed bound (limit 10 mm/s) | 9.17 mm/s | 9.15 mm/s |
-
-Learning and the dynamic bandwidth together halve the growth of the sliding tube inside a
-plan. They do not change the arrival. The
-[arrival check](arrival-policy.md#the-limits-forecast-the-arrival-check) sees the tube right
-after a restart, and the restart already takes the error that navigation reached and not the
-declared one. It gives both arms the same tube. The same holds for
-[18, 30 and 40 times the errors](arrival-policy.md#larger-range-errors). What learning can
-still improve is the path before the arrival, where a plan needs room for the tube at the end
-of its horizon.
-
-Earlier trials had shown a larger benefit: with four times the range and bearing errors the
-frozen arm with a fixed bandwidth missed its deadline, and the learned error with the same
-bandwidth met it. That came from arrival limits that used the tube at
-the end of its growth. `config/adaptation-study.json` was declared with this expectation. It
-has not run, and it will be replaced by a study that fits the corrected limits.
+Past errors do not bound the next one. The sensor model does, and it can also use the
+geometry of the fleet. The bound $N$ now contains such a
+[forecast](sensed-tube.md#where-the-bound-comes-from), for all four arms alike.
 
 ## 7. Why attachment must not depend on reaching a tube edge
 

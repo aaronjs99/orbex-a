@@ -90,21 +90,29 @@ records then contain the version `held-ancillary-bounded-v1`. With a nonzero vec
 they contain `held-ancillary-observation-bounded-v2`. The nonlinear mission accepts
 only plans of this second version.
 
-The mission runner sets `N` for each plan with `NavigationAllowance`
-(`estimation/navigation/allowance.py`). The declared `N` follows from the current
-observation boxes and the sensor model. It is never less than the study options
-`observation_position_floor_m` (0.0015 m by default) and
-`observation_velocity_floor_m_per_rad` (0.5 m/rad).
+### Where the bound comes from
 
-With `observation_learning_updates` above zero, the adaptive arms can plan with a smaller
-`N`. The runner keeps the largest half-width of the fleet's observation boxes on each axis
-for that many updates. The new `N` is 1.5 times the largest kept value, but never more than
-the declared `N`. Frozen arms always use the declared one. The learned `N` is not a proof
-about later errors: a later box can be wider. The check before each hold, described below,
-finds that before the command is used. The fallback plan then commands the rest of the
-update, and the next plan uses the wider boxes.
-[What adaptation can improve](control-foundations.md#what-adaptation-can-improve) explains
-the choice.
+The mission runner sets `N` for each plan with `NavigationAllowance`
+(`estimation/navigation/allowance.py`). The position part is 1.5 times the error that the
+measurements of one instant leave, plus the drift until the next ones are used. It is never
+less than 1.5 times the half-width of the present observation boxes, or than the study option
+`observation_position_floor_m` (0.0015 m by default). The velocity part is 1.5 times the
+present half-width and at least `observation_velocity_floor_m_per_rad` (0.5 m/rad).
+
+For a chaser on its own, the error of one instant is the error of the measured distance plus
+the error of the direction times the distance. With
+[links between the chasers](nonlinear-navigation.md#directions-from-several-chasers-replace-the-distance)
+the runner also forecasts what the directions of several chasers leave. It runs the
+calculation of the filter (`locate`) on the measurements that the sensor model expects at the
+present positions, and takes the length of the vector of half-widths. That length does not
+depend on how the fleet is turned. The smaller of the two errors counts.
+
+`N` is a forecast and not a proof about later errors. A lost link or a hidden target can
+make a box wider. The check before each hold, described below, finds that before the command
+is used. The fallback plan then commands the rest of the update, and the next plan uses the
+wider boxes. The fallback plan has a [larger budget of its own](fleet-fallback.md#order-of-the-routes).
+
+### How the executor uses it
 
 The executor uses the first stage of a plan. It recomputes the bounds of that stage and
 refuses a plan whose stored values differ by more than a small tolerance. It then

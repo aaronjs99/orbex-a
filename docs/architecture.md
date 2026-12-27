@@ -118,8 +118,8 @@ files.
 | `estimation/navigation/records.py` | `StudySensorProfile`, `SensorPacket`, `NavigationEstimate`: immutable sensor declarations, processed packets and retained navigation products |
 | `estimation/navigation/sensors.py` | `SensorSuite`: truth-side sampling with versioned random draws, delivery latency and deterministic error support |
 | `estimation/navigation/filter.py` | `BoundedNavigationFilter`: prior/prediction/observation intersections, delayed packets and finite-history velocity bounds |
-| `estimation/navigation/triangulation.py` | `Slab`, `sight_slabs`, `slab_enclosure`: exact position box from the directions that several chasers measured |
-| `estimation/navigation/allowance.py` | `NavigationAllowance`: navigation error that the tubes of a plan allow for, from the sensor model or learned |
+| `estimation/navigation/triangulation.py` | `Slab`, `Sighting`, `PeerLink`, `locate`: exact position box from the directions that several chasers measured |
+| `estimation/navigation/allowance.py` | `NavigationAllowance`: navigation error that the tubes of a plan allow for, from the sensor model and the geometry of the fleet |
 | `estimation/navigation/moments.py` | Exact running moments of the certified acceleration over the retained holds |
 | `estimation/navigation/boxes.py` | Exact box intersection, interval products and numerical midpoint representatives shared by records and the filter |
 | `estimation/navigation/target_pose.py` | Chaser GNSS target-ephemeris inference and acquisition-age target-pose propagation |
