@@ -180,6 +180,9 @@ default. These also need an explanation:
   every chaser's nominal center is this close to its docking position, the runner fixes
   the arrival deadline and the terminal constraints apply; see
   [arrival](arrival-policy.md).
+- `arrival_attempts` (1 by default): the number of arrival deadlines that a mission may
+  use. A missed deadline ends the mission when none is left
+  ([further attempts](arrival-policy.md#further-attempts)).
 - `near_target_radius_m` (30 m by default): the distance from the target's center of
   mass below which the planner uses its near-target methods. The planner raises it for a
   large target or chaser; see [scenario inputs](../config/README.md).

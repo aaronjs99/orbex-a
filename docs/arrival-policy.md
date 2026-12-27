@@ -1,7 +1,8 @@
 # Arrival with a fixed deadline
 
 `NonlinearMissionRunner` (`scripts/mission/runner.py`) anchors one arrival
-deadline per approach. Each new prediction horizon ends later than the one
+deadline per attempt to arrive. A mission has one attempt unless its study
+[allows more](#further-attempts). Each new prediction horizon ends later than the one
 before it, so a terminal condition on the last node alone could be postponed by
 every plan. A fixed deadline cannot.
 
@@ -24,8 +25,8 @@ shipped study uses 0.02 m. Before that, the docking weight on position
 closes in. With $w_p$ and $w_v$ the scaled position and velocity weights, the nominal
 error decays at about $\sqrt{w_p/w_v}$ per radian.
 
-It is stored in `planner.absolute_deadline_q` before that update is planned, so
-it does not depend on a plan being accepted. Nothing moves or clears it
+`ArrivalAttempts` (`scripts/mission/arrival.py`) stores it before that update is
+planned, so it does not depend on a plan being accepted. Nothing moves it
 afterwards: the mission stays in the docking phase, and neither a refused plan
 nor a retreat resets it.
 
@@ -198,16 +199,31 @@ The approach completes after `terminal_dwell_updates` consecutive admissible
 endpoints. This can be before the deadline when that count is smaller than $N-1$.
 The shipped study uses $N=6$ and a count of 5, so its earliest completion is at
 $q_D$ itself. An endpoint lost before $q_D$ only restarts the count. A late entry,
-or an inadmissible endpoint at or after $q_D$, records `ARRIVAL_DEADLINE_MISSED`
-and ends the run as a failure.
+or an inadmissible endpoint at or after $q_D$, misses the deadline. The run then
+ends as a failure with `ARRIVAL_DEADLINE_MISSED`, unless it has an attempt left.
+
+### Further attempts
+
+A missed deadline is not a loss of safety: the fleet still has a proved plan and stands
+beside its docking points. The study option `arrival_attempts` (1 by default) therefore
+allows more than one attempt. After a miss the deadline is cleared, and the plans have no
+terminal limits. The next attempt begins with a new deadline at the first docking update
+where every nominal centre is within the activation distance. This can be the next update.
+The entry and the dwell of the missed attempt do not count.
+
+Within an attempt nothing changes: its deadline is fixed, and no plan can postpone it. The
+number of attempts is declared before the flight, so the arrival cannot be postponed
+without end either.
 
 ## Records and limits
 
-The result metadata keeps `arrival_state`: the exact deadline, the first admitted
-anomaly, the dwell counts, whether the deadline was missed, and the `ANCHORED`,
-`WHOLE_SET_ENTRY` and `DEADLINE_MISSED` events. `verify_nonlinear_arrival`
-(`scripts/mission/lifecycle/nonlinear/arrival.py`) checks this record against
-the saved clock and endpoint history before contact can start.
+The result metadata keeps `arrival_state`: the number of attempts allowed, the exact
+deadline and the first admitted anomaly of the last attempt, the dwell counts, whether the
+last allowed deadline was missed, and the `ANCHORED`, `WHOLE_SET_ENTRY` and
+`DEADLINE_MISSED` events of all attempts. `verify_nonlinear_arrival`
+(`scripts/mission/lifecycle/nonlinear/arrival.py`) takes from it only the updates at which
+attempts began. It judges every saved endpoint again, and the whole record must follow from
+that before contact can start.
 
 A fixed deadline does not prove that the nonlinear problem stays feasible, and
 it does not provide a fallback.
