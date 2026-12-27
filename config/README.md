@@ -72,6 +72,7 @@ three held-out cases and the first missions of the second file.
 `visibility-study.json` repeats the case of the robustness study in which chasers lost sight
 of the target, now with
 [measurements between the chasers](../docs/nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers).
+That mission [completed](../docs/claims.md#the-camera-mission-with-measurements-between-the-chasers).
 `outage-study.json` repeats the reference case with an outage of all sensors near the arrival,
 once until the arrival and once beyond it with
 [further arrival attempts](../docs/arrival-policy.md#further-attempts).
