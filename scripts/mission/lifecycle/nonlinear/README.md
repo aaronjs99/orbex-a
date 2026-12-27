@@ -10,7 +10,7 @@ every chaser keeps one command. See
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
-| `arrival.py` | Checks the saved evidence of the arrival: one fixed deadline, a timely entry and the final dwell. | `boundary`, `common`, `contracts`, `evidence/records`, `models/dynamics`, `numpy` | `coordinator` |
+| `arrival.py` | Checks the saved evidence of the arrival: the fixed deadline of each attempt, a timely entry and the final dwell. | `boundary`, `common`, `contracts`, `evidence/records`, `mission`, +2 more | `coordinator` |
 | `boundary.py` | Derives the contact speed and reach admission of a terminal event and returns the recorded inertial state at the end of the approach. | `common`, `contracts`, `control/fallback`, `control/terminal`, `mission/contact`, `mission/safety`, +2 more | `arrival`, `coordinator`, `journal`, `mission` |
 | `contracts.py` | Shared checks and the source hash of the completion code. | `common`, `control/fallback`, `numpy` | `arrival`, `boundary`, `coordinator`, `journal`, `mission/lifecycle`, `mission/lifecycle/environment`, `observers` |
 | `coordinator.py` | Continues a verified approach with attitude replay, contact, detumbling and disposal. | `arrival`, `boundary`, `common`, `contracts`, `control`, `evidence/records`, +5 more | `service/jobs`, `studies` |

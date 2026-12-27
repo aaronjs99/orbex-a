@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 from orbexa.common.serialization import fingerprint
 from orbexa.evidence.records.archive import semantic_sha256
+from orbexa.mission.arrival import ArrivalAttempts
 from orbexa.mission.lifecycle.nonlinear.boundary import terminal_contact_speed_record
 from orbexa.mission.lifecycle.nonlinear.contracts import _require
 from orbexa.models.dynamics.reference_frame import ReferenceClockFrame, exact
@@ -28,35 +29,27 @@ class SavedArrival:
 
     def verify(self):
         """Check the evidence and return the record of the verified arrival."""
-        arrival = self._successful_state()
-        deadline = self._clock_value(arrival.get("exact_deadline"), "arrival deadline")
-        entry = self._clock_value(
-            arrival.get("first_admitted_exact_q"), "first terminal entry"
-        )
+        arrival = self._saved_state()
         self._check_dwell_declaration(arrival)
         rows, navigation = self._histories()
-        anchor = self._anchor_update(arrival, len(rows), deadline, entry)
         events = self._endpoint_clock(navigation)
-        self._check_fixed_horizon(events[anchor], deadline)
-        _require(
-            entry > events[anchor],
-            "terminal entry precedes the anchored update",
-        )
         self._check_committed_endpoint(events[-1])
-        first, dwell = self._replay_endpoints(
-            rows, navigation, events, anchor, deadline
-        )
+        attempts, dwell = self._replay(arrival, rows, navigation, events)
         required = arrival.get("terminal_dwell_updates")
         _require(
-            first == entry
-            and dwell == arrival.get("final_dwell")
-            and dwell >= required,
-            "final whole-set dwell or first-entry lineage changed",
+            attempts.as_dict()
+            | {"terminal_dwell_updates": required, "final_dwell": dwell}
+            == arrival,
+            "arrival state differs from the replay of its endpoints",
+        )
+        _require(
+            attempts.entered and dwell >= required,
+            "the last arrival attempt has no timely whole-set entry and dwell",
         )
         return {
-            "method": "verified-fixed-deadline-whole-set-entry-v1",
-            "exact_deadline": str(deadline),
-            "first_admitted_exact_q": str(entry),
+            "method": "verified-fixed-deadline-whole-set-entry-v2",
+            "exact_deadline": str(attempts.deadline),
+            "first_admitted_exact_q": str(attempts.entry),
             "final_exact_q": str(events[-1]),
             "terminal_dwell_updates": required,
             "final_dwell": dwell,
@@ -66,8 +59,8 @@ class SavedArrival:
             "scope": "Rechecked retained whole-set endpoint bounds, exact clock and consecutive dwell; not a new flow proof",
         }
 
-    def _successful_state(self):
-        """Return the arrival record if it names this clock and a timely entry."""
+    def _saved_state(self):
+        """Return the arrival record if it names this clock and no failure."""
         arrival = self.metadata.get("arrival_state")
         _require(
             isinstance(self.clock, ReferenceClockFrame)
@@ -77,11 +70,19 @@ class SavedArrival:
         )
         _require(
             isinstance(arrival, dict)
-            and arrival.get("method") == "fixed-deadline-whole-set-entry-v1"
-            and arrival.get("entry_by_deadline") is True
-            and arrival.get("deadline_missed") is False
-            and arrival.get("deadline_never_reset") is True,
-            "missing or unsuccessful fixed arrival evidence",
+            and arrival.get("method") == ArrivalAttempts.METHOD
+            and self._integer(arrival.get("attempts_allowed"))
+            and isinstance(arrival.get("events"), list)
+            and all(isinstance(event, dict) for event in arrival["events"]),
+            "missing fixed arrival evidence",
+        )
+        _require(
+            not any(
+                isinstance(event, dict)
+                and event.get("stage") == "ARRIVAL_DEADLINE_MISSED"
+                for event in self.metadata.get("failure_events", ())
+            ),
+            "arrival failure evidence cannot be overridden",
         )
         return arrival
 
@@ -125,46 +126,6 @@ class SavedArrival:
         )
         return rows, navigation
 
-    def _anchor_update(self, arrival, updates, deadline, entry):
-        """Return the update that fixed the deadline.
-
-        The saved events must be exactly one anchor with this deadline and then one
-        timely whole-set entry, without a missed deadline among the failures.
-        """
-        events = arrival.get("events")
-        _require(
-            isinstance(events, list)
-            and all(isinstance(event, dict) for event in events),
-            "arrival events must be a saved ordered list",
-        )
-        anchors = [event for event in events if event.get("status") == "ANCHORED"]
-        entries = [
-            event for event in events if event.get("status") == "WHOLE_SET_ENTRY"
-        ]
-        _require(
-            len(anchors) == len(entries) == 1
-            and len(events) == 2
-            and events[0] == anchors[0]
-            and events[1] == entries[0]
-            and self._integer(anchors[0].get("update"))
-            and 0 <= anchors[0]["update"] < updates
-            and entries[0].get("by_deadline") is True
-            and self._clock_value(anchors[0].get("exact_deadline"), "anchored deadline")
-            == deadline
-            and self._clock_value(entries[0].get("exact_q"), "entry event") == entry
-            and entry <= deadline,
-            "arrival was not one unchanged deadline followed by a timely whole-set entry",
-        )
-        _require(
-            not any(
-                isinstance(event, dict)
-                and event.get("stage") == "ARRIVAL_DEADLINE_MISSED"
-                for event in self.metadata.get("failure_events", ())
-            ),
-            "arrival failure evidence cannot be overridden",
-        )
-        return anchors[0]["update"]
-
     def _endpoint_clock(self, navigation):
         """Return the exact, increasing anomaly of every endpoint from navigation."""
         samples, events = self.approach.anom_history, []
@@ -184,8 +145,8 @@ class SavedArrival:
             events.append(value)
         return events
 
-    def _check_fixed_horizon(self, anchor_event, deadline):
-        """Check that the deadline is one declared horizon after the anchor."""
+    def _fixed_deadline(self, anchor_event):
+        """Return the deadline of an attempt: one declared horizon after its anchor."""
         count = self.metadata.get("horizon_steps", {}).get(
             "docking", self.metadata.get("horizon_steps", {}).get("all")
         )
@@ -196,10 +157,10 @@ class SavedArrival:
             and np.isfinite(step)
             and step > 0
             and self._integer(count)
-            and count >= 2
-            and deadline == anchor_event + (count - 1) * exact(step),
-            "anchored arrival deadline differs from the declared fixed horizon",
+            and count >= 2,
+            "the saved docking horizon is malformed",
         )
+        return anchor_event + (count - 1) * exact(step)
 
     def _check_committed_endpoint(self, final_event):
         """Check that proof, physics and navigation end at the same exact event."""
@@ -231,46 +192,59 @@ class SavedArrival:
         )
         return limits
 
-    def _replay_endpoints(self, rows, navigation, events, anchor, deadline):
-        """Recompute the admission of every endpoint and count the dwell.
+    def _replay(self, arrival, rows, navigation, events):
+        """Judge every endpoint again from its saved bounds.
+
+        The saved anchors say when each attempt began. Every other event, the deadlines
+        and the dwell follow from the endpoints.
 
         Outputs:
-            Exact anomaly of the first admitted endpoint, or None, and the number of
-            consecutive admitted endpoints at the end.
+            The ArrivalAttempts after the last endpoint and the number of consecutive
+            admitted endpoints at the end.
         """
-        ids, dwell, first = set(self.approach.actual_trajectories), 0, None
+        attempts = ArrivalAttempts(arrival["attempts_allowed"])
+        anchors = {
+            event.get("update"): event
+            for event in arrival["events"]
+            if event.get("status") == "ANCHORED"
+        }
+        ids, dwell = set(self.approach.actual_trajectories), 0
         limits = self._tolerances()
         for index, row in enumerate(rows):
+            if index in anchors:
+                _require(
+                    attempts.deadline is None,
+                    "an arrival attempt began before the end of the last one",
+                )
+                attempts.anchor(
+                    index,
+                    self._fixed_deadline(events[index]),
+                    anchors[index].get("nominal_center_distance_to_preview_m"),
+                )
             event = events[index + 1]
-            self._check_row_clock(row, event, index, anchor, deadline)
+            self._check_row_clock(row, event, attempts.deadline)
             bounds = row.get("bounds")
             _require(
                 isinstance(bounds, dict) and set(bounds) == ids,
                 "terminal bounds must cover the exact fleet",
             )
             admissible = self._contact_admissible(
-                row, navigation[index + 1], index, anchor, ids
+                row, navigation[index + 1], index, attempts.deadline is not None, ids
             )
             admissible &= self._bounds_admissible(bounds, event, limits)
+            admitted = attempts.judge(event, bool(admissible))
             _require(
-                isinstance(row.get("admitted"), bool)
-                and row["admitted"] == bool(admissible),
+                isinstance(row.get("admitted"), bool) and row["admitted"] == admitted,
                 "terminal admitted flag disagrees with its whole-set bounds or navigation status",
             )
-            dwell = dwell + 1 if admissible else 0
+            dwell = dwell + 1 if admitted else 0
             _require(
                 self._integer(row.get("dwell")) and row["dwell"] == dwell,
                 "terminal dwell is not a consecutive endpoint count",
             )
-            if admissible and first is None:
-                first = event
-            _require(
-                event < deadline or admissible,
-                "an endpoint at or after the fixed arrival deadline was not admissible",
-            )
-        return first, dwell
+        return attempts, dwell
 
-    def _check_row_clock(self, row, event, index, anchor, deadline):
+    def _check_row_clock(self, row, event, deadline):
         """Check the exact event of a terminal row and the deadline that it names."""
         _require(
             isinstance(row, dict)
@@ -279,25 +253,20 @@ class SavedArrival:
             and abs(float(row["anomaly"]) - float(event)) <= 1e-12,
             "terminal history is stale or misaligned",
         )
-        saved_deadline = row.get("arrival_deadline")
         _require(
-            (
-                saved_deadline is None
-                if index < anchor
-                else self._clock_value(saved_deadline, "terminal deadline") == deadline
-            ),
+            row.get("arrival_deadline")
+            == (None if deadline is None else str(deadline)),
             "terminal deadline changed or is missing",
         )
 
-    def _contact_admissible(self, row, navigation, index, anchor, ids):
+    def _contact_admissible(self, row, navigation, index, anchored, ids):
         """Return whether the endpoint passes the rederived contact admission.
 
-        Only a docking endpoint after the anchor can pass. Its saved certificate must
+        Only a docking endpoint within an attempt can pass. Its saved certificate must
         equal the one derived again from the saved sensing.
         """
         eligible = (
-            index >= anchor
-            and self.approach.sample_phase_history[index + 1] == "docking"
+            anchored and self.approach.sample_phase_history[index + 1] == "docking"
         )
         if not eligible:
             _require(
@@ -411,7 +380,7 @@ class ArrivalVerifier:
     """Verification of a saved arrival before the physical completion starts."""
 
     def __call__(self, approach, *, clock):
-        """Check the saved fixed deadline and every observed terminal endpoint.
+        """Check the saved fixed deadlines and every observed terminal endpoint.
 
         This rechecks the retained whole-set acceptance numbers and their exact
         clock/dwell lineage. It does not replace the producer's flow certificates.

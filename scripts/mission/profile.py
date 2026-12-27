@@ -89,6 +89,8 @@ class NonlinearStudyOptions:
     near_feedback_subdivisions: int = 1
     near_target_radius_m: float = 30.0
     terminal_activation_distance_m: float = 0.25
+    # A missed arrival deadline ends the mission after this many attempts.
+    arrival_attempts: int = 1
     initial_target_orientation_error: float = 0.02
     target_rate_bound_rad_s: float = 0.08
     target_acceleration_bound_rad_s2: float = 0.005
@@ -124,6 +126,7 @@ class NonlinearStudyOptions:
                 "membership_max_flow_evaluations_per_candidate",
                 "rendezvous_horizon_steps",
                 "docking_horizon_steps",
+                "arrival_attempts",
                 "controller_parameter_prior",
                 "near_feedback_subdivisions",
                 "near_target_radius_m",
@@ -185,6 +188,7 @@ class NonlinearStudyOptions:
             "membership_window_holds",
             "membership_max_nuisance_cells",
             "membership_max_flow_evaluations_per_candidate",
+            "arrival_attempts",
         ):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -351,6 +355,8 @@ class NonlinearStudyOptions:
             result.pop("planning_period_updates")
         if self.planning_ahead_updates == 0:
             result.pop("planning_ahead_updates")
+        if self.arrival_attempts == 1:
+            result.pop("arrival_attempts")
         if self.fallback_actuator_error_m_per_rad2 == 300.0:
             result.pop("fallback_actuator_error_m_per_rad2")
         # Old saved cohorts keep their exact declarations and identities.

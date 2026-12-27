@@ -188,7 +188,9 @@ anchored, it cannot silently recede or switch off after a retreat.
 Whole-set entry must occur by that exact deadline. Every checked endpoint at
 or after the deadline must remain admissible until the five-endpoint dwell
 finishes. A late first entry, or an endpoint lost at or after the deadline, fails
-the mission. An endpoint lost before the deadline only restarts the count; see
+the attempt, and the mission too when the study
+[allows no further attempt](arrival-policy.md#further-attempts). An endpoint lost
+before the deadline only restarts the count; see
 [arrival with a fixed deadline](arrival-policy.md). The saved exact-clock history
 is checked again before contact can start.
 The inertial error screen $\nu_u(P+V)\le0.01$ is retained, and a shared

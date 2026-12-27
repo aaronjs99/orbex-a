@@ -35,6 +35,7 @@ from orbexa.mission.ahead import AheadPlanner
 from orbexa.mission.approach.physical.flight import BusAttitudeFlight
 from orbexa.mission.approach.planning import PlanningStep
 from orbexa.mission.approach.state import CoupledMissionState
+from orbexa.mission.arrival import ArrivalAttempts
 from orbexa.mission.execution.collection import UpdateCollections
 from orbexa.mission.execution.coordinator import (
     AffineActuatorRealization,
@@ -441,9 +442,7 @@ class NonlinearMissionRunner:
             self.options.observation_velocity_floor_m_per_rad,
         )
         self._record_navigation(self.navigation.estimate())
-        self.arrival_events = []
-        self.first_terminal_entry_q = None
-        self.arrival_deadline_missed = False
+        self.arrival = ArrivalAttempts(self.options.arrival_attempts)
         self.failure_events = []
         self.update_wall_timing = []
         self._attempt_timing = None
@@ -940,17 +939,17 @@ class NonlinearMissionRunner:
         """Evaluate whole-tube terminal admission for the current estimate.
 
         Bounds each chaser's position and velocity against its observed goal, applies
-        the docking tolerances and contact-speed admission, tracks first entry and the
-        arrival deadline, and records the result.
-        Outputs: True when entry was by the deadline, the deadline was not missed and
-        the dwell reaches the configured terminal dwell updates.
+        the docking tolerances and contact-speed admission, lets the present arrival
+        attempt judge the endpoint, and records the result.
+        Outputs: True when the entry of this attempt was by its deadline and the dwell
+        reaches the configured terminal dwell updates.
         """
         bounds = {}
         observed_goals = {}
         valid = (
             phase.operation == "docking"
             and estimate.status == "VALID"
-            and self.planner.absolute_deadline_q is not None
+            and self.arrival.deadline is not None
         )
         exact_q = exact(estimate.exact_event_q)
         q = float(exact_q)
@@ -990,7 +989,7 @@ class NonlinearMissionRunner:
             # Inertial relative velocity error is nu*C*(ev+Z*ep).
             # Keep the physical contact admission stricter than 10 mm/s.
             valid &= physical_rate_upper * (saved_p + saved_v) <= exact(".01")
-        deadline = self.planner.absolute_deadline_q
+        deadline = self.arrival.deadline
         contact_record = None
         from orbexa.control.fallback.refuge import exact_record
 
@@ -1024,36 +1023,9 @@ class NonlinearMissionRunner:
                 },
             )
             valid &= contact_record["admissible"]
-        if valid and self.first_terminal_entry_q is None:
-            self.first_terminal_entry_q = exact_q
-            self.arrival_events.append(
-                {
-                    "status": "WHOLE_SET_ENTRY",
-                    "exact_q": str(exact_q),
-                    "by_deadline": deadline is not None and exact_q <= deadline,
-                }
-            )
-        timely_entry = (
-            deadline is not None
-            and self.first_terminal_entry_q is not None
-            and self.first_terminal_entry_q <= deadline
-        )
-        if (
-            deadline is not None
-            and exact_q >= deadline
-            and (not valid or not timely_entry)
-        ):
-            self.arrival_deadline_missed = True
-            self.arrival_events.append(
-                {
-                    "status": "DEADLINE_MISSED",
-                    "exact_q": str(exact_q),
-                    "exact_deadline": str(deadline),
-                    "whole_set_admissible": bool(valid),
-                }
-            )
-        valid &= not self.arrival_deadline_missed
-        self.recorder.record_terminal(bounds, admissible=valid, phase=phase)
+        admitted = self.arrival.judge(exact_q, bool(valid))
+        self.planner.absolute_deadline_q = self.arrival.deadline
+        self.recorder.record_terminal(bounds, admissible=admitted, phase=phase)
         self.recorder.terminal_records[-1].update(
             moving_goal_bound=goal_record,
             exact_q=str(exact_q),
@@ -1061,9 +1033,8 @@ class NonlinearMissionRunner:
             observed_goal_states=observed_goals if eligible else None,
             contact_speed_admission=contact_record,
         )
-        return bool(
-            timely_entry
-            and not self.arrival_deadline_missed
+        return (
+            self.arrival.entered
             and self.recorder.dwell >= self.config.mpc.terminal_dwell_updates
         )
 
@@ -1114,10 +1085,7 @@ class NonlinearMissionRunner:
             phase = self.scenario.reference.select_phase(
                 phase, self.state, self.chasers
             )
-            if (
-                phase.operation == "docking"
-                and self.planner.absolute_deadline_q is None
-            ):
+            if phase.operation == "docking" and self.arrival.deadline is None:
                 distances = [
                     np.linalg.norm(
                         self.state.centers[c.chaser_id][:3]
@@ -1128,17 +1096,14 @@ class NonlinearMissionRunner:
                     for c in self.chasers
                 ]
                 if max(distances) <= self.config.mission.terminal_activation_distance:
-                    self.planner.absolute_deadline_q = estimate.exact_event_q + (
-                        self.scenario.reference.horizon_steps_for_phase(phase) - 1
-                    ) * exact(self.config.anom_step)
-                    self.arrival_events.append(
-                        {
-                            "status": "ANCHORED",
-                            "update": update,
-                            "exact_deadline": str(self.planner.absolute_deadline_q),
-                            "nominal_center_distance_to_preview_m": max(distances),
-                        }
+                    self.arrival.anchor(
+                        update,
+                        estimate.exact_event_q
+                        + (self.scenario.reference.horizon_steps_for_phase(phase) - 1)
+                        * exact(self.config.anom_step),
+                        max(distances),
                     )
+                    self.planner.absolute_deadline_q = self.arrival.deadline
             if self.ahead is not None and self.executor.runtime is not None:
                 exchanged = self.ahead.exchange(self.executor.runtime, estimate)
                 if exchanged is not None:
@@ -1277,11 +1242,11 @@ class NonlinearMissionRunner:
             self.preview.update_observation(estimate)
             completed = self._terminal(estimate, phase)
             valid &= outcome.success
-            if self.arrival_deadline_missed:
+            if self.arrival.failed:
                 failure = {
                     "stage": "ARRIVAL_DEADLINE_MISSED",
                     "actual_exact_q": str(estimate.exact_event_q),
-                    "exact_deadline": str(self.planner.absolute_deadline_q),
+                    "exact_deadline": str(self.arrival.deadline),
                     "reason": "Whole-set terminal entry or continuous endpoint dwell missed the fixed arrival requirement",
                 }
                 self.failure_events.append(failure)
@@ -1367,24 +1332,10 @@ class NonlinearMissionRunner:
                 "ahead_jobs": [] if self.ahead is None else self.ahead.records,
             },
             timing_scope="Offline sequential qualification through execution proofs and durable checkpoint, including refused attempts; no flight deadline claim",
-            arrival_state={
-                "method": "fixed-deadline-whole-set-entry-v1",
-                "exact_deadline": None
-                if self.planner.absolute_deadline_q is None
-                else str(self.planner.absolute_deadline_q),
-                "first_admitted_exact_q": None
-                if self.first_terminal_entry_q is None
-                else str(self.first_terminal_entry_q),
-                "entry_by_deadline": bool(
-                    self.planner.absolute_deadline_q is not None
-                    and self.first_terminal_entry_q is not None
-                    and self.first_terminal_entry_q <= self.planner.absolute_deadline_q
-                ),
-                "deadline_missed": self.arrival_deadline_missed,
+            arrival_state=self.arrival.as_dict()
+            | {
                 "terminal_dwell_updates": self.config.mpc.terminal_dwell_updates,
                 "final_dwell": self.recorder.dwell,
-                "events": self.arrival_events,
-                "deadline_never_reset": True,
             },
             failure_events=self.failure_events,
             actual_physical_end_exact_q=str(self.truth_target.current_q),
