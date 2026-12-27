@@ -805,10 +805,10 @@ The plan in use when the sensors fail was accepted with measurements, so it may 
 early without them. `OutageRetreat` (`mission/outage.py`) therefore rehearses it as soon as a
 chaser has had no measured position for one update. If the plan is not proved to its end, or
 has less than two updates left, the fleet changes at once to a retreat that starts now and
-lasts. The check is repeated after every update in which the optimizer flew. If no retreat is
-proved to its end, the fleet takes the one with the longest proof, provided that this is at
-least one update longer than that of its plan. Otherwise it keeps its plan and looks again in
-the next update.
+lasts. The check is repeated after every update in which the optimizer flew. If no retreat of
+any kind is proved to its end, the fleet takes the one with the longest proof, provided that
+this is at least one update longer than that of its plan. Otherwise it keeps its plan and looks
+again in the next update.
 
 It matters that this happens early. All sensors of the two-chaser satellite fail 5 s after the
 release. The table compares its stored plan with a new retreat from the same saved states.
@@ -888,15 +888,15 @@ measurements has not been rehearsed for it. That job is dropped at once, the fle
 the plan that it has, and a new job starts.
 
 Each job also checks how long the stored plan is proved without the missing measurements. If
-that is not until its end, or the end is less than 3n updates away, the job leaves out the
+that is not until its end, or the end is less than 2n + m updates away, the job leaves out the
 optimizer. It then proves [a retreat that lasts](#a-retreat-that-lasts), which is much
-quicker. A proof for 2n updates after the start of the retreat is enough, because the next
-job follows. The retreat starts n updates later, or earlier if the proof of the stored plan
-ends before. After a late retreat the next one starts as late as the stored plan allows.
+quicker. The retreat starts m updates later, or earlier if the proof of the stored plan ends
+before. m is n, or a quarter more than the last retreat took if that is longer. A proof for
+n + m updates after the start of the retreat is enough, because the next job follows.
 
 On a slow computer a job with the optimizer can be late again and again, and little time may
-be left for the retreat. After such a late job the planner therefore waits until less than 3n
-updates are left, and proves the retreat then.
+be left for the retreat. After such a late job the planner therefore waits until less than
+2n + m updates are left, and proves the retreat then.
 
 If the proof of the stored plan ends and no retreat was ready in time, the runner proves one
 from the present boxes, as in the default mode. The fleet would need this plan at once, so a
@@ -961,15 +961,20 @@ approach again with this change, from the saved state of 694.2 s, 20 s after the
 | All sensors failed | Flown without measurements | Largest position error | Retreats in time | Result |
 |---|---|---|---|---|
 | 674 to 760 s | 86 s | 0.15 m | 2 of 2 | Arrival after 930.9 s |
-| 674 s to the end | 172 s | 0.45 m | 4 of 4 | Still proved for 47 s when the trial was stopped |
+| 674 s to the end | 274 s | 1.15 m | 7 of 7 | Flight ended, because the rotation of the target was no longer proved |
 
 In the first trial the fleet moved up to 8.8 m from the center of the target. All 15 jobs after
 the outage were in time as well, and no two chasers came closer than 1.59 m. In the second trial
-it was 15 m from the target at the end. Without the routes that leave the target, the same
-endless outage ended the flight 87.5 s after the failure.
+it was 30 m from the target at the end, and its last plan was still proved for 23 s. Navigation
+also needs a proved prediction of the target's rotation, and its uncertainty grows without
+measurements. After 274 s the angular acceleration in this prediction exceeded the declared
+bound. Without the routes that leave the target, the same endless outage ended the flight
+87.5 s after the failure.
 
 `config/observer-outage-study.json` declares the two long outages of this section as complete
-missions.
+missions. The one near the arrival
+[completed](claims.md#the-same-satellite-without-any-sensor-near-the-arrival) before the fleet
+learned to leave the target first.
 
 ## Evidence boundary
 
