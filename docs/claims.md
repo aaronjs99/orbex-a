@@ -649,6 +649,13 @@ recorded contact of this mission, the lock is proved with 0.5 s and 0.65 of the 
 the recorded contact of the earlier mission the new code gives the same lock as before. The
 study metrics and `orbexa-results table` now report the load.
 
+A trial on 2026-12-27 continued the failed mission with this change from the saved state of
+update 861, and it **completed**. The lock of 0.25 s was refused again and the one of 0.5 s
+was proved. The rotation of the joined bodies stopped within 638 s, and the disposal
+burn led to the entry interface, 23,491 s after the release. In the attached flight a pad
+carried at most 0.80 of its capacity. This is a trial, because the first 861 updates
+were flown before the change.
+
 ### The camera that lost the target
 
 In the case `visibility` each chaser has a camera with a half-angle of 0.5 rad (28.6 deg) that

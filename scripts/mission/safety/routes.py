@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
+from math import sqrt
 
 import numpy as np
 from orbexa.mission.safety.braking import coordinated_braking, eased_braking
@@ -28,6 +29,7 @@ from orbexa.mission.safety.tracking import (
     FAR_MEDIUM,
     FAR_WIDE,
     NEAR_SHAPES,
+    START_WIDENINGS,
     FleetLaws,
     TrackingLaw,
     TrackingShape,
@@ -164,17 +166,36 @@ class RouteFamily:
         self.setting, self.initial, self.path = setting, initial, path
 
     @cached_property
+    def _start(self):
+        """Return the factor and the scaled laws with which the routes start."""
+        for factor in START_WIDENINGS:
+            laws = tuple(self._law(shape, factor) for shape in self.shapes)
+            if any(law.reference_acceleration_limit is not None for law in laws):
+                break
+        return factor, laws
+
+    @property
     def laws(self):
-        """Return the feedback law of every shape for this initial set."""
-        return tuple(
-            TrackingLaw.from_shape(
-                shape,
-                setting=self.setting,
-                sensing_error_abs=sensing_budget(shape, self.initial.half_widths),
-                maximum_hold=self.maximum_hold,
-            )
-            for shape in self.shapes
+        """Return the feedback law of every shape for this initial set.
+
+        When the initial error is too large for every shape, all laws are scaled by the
+        smallest of the ``START_WIDENINGS`` with which one of them has a margin.
+        """
+        return self._start[1]
+
+    def _law(self, shape, factor):
+        """Return the law of a shape for the initial error, ``factor`` times as wide."""
+        widths, root = self.initial.half_widths, sqrt(factor)
+        fitted = (
+            *(float(width) / float(factor) for width in widths[:3]),
+            *(float(width) / root for width in widths[3:]),
         )
+        return TrackingLaw.from_shape(
+            shape,
+            setting=self.setting,
+            sensing_error_abs=sensing_budget(shape, fitted),
+            maximum_hold=self.maximum_hold,
+        ).scaled(factor)
 
     def path_limits(self):
         """Return the PathLimits of the first law that can hold a resting reference.
@@ -372,8 +393,9 @@ class FarRoutes(RouteFamily):
     slowly. The others stop every chaser on its own. Each duration follows from a
     target acceleration and is a whole number of windows. A target acceleration above
     ``usable`` times the limit of the law is reduced to that value. On every route the
-    chasers also move away from the middle of the fleet, by ``spread`` times their
-    distance to it. This gives the tubes room to grow.
+    chasers also move away from the middle of the fleet, by at most ``spread`` times
+    their distance to it and at most ``spread_m``. This gives the tubes room to grow. The
+    closest pair needs ``room_m`` for that, or more if the laws start scaled.
     """
 
     shapes = FAR_WIDE, FAR_MEDIUM
@@ -390,7 +412,7 @@ class FarRoutes(RouteFamily):
         (FAR_MEDIUM.label, 63000.0),
     )
     outward_m = 2.0
-    spread = Fraction(3, 2)
+    spread, spread_m, room_m = Fraction(3, 2), 10.0, 4.5
     usable = 0.95
 
     @property
@@ -432,6 +454,17 @@ class FarRoutes(RouteFamily):
         window = self.transition * self.setting.dense_hold
         return -(-Fraction(3 * speed / acceleration) // window) * window
 
+    def _spreading(self, positions):
+        """Return the factor by which the chasers leave the middle of the fleet."""
+        first, second = np.triu_indices(len(positions), 1)
+        if not len(first):
+            return self.spread
+        closest = np.linalg.norm(positions[first] - positions[second], axis=1).min()
+        farthest = np.linalg.norm(positions - positions.mean(axis=0), axis=1).max()
+        missing = self.room_m * float(self._start[0]) / closest - 1
+        useful = max(0.0, min(missing, self.spread_m / farthest))
+        return min(self.spread, Fraction(useful))
+
     def _coordinated(self, departure, limit):
         """Yield the routes with separate shared and relative braking.
 
@@ -469,7 +502,7 @@ class FarRoutes(RouteFamily):
                 "relative_duration": min(relative, duration),
                 "holding_duration": self.holding * dense,
                 "outward_displacement": self.outward_m * center / distance,
-                "spread": self.spread,
+                "spread": self._spreading(states[:, :3]),
             }
             if departure.accelerations is None:
                 pieces = coordinated_braking(start=departure.start, **arguments)
@@ -492,7 +525,8 @@ class FarRoutes(RouteFamily):
             for key, state in departure.states.items()
         }
         speed = max(np.linalg.norm(state[3:]) for state in states.values())
-        middle = np.mean([state[:3] for state in states.values()], axis=0)
+        positions = np.array([state[:3] for state in states.values()])
+        middle, spread = positions.mean(axis=0), float(self._spreading(positions))
         duration = max(self.shortest * dense, self._duration(speed, acceleration))
         end, pieces = departure.start + duration, {}
         for key, state in states.items():
@@ -510,7 +544,7 @@ class FarRoutes(RouteFamily):
                 position
                 + 0.25 * float(duration) * velocity
                 + self.outward_m * position / np.linalg.norm(position)
-                + float(self.spread) * (position - middle),
+                + spread * (position - middle),
             )
         return self.route(
             f"independent braking at {acceleration:g} m/rad^2", departure, pieces

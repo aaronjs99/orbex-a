@@ -56,17 +56,26 @@ class AheadPlanner:
     For a chaser that gets no measurements a job starts from the box to which the stored
     plan leads without them, and the new plan must last without them. The fleet does not
     change to a plan that was made before that chaser lost its measurements.
+
+    A job leaves out the optimizer and only proves a retreat when a new plan is urgent. If
+    the stored plan would not last without measurements, the retreat starts as soon as
+    usual, but before the proof ends. If the plan ends too soon for a usual job, or for two
+    of them without measurements, the retreat starts one update before that end.
+
+    Every job first proves the rotation of the target until after the next job. The
+    navigation needs this proof in every hold, also when a job never gets to the optimizer.
     """
 
-    def __init__(self, scenario, safety, planner, clock, rehearsal, *, updates):
+    def __init__(self, scenario, safety, planner, navigation, rehearsal, *, updates):
         """Store the services and the number of updates that one job may last.
 
         Inputs: ``safety`` is the NonlinearSafetyPlanner and ``planner`` the
-        NonlinearMissionPlanner of the ``scenario``; ``clock`` is the reference clock
-        and ``rehearsal`` the OutageRehearsal of the mission.
+        NonlinearMissionPlanner of the ``scenario``; ``navigation`` is the filter, whose
+        reference clock gives the time of a job, and ``rehearsal`` the OutageRehearsal of
+        the mission.
         """
         self.scenario, self.safety, self.planner = scenario, safety, planner
-        self.clock, self.rehearsal, self.updates = clock, rehearsal, updates
+        self.navigation, self.rehearsal, self.updates = navigation, rehearsal, updates
         self.job, self.records, self._charged_s = None, [], 0.0
 
     def charge(self, wall_s):
@@ -77,21 +86,23 @@ class AheadPlanner:
         """Offer a finished plan to the runtime when its start is reached.
 
         Outputs: the record of the exchange, or None when no plan starts now. A late or
-        refused plan is dropped and leaves the runtime unchanged.
+        refused plan is dropped and leaves the runtime unchanged. A job is dropped at
+        once when a chaser loses its measurements that had them when the job began.
         """
-        job = self.job
-        if job is None or exact(estimate.exact_event_q) < job.end_q:
+        job, q = self.job, exact(estimate.exact_event_q)
+        silent = set(self.rehearsal.silent(q))
+        lost = job is not None and not silent <= set(job.record["rehearsed"])
+        if job is None or (q < job.end_q and not lost):
             return None
         self.job = None
         if job.plan is None:
             return None
         started, reason = time.perf_counter(), None
         try:
+            if lost:
+                raise ValueError("A chaser lost its measurements after the job began")
             if not job.record["in_time"]:
                 raise ValueError("The plan was ready only after its start")
-            silent = set(self.rehearsal.silent(job.start_q))
-            if not silent <= set(job.record["rehearsed"]):
-                raise ValueError("A chaser lost its measurements after the job began")
             runtime.exchange(job.plan, self.safety.setting.observations(estimate))
         except ValueError as error:
             reason = str(error)
@@ -129,11 +140,23 @@ class AheadPlanner:
         started, reference = time.perf_counter(), self.scenario.reference
         q, step = exact(estimate.exact_event_q), exact(self.scenario.config.anom_step)
         count = reference.horizon_steps_for_phase(phase)
-        start_q, silent = q + self.updates * step, self.rehearsal.silent(q)
+        active, silent = runtime.active_fallback, self.rehearsal.silent(q)
+        boxes, end = estimate.relative_state_box_by_agent, active.certificate.end
+        proved = self.rehearsal.proved_end(active, q, boxes, silent) if silent else end
+        left, updates, urgent = (proved - q) // step, self.updates, None
+        if proved < end:
+            urgent = "The stored plan does not last without measurements"
+            updates = max(1, min(updates, left))
+        elif left < (2 if silent else 1) * updates:
+            urgent = "The stored plan ends too soon for a usual job"
+            updates = max(1, left - 1)
+        start_q = q + updates * step
         record = {
             "update": update,
             "exact_start_q": str(start_q),
-            "available_s": float(self.clock.elapsed_bounds(q, start_q).lower[0]),
+            "available_s": float(
+                self.navigation.clock.elapsed_bounds(q, start_q).lower[0]
+            ),
             "charged_wall_s": self._charged_s,
             "rehearsed": silent,
             "entered": False,
@@ -142,14 +165,15 @@ class AheadPlanner:
         plan = initial = expected = None
         try:
             initial = FleetInitialSet.ahead(
-                runtime.active_fallback,
+                active,
                 estimate,
                 self.safety.forecaster.target(estimate, start_q - q),
                 runtime.acceleration_disturbance,
-                self.rehearsal.forecast(runtime.active_fallback, start_q, silent)
-                if silent
-                else {},
+                self.rehearsal.forecast(active, start_q, silent) if silent else {},
             )
+            self._prove_rotation(estimate, start_q - q + self.updates * step)
+            if urgent is not None:
+                raise ValueError(urgent)
             centers = {key: np.array(value) for key, value in initial.centers.items()}
             expected = CoupledMissionState(
                 float(start_q),
@@ -181,8 +205,8 @@ class AheadPlanner:
             )
         except (ValueError, ArithmeticError) as error:
             record["reason"] = str(error)
-        end = runtime.active_fallback.certificate.end
-        if plan is None and initial is not None and end < start_q + self.updates * step:
+        short = urgent is not None or end < start_q + self.updates * step
+        if plan is None and initial is not None and short:
             try:
                 plan = self._prove(
                     record, runtime, initial, estimate, None, certificate_sink
@@ -195,7 +219,7 @@ class AheadPlanner:
         record["in_time"] = used <= 1
         self.records.append(record)
         free = plan is None and used < 1
-        busy = math.ceil(used * self.updates) if free else self.updates
+        busy = math.ceil(used * updates) if free else updates
         self.job = AheadJob(
             start_q,
             q + busy * step,
@@ -207,12 +231,23 @@ class AheadPlanner:
         )
         return self.job
 
+    def _prove_rotation(self, estimate, width):
+        """Prove the rotation of the target over ``width`` (rad) for the navigation.
+
+        Raises ValueError when the enclosure stays unresolved or needs a larger angular
+        acceleration than the navigation assumes.
+        """
+        forecaster = self.safety.forecaster
+        self.navigation.verify_angular_acceleration_bound(
+            forecaster.attitude(estimate, forecaster.target(estimate, width))
+        )
+
     def _prove(self, record, runtime, initial, estimate, path, certificate_sink):
         """Return a proved plan from the initial set and add its preparation to a record.
 
         ``path`` is the PlannedFleetPath to follow first, or None for a retreat at once.
-        Raises ValueError when no plan is proved, or when a chaser without measurements
-        cannot fly it to its end.
+        Raises ValueError when no plan is proved, or none that every chaser without
+        measurements can fly to its end.
         """
         plan, preparation = self.safety.prepare_ahead(
             runtime,
@@ -220,13 +255,11 @@ class AheadPlanner:
             estimate,
             planned_path=path,
             certificate_sink=certificate_sink,
-        )
-        if record["rehearsed"]:
-            self.rehearsal.require(
-                plan,
+            accept=self.rehearsal.condition(
                 initial.exact_event_q,
                 initial.relative_state_box_by_agent,
                 record["rehearsed"],
-            )
+            ),
+        )
         record["preparation"] = preparation
         return plan

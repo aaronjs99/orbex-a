@@ -827,6 +827,11 @@ class RefugeController(WriteOnce):
         self.builder, self.certificate = builder, result
 
     @cached_property
+    def _last_observed(self):
+        """Return the list that keeps the last observation and its checked result."""
+        return [None, None]
+
+    @cached_property
     def _reference_domain(self):
         """Return the certified jet box widened by reference_error_abs.
 
@@ -939,7 +944,18 @@ class RefugeController(WriteOnce):
         return self._observed(observation, q)[0]
 
     def _observed(self, observation, q):
-        """Return the box of ``observation_box`` and the reference jet at ``q``."""
+        """Return the box of ``observation_box`` and the reference jet at ``q``.
+
+        Several checks of a hold use the same observation, so the last result is kept.
+        """
+        known, result = self._last_observed
+        if known is None or known is not observation or known.q != _exact(q):
+            result = self._checked(observation, q)
+            self._last_observed[:] = observation, result
+        return result
+
+    def _checked(self, observation, q):
+        """Return the result of ``_observed`` for a new observation."""
         b = self.certificate.spec
         if (
             not isinstance(observation, RefugeObservation)

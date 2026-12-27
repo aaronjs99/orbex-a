@@ -298,7 +298,8 @@ a time:
 1. **Forecast.** The job uses the observations of the current update. The stored plan
    gives the reference state of each chaser n updates later.
    `FleetInitialSet.ahead` puts a box around it that is as wide as the box of the current
-   estimate. The motion of the target until then is proved.
+   estimate. The motion of the target until then is proved. Its rotation is proved
+   until after the next job, because the navigation needs this in every hold.
 2. **Plan and proof.** The optimizer plans from the centers of these boxes. The planner
    then proves a new fallback plan that starts there, follows the optimized path and ends
    in a retreat. The retreat may leave the path only n updates after the start or later,
@@ -317,11 +318,12 @@ the planner after the updates that it took, and the next update starts a new job
 job blocks the planner until its start.
 
 A job starts inside the stored plan, so it must not run out. If the optimizer or the
-proof refuses and the stored plan ends less than n updates after the start of the job, the
-same job proves a retreat that begins at once. Only if that fails too does the stored plan
-end without a successor. The runner then installs a plan from the current observations, as
-in the default mode. The time of that proof counts as feedback, so the record then shows
-late commands.
+proof refuses and the stored plan ends less than n updates after the start of the new one,
+the same job proves a retreat that begins at once. If the stored plan ends even before a
+usual job could finish, the job leaves out the optimizer and proves a retreat that starts
+one update before that end. Only if that fails too does the stored plan end without a
+successor. The runner then installs a plan from the current observations, as in the default
+mode. The time of that proof counts as feedback, so the record then shows late commands.
 
 All holds of this mode fly a stored plan. No performance hold is proposed. The optimized
 path is part of each stored plan, so the fleet still follows the optimizer as long as
@@ -552,14 +554,18 @@ thrust ratings or force certificates.
 On every far route the fleet also spreads out. Each chaser moves away from the middle of
 the fleet by 1.5 times its distance to it, along the same quintic as the shared
 displacement. The chasers fly 1.8 m apart, so they end 4.5 m apart. This gives their tubes
-[room to grow](#tubes-that-grow).
+[room to grow](#tubes-that-grow). The usual tubes need no more room than that. The fleet
+therefore spreads less if its closest pair has more than 1.8 m, and not at all from 4.5 m
+on. Laws that [start g times as wide](#tubes-that-grow) need g times this distance. No
+chaser moves outward by more than 10 m in this way, because the laws could not track it.
 
 Every law uses the global actuator error of the study, 300 m per rad squared by default,
 and a sensing budget of at least 6.5 m per rad and a position error that depends on its
 tube: 80 and 50 mm for the two laws far from the target and 30 mm near it. If 1.1 times the
 present estimate is wider, that counts. The wide tubes accept these errors without
-giving up any acceleration. The budget may change from plan to plan, because every
-observation is checked against the budget of the plan that uses it. The laws are listed in
+giving up any acceleration. If the estimate is too wide for every law, the plan
+[starts with wider tubes](#tubes-that-grow). The budget may change from plan to plan, because
+every observation is checked against the budget of the plan that uses it. The laws are listed in
 `mission/safety/tracking.py`.
 
 ### Tubes that grow
@@ -597,6 +603,14 @@ tried once more without growth. The record lists the growth as `tube_growth`.
 
 How long such a plan lasts without sensors is measured
 [below](#how-long-a-stored-plan-lasts-without-measurements).
+
+**Starting with a large error.** A plan that starts after a long time without measurements
+has to accept a large error at once. The laws above accept at most 95 mm far from the target
+and 65 mm near it. If none of them accepts the present error, `RouteFamily.laws` scales all of
+them by the smallest factor with which one does. A factor of 1.5 is enough for 100 mm near
+the target, with a tube of 150 mm, and a factor of 2 for 135 mm. The factors are those above
+and six times each of them, so the largest is 36. Such a plan needs room between the
+chasers, and the retreat before it has made that room. With a small error nothing changes.
 
 ### What a refusal costs
 
@@ -735,7 +749,9 @@ proved for only 5.6 of its 57.5 s.
 
 `OutageRehearsal` therefore asks before every new plan which chasers have no measured
 position from the last 0.001 rad, which is one update. The plan is accepted only if it is
-proved to its end for each of them without measurements. A position that follows from
+proved to its end for each of them without measurements. If it is not, the search goes on
+with the next route. Routes whose laws allow for no larger error at the point where the
+rehearsal ended are left out. A position that follows from
 [peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers)
 counts as measured. The rehearsal starts from boxes that are 5% wider than the
 present ones, because the thruster errors of the next optimizer commands are not known yet.
@@ -767,6 +783,43 @@ Near the target the check changes when the fleet gives up. In the
 first 32 s of an outage. After that the fleet flies its stored retreat, and it comes back when
 the sensors do. An arrival that is due within that time is not affected.
 
+#### A retreat that lasts
+
+The plan in use when the sensors fail was accepted with measurements, so it may itself end
+early without them. `OutageRetreat` (`mission/outage.py`) therefore rehearses it as soon as a
+chaser has had no measured position for one update. If the plan is not proved to its end, or
+has less than two updates left, the fleet changes at once to a retreat that starts now and
+lasts. The check is repeated after every update in which the optimizer flew. If no such
+retreat exists, the fleet keeps its plan and looks again in the next update.
+
+It matters that this happens early. All sensors of the two-chaser satellite fail 5 s after the
+release. The table compares its stored plan with a new retreat from the same saved states.
+
+| Time after the failure | Stored plan is proved for | A retreat that starts now is proved for |
+|---|---|---|
+| 0.8 s | 19.4 s | 58 of 58 s |
+| 1.7 s | 18.4 s | 58 of 58 s |
+| 3.7 s | 16.5 s | 58 of 58 s |
+| 11.3 s | 8.8 s | 58 of 58 s |
+| 17.1 s | 3.0 s | none found |
+
+The same holds in four saved states of the eight-chaser fleet, if all sensors fail there. The
+last column is the processor time of the search with its rehearsals.
+
+| Saved state | Stored plan is proved for | A retreat that starts now is proved for | Search |
+|---|---|---|---|
+| Reference mission, 787.5 s | 28.9 of 33.2 s | 32 of 32 s | 27 s |
+| 1.5 times the sensor errors, 808.7 s | 25.7 of 31.3 s | 27 of 27 s | 22 s |
+| Narrow camera, 808.7 s | 17.5 of 31.3 s | 32 of 32 s | 48 s |
+| 18 times the range errors, 290.3 s | 6.5 of 55.8 s | 67 of 67 s | 15 s |
+
+A retreat can also be followed by another one, because it has spread the fleet out and the
+next one can [start with wider tubes](#tubes-that-grow). In a computation without flight,
+from the first state of the first table and with a new retreat every 40 s, the satellite
+stayed proved for 376.7 s without any measurement. The position error grew to 2.8 m, and the
+spacing from 1.8 to more than 109 m. From a state 3.1 m from the center of the target, with
+a new retreat every 20 s, it stayed proved for 84.8 s.
+
 #### Plans made ahead of the motion
 
 When plans are [made ahead of the motion](#planning-ahead-of-the-motion), there is no time
@@ -776,8 +829,14 @@ of the new plan. The boxes at that point belong to the initial set of the new pl
 new plan is then rehearsed to its end. The 5% are not needed, because every hold flies a
 stored plan. The time of the rehearsal belongs to the time of the job, so a plan that is not
 ready in time is dropped as always. A plan whose job began before a chaser lost its
-measurements has not been rehearsed for it. The fleet does not change to that plan while the
-chaser is without measurements, and stays on the plan that it has.
+measurements has not been rehearsed for it. That job is dropped at once, the fleet stays on
+the plan that it has, and a new job starts.
+
+Each job also checks how long the stored plan is proved without the missing measurements. If
+that is not until its end, or the end is less than 2n updates away, the job leaves out the
+optimizer. It then proves [a retreat that lasts](#a-retreat-that-lasts), which is much
+quicker. The retreat starts as soon as usual if the proof ends early, but in time before that
+end. Otherwise it starts one update before the stored plan ends.
 
 Trials on 2026-12-27 flew the two-chaser satellite of `config/observer-ahead-study.json` with
 plans made 12 updates, or 11.5 s, ahead. The first two cover 80 updates after the release,
@@ -792,18 +851,34 @@ In the second row, the comparison flight rehearsed new plans only while no chase
 measured. Its computing time counted as zero in both flights. With plans made in each update
 the satellite also flew all 80 updates while one chaser had no target sensor.
 
-The rule does not yet save a mission near the arrival, which is due after 694 s. Two more
-trials lost it there. The errors that a plan allows for are small near the target, and after
-the failure of all sensors no new plan was entered.
+A third trial of the same day covers 500 updates, with all sensors out from 5 to 155 s. It also
+used the jobs without the optimizer, the wider first tubes and the straight return.
+
+| Time after the release | Position error | Spacing | Distance to the target |
+|---|---|---|---|
+| Release | 5 mm | 1.80 m | 300 m |
+| 58 s | 215 mm | 4.5 m | 302 m |
+| 115 s | 484 mm | 11.3 m | 304 m |
+| 155 s, the sensors return | 706 mm | 26 m | 306 m |
+| 173 s | 3 mm | 27.0 m | 306 m |
+| 231 s | 3 mm | 10.1 m | 286 m |
+| 269 s | 5 mm | 1.82 m | 243 m |
+| 481 s, the end of the trial | 1 mm | 2.58 m | 19.8 m |
+
+No two chasers came closer than 1.799 m. During the outage no plan with an optimized path was
+ready in time on the busy computer of this trial. The fleet flew its first stored plan to the
+end and then two retreats. The first of them had been made ahead. The jobs for the second were
+1.3 and 7.5 s late, so the runner installed it from the current boxes, as in the default mode.
+Rehearsals have become quicker since then.
+
+Before these additions, two trials lost the mission near the arrival, which is due after
+694 s. The errors that a plan allows for are small near the target, a rehearsal is long there,
+and after the failure of all sensors no new plan was entered in time.
 
 | All sensors failed | Mission lost |
 |---|---|
 | 655 to 700 s | 40 s after the failure |
 | 674 to 760 s | 65 s after the failure |
-
-Part of the reason is the computing time. A rehearsal is long there, and on the busy computer
-of these trials the jobs needed 16 to 23 s of the 11.5 s that they had. Three plans that were
-proved to their end were dropped because they were late.
 
 ## Evidence boundary
 

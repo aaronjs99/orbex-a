@@ -614,6 +614,14 @@ class NonlinearTargetPreview(_NonlinearTargetQueries):
         result = self._integrate(self.current_q, end, self._current_state)
         self._pieces = [(float(self.current_q), float(end), result.sol)]
 
+    def extend(self, end):
+        """Predict from the latest observation to at least the anomaly ``end`` (rad).
+
+        The next observation goes back to a prediction over ``preview_width_q``.
+        """
+        if end > self._pieces[-1][1]:
+            self._predict(float(end))
+
     def update_observation(self, navestimate):
         """Reset the preview state from a navigation estimate and predict ahead.
 

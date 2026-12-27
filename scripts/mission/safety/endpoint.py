@@ -387,8 +387,8 @@ class FleetInitialSet:
         The boxes lie around the references of ``plan`` at the end of ``target_flow``, a
         proved flow from the current estimate, and are as wide as the boxes of that
         estimate. ``unmeasured`` gives the boxes to which the plan leads the chasers that
-        get no measurement until then. All boxes forecast a later observation and prove nothing about it, so
-        a plan built from them must be entered with the real one.
+        get no measurement until then. All boxes forecast a later observation and prove
+        nothing about it, so a plan built from them must be entered with the real one.
         """
         q = target_flow.start_anomaly[0] + target_flow.hold_width[0]
         boxes = {}

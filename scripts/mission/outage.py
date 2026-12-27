@@ -1,0 +1,72 @@
+"""outage.py: Change to a stored plan that lasts when measurements are missing.
+
+Copyright: Aaron John Sabu
+"""
+
+from __future__ import annotations
+
+from orbexa.mission.safety.endpoint import FleetInitialSet
+from orbexa.models.dynamics.reference_frame import exact
+
+
+class OutageRetreat:
+    """Keep the fleet on a stored plan that lasts while measurements are missing.
+
+    A plan that was accepted with measurements may end early without them. When a chaser
+    has had no measured position for one update, the active plan is rehearsed. If it is
+    not proved to its end, or has less than two updates left, the fleet changes to a
+    retreat that starts now and lasts. The errors are still small then, so such a retreat
+    usually exists. The check is repeated after every update in which the optimizer flew.
+    Without a lasting retreat the fleet keeps its plan, and the next update tries again.
+    """
+
+    def __init__(self, safety, rehearsal, update):
+        """Store the NonlinearSafetyPlanner, the OutageRehearsal and one update (rad)."""
+        self.safety, self.rehearsal, self.update = safety, rehearsal, exact(update)
+
+    def flown(self, sources):
+        """Note the control sources of the holds of one update."""
+        if "PERFORMANCE" in sources:
+            self.rehearsal.forget()
+
+    def __call__(self, runtime, estimate, *, certificate_sink=None):
+        """Check the active plan of a runtime and exchange it if necessary.
+
+        Inputs: ``estimate`` is the navigation estimate at the runtime clock.
+        ``certificate_sink`` receives the witness of a new plan.
+        Outputs: the record of the change or of its refusal, or None when the fleet is
+        measured or the active plan lasts.
+        """
+        q = exact(estimate.exact_event_q)
+        silent = self.rehearsal.silent(q)
+        if not silent:
+            return None
+        plan, boxes = runtime.active_fallback, estimate.relative_state_box_by_agent
+        end = self.rehearsal.proved_end(plan, q, boxes, silent)
+        if end == plan.certificate.end and end >= q + 2 * self.update:
+            return None
+        record = {
+            "kind": "outage_retreat",
+            "exact_start": str(q),
+            "unmeasured": silent,
+            "previous_plan_id": plan.fingerprint,
+            "previous_plan_proved_until_q": str(end),
+        }
+        try:
+            retreat, preparation = self.safety.prepare_ahead(
+                runtime,
+                FleetInitialSet.observed(estimate),
+                estimate,
+                certificate_sink=certificate_sink,
+                accept=self.rehearsal.condition(q, boxes, silent),
+            )
+            runtime.exchange(retreat, self.safety.setting.observations(estimate))
+        except (ValueError, ArithmeticError) as error:
+            return dict(record, status="RETREAT_REFUSED", reason=str(error))
+        return dict(
+            record,
+            status="RETREAT_INSTALLED",
+            plan_id=retreat.fingerprint,
+            exact_end=str(retreat.certificate.end),
+            preparation=preparation,
+        )

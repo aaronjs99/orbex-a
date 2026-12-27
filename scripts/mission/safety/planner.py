@@ -68,7 +68,13 @@ class NonlinearSafetyPlanner:
         return runtime, prepared.publish(certificate_sink)
 
     def prepare_successor(
-        self, projection, *, sensing_prior, certificate_sink, planned_path=None
+        self,
+        projection,
+        *,
+        sensing_prior,
+        certificate_sink,
+        planned_path=None,
+        accept=None,
     ):
         """Prove the fallback that a performance hold leaves behind.
 
@@ -78,7 +84,8 @@ class NonlinearSafetyPlanner:
 
         Inputs: ``projection`` is a ProspectiveFleetEndpoint of the estimate
         ``sensing_prior``. ``certificate_sink`` receives the complete witness.
-        ``planned_path`` is the PlannedFleetPath that the routes follow first, if any.
+        ``planned_path`` is the PlannedFleetPath that the routes follow first, if any,
+        and ``accept`` the additional condition of the RefugeSearch.
         Outputs: (FleetFallbackPlan, record). Raises TypeError for another projection
         type, ValueError when the projection does not start from this estimate and
         setting, and RefugeSearchRefusal when no route is proved.
@@ -92,6 +99,7 @@ class NonlinearSafetyPlanner:
             sensing_prior,
             self._routes(initial, sensing_prior, planned_path),
             budget,
+            accept,
         )
         prepared = PreparedRefuge(
             self.setting, initial, sensing_prior, result, budget, projection
@@ -99,18 +107,26 @@ class NonlinearSafetyPlanner:
         return result.plan, prepared.publish(certificate_sink)
 
     def prepare_ahead(
-        self, runtime, initial, estimate, *, planned_path, certificate_sink=None
+        self,
+        runtime,
+        initial,
+        estimate,
+        *,
+        planned_path=None,
+        certificate_sink=None,
+        accept=None,
     ):
-        """Prove a plan that starts where the active plan of a runtime will lead.
+        """Prove a plan that starts where a runtime is or where its plan will lead.
 
         The proof holds for every state in the entry region of the new plan. Only the
         observation at its start can show that the fleet is there, so the caller offers
         the plan to ``FleetAdmissionRuntime.exchange`` at that time.
 
-        Inputs: ``initial`` is ``FleetInitialSet.ahead`` of the active plan and
-        ``estimate`` the current navigation estimate. ``planned_path`` is the
-        PlannedFleetPath that the routes follow first. ``certificate_sink`` receives the
-        complete witness when given.
+        Inputs: ``initial`` is ``FleetInitialSet.ahead`` of the active plan, or
+        ``FleetInitialSet.observed`` for a plan that starts now, and ``estimate`` the
+        current navigation estimate. ``planned_path`` is the PlannedFleetPath that the
+        routes follow first, if any. ``certificate_sink`` receives the complete witness
+        when given. ``accept`` is the additional condition of the RefugeSearch.
         Outputs: (FleetFallbackPlan, record). Raises ValueError for an unusable estimate
         or spent fuel and RefugeSearchRefusal when no route is proved.
         """
@@ -127,7 +143,11 @@ class NonlinearSafetyPlanner:
             self.setting.propulsion.fingerprint,
         )
         result = self.search(
-            initial, estimate, self._routes(initial, estimate, planned_path), budget
+            initial,
+            estimate,
+            self._routes(initial, estimate, planned_path),
+            budget,
+            accept,
         )
         prepared = PreparedRefuge(self.setting, initial, estimate, result, budget)
         return result.plan, prepared.publish(certificate_sink)
