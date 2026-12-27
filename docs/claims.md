@@ -737,8 +737,48 @@ gives the largest proved position error on any axis after each of them lost the 
 | Flight time from release to the end | 17,867 s | 17,877 s |
 
 The four blind chasers therefore arrived with position errors of 2 to 3 mm, and the mission kept
-the margins of the reference case. The four other chasers saw the target all the time; the
-mission does not show what happens when none does.
+the margins of the reference case. The four other chasers saw the target all the time. In the
+[next mission](#a-mission-without-any-sensor-after-the-release) none does for a while.
+
+### A mission without any sensor after the release
+
+The case `release-outage` **completed** on 2026-12-27, in study
+`nonlinear-envisat-outage-2026-12-27-v4` with commit `4afbfd0`. It is the reference case of the
+robustness study with the same truth and seed, but no chaser gets any measurement from 5 to
+55 s after the release. The fleet is then 300 m from the target, and its chasers are 1.8 m
+apart. The study file declared the case before this flight.
+
+| File | SHA-256 |
+|---|---|
+| `study-metrics.json` | `485c9a57caf82a8e8982657c34d8067a0629ddafd4c7ea2a0911275d907d6cf4` |
+| `approach/mission_data.json` | `73d6c67ecf5105ec08256f8aba1af5b763c04983969eef96f2ccaeca1315de8b` |
+
+| Time after the release | Largest proved position error on any axis | Spacing of the box centers |
+|---|---|---|
+| 4.8 s, the last update with measurements | 8 mm | 1.79 m |
+| 19.2 s | 72 mm | 2.06 m |
+| 38.5 s | 174 mm | 3.22 m |
+| 54.8 s, the last update without measurements | 278 mm | 4.92 m |
+| 55.8 s | 10 mm | 4.95 m |
+| 115.4 s | 5 mm | 1.82 m |
+
+| Quantity | `reference`, `910df1e` | No sensor from 5 to 55 s, `4afbfd0` |
+|---|---|---|
+| Updates until arrival | 869 | 869 |
+| Holds that flew a stored plan | 32 of 27,808 | 1,111 of 27,808 |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.38 mm/s | 3.26 mm/s |
+| Smallest sampled clearance to the target | 0.186 m | 0.188 m |
+| Smallest sampled spacing | 1.488 m | 1.494 m |
+| Largest radius of a position tube | 16 mm | 321 mm |
+| Largest radius of a sliding tube | 9.8 m/rad | 56.1 m/rad |
+| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.45 to 0.56 kg |
+| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.33 kg |
+| Fuel used in disposal | 615.0 kg of 795.6 kg | 615.0 kg of 794.7 kg |
+| Flight time from release to the end | 17,867 s | 17,866 s |
+
+During the outage the optimizer flew 42% of the holds and the stored plans the rest, and the
+chasers drifted apart. The fleet then closed up again and arrived on time. The mission does not
+show an outage near the target, where there is less room.
 
 ### A mission with 100 times the range errors
 
@@ -812,9 +852,10 @@ These are limits, and the paper should state them as findings.
 
 On 2026-12-27 the records of this page were checked against the repository and against each
 other. The [camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers),
-the two drag cases, the two cases with another spin and the mission with
-[100 times the range errors](#a-mission-with-100-times-the-range-errors) were checked in the
-same way when they ended on that day.
+the two drag cases, the two cases with another spin, the mission with
+[100 times the range errors](#a-mission-with-100-times-the-range-errors) and the one
+[without any sensor after the release](#a-mission-without-any-sensor-after-the-release) were
+checked in the same way when they ended on that day.
 
 - **Source.** The package files of each audited mission were compared with the history. They
   equal those of the commit that this page names.
@@ -826,7 +867,7 @@ same way when they ended on that day.
   `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 139 hashes. A file or its archived copy was found for 131 of
+- **Hashes.** This page cites 141 hashes. A file or its archived copy was found for 133 of
   them. Two more belong to proof archives that were deleted, and the manifests that remain
   still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14, whose files no longer

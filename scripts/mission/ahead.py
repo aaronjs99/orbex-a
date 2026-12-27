@@ -58,12 +58,12 @@ class AheadPlanner:
     plan leads without them, and the new plan must last without them. The fleet does not
     change to a plan that was made before that chaser lost its measurements.
 
-    A job leaves out the optimizer and only proves a retreat when a new plan is urgent. If
-    the stored plan would not last without measurements, the retreat starts as soon as
-    usual, but before the proof ends. If the plan ends too soon for a usual job, or for two
-    of them without measurements, the retreat starts one update before that end. After a
-    late job with the optimizer, the planner waits for such a retreat if a chaser gets no
-    measurements. The retreat then has the most time.
+    A job leaves out the optimizer and only proves a retreat when a new plan is urgent:
+    if the stored plan would not last without measurements, or ends too soon for a usual
+    job, or for three of them without measurements. The retreat starts as soon as usual,
+    but before that end. After a late retreat the next one gets the most time and starts
+    one update before the end. After a late job with the optimizer, the planner waits
+    until a retreat is urgent if a chaser gets no measurements.
 
     Every job first proves the rotation of the target until after the next job. The
     navigation needs this proof in every hold, also when a job never gets to the optimizer.

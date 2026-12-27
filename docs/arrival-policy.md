@@ -254,8 +254,10 @@ Two outages were then flown from the same saved state:
   the docking points and arrived at 852 s, with plans that were not checked for a longer
   outage.
 
-These are trials of the last updates, not missions. `config/outage-study.json` declares the
-complete missions with such outages; they have not been flown yet.
+These are trials of the last updates, not missions. `config/outage-study.json` declares
+complete missions with such outages. They have not been flown to the end yet. Its third
+mission, with an outage after the release,
+[completed](claims.md#a-mission-without-any-sensor-after-the-release).
 
 ## Records and limits
 

@@ -257,6 +257,7 @@ Baseline at `0fd25e6`: 278 of 340 Python files need `ruff format`. `ruff check` 
   - The case `fast-spin` failed at the lock: the proved moment of one pad exceeded its capacity. A refused lock is now tried with twice the duration, up to `max_lock_duration_s`, and the study metrics report the load.
   - With `peer_links`, a chaser that loses the target now measures the peers that still see it. In trials from the saved state of the failed case the fleet then arrived. `config/visibility-study.json` declares the complete mission, which completed on 2026-12-27.
   - The same measurements replace a good distance sensor. A development mission with 100 times the range errors (`config/range-study.json`) completed on 2026-12-27.
+  - A mission without any sensor from 5 to 55 s after the release (`config/outage-study.json`) completed on 2026-12-27. The two missions with such an outage near the arrival are still flying.
 - [ ] Audit: matching source and input hashes, the complete grid, and the archived journals.
   - Done on 2026-12-27 for every mission recorded so far ([result](../../claims.md#audit-of-the-records)). The central arms are left.
 
