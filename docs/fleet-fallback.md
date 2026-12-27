@@ -558,8 +558,9 @@ Every law uses the global actuator error of the study, 300 m per rad squared by 
 and a sensing budget of at least 6.5 m per rad and a position error that depends on its
 tube: 80 and 50 mm for the two laws far from the target and 30 mm near it. If 1.1 times the
 present estimate is wider, that counts. The wide tubes accept these errors without
-giving up any acceleration. The budget may change from plan to plan, because every
-observation is checked against the budget of the plan that uses it. The laws are listed in
+giving up any acceleration. If the estimate is too wide for every law, the plan
+[starts with wider tubes](#tubes-that-grow). The budget may change from plan to plan, because
+every observation is checked against the budget of the plan that uses it. The laws are listed in
 `mission/safety/tracking.py`.
 
 ### Tubes that grow
@@ -597,6 +598,14 @@ tried once more without growth. The record lists the growth as `tube_growth`.
 
 How long such a plan lasts without sensors is measured
 [below](#how-long-a-stored-plan-lasts-without-measurements).
+
+**Starting with a large error.** A plan that starts after a long time without measurements
+has to accept a large error at once. The laws above accept at most 95 mm far from the target
+and 65 mm near it. If none of them accepts the present error, `RouteFamily.laws` scales all of
+them by the smallest of the same factors with which one does. A factor of 1.5 is enough for
+100 mm near the target, with a tube of 150 mm, and a factor of 2 for 135 mm. Such a plan
+needs room between the chasers, and the retreat before it has made that room. With a small
+error nothing changes.
 
 ### What a refusal costs
 

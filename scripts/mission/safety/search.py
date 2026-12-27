@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, replace
-from fractions import Fraction
 
 import numpy as np
 from orbexa.control.fallback.plan import FleetFallbackPlan
@@ -15,7 +14,7 @@ from orbexa.control.fallback.refuge import exact_record, fingerprint
 from orbexa.mission.safety.construction import RefugePlanBuilder, RefugeWindowRefusal
 from orbexa.mission.safety.forecast import FallbackForecast, ForecastRefusal
 from orbexa.mission.safety.routes import FleetRoute
-from orbexa.mission.safety.tracking import FleetLaws
+from orbexa.mission.safety.tracking import WIDENINGS, FleetLaws
 
 
 @dataclass(frozen=True)
@@ -55,32 +54,40 @@ class RefugeSearchRefusal(ValueError):
         self.event = dict(identity=fingerprint(event), **event)
 
 
+class PlanRefusal(ValueError):
+    """An additional condition refused a proved plan at the anomaly ``q`` (rad)."""
+
+    def __init__(self, reason, q):
+        """Store the reason as the message, and the anomaly."""
+        super().__init__(reason)
+        self.q = q
+
+
 class RefugeSearch:
     """Try the routes of one family in order until one is completely proved.
 
     Sampled accelerations and distances exclude routes that cannot pass and select the
     forecast. They also show when the tubes can grow: a tube takes the largest of the
-    ``widenings`` that leaves ``reserve_m`` of room from then on, because a wider tube
+    ``WIDENINGS`` that leaves ``reserve_m`` of room from then on, because a wider tube
     accepts a larger navigation error. Only the exact window proofs, the entry check and
     the fuel check decide.
     """
 
-    widenings = tuple(
-        map(Fraction, ("5/4", "3/2", "7/4", "2", "5/2", "3", "7/2", "4", "5", "6"))
-    )
     reserve_m = 0.05
 
     def __init__(self, setting, forecaster):
         """Store the setting and the FallbackForecaster."""
         self.setting, self.forecaster = setting, forecaster
 
-    def __call__(self, initial, estimate, routes, budget=None):
+    def __call__(self, initial, estimate, routes, budget=None, accept=None):
         """Return the RefugeSearchResult of the first proved route.
 
         Inputs: ``initial`` is the FleetInitialSet, ``estimate`` the current navigation
         estimate, ``routes`` a RouteFamily for that set and ``budget`` a FleetFuelBudget
-        or None. Raises RefugeSearchRefusal if every route is refused, and ValueError
-        if the budget describes another fleet, anomaly or propulsion.
+        or None. ``accept`` is called with every proved plan, and the search goes on
+        after a PlanRefusal. Routes whose laws allow for no larger error at the refused
+        anomaly are then left out. Raises RefugeSearchRefusal if every route is refused,
+        and ValueError if the budget describes another fleet, anomaly or propulsion.
         """
         if budget is not None:
             budget.check_context(
@@ -90,7 +97,7 @@ class RefugeSearch:
             )
         usable, attempts = self._usable_laws(routes)
         forecast = build = None
-        blocked = set()
+        blocked, limits = set(), []
         for batch in routes.batches(usable):
             candidates = self._screen(batch, routes.turning, attempts)
             if not candidates:
@@ -120,12 +127,17 @@ class RefugeSearch:
             for laws, route in candidates:
                 if (route.departure.node, laws.label) in blocked:
                     continue
+                grown = self._grown(laws, route, routes.turning)
                 try:
-                    grown = self._grown(laws, route, routes.turning)
+                    self._require_wider(grown, route, limits)
                     plan = build(grown, route)
                     self._require_admission(plan, initial, budget)
+                    if accept is not None:
+                        accept(plan)
                 except ValueError as error:
                     attempts.append(self._refusal(laws, route, error))
+                    if isinstance(error, PlanRefusal):
+                        limits.append((error.q, grown.position_errors(error.q)))
                     if (
                         isinstance(error, RefugeWindowRefusal)
                         and error.end <= route.departure.start
@@ -215,7 +227,7 @@ class RefugeSearch:
             else route.target_distances(self.setting.design.geometry, turning, step=1)
         )
         growth = []
-        for factor in self.widenings:
+        for factor in WIDENINGS:
             scale = float(factor)
             peers = route.peer_distances({k: scale * w for k, w in widths.items()})
             room = peers - self.setting.peer_distance_m
@@ -230,6 +242,18 @@ class RefugeSearch:
                 break
             growth.append((float(route.anomalies[first]), factor))
         return replace(laws, growth=tuple(growth))
+
+    @staticmethod
+    def _require_wider(laws, route, limits):
+        """Raise ValueError if the laws only repeat those of a refused plan.
+
+        ``limits`` lists the anomaly of each PlanRefusal and the position errors that
+        the refused laws accepted there.
+        """
+        for q, refused in limits:
+            accepted = laws.position_errors(q)
+            if q < route.end and all(accepted[key] <= refused[key] for key in refused):
+                raise ValueError("The tubes are no wider than those of a refused plan")
 
     @staticmethod
     def _require_admission(plan, initial, budget):

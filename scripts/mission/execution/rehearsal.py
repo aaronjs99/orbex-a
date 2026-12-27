@@ -6,10 +6,12 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 from fractions import Fraction
+from functools import partial
 
 from orbexa.common.intervals import IntervalBox, _ProofUnresolved
 from orbexa.control.fallback.refuge import RefugeObservation
 from orbexa.mission.execution.blackout import held_box
+from orbexa.mission.safety.search import PlanRefusal
 from orbexa.models.dynamics.reference_frame import exact
 
 
@@ -140,23 +142,53 @@ class BlindRehearsal:
 
 
 class OutageRehearsal:
-    """Accept a new stored plan only if chasers without measurements can fly it.
+    """Check that chasers without measurements can fly a stored plan to its end.
 
-    A new plan starts with narrow tubes that allow for errors just above the present
-    ones. With measurements that is enough. Without them the errors grow, and the plan
-    in use may be proved for much longer than a new one. A new plan must therefore pass a
-    rehearsal to its end for every chaser whose position was not measured during a whole
-    update. A refused plan leaves the fleet on the plan in use.
+    A plan starts with narrow tubes that allow for errors just above the present ones.
+    With measurements that is enough. Without them the errors grow, and a plan may end
+    long before its last hold. A plan must therefore pass a rehearsal to its end for
+    every chaser whose position was not measured during a whole update.
+
+    The last plan that passed is remembered with its chasers. Its proof stays valid while
+    the fleet flies the feedback of that plan and those chasers get no measurement.
     """
 
     def __init__(self, executor):
         """Store the executor, which knows the navigation and the thruster errors."""
-        self.executor = executor
+        self.executor, self._proved = executor, None
 
     def silent(self, q):
-        """Return the chasers without a measured position in the update before q (rad)."""
+        """Return the chasers without a measured position in the update before q (rad).
+
+        The proof of the remembered plan ends for every other chaser.
+        """
         update = exact(self.executor.config.anom_step)
-        return self.executor.navigation.unmeasured_since(q - update)
+        chasers = self.executor.navigation.unmeasured_since(q - update)
+        if self._proved is not None:
+            segment, known = self._proved
+            self._proved = segment, known.intersection(chasers)
+        return chasers
+
+    def forget(self):
+        """Drop the remembered plan, because the fleet left its feedback."""
+        self._proved = None
+
+    def proved_end(self, plan, q, boxes, chasers):
+        """Return the anomaly (rad) until which some chasers can fly a plan unmeasured.
+
+        Inputs: ``boxes`` are the present state boxes at anomaly q. The end is that of
+        the plan if it lasts. The remembered plan is not rehearsed again.
+        """
+        end = plan.certificate.end
+        if self._proved is not None:
+            segment, known = self._proved
+            if segment is plan.segments[-1] and known.issuperset(chasers):
+                return end
+        try:
+            self.require(plan, q, boxes, chasers)
+        except PlanRefusal as refusal:
+            return refusal.q
+        return end
 
     def forecast(self, plan, q, chasers):
         """Return the boxes of some chasers at q if they fly the plan unmeasured.
@@ -173,10 +205,11 @@ class OutageRehearsal:
         return {key: value.state_enclosure for key, value in observations.items()}
 
     def require(self, plan, q, boxes, chasers, *, reserve=0):
-        """Raise ValueError unless some chasers can fly the plan to its end unmeasured.
+        """Raise PlanRefusal unless some chasers can fly the plan to its end unmeasured.
 
         The rehearsal starts at anomaly q from their boxes, widened by the fraction
-        ``reserve``.
+        ``reserve``. The refusal names the end of the last proved hold. A plan that
+        passes is remembered.
         """
         observations = {}
         for key, controller in plan.segment_at(q).controllers:
@@ -192,11 +225,23 @@ class OutageRehearsal:
                     tuple(b + m for b, m in zip(upper, margin)),
                 ),
             )
-        reason = self._flight(plan)(observations)["reason"]
-        if reason is not None:
-            raise ValueError(
-                "The new plan is not proved to its end without measurements: " + reason
+        flight = self._flight(plan)(observations)
+        if flight["reason"] is not None:
+            raise PlanRefusal(
+                "The plan is not proved to its end without measurements: "
+                + flight["reason"],
+                Fraction(flight["exact_end"]),
             )
+        self._proved = plan.segments[-1], set(chasers)
+
+    def condition(self, q, boxes, chasers, *, reserve=0):
+        """Return ``require`` as the condition of a search for plans from q, or None.
+
+        None means that every chaser is measured.
+        """
+        if not chasers:
+            return None
+        return partial(self.require, q=q, boxes=boxes, chasers=chasers, reserve=reserve)
 
     def _flight(self, plan):
         """Return the rehearsal of a plan with the thruster errors of the executor."""
@@ -206,9 +251,10 @@ class OutageRehearsal:
 class RehearsedSuccessors:
     """Prepare the stored plans that follow a hold, and rehearse them if necessary.
 
-    The rehearsal starts from boxes that are wider by the fraction ``reserve``. The
-    optimizer may fly several updates before the plan is needed, and the thruster errors
-    of its commands are not those of the rehearsal.
+    A search for chasers without measurements returns only a plan that they can fly to
+    its end. The rehearsal starts from boxes that are wider by the fraction
+    ``reserve``. The optimizer may fly several updates before the plan is needed, and the
+    thruster errors of its commands are not those of the rehearsal.
     """
 
     reserve = Fraction(1, 20)
@@ -220,17 +266,16 @@ class RehearsedSuccessors:
     def __call__(self, projection, **request):
         """Return the plan and the record of ``prepare`` for the same request.
 
-        Raises ValueError when a chaser was not measured during the last update and
-        cannot fly the plan to its end without a measurement.
+        Raises ValueError when no plan is proved, or none that every chaser without a
+        measurement during the last update can fly to its end.
         """
-        plan, record = self.prepare(projection, **request)
-        silent = self.rehearsal.silent(projection.start_q)
-        if silent:
-            self.rehearsal.require(
-                plan,
+        return self.prepare(
+            projection,
+            accept=self.rehearsal.condition(
                 projection.end_q,
                 projection.endpoint_boxes,
-                silent,
+                self.rehearsal.silent(projection.start_q),
                 reserve=self.reserve,
-            )
-        return plan, record
+            ),
+            **request,
+        )

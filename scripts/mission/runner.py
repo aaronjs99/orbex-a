@@ -50,6 +50,7 @@ from orbexa.mission.execution.rehearsal import (
 from orbexa.mission.lifecycle.nonlinear.observers import (
     PastNavigationAttitudeObserver,
 )
+from orbexa.mission.outage import OutageRetreat
 from orbexa.mission.planning import (
     NonlinearMissionPlanner,
     NonlinearPlanningContext,
@@ -433,6 +434,7 @@ class NonlinearMissionRunner:
         self.executor.successor_preparer = RehearsedSuccessors(
             self.safety.prepare_successor, rehearsal
         )
+        self.outage = OutageRetreat(self.safety, rehearsal, self.config.anom_step)
         self.ahead = (
             AheadPlanner(
                 self.scenario,
@@ -1135,10 +1137,18 @@ class NonlinearMissionRunner:
                         max(distances),
                     )
                     self.planner.absolute_deadline_q = self.arrival.deadline
-            if self.ahead is not None and self.executor.runtime is not None:
-                exchanged = self.ahead.exchange(self.executor.runtime, estimate)
-                if exchanged is not None:
-                    self.recorder.install_records.append(exchanged)
+            if self.executor.runtime is not None:
+                changed = (
+                    self.outage(
+                        self.executor.runtime,
+                        estimate,
+                        certificate_sink=self.certificate_sink,
+                    )
+                    if self.ahead is None
+                    else self.ahead.exchange(self.executor.runtime, estimate)
+                )
+                if changed is not None:
+                    self.recorder.install_records.append(changed)
             try:
                 reused = False
                 if self.executor.runtime is not None:
@@ -1229,6 +1239,7 @@ class NonlinearMissionRunner:
                     )
                     valid = False
                     break
+            self.outage.flown(outcome.control_sources)
             self.executor.stages.enter("CONTROLLER_STATE_UPDATE")
             self._restart_tubes()
             self.executor.stages.enter("RECORDING")
