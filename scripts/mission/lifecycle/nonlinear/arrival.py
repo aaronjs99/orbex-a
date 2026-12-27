@@ -60,7 +60,11 @@ class SavedArrival:
         }
 
     def _saved_state(self):
-        """Return the arrival record if it names this clock and no failure."""
+        """Return the arrival record.
+
+        It must name this clock, allow the number of attempts that the study declares and
+        have no failure beside it.
+        """
         arrival = self.metadata.get("arrival_state")
         _require(
             isinstance(self.clock, ReferenceClockFrame)
@@ -72,6 +76,8 @@ class SavedArrival:
             isinstance(arrival, dict)
             and arrival.get("method") == ArrivalAttempts.METHOD
             and self._integer(arrival.get("attempts_allowed"))
+            and arrival["attempts_allowed"]
+            == self.metadata.get("study_options", {}).get("arrival_attempts", 1)
             and isinstance(arrival.get("events"), list)
             and all(isinstance(event, dict) for event in arrival["events"]),
             "missing fixed arrival evidence",
