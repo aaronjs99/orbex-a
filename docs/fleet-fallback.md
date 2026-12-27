@@ -873,7 +873,9 @@ No two chasers came closer than 1.799 m. During the outage no plan with an optim
 ready in time on the busy computer of this trial. The fleet flew its first stored plan to the
 end and then two retreats. The first of them had been made ahead. The jobs for the second were
 1.3 and 7.5 s late, so the runner installed it from the current boxes, as in the default mode.
-Rehearsals have become quicker since then.
+Since then the planner waits after a late job, and rehearsals are quicker. The first 185
+updates were flown again with both changes. Three retreats after each other were then made
+ahead, in 8.3 to 8.8 s of the 21 s that each of them had.
 
 Before these additions, two trials lost the mission near the arrival, which is due after
 694 s. The errors that a plan allows for are small near the target, a rehearsal is long there,
