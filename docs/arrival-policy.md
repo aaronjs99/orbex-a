@@ -231,8 +231,8 @@ fleet flew a new plan in 66 of 67 updates and its stored plan in the other one. 
 came back 7.5 s before the arrival. The third attempt had an admissible endpoint by its
 deadline, but lost it afterwards: the new measurements showed how far the chasers had
 drifted, and they corrected their positions. In the third trial the position error reached
-27.5 mm after 45 s. A stored plan near the target is proved for 30 mm, or for 1.1 times the
-present error if that is larger, so an outage cannot last without limit
+27.5 mm after 45 s. A plan stored near the target starts with a limit of 30 mm, or 1.1 times
+the present error if that is larger, so no new plan can be made without limit in an outage
 ([how long a stored plan lasts](fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements)).
 These are trials of the last updates, not missions. `config/outage-study.json` declares two
 complete missions with such outages; they have not been flown yet.

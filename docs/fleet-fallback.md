@@ -529,7 +529,7 @@ the predicted attitude, so it would refuse these routes as well.
 
 **Far routes.** The order is:
 
-1. Coordinated braking with $\lambda=200$, $\omega=0.15$ m and $\phi=30$ m per rad. It
+1. Coordinated braking with $\Lambda=200$, $\omega=0.15$ m and $\phi=30$ m per rad. It
    brakes the shared motion and the relative motion of the fleet separately. The common
    duration is also tried at 9/10, 4/5 and 2/3 of its first value, because a slow common
    stop can run into a target component that a shorter stop avoids.
@@ -549,6 +549,11 @@ when the input limits are small. The targets are then reduced to 95% of what the
 track, and the braking takes longer. These targets choose a proposal. They are never
 thrust ratings or force certificates.
 
+On every far route the fleet also spreads out. Each chaser moves away from the middle of
+the fleet by 1.5 times its distance to it, along the same quintic as the shared
+displacement. The chasers fly 1.8 m apart, so they end 4.5 m apart. This gives their tubes
+[room to grow](#tubes-that-grow).
+
 Every law uses the global actuator error of the study, 300 m per rad squared by default,
 and a sensing budget of at least 6.5 m per rad and a position error that depends on its
 tube: 80 and 50 mm for the two laws far from the target and 30 mm near it. If 1.1 times the
@@ -556,6 +561,42 @@ present estimate is wider, that counts. The wide tubes accept these errors witho
 giving up any acceleration. The budget may change from plan to plan, because every
 observation is checked against the budget of the plan that uses it. The laws are listed in
 `mission/safety/tracking.py`.
+
+### Tubes that grow
+
+Without measurements the navigation error grows. A tube of constant size has to accept the
+largest error of the whole retreat, and near other chasers there is no room for such a
+tube. The tubes of a plan therefore start narrow and grow along the retreat, while the
+fleet spreads out.
+
+**Scaling a law.** `TrackingLaw.scaled(g)` makes a tube $g$ times as wide:
+
+$$
+\omega\to g\,\omega,\quad \epsilon_p\to g\,\epsilon_p,\quad
+\phi\to\sqrt g\,\phi,\quad \epsilon_v\to\sqrt g\,\epsilon_v,\quad
+\Lambda\to\Lambda/\sqrt g,\quad \beta\to\beta .
+$$
+
+This is a change of the units of length and time that keeps every acceleration. In the
+[inequalities](#exact-sufficient-inequalities) the terms $\Lambda\omega/\phi$,
+$\Lambda(V_e+\epsilon_v)$ and $(\beta/\phi)\epsilon_s$ stay the same. The terms with the hold
+width $\tau$ become smaller by $\sqrt g$. So a law that holds a reference still holds it after
+the scaling, with a position error that is $g$ times as large. Only the bound $E$ of the
+drift depends on the size of the tube, and each window computes it for its own tube.
+
+**Changing the tube in flight.** A plan may change its law between two windows if the new
+region contains the old one. For $\phi=\Lambda\omega$ this requires
+$\phi+(\Lambda-\Lambda/\sqrt g)\,\omega\le\sqrt g\,\phi$, which is $2\sqrt g\le 1+g$ and always true.
+`FleetFallbackPlan` checks the inclusion with exact numbers.
+
+**Choosing the size.** `RefugeSearch` samples the route. From each time on, all tubes take
+the largest factor of 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5 and 6 that leaves 5 cm more than
+the required distances for the rest of the route. If the proof of a window refuses its
+tube, the window keeps the tube of the one before it. If the route is still refused, it is
+tried once more without growth. The record lists the growth as `tube_growth`.
+
+How long such a plan lasts without sensors is measured
+[below](#how-long-a-stored-plan-lasts-without-measurements).
 
 ### What a refusal costs
 
@@ -618,7 +659,8 @@ and the response to assumption failure.
 
 When all sensors fail, navigation goes on with the commands alone, and the position error of
 every chaser grows. The stored plan stays valid until this error exceeds the sensing budget of
-its laws. The smallest budget is 30 mm near the target and 50 or 80 mm far from it.
+its laws. At the start of a plan the budget is 30 mm near the target and 50 or 80 mm far from
+it, and it grows with the [tubes](#tubes-that-grow).
 
 Without measurements, every command follows from the last navigation boxes. The blind flight
 can therefore be computed before it happens. `BlindRehearsal` in
@@ -641,39 +683,41 @@ chaser stays in its tube, and the tubes keep their clearance. This is a proof un
 declared bounds, not an estimate. It covers the retreat of the stored plan, and it needs no
 measurement after the start.
 
-The table gives the rehearsals from five saved states near and on the way to the target.
+The first table is from two runs of 61 updates with the usual sensors, one with constant and
+one with growing tubes. The fleet is released 300 m from the target.
 
-| Saved state | Largest position error at the start | Length of the stored plan | Proved without measurements |
+| Update | Largest velocity error at the start | Proved with constant tubes | Proved with growing tubes | Largest position error at the end |
+| --- | --- | --- | --- | --- |
+| 0 | 4.9 m/rad (5 mm/s) | 13.8 of 56.7 s | 56.7 of 56.7 s | 333 mm |
+| 5 | 3.9 m/rad | 10.1 of 57.3 s | 57.3 of 57.3 s | 267 mm |
+| 10 | 1.7 m/rad | 22.6 of 63.4 s | 62.5 of 62.5 s | 154 mm |
+| 15 | 1.2 m/rad | 32.3 of 58.6 s | 57.7 of 57.7 s | 105 mm |
+| 35 | 0.7 m/rad | 42.8 of 60.6 s | 58.6 of 58.6 s | 86 mm |
+| 60 | 0.8 m/rad | 33.0 of 55.8 s | 63.4 of 63.4 s | 124 mm |
+
+With growing tubes, all 13 rehearsals of the run reach the end of the plan. The fleet leaves
+the carrier with a velocity known only to 5 mm/s, and this error becomes a position error of
+0.3 m within a minute. A constant tube that accepts it would not fit between the chasers.
+
+The second table is from saved states of complete flights. The first column of times belongs
+to the stored plan of the saved state, the second one to the next plan with growing tubes. The
+first state is 170 m from the target, and its stored plan is older: it allows for only 30 mm.
+The other states are near the target.
+
+| Saved state | Largest position error at the start | Constant tubes | Growing tubes |
 | --- | --- | --- | --- |
-| Reference mission, update 819 | 0.7 mm | 33.2 s | 28.9 s |
-| Mission with more sensor noise, update 841 | 1.0 mm | 31.3 s | 25.7 s |
-| Narrow camera, four chasers without a view of the target, update 841 | 13.7 mm | 31.3 s | 17.5 s |
-| 18 times the range errors, update 828 | 10.4 mm | 36.1 s | 13.0 s |
-| 18 times the range errors, update 302 | 15.6 mm | 55.8 s | 6.5 s |
+| 18 times the range errors, update 302 | 16 mm | 6.5 of 55.8 s | 62.2 of 63.5 s |
+| Reference mission, update 819 | 0.7 mm | 28.4 of 32.3 s | 36.1 of 36.1 s |
+| Narrow camera, four chasers without a view of the target, update 841 | 14 mm | 16.5 of 30.3 s | 30.5 of 31.3 s |
+| 18 times the range errors, update 828 | 10 mm | 13.1 of 35.2 s | 24.4 of 31.3 s |
 
-With the usual sensors the fleet can thus fly most of the retreat blind when it is near the
-target. With much larger range errors only the first part of the plan is proved. The plans of
-the two last rows are older and allow for only 30 mm far from the target as well.
+So with the usual sensors the fleet can lose every sensor at any of the tested times and
+still fly its complete retreat inside the proof. With much worse sensors the last seconds are
+not proved.
 
-The weakest moment is right after the release, 300 m from the target. A run of 61 updates with
-the usual sensors gave these times:
-
-| Update | Largest velocity error at the start | Length of the stored plan | Proved without measurements |
-| --- | --- | --- | --- |
-| 0 | 4.9 m/rad (5 mm/s) | 56.7 s | 13.8 s |
-| 5 | 3.9 m/rad | 57.3 s | 10.1 s |
-| 10 | 1.7 m/rad | 63.4 s | 22.6 s |
-| 15 | 1.2 m/rad | 58.6 s | 32.3 s |
-| 35 | 0.7 m/rad | 60.6 s | 42.8 s |
-| 60 | 0.8 m/rad | 55.8 s | 33.0 s |
-
-The fleet leaves the carrier with a velocity known only to 5 mm/s, and this error turns into
-a position error. After about 15 s of measurements the velocity is known well enough for a
-proved time of more than 30 s.
-
-In a check from the reference state, the simulated motion used at most
-59% of the predicted boxes. With constant thruster errors at a corner of their bounds, and a
-start at a corner of the box, it stayed inside them as well.
+The plan at update 61 was compared with the simulated truth for its whole length of 2,112
+holds. The motion used at most 72% of the predicted boxes. With constant thruster errors at a
+corner of their bounds, and a start at a corner of the box, it stayed inside them as well.
 
 The planner does not require a proved time without measurements. The study option
 `blind_rehearsal_updates` only records it: after every so many updates the mission rehearses

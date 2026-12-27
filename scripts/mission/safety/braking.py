@@ -28,18 +28,20 @@ def coordinated_braking(
     relative_duration,
     holding_duration,
     outward_displacement=(0, 0, 0),
+    spread=0,
 ) -> dict[str, tuple[PolynomialReferencePiece, ...]]:
     """Stop velocity differences before stopping the fleet's shared velocity.
 
     All derivatives use the caller's single declared clock. For initial
     position p_i, velocity v_i, fleet mean v_c and w_i=v_i-v_c, the route is
 
-        p_i(t) = p_i + v_c*b_Tc(t) + w_i*b_Tr(t) + d*s_Tc(t).
+        p_i(t) = p_i + v_c*b_Tc(t) + w_i*b_Tr(t) + (d + g*(p_i-p_c))*s_Tc(t).
 
     Here b_T'= (1-t/T)^3 until T and zero afterwards, b_T(T)=T/4,
-    and s_T is the quintic zero-velocity/acceleration unit step. Both shared
-    terms cancel exactly in every same-time peer difference. After Tr the
-    relative configuration is constant, while shared braking continues to Tc.
+    and s_T is the quintic zero-velocity/acceleration unit step. p_c is the mean
+    position, d the outward displacement and g the spread. The terms with v_c and d
+    cancel exactly in every same-time peer difference. After Tr the peers only move
+    apart by their share of g, while shared braking continues to Tc.
     A constant holding piece follows; every join is exactly C2. The result holds
     the pieces of every member in order.
 
@@ -64,9 +66,13 @@ def coordinated_braking(
             "Braking requires 0 < relative duration <= common duration and a positive hold"
         )
     displacement = _vec(outward_displacement, 3, "shared outward displacement")
-    mean = tuple(
-        sum(state[axis + 3] for state in states.values()) / len(states)
-        for axis in range(3)
+    spread = _exact(spread)
+    middle, mean = (
+        tuple(
+            sum(state[axis + first] for state in states.values()) / len(states)
+            for axis in range(3)
+        )
+        for first in (0, 3)
     )
     common_basis = (
         Fraction(0),
@@ -95,10 +101,11 @@ def coordinated_braking(
     result = {}
     for key, state in states.items():
         early, late, terminal = [], [], []
-        for position, velocity, center, outward in zip(
-            state[:3], state[3:], mean, displacement
+        for position, velocity, place, center, shift in zip(
+            state[:3], state[3:], middle, mean, displacement
         ):
             difference = velocity - center
+            outward = shift + spread * (position - place)
             shared = tuple(center * b + outward * s for b, s in zip(common_basis, step))
             first = tuple(
                 value + difference * b for value, b in zip(shared, relative_basis)
@@ -131,6 +138,7 @@ def eased_braking(
     relative_duration,
     holding_duration,
     outward_displacement=(0, 0, 0),
+    spread=0,
 ) -> dict[str, tuple[PolynomialReferencePiece, ...]]:
     """Join given accelerations to coordinated braking with constant jerk.
 
@@ -195,5 +203,6 @@ def eased_braking(
         relative_duration=relative,
         holding_duration=holding_duration,
         outward_displacement=outward_displacement,
+        spread=spread,
     )
     return {key: (transitions[key], *pieces) for key, pieces in braking.items()}

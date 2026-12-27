@@ -80,36 +80,44 @@ class FleetRoute:
         """Return the smallest sampled distance to the target's center of mass (m)."""
         return float(np.linalg.norm(self._samples[0], axis=-1).min())
 
-    def peer_distance(self, half_widths):
-        """Return the smallest sampled distance between the tubes of two chasers (m).
+    @cached_property
+    def anomalies(self):
+        """Return the anomalies of the samples (rad)."""
+        return sample_anomalies(next(iter(self.pieces.values())))
+
+    def peer_distances(self, half_widths):
+        """Return the distance between the closest two tubes at every sample (m).
 
         Inputs: ``half_widths`` maps each chaser to its tube half-widths per axis (m).
         The proof of a window covers its samples, so it cannot show a larger distance
-        than this.
+        than the smallest of them.
         """
         first, second = np.triu_indices(len(self.pieces), k=1)
         apart = np.abs(self._samples[0][first] - self._samples[0][second])
         widths = np.array([half_widths[key] for key in self.pieces], dtype=float)
         gap = np.maximum(apart - (widths[first] + widths[second])[:, None], 0)
-        return float(np.linalg.norm(gap, axis=-1).min(initial=np.inf))
+        return np.linalg.norm(gap, axis=-1).min(axis=0, initial=np.inf)
 
-    def target_distance(self, geometry, turning, step=4):
-        """Return the smallest sampled distance of each chaser to the target (m).
+    def target_distances(self, geometry, turning, step=4):
+        """Return the distance of each chaser to the target at every step-th sample (m).
 
         Inputs: the SpacecraftGeometry of the target and the TargetTurning that
-        predicts its attitude; every ``step``-th sample is used. The distances are those
-        to the components with their uncertainty.
+        predicts its attitude. The distances are those to the components with their
+        uncertainty.
         """
-        anomalies = sample_anomalies(next(iter(self.pieces.values())))[::step]
+        # Two pieces share the anomaly at which they meet.
+        anomalies, index = np.unique(self.anomalies[::step], return_inverse=True)
         body = np.einsum(
-            "sji,csj->csi", turning.rotations(anomalies), self._samples[0][:, ::step]
+            "sji,csj->csi",
+            turning.rotations(anomalies)[index],
+            self._samples[0][:, ::step],
         )
-        distance = np.full(len(body), np.inf)
+        distance = np.full(body.shape[:2], np.inf)
         for part in geometry.components:
             local = (body - part.center_m) @ np.array(part.rotation_component_to_body)
             outside = np.maximum(np.abs(local) - part.half_extents_m, 0)
             apart = np.linalg.norm(outside, axis=-1) - part.uncertainty_m
-            distance = np.minimum(distance, apart.min(axis=1))
+            distance = np.minimum(distance, apart)
         return dict(zip(self.pieces, distance))
 
     def as_dict(self):
@@ -363,7 +371,9 @@ class FarRoutes(RouteFamily):
     The first routes stop the velocity differences quickly and the shared velocity
     slowly. The others stop every chaser on its own. Each duration follows from a
     target acceleration and is a whole number of windows. A target acceleration above
-    ``usable`` times the limit of the law is reduced to that value.
+    ``usable`` times the limit of the law is reduced to that value. On every route the
+    chasers also move away from the middle of the fleet, by ``spread`` times their
+    distance to it. This gives the tubes room to grow.
     """
 
     shapes = FAR_WIDE, FAR_MEDIUM
@@ -380,6 +390,7 @@ class FarRoutes(RouteFamily):
         (FAR_MEDIUM.label, 63000.0),
     )
     outward_m = 2.0
+    spread = Fraction(3, 2)
     usable = 0.95
 
     @property
@@ -458,6 +469,7 @@ class FarRoutes(RouteFamily):
                 "relative_duration": min(relative, duration),
                 "holding_duration": self.holding * dense,
                 "outward_displacement": self.outward_m * center / distance,
+                "spread": self.spread,
             }
             if departure.accelerations is None:
                 pieces = coordinated_braking(start=departure.start, **arguments)
@@ -480,6 +492,7 @@ class FarRoutes(RouteFamily):
             for key, state in departure.states.items()
         }
         speed = max(np.linalg.norm(state[3:]) for state in states.values())
+        middle = np.mean([state[:3] for state in states.values()], axis=0)
         duration = max(self.shortest * dense, self._duration(speed, acceleration))
         end, pieces = departure.start + duration, {}
         for key, state in states.items():
@@ -496,7 +509,8 @@ class FarRoutes(RouteFamily):
                 ),
                 position
                 + 0.25 * float(duration) * velocity
-                + self.outward_m * position / np.linalg.norm(position),
+                + self.outward_m * position / np.linalg.norm(position)
+                + float(self.spread) * (position - middle),
             )
         return self.route(
             f"independent braking at {acceleration:g} m/rad^2", departure, pieces

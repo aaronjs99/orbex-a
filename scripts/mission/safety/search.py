@@ -6,8 +6,10 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from fractions import Fraction
 
+import numpy as np
 from orbexa.control.fallback.plan import FleetFallbackPlan
 from orbexa.control.fallback.refuge import exact_record, fingerprint
 from orbexa.mission.safety.construction import RefugePlanBuilder, RefugeWindowRefusal
@@ -57,8 +59,16 @@ class RefugeSearch:
     """Try the routes of one family in order until one is completely proved.
 
     Sampled accelerations and distances exclude routes that cannot pass and select the
-    forecast. Only the exact window proofs, the entry check and the fuel check decide.
+    forecast. They also show when the tubes can grow: a tube takes the largest of the
+    ``widenings`` that leaves ``reserve_m`` of room from then on, because a wider tube
+    accepts a larger navigation error. Only the exact window proofs, the entry check and
+    the fuel check decide.
     """
+
+    widenings = tuple(
+        map(Fraction, ("5/4", "3/2", "7/4", "2", "5/2", "3", "7/2", "4", "5", "6"))
+    )
+    reserve_m = 0.05
 
     def __init__(self, setting, forecaster):
         """Store the setting and the FallbackForecaster."""
@@ -111,7 +121,8 @@ class RefugeSearch:
                 if (route.departure.node, laws.label) in blocked:
                     continue
                 try:
-                    plan = build(laws, route)
+                    grown = self._grown(laws, route, routes.turning)
+                    plan = build(grown, route)
                     self._require_admission(plan, initial, budget)
                 except ValueError as error:
                     attempts.append(self._refusal(laws, route, error))
@@ -122,7 +133,7 @@ class RefugeSearch:
                         # Every other route of these laws shares the refused path.
                         blocked.add((route.departure.node, laws.label))
                     continue
-                return RefugeSearchResult(plan, laws, route, forecast, tuple(attempts))
+                return RefugeSearchResult(plan, grown, route, forecast, tuple(attempts))
         raise RefugeSearchRefusal(initial, attempts)
 
     @staticmethod
@@ -179,16 +190,46 @@ class RefugeSearch:
         ):
             return "Reference acceleration exceeds the limit of the law"
         widths = {key: law.omega for key, law in members.items()}
-        if route.peer_distance(widths) <= self.setting.peer_distance_m:
+        if route.peer_distances(widths).min() <= self.setting.peer_distance_m:
             return "Two chasers come too close on the reference routes"
         if turning is not None and any(
-            distance - float(min(widths[key])) <= self.setting.target_distance_m
-            for key, distance in route.target_distance(
+            distances.min() - float(min(widths[key])) <= self.setting.target_distance_m
+            for key, distances in route.target_distances(
                 self.setting.design.geometry, turning
             ).items()
         ):
             return "A chaser comes too close to the target on the reference routes"
         return None
+
+    def _grown(self, laws, route, turning):
+        """Return the laws with tubes that grow where the sampled route has room.
+
+        A tube reaches at most the norm of its half-widths towards the target.
+        """
+        widths = {
+            key: np.array(law.omega, dtype=float) for key, law in laws.members.items()
+        }
+        targets = (
+            {}
+            if turning is None
+            else route.target_distances(self.setting.design.geometry, turning, step=1)
+        )
+        growth = []
+        for factor in self.widenings:
+            scale = float(factor)
+            peers = route.peer_distances({k: scale * w for k, w in widths.items()})
+            room = peers - self.setting.peer_distance_m
+            for key, distances in targets.items():
+                reach = scale * np.linalg.norm(widths[key])
+                room = np.minimum(
+                    room, distances - reach - self.setting.target_distance_m
+                )
+            tight = np.flatnonzero(room <= self.reserve_m)
+            first = tight[-1] + 1 if len(tight) else 0
+            if first == len(room):
+                break
+            growth.append((float(route.anomalies[first]), factor))
+        return replace(laws, growth=tuple(growth))
 
     @staticmethod
     def _require_admission(plan, initial, budget):

@@ -5,6 +5,7 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+from fractions import Fraction
 from itertools import pairwise
 
 from orbexa.control.fallback.plan import FleetFallbackPlan, FleetFeedbackSegment
@@ -30,7 +31,8 @@ class RefugePlanBuilder:
     Every bound of a window covers its whole reference box, so a wide window saves
     work and a narrow one gives tighter bounds. Each reference piece starts with the
     widest window. A refused window is halved, down to the narrowest one, and the rest
-    of the piece keeps that width.
+    of the piece keeps that width. A narrowest window that is refused with a grown tube
+    is tried once more with the tube of the window before it.
     """
 
     def __init__(self, setting, forecast, windows):
@@ -45,46 +47,70 @@ class RefugePlanBuilder:
     def __call__(self, laws, route):
         """Return the FleetFallbackPlan of the FleetLaws along one route.
 
+        A route that is refused with growing tubes is tried once more without growth.
+        Raises RefugeWindowRefusal at the first window without a proof, and ValueError
+        if the members' pieces differ in their boundaries.
+        """
+        try:
+            return self._plan(laws, route)
+        except RefugeWindowRefusal:
+            if not laws.growth:
+                raise
+        return self._plan(laws.capped(1), route)
+
+    def _plan(self, laws, route):
+        """Return the plan of one attempt, or raise as ``__call__`` does.
+
         The final hold is proved first, because most refused routes end too close to
-        the turning target. Raises RefugeWindowRefusal at the first window without a
-        proof, and ValueError if the members' pieces differ in their boundaries.
+        the turning target. No tube may be wider before it than in it.
         """
         boundaries, *others = (r.boundaries for r in route.references.values())
         if any(other != boundaries for other in others):
             raise ValueError("Fleet routes need common piece boundaries")
         contexts = self.setting.contexts(route.references)
         *moving, final = pairwise(boundaries)
-        holding = self._piece(laws, route, contexts, *final)
-        windows = [
-            window
-            for piece in moving
-            for window in self._piece(laws, route, contexts, *piece)
-        ]
+        holding, factor = self._piece(laws, route, contexts, *final, Fraction(1))
+        laws, windows, reached = laws.capped(factor), [], Fraction(1)
+        for piece in moving:
+            proved, reached = self._piece(laws, route, contexts, *piece, reached)
+            windows += proved
         segments, proofs = zip(*windows, *holding)
         return FleetFallbackPlan(segments, self.forecast.oracle, proofs)
 
-    def _piece(self, laws, route, contexts, start, end):
-        """Return the proved segments and geometry certificates of one piece."""
+    def _piece(self, laws, route, contexts, start, end, reached):
+        """Prove the windows of one piece.
+
+        ``reached`` is the growth factor of the tubes before the piece. Outputs: the
+        proved segments with their geometry certificates, and the factor at the end.
+        """
         windows, width = [], self.widest
         while start < end:
             stop = min(start + width, end)
             try:
-                windows.append(self._window(laws, route, contexts, start, stop))
+                windows.append(
+                    self._window(laws.at(start), route, contexts, start, stop)
+                )
             except RefugeWindowRefusal:
-                if width <= self.narrowest:
+                if width > self.narrowest:
+                    width = max(width / 2, self.narrowest)
+                elif laws.factor(start) > reached:
+                    laws = laws.capped(reached)
+                else:
                     raise
-                width = max(width / 2, self.narrowest)
             else:
-                start = stop
-        return windows
+                reached, start = laws.factor(start), stop
+        return windows, reached
 
     def _window(self, laws, route, contexts, start, end):
-        """Return the fleet segment of one window and its separation certificate."""
+        """Return the fleet segment of one window and its separation certificate.
+
+        Inputs: ``laws`` and ``contexts`` map each chaser to its law and ControlContext.
+        """
         propulsion, drift = self.setting.propulsion, self.forecast.drift
         try:
             controllers = {}
             for key, reference in route.references.items():
-                law = laws.members[key]
+                law = laws[key]
                 command = law.command_range(reference.bounds(start, end).acceleration)
                 resource = propulsion.input_resource(
                     key, command, start, end - start, self.setting.clock
