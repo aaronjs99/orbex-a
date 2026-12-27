@@ -298,7 +298,8 @@ a time:
 1. **Forecast.** The job uses the observations of the current update. The stored plan
    gives the reference state of each chaser n updates later.
    `FleetInitialSet.ahead` puts a box around it that is as wide as the box of the current
-   estimate. The motion of the target until then is proved.
+   estimate. The motion of the target until then is proved. Its rotation is proved
+   until after the next job, because the navigation needs this in every hold.
 2. **Plan and proof.** The optimizer plans from the centers of these boxes. The planner
    then proves a new fallback plan that starts there, follows the optimized path and ends
    in a retreat. The retreat may leave the path only n updates after the start or later,
@@ -814,11 +815,10 @@ last column is the processor time of the search with its rehearsals.
 
 A retreat can also be followed by another one, because it has spread the fleet out and the
 next one can [start with wider tubes](#tubes-that-grow). In a computation without flight,
-with a new retreat every 40 s, the satellite stayed proved for 178.8 s without any
-measurement, and its spacing grew from 1.8 to 24.5 m. From a state 131 s after the failure,
-with an error of 0.79 m and a new retreat every 50 s, it stayed proved for another 257.7 s.
-The error then reaches 4.3 m, and the chasers are 100 m apart. From a state 3.1 m from the
-center of the target, with a new retreat every 20 s, it stayed proved for 84.8 s.
+from the first state of the first table and with a new retreat every 40 s, the satellite
+stayed proved for 376.7 s without any measurement. The position error grew to 2.8 m, and the
+spacing from 1.8 to more than 109 m. From a state 3.1 m from the center of the target, with
+a new retreat every 20 s, it stayed proved for 84.8 s.
 
 #### Plans made ahead of the motion
 
@@ -829,8 +829,14 @@ of the new plan. The boxes at that point belong to the initial set of the new pl
 new plan is then rehearsed to its end. The 5% are not needed, because every hold flies a
 stored plan. The time of the rehearsal belongs to the time of the job, so a plan that is not
 ready in time is dropped as always. A plan whose job began before a chaser lost its
-measurements has not been rehearsed for it. The fleet does not change to that plan while the
-chaser is without measurements, and stays on the plan that it has.
+measurements has not been rehearsed for it. That job is dropped at once, the fleet stays on
+the plan that it has, and a new job starts.
+
+Each job also checks how long the stored plan is proved without the missing measurements. If
+that is not until its end, or the end is less than 2n updates away, the job leaves out the
+optimizer. It then proves [a retreat that lasts](#a-retreat-that-lasts), which is much
+quicker. The retreat starts as soon as usual if the proof ends early, but in time before that
+end. Otherwise it starts one update before the stored plan ends.
 
 Trials on 2026-12-27 flew the two-chaser satellite of `config/observer-ahead-study.json` with
 plans made 12 updates, or 11.5 s, ahead. The first two cover 80 updates after the release,

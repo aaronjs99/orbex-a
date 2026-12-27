@@ -61,17 +61,21 @@ class AheadPlanner:
     the stored plan would not last without measurements, the retreat starts as soon as
     usual, but before the proof ends. If the plan ends too soon for a usual job, or for two
     of them without measurements, the retreat starts one update before that end.
+
+    Every job first proves the rotation of the target until after the next job. The
+    navigation needs this proof in every hold, also when a job never gets to the optimizer.
     """
 
-    def __init__(self, scenario, safety, planner, clock, rehearsal, *, updates):
+    def __init__(self, scenario, safety, planner, navigation, rehearsal, *, updates):
         """Store the services and the number of updates that one job may last.
 
         Inputs: ``safety`` is the NonlinearSafetyPlanner and ``planner`` the
-        NonlinearMissionPlanner of the ``scenario``; ``clock`` is the reference clock
-        and ``rehearsal`` the OutageRehearsal of the mission.
+        NonlinearMissionPlanner of the ``scenario``; ``navigation`` is the filter, whose
+        reference clock gives the time of a job, and ``rehearsal`` the OutageRehearsal of
+        the mission.
         """
         self.scenario, self.safety, self.planner = scenario, safety, planner
-        self.clock, self.rehearsal, self.updates = clock, rehearsal, updates
+        self.navigation, self.rehearsal, self.updates = navigation, rehearsal, updates
         self.job, self.records, self._charged_s = None, [], 0.0
 
     def charge(self, wall_s):
@@ -150,7 +154,9 @@ class AheadPlanner:
         record = {
             "update": update,
             "exact_start_q": str(start_q),
-            "available_s": float(self.clock.elapsed_bounds(q, start_q).lower[0]),
+            "available_s": float(
+                self.navigation.clock.elapsed_bounds(q, start_q).lower[0]
+            ),
             "charged_wall_s": self._charged_s,
             "rehearsed": silent,
             "entered": False,
@@ -165,6 +171,7 @@ class AheadPlanner:
                 runtime.acceleration_disturbance,
                 self.rehearsal.forecast(active, start_q, silent) if silent else {},
             )
+            self._prove_rotation(estimate, start_q - q + self.updates * step)
             if urgent is not None:
                 raise ValueError(urgent)
             centers = {key: np.array(value) for key, value in initial.centers.items()}
@@ -223,6 +230,17 @@ class AheadPlanner:
             context_record,
         )
         return self.job
+
+    def _prove_rotation(self, estimate, width):
+        """Prove the rotation of the target over ``width`` (rad) for the navigation.
+
+        Raises ValueError when the enclosure stays unresolved or needs a larger angular
+        acceleration than the navigation assumes.
+        """
+        forecaster = self.safety.forecaster
+        self.navigation.verify_angular_acceleration_bound(
+            forecaster.attitude(estimate, forecaster.target(estimate, width))
+        )
 
     def _prove(self, record, runtime, initial, estimate, path, certificate_sink):
         """Return a proved plan from the initial set and add its preparation to a record.

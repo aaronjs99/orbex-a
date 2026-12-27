@@ -440,7 +440,7 @@ class NonlinearMissionRunner:
                 self.scenario,
                 self.safety,
                 self.planner,
-                self.clock,
+                self.navigation,
                 rehearsal,
                 updates=self.options.planning_ahead_updates,
             )
