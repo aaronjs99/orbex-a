@@ -550,8 +550,12 @@ track, and the braking takes longer. These targets choose a proposal. They are n
 thrust ratings or force certificates.
 
 Every law uses the global actuator error of the study, 300 m per rad squared by default,
-and a sensing budget of at least 30 mm and 6.5 m per rad, or 1.1 times the present
-estimate if that is wider. The laws are listed in `mission/safety/tracking.py`.
+and a sensing budget of at least 6.5 m per rad and a position error that depends on its
+tube: 80 and 50 mm for the two laws far from the target and 30 mm near it. If 1.1 times the
+present estimate is wider, that counts. The wide tubes accept these errors without
+giving up any acceleration. The budget may change from plan to plan, because every
+observation is checked against the budget of the plan that uses it. The laws are listed in
+`mission/safety/tracking.py`.
 
 ### What a refusal costs
 

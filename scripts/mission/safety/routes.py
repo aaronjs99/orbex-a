@@ -158,12 +158,11 @@ class RouteFamily:
     @cached_property
     def laws(self):
         """Return the feedback law of every shape for this initial set."""
-        budget = sensing_budget(self.initial.half_widths)
         return tuple(
             TrackingLaw.from_shape(
                 shape,
                 setting=self.setting,
-                sensing_error_abs=budget,
+                sensing_error_abs=sensing_budget(shape, self.initial.half_widths),
                 maximum_hold=self.maximum_hold,
             )
             for shape in self.shapes

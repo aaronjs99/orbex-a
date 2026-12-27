@@ -27,6 +27,9 @@ class TrackingShape:
     ``omega`` is the position half-width (m), ``phi`` the sliding half-width (m/rad),
     ``lambda_gain`` the sliding gain (1/rad), ``beta`` the switching acceleration and
     ``acceleration_bound`` the largest physical acceleration (m/rad^2).
+    ``sensing_error_m`` is the smallest position error that the law is proved for. A
+    narrow estimate at the start does not show that later errors stay small, and a wide
+    tube accepts a larger error at no cost.
     """
 
     label: str
@@ -35,12 +38,13 @@ class TrackingShape:
     lambda_gain: float
     beta: float
     acceleration_bound: float
+    sensing_error_m: float = 0.03
 
 
 FAR_WIDE = TrackingShape(
-    "wide", REFUGE_POSITION_COMPONENT_RADIUS_M, 30.0, 200.0, 22000.0, 120000.0
+    "wide", REFUGE_POSITION_COMPONENT_RADIUS_M, 30.0, 200.0, 22000.0, 120000.0, 0.08
 )
-FAR_MEDIUM = TrackingShape("medium", ".12", 24.0, 200.0, 22000.0, 120000.0)
+FAR_MEDIUM = TrackingShape("medium", ".12", 24.0, 200.0, 22000.0, 120000.0, 0.05)
 
 # Neighboring stations on one attachment face are close together, so only a narrow tube
 # separates two chasers there. A tube is a box on fixed axes, so it takes the most room
@@ -61,16 +65,16 @@ NEAR_SHAPES = (
 )
 
 
-# Smallest sensing error assumed on a route (m, m/rad). A narrow estimate at the start
-# does not show that later sensing and observer errors stay below the installed budget.
-SENSING_FLOOR = (0.03,) * 3 + (6.5,) * 3
+# Smallest velocity error that every law is proved for (m/rad).
+VELOCITY_SENSING_ERROR = 6.5
 
 
-def sensing_budget(half_widths):
-    """Return the sensing error budget of a route from the current half-widths."""
+def sensing_budget(shape, half_widths):
+    """Return the sensing error budget of a shape from the current half-widths."""
+    floors = (shape.sensing_error_m,) * 3 + (VELOCITY_SENSING_ERROR,) * 3
     return tuple(
         max(floor, 1.1 * float(width) + 1e-8)
-        for floor, width in zip(SENSING_FLOOR, half_widths, strict=True)
+        for floor, width in zip(floors, half_widths, strict=True)
     )
 
 

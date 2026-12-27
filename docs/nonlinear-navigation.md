@@ -60,7 +60,7 @@ The optional last argument produces satellite-navigation (GNSS) packets for each
 
 Range/bearing products are processed geometry of the target's center of mass (COM) in the reference frame. Bearing components are perturbed independently and deliberately not renormalized, preserving their deterministic component support. The range support is derived from reported range and the calibration inequality, rather than leaking hidden true range through its metadata. A target-pose packet supplies a processed matrix/rate support; no raw image, point-cloud, natural-feature association or occlusion reconstruction is claimed. Range gates are implemented: by default a chaser closer than 0.01 m or farther than 1000 m gets no range/bearing packet. The study option `sensor_visibility` adds a synthetic occlusion and field-of-view gate (see [Sensor visibility](#sensor-visibility)). Neither gate describes a real device. An application must supply its own visibility, field-of-view and occlusion guarantees before treating these products as a physical sensing qualification.
 
-`StudySensorProfile` defaults are explicit illustrative values: range noise support `0.5 mm + 20 ppm * range`, an additional bounded persistent range bias of `0.5 mm`, bearing component support `30 microrad`, target rotation operator error `1e-3`, target rate component support `1e-4 rad/s`, chaser GNSS supports `1 m` and `0.005 m/s`, latency up to `0.05 s`, no processing delay, no measurements between chasers ([peer links](#a-chaser-that-loses-the-target-is-located-by-its-peers)), and no stochastic dropout by default. `processing_delay_s` is a constant time that every packet waits after its arrival, so that the computation of a command may take that long ([schedule](mission-readiness.md#computing-time-of-every-command)). Finite dropout bursts and stochastic dropout are configurable. These numbers are study assumptions, not device specifications. Sensor packet support includes declared errors; numerical synthetic truth and sensor evaluation still need their own verified numerical-error allowance for a fully rigorous synthetic-sensing claim.
+`StudySensorProfile` defaults are explicit illustrative values: range noise support `0.5 mm + 20 ppm * range`, an additional bounded persistent range bias of `0.5 mm`, bearing component support `30 microrad`, target rotation operator error `1e-3`, target rate component support `1e-4 rad/s`, chaser GNSS supports `1 m` and `0.005 m/s`, latency up to `0.05 s`, no processing delay, no measurements between chasers ([when the target is lost](#a-chaser-that-loses-the-target-is-located-by-its-peers), [when it is in view](#directions-from-several-chasers-replace-the-distance)), and no stochastic dropout by default. `processing_delay_s` is a constant time that every packet waits after its arrival, so that the computation of a command may take that long ([schedule](mission-readiness.md#computing-time-of-every-command)). Finite dropout bursts and stochastic dropout are configurable. These numbers are study assumptions, not device specifications. Sensor packet support includes declared errors; numerical synthetic truth and sensor evaluation still need their own verified numerical-error allowance for a fully rigorous synthetic-sensing claim.
 
 GNSS and target-rate packet supports additionally retain two units in the last place (ULP) of each reported binary64 value. Exact rational arithmetic adds them to the unchanged hardware error. These allowances use the reported measurement rather than hidden truth. They cover endpoint addition rounding without changing the noise draw, bias, seed, or hardware magnitude. Range/bearing and pose-matrix products retain their separate explicit numerical evaluation reserves. The small component allowances do not qualify arbitrary perception or sensing algorithms.
 
@@ -175,6 +175,40 @@ in full, so the boxes stay valid although both chasers use the same measurement.
 
 This needs a link between the chasers and a sensor that works between them in every
 direction. The model of both is a declaration, not a real device.
+
+### Directions from several chasers replace the distance
+
+A tumbling target carries no reflectors, so its distance is hard to measure. Its direction
+is easier. With `peer_links_in_view` in the sensor profile, a chaser that sees the target
+also measures its nearest peers. The fleet then finds its position from directions, as in
+triangulation.
+
+A chaser at $p = r u$ measures $r \in [r^-, r^+]$ and $u \in U$. For any vector $n$ the product
+$n \cdot p$ lies in $[r^-, r^+] \cdot (n \cdot U)$, the space between two parallel planes. If $n$ is
+perpendicular to the measured direction, this slab contains the line of sight, and its width
+is the error of the direction times the distance. The error of the distance hardly matters.
+`Sighting.slabs` makes one slab along the line of sight and two that contain it.
+
+Every slab around a peer $p_j$, moved by the box $D$ of the measured vector $d = p_i - p_j$,
+also holds $p_i$. Two lines of sight that are not parallel then bound $p_i$ in every
+direction. Each measured vector serves both of its chasers.
+
+`slab_enclosure` proves a box around the points that lie in the state box and in all slabs.
+For an axis $e$ and any weights $w_k$,
+
+$$
+e \cdot p = \sum_k w_k\,(n_k \cdot p) + \Big(e - \sum_k w_k n_k\Big) \cdot p,
+$$
+
+where slab $k$ bounds $n_k \cdot p$ and the state box bounds the last term. The bound holds for
+every choice of the weights. Floating-point numbers therefore only choose them: three slabs
+at a time give $w = N^{-1} e$, and the three with the smallest width are kept. The bounds
+themselves are exact rational numbers, rounded outward to floating-point numbers at the end.
+
+The filter does this (`locate`) once for every chaser and event after it has read the new
+packets, so the order in which they arrive does not matter. All results are intersections
+of valid boxes. [Trials](arrival-policy.md#directions-instead-of-distances) show what this is
+worth at the arrival. With `peer_links_in_view` 0, the default, nothing changes.
 
 ### Checks at recorded times
 

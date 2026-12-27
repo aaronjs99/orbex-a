@@ -149,12 +149,38 @@ of its mission. The speeds are the largest contact speed bound of the last five 
 | 40 times | Deadline missed, 11.0 to 16.3 mm/s | Deadline missed, 10.5 to 18.0 mm/s |
 
 With the usual errors the sliding tube at the start of the last plan is 23% smaller. With 18,
-24, 30 and 40 times the errors, the arms that learn the navigation error and use a dynamic
+24, 30 and 40 times the errors, arms that learned the navigation error, an option that has
+since been [removed](control-foundations.md#what-adaptation-can-improve), and used a dynamic
 bandwidth gave the same outcome as the frozen ones, with speeds within 1%.
 
-The trials say little about a whole mission with such errors. They start with the narrow
-navigation boxes of a mission with the usual errors, and these boxes were still widening when
-the trials ended.
+The trials start with the narrow navigation boxes of a mission with the usual errors. Two
+missions therefore flew from the release with 18 times the errors, before the constant part
+was cancelled. One had frozen parameters and a fixed bandwidth, the other learned its error
+and had a dynamic bandwidth. The largest half-width of their position boxes was 22 mm shortly
+after the release and stayed between 9 and 13 mm in the last 370 updates. Both arrived by the deadline, with
+8.58 and 8.54 mm/s. The trials had given 7.89 and 7.87 mm/s. The missions were stopped after
+the arrival.
+
+### Directions instead of distances
+
+The same trials were flown with
+[links between the chasers](nonlinear-navigation.md#directions-from-several-chasers-replace-the-distance).
+Every chaser measures its two nearest peers with errors of up to 1 mm and 0.001 in each
+direction component. The errors of the directions to the target keep their usual size of
+3e-5. All trials have frozen parameters and a fixed bandwidth. The error in the third column
+is the half-width of the widest position box in the last updates.
+
+| Range errors | Links | Widest box | Arrival |
+| --- | --- | --- | --- |
+| 40 times | None | 10 mm | Deadline missed, 10.5 to 18.0 mm/s |
+| 40 times | Added to the box of the peer | 5.4 mm, growing | By the deadline, 7.44 mm/s |
+| 40 times | Directions of all chasers | 1.2 mm | By the deadline, 3.68 mm/s |
+| 100 times | Directions of all chasers | 1.2 mm | By the deadline, 3.71 mm/s |
+
+With 100 times the errors a single distance is wrong by up to 0.1 m, and yet the arrival is
+almost as slow as with the usual errors. The plans need the
+[forecast of the navigation error](sensed-tube.md#where-the-bound-comes-from) for this. With
+the bound for a chaser on its own, no plan was found from update 820 on.
 
 ## Entry and dwell
 
