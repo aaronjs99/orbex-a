@@ -851,18 +851,34 @@ In the second row, the comparison flight rehearsed new plans only while no chase
 measured. Its computing time counted as zero in both flights. With plans made in each update
 the satellite also flew all 80 updates while one chaser had no target sensor.
 
-The rule does not yet save a mission near the arrival, which is due after 694 s. Two more
-trials lost it there. The errors that a plan allows for are small near the target, and after
-the failure of all sensors no new plan was entered.
+A third trial of the same day covers 500 updates, with all sensors out from 5 to 155 s. It also
+used the jobs without the optimizer, the wider first tubes and the straight return.
+
+| Time after the release | Position error | Spacing | Distance to the target |
+|---|---|---|---|
+| Release | 5 mm | 1.80 m | 300 m |
+| 58 s | 215 mm | 4.5 m | 302 m |
+| 115 s | 484 mm | 11.3 m | 304 m |
+| 155 s, the sensors return | 706 mm | 26 m | 306 m |
+| 173 s | 3 mm | 27.0 m | 306 m |
+| 231 s | 3 mm | 10.1 m | 286 m |
+| 269 s | 5 mm | 1.82 m | 243 m |
+| 481 s, the end of the trial | 1 mm | 2.58 m | 19.8 m |
+
+No two chasers came closer than 1.799 m. During the outage no plan with an optimized path was
+ready in time on the busy computer of this trial. The fleet flew its first stored plan to the
+end and then two retreats. The first of them had been made ahead. The jobs for the second were
+1.3 and 7.5 s late, so the runner installed it from the current boxes, as in the default mode.
+Rehearsals have become quicker since then.
+
+Before these additions, two trials lost the mission near the arrival, which is due after
+694 s. The errors that a plan allows for are small near the target, a rehearsal is long there,
+and after the failure of all sensors no new plan was entered in time.
 
 | All sensors failed | Mission lost |
 |---|---|
 | 655 to 700 s | 40 s after the failure |
 | 674 to 760 s | 65 s after the failure |
-
-Part of the reason is the computing time. A rehearsal is long there, and on the busy computer
-of these trials the jobs needed 16 to 23 s of the 11.5 s that they had. Three plans that were
-proved to their end were dropped because they were late.
 
 ## Evidence boundary
 
