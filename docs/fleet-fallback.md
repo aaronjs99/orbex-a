@@ -552,7 +552,8 @@ thrust ratings or force certificates.
 On every far route the fleet also spreads out. Each chaser moves away from the middle of
 the fleet by 1.5 times its distance to it, along the same quintic as the shared
 displacement. The chasers fly 1.8 m apart, so they end 4.5 m apart. This gives their tubes
-[room to grow](#tubes-that-grow).
+[room to grow](#tubes-that-grow). No chaser moves outward by more than 10 m in this way. A
+fleet that is already far apart would otherwise separate faster than its laws can track.
 
 Every law uses the global actuator error of the study, 300 m per rad squared by default,
 and a sensing budget of at least 6.5 m per rad and a position error that depends on its
@@ -744,7 +745,9 @@ proved for only 5.6 of its 57.5 s.
 
 `OutageRehearsal` therefore asks before every new plan which chasers have no measured
 position from the last 0.001 rad, which is one update. The plan is accepted only if it is
-proved to its end for each of them without measurements. A position that follows from
+proved to its end for each of them without measurements. If it is not, the search goes on
+with the next route. Routes whose laws allow for no larger error at the point where the
+rehearsal ended are left out. A position that follows from
 [peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers)
 counts as measured. The rehearsal starts from boxes that are 5% wider than the
 present ones, because the thruster errors of the next optimizer commands are not known yet.
@@ -775,6 +778,32 @@ Near the target the check changes when the fleet gives up. In the
 [trials near the arrival](arrival-policy.md#further-attempts) it accepts the new plans of the
 first 32 s of an outage. After that the fleet flies its stored retreat, and it comes back when
 the sensors do. An arrival that is due within that time is not affected.
+
+#### A retreat that lasts
+
+The plan in use when the sensors fail was accepted with measurements, so it may itself end
+early without them. `OutageRetreat` (`mission/outage.py`) therefore rehearses it as soon as a
+chaser has had no measured position for one update. If the plan is not proved to its end, or
+has less than two updates left, the fleet changes at once to a retreat that starts now and
+lasts. The check is repeated after every update in which the optimizer flew. If no such
+retreat exists, the fleet keeps its plan and looks again in the next update.
+
+It matters that this happens early. All sensors of the two-chaser satellite fail 5 s after the
+release. The table compares its stored plan with a new retreat from the same saved states.
+
+| Time after the failure | Stored plan is proved for | A retreat that starts now is proved for |
+|---|---|---|
+| 0.8 s | 19.4 s | 58 of 58 s |
+| 1.7 s | 18.4 s | 58 of 58 s |
+| 3.7 s | 16.5 s | 58 of 58 s |
+| 11.3 s | 8.8 s | 58 of 58 s |
+| 17.1 s | 3.0 s | none found |
+
+A retreat can also be followed by another one, because it has spread the fleet out and the
+next one can [start with wider tubes](#tubes-that-grow). In a computation without flight,
+with a new retreat every 40 s, the satellite stayed proved for 178.8 s without any
+measurement, and its spacing grew from 1.8 to 24.5 m. From a state 3.1 m from the center of
+the target, with a new retreat every 20 s, it stayed proved for 84.8 s.
 
 #### Plans made ahead of the motion
 

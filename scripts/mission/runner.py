@@ -1138,15 +1138,15 @@ class NonlinearMissionRunner:
                     )
                     self.planner.absolute_deadline_q = self.arrival.deadline
             if self.executor.runtime is not None:
-                changed = (
-                    self.outage(
-                        self.executor.runtime,
-                        estimate,
-                        certificate_sink=self.certificate_sink,
-                    )
-                    if self.ahead is None
-                    else self.ahead.exchange(self.executor.runtime, estimate)
-                )
+                if self.ahead is None:
+                    with self.executor.stages.during("PLANNING"):
+                        changed = self.outage(
+                            self.executor.runtime,
+                            estimate,
+                            certificate_sink=self.certificate_sink,
+                        )
+                else:
+                    changed = self.ahead.exchange(self.executor.runtime, estimate)
                 if changed is not None:
                     self.recorder.install_records.append(changed)
             try:

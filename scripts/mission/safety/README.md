@@ -25,7 +25,7 @@ passed. See [the fallback guide](../../../docs/fleet-fallback.md).
 | `resources.py` | Force margin and fuel bound of a command from the declared study propulsion. | `common`, `control/fallback` | `setting` |
 | `reuse.py` | Checks that an installed plan still covers the next update. | `control/fallback`, `drift`, `models/dynamics` | `planner` |
 | `routes.py` | Proposes the near and far fallback routes in a fixed order. | `braking`, `limits`, `numpy`, `path`, `reference`, `tracking`, +1 more | `planner`, `search` |
-| `search.py` | Chooses when the tubes of a proposed route can grow and tries the routes until one has a complete proof. | `construction`, `control/fallback`, `forecast`, `numpy`, `routes`, `tracking` | `planner`, `witness` |
+| `search.py` | Chooses when the tubes of a proposed route can grow and tries the routes until one has a complete proof and passes an additional condition, if there is one. | `construction`, `control/fallback`, `forecast`, `numpy`, `routes`, `tracking` | `mission/execution`, `planner`, `witness` |
 | `setting.py` | The plant, hardware, geometry and limits that every fallback proof of a mission shares. | `common`, `control/fallback`, `drift`, `estimation/navigation`, `models/dynamics`, `proximity`, +1 more | `mission`, `witness` |
 | `target_bounds.py` | Proved bounds on the error between each moving docking goal and its numerical preview. | `common`, `models/dynamics`, `proofs`, `python-flint` | `mission`, `mission/lifecycle/nonlinear` |
 | `tracking.py` | Tube sizes and gains of the tracking laws, and their scaling to wider tubes. | `common`, `control/fallback`, `proximity` | `routes`, `search` |
