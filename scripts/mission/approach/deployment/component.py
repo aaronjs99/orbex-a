@@ -431,7 +431,8 @@ class CompositePatchDeployment:
 
         The chasers must arrive with the arrangement that the cluster has at that time. On
         the way two of them can come too close if the cluster has turned too far, so
-        arrivals within one more turn of the target are tried.
+        arrivals within one more turn of the target are tried. All of them are before the
+        end of the target's anomaly domain.
         Inputs: ``turns`` holds the target rotation at ``anomaly`` and its derivatives.
         """
         points = self.initial_body_positions - self.release_center
@@ -446,8 +447,12 @@ class CompositePatchDeployment:
             self.options.reference_speed_m_per_rad,
             self.options.reference_acceleration_m_per_rad2,
         )
-        self.target.extend(anomaly + shortest + 2 * np.pi / rate)
-        for duration in shortest + np.linspace(0.0, 2 * np.pi / rate, 17):
+        durations = shortest + np.linspace(0.0, 2 * np.pi / rate, 17)
+        durations = durations[anomaly + durations < self.target.anomaly_domain[1]]
+        if not len(durations):
+            return None
+        self.target.extend(anomaly + durations[-1])
+        for duration in durations:
             arrival = self.rotation_kinematics(float(anomaly + duration))
             flight = FleetReturn.straight(anomaly, duration, own, points, arrival)
             if self.planner.motion_clear(*self._body_paths(flight)):

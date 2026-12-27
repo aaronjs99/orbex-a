@@ -1239,7 +1239,7 @@ class NonlinearMissionRunner:
                     )
                     valid = False
                     break
-            self.outage.flown(outcome.control_sources)
+            self.outage.flown(outcome)
             self.executor.stages.enter("CONTROLLER_STATE_UPDATE")
             self._restart_tubes()
             self.executor.stages.enter("RECORDING")

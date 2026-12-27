@@ -151,7 +151,8 @@ class OutageRehearsal:
 
     The last two plans that passed are remembered with their chasers: the one that the
     fleet flies and a possible successor. The proof of a plan stays valid while the fleet
-    flies the feedback of that plan and those chasers get no measurement.
+    flies the feedback of that plan, those chasers get no measurement and every hold is
+    proved.
     """
 
     def __init__(self, executor):
@@ -171,7 +172,7 @@ class OutageRehearsal:
         return chasers
 
     def forget(self):
-        """Drop the remembered plans, because the fleet left their feedback."""
+        """Drop the remembered plans, because their proofs do not hold any more."""
         self._proved = []
 
     def proved_end(self, plan, q, boxes, chasers):

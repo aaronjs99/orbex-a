@@ -541,10 +541,9 @@ reference case and eight cases with one change each, all with the adaptive arm a
 bandwidth. Three cases completed on 2026-12-26 with commit `0ef8689`. Then the controller
 changed: each tube now [restarts from the navigation box](sensed-tube.md) after an update.
 The study began again from the reference case with commit `910df1e`, so that all nine cases
-fly with one controller. Of these nine, six have completed so far and two have failed: the
+fly with one controller. All nine have ended. Seven completed and two failed: the
 [camera case](#the-camera-that-lost-the-target) near the arrival and the
-[fast spin](#the-fast-spin-that-was-refused-at-the-lock) at the lock. The slow spin is not
-recorded yet.
+[fast spin](#the-fast-spin-that-was-refused-at-the-lock) at the lock.
 
 | Case, commit | File | SHA-256 |
 |---|---|---|
@@ -566,6 +565,8 @@ recorded yet.
 | | `approach/mission_data.json` | `1a5b62a57e6bf5665cce33e1cd4e6dd8e81cb7214a21419abc9bdad227566ee8` |
 | `high-drag`, `910df1e` | `study-metrics.json` | `1cb2a3abf1cad181627468ce804f9e79824df8e0a7a2354a920241f2573c73b3` |
 | | `approach/mission_data.json` | `f483c92c8372eb4075373d125e91d5085cb8dfe8728c476b2259d3099a5bc90e` |
+| `slow-spin`, `910df1e` | `study-metrics.json` | `8f37678836e4b6769351d11a73066d6f29f7ed1e1af0c6771e933e64047579f4` |
+| | `approach/mission_data.json` | `044ef32a5b03380b205167f88554d8d195d4a582b0178255731015947eb6bca7` |
 | `fast-spin`, `910df1e`, failed | `study-metrics.json` | `b9cf5c759e64342017894c874424d14caefb3d2696e784c4600a950dd7d1a2bb` |
 | | `approach/mission_data.json` | `4448d1e14d5e4edd778a403705e3ef4f97a89cebeb80a13d5c87056982f38033` |
 | `visibility`, `910df1e`, failed | `study-metrics.json` | `53931466ff3ff35bb50cb6a484ed9d81b3879a05748c50dc4f8a2172df8e723c` |
@@ -595,26 +596,28 @@ is lost with a probability of 5%. In `actuator-error` the thrusters have twice t
 alignment error, and the stored plan allows for 1.5 times the acceleration error. In
 `sensor-noise` the range and bearing errors are 1.5 times as large. In `low-drag` and
 `high-drag` the target and the chasers have 0.4 and 1.6 times the drag of the reference case.
-The controller is not told, and both values lie inside its declared range.
+The controller is not told, and both values lie inside its declared range. In `slow-spin` the
+target turns with 1.987°/s.
 
-| Quantity, commit `910df1e` | `reference` | `dropout` | `actuator-error` | `sensor-noise` | `low-drag` | `high-drag` |
-|---|---|---|---|---|---|---|
-| Updates until arrival | 869 | 869 | 869 | 870 | 869 | 870 |
-| Updates that flew the stored plan | 1 | 1 | 1 | 1 | 1 | 1 |
-| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.38 mm/s | 3.36 mm/s | 3.49 mm/s | 3.55 mm/s | 3.34 mm/s | 3.28 mm/s |
-| Smallest sampled clearance to the target | 0.186 m | 0.190 m | 0.191 m | 0.195 m | 0.196 m | 0.186 m |
-| Smallest sampled spacing | 1.488 m | 1.485 m | 1.485 m | 1.481 m | 1.487 m | 1.485 m |
-| Largest radius of a position tube | 16 mm | 16 mm | 16 mm | 19 mm | 18 mm | 17 mm |
-| Largest radius of a sliding tube | 9.8 m/rad | 9.7 m/rad | 9.8 m/rad | 10.5 m/rad | 9.8 m/rad | 10.2 m/rad |
-| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.34 to 0.43 kg | 0.37 to 0.45 kg | 0.34 to 0.43 kg | 0.34 to 0.43 kg | 0.34 to 0.43 kg |
-| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.46 kg | 4.43 kg | 4.46 kg | 4.46 kg | 4.46 kg |
-| Largest pad load while the spin stops, of its capacity | 0.78 | 0.78 | 0.78 | 0.79 | 0.78 | 0.79 |
-| Fuel used in disposal | 615.0 kg of 795.6 kg | 614.8 kg of 795.7 kg | 614.8 kg of 795.4 kg | 614.9 kg of 795.6 kg | 615.0 kg of 795.6 kg | 615.0 kg of 795.6 kg |
-| Flight time from release to the end | 17,867 s | 17,866 s | 17,863 s | 17,867 s | 17,866 s | 17,867 s |
+| Quantity, commit `910df1e` | `reference` | `dropout` | `actuator-error` | `sensor-noise` | `low-drag` | `high-drag` | `slow-spin` |
+|---|---|---|---|---|---|---|---|
+| Updates until arrival | 869 | 869 | 869 | 870 | 869 | 870 | 869 |
+| Updates that flew the stored plan | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.38 mm/s | 3.36 mm/s | 3.49 mm/s | 3.55 mm/s | 3.34 mm/s | 3.28 mm/s | 3.14 mm/s |
+| Smallest sampled clearance to the target | 0.186 m | 0.190 m | 0.191 m | 0.195 m | 0.196 m | 0.186 m | 0.199 m |
+| Smallest sampled spacing | 1.488 m | 1.485 m | 1.485 m | 1.481 m | 1.487 m | 1.485 m | 1.494 m |
+| Largest radius of a position tube | 16 mm | 16 mm | 16 mm | 19 mm | 18 mm | 17 mm | 15 mm |
+| Largest radius of a sliding tube | 9.8 m/rad | 9.7 m/rad | 9.8 m/rad | 10.5 m/rad | 9.8 m/rad | 10.2 m/rad | 9.8 m/rad |
+| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.34 to 0.43 kg | 0.37 to 0.45 kg | 0.34 to 0.43 kg | 0.34 to 0.43 kg | 0.34 to 0.43 kg | 0.32 to 0.38 kg |
+| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.46 kg | 4.43 kg | 4.46 kg | 4.46 kg | 4.46 kg | 4.51 kg |
+| Largest pad load while the spin stops, of its capacity | 0.78 | 0.78 | 0.78 | 0.79 | 0.78 | 0.79 | 0.81 |
+| Fuel used in disposal | 615.0 kg of 795.6 kg | 614.8 kg of 795.7 kg | 614.8 kg of 795.4 kg | 614.9 kg of 795.6 kg | 615.0 kg of 795.6 kg | 615.0 kg of 795.6 kg | 612.6 kg of 796.1 kg |
+| Flight time from release to the end | 17,867 s | 17,866 s | 17,863 s | 17,867 s | 17,866 s | 17,867 s | 17,809 s |
 
 Lost measurements changed almost nothing, because every sensor measures 16 times
 between two updates. The larger thruster error cost about 0.03 kg more fuel per chaser.
 The larger sensor errors widened the position tubes by about a sixth and cost one more update.
+The slower spin saved up to 0.05 kg of fuel per chaser.
 The two drag cases differ from the reference no more than the other cases do. The whole
 declared range of the drag is smaller than the declared thruster bias
 ([guide](drag-identifiability.md)).
@@ -640,7 +643,7 @@ pad of `chaser_2` can carry its load, so the lock did not start.
 | Missions | Largest proved pad load in the lock, of its capacity |
 |---|---|
 | `reference`, `dropout`, `actuator-error`, `sensor-noise`, `low-drag`, `high-drag` | 0.93 to 0.94 |
-| `slow-spin`, `0ef8689` | 0.79 |
+| `slow-spin`, both commits | 0.79 |
 | `fast-spin`, `0ef8689` | 0.98 |
 | `heldout-a`, `heldout-b`, `heldout-c`, adaptive with dynamic bandwidth | 0.85, 0.74, 0.86 |
 
@@ -808,9 +811,8 @@ These are limits, and the paper should state them as findings.
 ## Audit of the records
 
 On 2026-12-27 the records of this page were checked against the repository and against each
-other. The slow spin of the robustness study, which was still flying, is not included. The
-[camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers), the
-two drag cases, the fast spin and the mission with
+other. The [camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers),
+the two drag cases, the two cases with another spin and the mission with
 [100 times the range errors](#a-mission-with-100-times-the-range-errors) were checked in the
 same way when they ended on that day.
 
@@ -824,7 +826,7 @@ same way when they ended on that day.
   `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 137 hashes. A file or its archived copy was found for 129 of
+- **Hashes.** This page cites 139 hashes. A file or its archived copy was found for 131 of
   them. Two more belong to proof archives that were deleted, and the manifests that remain
   still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14, whose files no longer

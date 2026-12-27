@@ -24,9 +24,17 @@ class OutageRetreat:
         """Store the NonlinearSafetyPlanner, the OutageRehearsal and one update (rad)."""
         self.safety, self.rehearsal, self.update = safety, rehearsal, exact(update)
 
-    def flown(self, sources):
-        """Note the control sources of the holds of one update."""
-        if "PERFORMANCE" in sources:
+    def flown(self, outcome):
+        """Drop the rehearsals if an update did not fly as they predict.
+
+        Inputs: ``outcome`` is the NonlinearExecutionStep of the update. The rehearsals
+        do not predict the commands of the optimizer. If the proof for the commanded input
+        fails in a hold, the navigation uses that for all admitted inputs, or none. Its
+        boxes are then wider than the rehearsed ones.
+        """
+        if "PERFORMANCE" in outcome.control_sources or any(
+            hold["navigation_flow_ids"] == hold["flow_ids"] for hold in outcome.journal
+        ):
             self.rehearsal.forget()
 
     def __call__(self, runtime, estimate, *, certificate_sink=None):

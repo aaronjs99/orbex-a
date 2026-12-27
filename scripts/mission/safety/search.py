@@ -245,10 +245,11 @@ class RefugeSearch:
 
     @staticmethod
     def _require_wider(laws, route, limits):
-        """Raise ValueError if the laws only repeat those of a refused plan.
+        """Raise ValueError if the laws accept no larger error than a refused plan.
 
-        ``limits`` lists the anomaly of each PlanRefusal and the position errors that
-        the refused laws accepted there.
+        This saves time but proves nothing: another route needs other commands, and the
+        error can grow a little less on it. ``limits`` lists the anomaly of each
+        PlanRefusal and the position errors that the refused laws accepted there.
         """
         for q, refused in limits:
             accepted = laws.position_errors(q)

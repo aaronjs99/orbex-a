@@ -751,7 +751,9 @@ proved for only 5.6 of its 57.5 s.
 position from the last 0.001 rad, which is one update. The plan is accepted only if it is
 proved to its end for each of them without measurements. If it is not, the search goes on
 with the next route. Routes whose laws allow for no larger error at the point where the
-rehearsal ended are left out. A position that follows from
+rehearsal ended are left out. This shortcut proves nothing, but it lost no retreat in a comparison
+with the complete search. Near the target, where none was left, it cut the processor time from
+53 to 3.5 s. A position that follows from
 [peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers)
 counts as measured. The rehearsal starts from boxes that are 5% wider than the
 present ones, because the thruster errors of the next optimizer commands are not known yet.
@@ -819,6 +821,15 @@ from the first state of the first table and with a new retreat every 40 s, the s
 stayed proved for 376.7 s without any measurement. The position error grew to 2.8 m, and the
 spacing from 1.8 to more than 109 m. From a state 3.1 m from the center of the target, with
 a new retreat every 20 s, it stayed proved for 84.8 s.
+
+A trial on 2026-12-27 flew the satellite through such an outage, with a new plan in every
+update and without any sensor from 5 to 155 s after the release. It covers 330 updates, and
+each update could take as long as it needed. The optimizer flew a third of the holds in the
+outage, the last of them after 79 s. Then the fleet flew its retreats. The position error grew
+to 0.92 m, and the first measurements reduced it to 13 mm. From then on the optimizer flew
+every hold. The spacing had grown to 12 m, reached 18.5 m after 179 s and was back at 1.80 m
+after 242 s. At the end of the trial, after 317 s, the fleet was 126 m from the target. No
+two chasers came closer than 1.798 m.
 
 #### Plans made ahead of the motion
 
