@@ -63,8 +63,8 @@ class BlindRehearsal:
     def _hold(self, observations, q):
         """Return the observations after one hold of the plan from q.
 
-        Raises ValueError when a box exceeds the sensing budget of its law, or when a
-        command exceeds the input limits.
+        Raises ValueError when a box exceeds the sensing budget of the law at the end of
+        the hold, or when a command exceeds the input limits.
         """
         segment = self.plan.segment_at(q)
         h = min(
@@ -85,6 +85,7 @@ class BlindRehearsal:
             )
         source = segment.controllers[0][1].builder.drift_bounds_provider
         drift = source.on_boxes(swept, (q, q + h))
+        following = dict(self.plan.segment_at(q + h).controllers)
         result = {}
         for key, controller in segment.controllers:
             context = controller.certificate.spec.context
@@ -104,6 +105,7 @@ class BlindRehearsal:
                 context.frame,
                 context.clock_id,
             )
+            following[key].observation_box(result[key], q + h)
         return result
 
     @staticmethod

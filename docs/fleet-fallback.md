@@ -618,7 +618,7 @@ and the response to assumption failure.
 
 When all sensors fail, navigation goes on with the commands alone, and the position error of
 every chaser grows. The stored plan stays valid until this error exceeds the sensing budget of
-its laws, which is 30 mm in the plans below.
+its laws. The smallest budget is 30 mm near the target and 50 or 80 mm far from it.
 
 Without measurements, every command follows from the last navigation boxes. The blind flight
 can therefore be computed before it happens. `BlindRehearsal` in
@@ -635,34 +635,51 @@ $$
 p^+ = p + h v + \tfrac{1}{2} h^2 a, \qquad v^+ = v + h a .
 $$
 
-The rehearsal ends when a box exceeds the sensing budget or a command exceeds the input
-limits. Until then the proofs of the stored plan hold: each chaser stays in its tube, and the
-tubes keep their clearance. This is a proof under the declared bounds, not an estimate. It
-covers the retreat of the stored plan, and it needs no measurement after the start.
+The rehearsal ends before the first hold whose final box exceeds the sensing budget, or
+whose command exceeds the input limits. Until then the proofs of the stored plan hold: each
+chaser stays in its tube, and the tubes keep their clearance. This is a proof under the
+declared bounds, not an estimate. It covers the retreat of the stored plan, and it needs no
+measurement after the start.
 
-The table gives the rehearsals from five saved states and from the first four updates of a
-short run.
+The table gives the rehearsals from five saved states near and on the way to the target.
 
 | Saved state | Largest position error at the start | Length of the stored plan | Proved without measurements |
 | --- | --- | --- | --- |
 | Reference mission, update 819 | 0.7 mm | 33.2 s | 28.9 s |
 | Mission with more sensor noise, update 841 | 1.0 mm | 31.3 s | 25.7 s |
 | Narrow camera, four chasers without a view of the target, update 841 | 13.7 mm | 31.3 s | 17.5 s |
-| First four updates of a mission, 300 m from the target | 9 to 11 mm | 56 to 58 s | 13.4 to 13.9 s |
 | 18 times the range errors, update 828 | 10.4 mm | 36.1 s | 13.0 s |
 | 18 times the range errors, update 302 | 15.6 mm | 55.8 s | 6.5 s |
 
 With the usual sensors the fleet can thus fly most of the retreat blind when it is near the
-target. Far from it, or with much larger range errors, the error is larger at the start and
-the thrust is stronger, and only the first part of the plan is proved. In a check from the reference state, the simulated motion used at most
+target. With much larger range errors only the first part of the plan is proved. The plans of
+the two last rows are older and allow for only 30 mm far from the target as well.
+
+The weakest moment is right after the release, 300 m from the target. A run of 61 updates with
+the usual sensors gave these times:
+
+| Update | Largest velocity error at the start | Length of the stored plan | Proved without measurements |
+| --- | --- | --- | --- |
+| 0 | 4.9 m/rad (5 mm/s) | 56.7 s | 13.8 s |
+| 5 | 3.9 m/rad | 57.3 s | 10.1 s |
+| 10 | 1.7 m/rad | 63.4 s | 22.6 s |
+| 15 | 1.2 m/rad | 58.6 s | 32.3 s |
+| 35 | 0.7 m/rad | 60.6 s | 42.8 s |
+| 60 | 0.8 m/rad | 55.8 s | 33.0 s |
+
+The fleet leaves the carrier with a velocity known only to 5 mm/s, and this error turns into
+a position error. After about 15 s of measurements the velocity is known well enough for a
+proved time of more than 30 s.
+
+In a check from the reference state, the simulated motion used at most
 59% of the predicted boxes. With constant thruster errors at a corner of their bounds, and a
 start at a corner of the box, it stayed inside them as well.
 
 The planner does not require a proved time without measurements. The study option
 `blind_rehearsal_updates` only records it: after every so many updates the mission rehearses
 the loss of all sensors, and `blind_rehearsals` in the metadata of the approach keeps the
-results. A rehearsal took about 2 s of computing far from the target and 20 s near it. In flight the fleet also
-keeps making new plans during an outage. The
+results. A rehearsal took 2 to 8 s of computing far from the target and about 20 s near it.
+In flight the fleet also keeps making new plans during an outage. The
 [trials near the arrival](arrival-policy.md#further-attempts) went on for up to 45 s that way.
 
 ## Evidence boundary
