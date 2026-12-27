@@ -152,20 +152,28 @@ class NonlinearSafetyPlanner:
         """Return the RefugeSearchResult for a fleet with or without measurements.
 
         ``accept`` is given when a chaser has none. A fleet near the target then tries
-        to leave it before it tries to turn with it. The arguments are those of the
-        RefugeSearch. Raises RefugeSearchRefusal when no route is proved.
+        to leave it before it tries to turn with it. If ``accept`` refuses every plan of
+        both families, the one that it refused last along the flight is returned,
+        provided that this was after the anomaly ``beyond`` (rad). The other arguments
+        are those of the RefugeSearch. Raises RefugeSearchRefusal when no plan is left.
         """
         families, attempts = [self._routes(initial, estimate, path)], []
+        reach, result = beyond, None
         if accept is not None and isinstance(families[0], NearRoutes):
             families.insert(0, LeavingRoutes(self.setting, initial, estimate, path))
         for routes in families:
             try:
-                result = self.search(initial, estimate, routes, budget, accept, beyond)
+                result = self.search(initial, estimate, routes, budget, accept)
             except RefugeSearchRefusal as refusal:
                 attempts += refusal.attempts
+                if None not in (reach, refusal.longest) and refusal.longest[0] > reach:
+                    reach, result = refusal.longest
             else:
-                return replace(result, attempts=(*attempts, *result.attempts))
-        raise RefugeSearchRefusal(initial, attempts)
+                attempts += result.attempts
+                break
+        if result is None:
+            raise RefugeSearchRefusal(initial, attempts)
+        return replace(result, attempts=tuple(attempts))
 
     def _routes(self, initial, estimate, path=None):
         """Return the near family when the whole fleet is close, else the far one."""

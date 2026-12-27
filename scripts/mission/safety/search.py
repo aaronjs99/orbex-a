@@ -35,16 +35,18 @@ class RefugeSearchRefusal(ValueError):
     """No proposed route has a complete proof.
 
     ``event`` is the exact record of the search, for the caller's refusal record, and
-    ``attempts`` lists what it refused, in order.
+    ``attempts`` lists what it refused, in order. ``longest`` belongs to the proved plan
+    that the additional condition refused last along the flight. It is the anomaly (rad)
+    of that refusal with the RefugeSearchResult, or None without such a plan.
     """
 
-    def __init__(self, initial, attempts):
+    def __init__(self, initial, attempts, longest=None):
         """Store the attempts of the search and name the last one in the message."""
         super().__init__(
             "No proposed fallback route has a complete proof: "
             + (attempts[-1]["reason"] if attempts else "no route fits the clock domain")
         )
-        self.attempts = attempts
+        self.attempts, self.longest = attempts, longest
         event = exact_record(
             {
                 "kind": "FALLBACK_SEARCH_REFUSED",
@@ -84,9 +86,7 @@ class RefugeSearch:
         """Store the setting and the FallbackForecaster."""
         self.setting, self.forecaster = setting, forecaster
 
-    def __call__(
-        self, initial, estimate, routes, budget=None, accept=None, beyond=None
-    ):
+    def __call__(self, initial, estimate, routes, budget=None, accept=None):
         """Return the RefugeSearchResult of the first proved route.
 
         Inputs: ``initial`` is the FleetInitialSet, ``estimate`` the current navigation
@@ -94,10 +94,8 @@ class RefugeSearch:
         or None. ``accept`` is called with every proved plan, and the search goes on
         after a PlanRefusal. If that names a chaser, the routes with the smallest
         acceleration of this chaser come next, and routes that can hardly pass are left
-        out (``_require_better``). If ``accept`` refuses every plan, the one that it
-        refused at the largest anomaly is returned, provided that this is larger than
-        ``beyond`` (rad). Raises RefugeSearchRefusal if no plan is left, and ValueError
-        if the budget describes another fleet, anomaly or propulsion.
+        out (``_require_better``). Raises RefugeSearchRefusal if every route is refused,
+        and ValueError if the budget describes another fleet, anomaly or propulsion.
         """
         if budget is not None:
             budget.check_context(
@@ -147,12 +145,11 @@ class RefugeSearch:
                         accept(plan)
                 except ValueError as error:
                     attempts.append(self._refusal(laws, route, error))
-                    if (
-                        isinstance(error, PlanRefusal)
-                        and beyond is not None
-                        and error.q > beyond
+                    if isinstance(error, PlanRefusal) and (
+                        longest is None or error.q > longest[0]
                     ):
-                        beyond, longest = error.q, (plan, grown, route, forecast)
+                        refused = RefugeSearchResult(plan, grown, route, forecast, ())
+                        longest = error.q, refused
                     if isinstance(error, PlanRefusal) and error.chaser is not None:
                         key, room = error.chaser, grown.position_errors(error.q)
                         limits.append(
@@ -167,9 +164,7 @@ class RefugeSearch:
                         blocked.add((route.departure.node, laws.label))
                     continue
                 return RefugeSearchResult(plan, grown, route, forecast, tuple(attempts))
-        if longest is None:
-            raise RefugeSearchRefusal(initial, attempts)
-        return RefugeSearchResult(*longest, tuple(attempts))
+        raise RefugeSearchRefusal(initial, attempts, longest)
 
     @staticmethod
     def _usable_laws(routes):

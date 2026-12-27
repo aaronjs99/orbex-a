@@ -60,10 +60,10 @@ class AheadPlanner:
 
     A job leaves out the optimizer and only proves a retreat when a new plan is urgent:
     if the stored plan would not last without measurements, or ends too soon for a usual
-    job, or for three of them without measurements. The retreat starts as soon as usual,
-    but before that end. After a late retreat the next one gets the most time and starts
-    one update before the end. After a late job with the optimizer, the planner waits
-    until a retreat is urgent if a chaser gets no measurements.
+    job, or for two of them and a retreat without measurements. A retreat gets the time
+    of a usual job, or a quarter more than the last one took if that is longer, but it
+    starts before that end. After a late job with the optimizer, the planner waits until
+    a retreat is urgent if a chaser gets no measurements.
 
     Every job first proves the rotation of the target until after the next job. The
     navigation needs this proof in every hold, also when a job never gets to the optimizer.
@@ -80,7 +80,7 @@ class AheadPlanner:
         self.scenario, self.safety, self.planner = scenario, safety, planner
         self.navigation, self.rehearsal, self.updates = navigation, rehearsal, updates
         self.job, self.records, self._charged_s = None, [], 0.0
-        self._slow = self._slow_retreat = False
+        self._slow, self._retreat_updates = False, updates
 
     def charge(self, wall_s):
         """Add the time of a computation whose result only the next job uses (s)."""
@@ -149,12 +149,13 @@ class AheadPlanner:
         boxes, end = estimate.relative_state_box_by_agent, active.certificate.end
         proved = self.rehearsal.proved_end(active, q, boxes, silent) if silent else end
         left, updates, urgent = (proved - q) // step, self.updates, None
+        retreat = self._retreat_updates
         if proved < end:
             urgent = "The stored plan does not last without measurements"
-            updates = max(1, min(updates, left))
-        elif left < (3 if silent else 1) * updates:
+            updates = max(1, min(retreat, left))
+        elif left < (2 * updates + retreat if silent else updates):
             urgent = "The stored plan ends too soon for a usual job"
-            updates = max(1, left - 1 if self._slow_retreat else min(updates, left - 1))
+            updates = max(1, min(retreat, left - 1))
         planning, context_record = PlanningStep(None, {}, success=False), {}
         if silent and self._slow and urgent is None:
             with suppress(ValueError, ArithmeticError):
@@ -226,7 +227,7 @@ class AheadPlanner:
                     estimate,
                     None,
                     certificate_sink,
-                    enough=start_q + 2 * self.updates * step,
+                    enough=start_q + (self.updates + retreat) * step,
                     beyond=proved + step,
                 )
             except (ValueError, ArithmeticError) as error:
@@ -235,10 +236,10 @@ class AheadPlanner:
         self._charged_s = 0.0
         used = record["wall_s"] / record["available_s"]
         record["in_time"] = used <= 1
-        if urgent is None:
-            self._slow = used > 1
-        else:
-            self._slow, self._slow_retreat = False, used > 1
+        self._slow = used > 1 and urgent is None
+        if urgent is not None:
+            needed = math.ceil(1.25 * used * updates)
+            self._retreat_updates = max(self.updates, needed)
         self.records.append(record)
         free = plan is None and used < 1
         busy = math.ceil(used * updates) if free else updates
