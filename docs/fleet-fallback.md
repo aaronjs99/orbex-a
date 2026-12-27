@@ -614,6 +614,27 @@ pause. Extend a complete successor proof before the window ends. The calling run
 owns scheduling, physical propagation, drivers, source provenance, final capture,
 and the response to assumption failure.
 
+### How long a stored plan lasts without measurements
+
+When all sensors fail, navigation goes on with the commands alone, and the position error of
+every chaser grows. The stored plan stays valid until this error exceeds the sensing budget of
+its laws. The table is a calculation from four saved states. The errors start at their present
+values and grow with the declared thruster errors along the retreat. The last column is the
+time until the first chaser exceeds its budget of 30 mm.
+
+| Saved state | Largest position error now | Length of the stored plan | Lasts without measurements |
+| --- | --- | --- | --- |
+| Reference mission, update 819 | 0.7 mm | 33 s | 32 s |
+| Mission with more sensor noise, update 841 | 1.0 mm | 31 s | 27 s |
+| 18 times the range errors, update 828 | 10.4 mm | 36 s | 14 s |
+| 18 times the range errors, update 302 | 15.6 mm | 56 s | 8 s |
+
+With the usual sensors the fleet can thus fly nearly the whole retreat blind. With much
+larger range errors it cannot. This is not proved: the planner checks every new observation
+against the budget, but it does not require that a plan lasts without observations. In
+flight, the fleet also keeps making new plans during an outage. The
+[trials near the arrival](arrival-policy.md#further-attempts) went on for up to 45 s that way.
+
 ## Evidence boundary
 
 The recorded central mission used this planner ([claims and records](claims.md)). The bounded

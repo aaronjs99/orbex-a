@@ -225,14 +225,17 @@ bandwidth. No chaser gets any measurement during the outage.
 | 799.5 s to 844.5 s | 18.2 mm | 4 | Misses three deadlines and arrives at 852 s, 2.72 mm/s |
 | From 790.5 s to the end | 27.5 mm | 1 allowed | Misses the only deadline, 45 s after the last measurement |
 
-In the second trial the fleet flew a new plan in 66 of 67 updates and its stored plan in
-the other one. The sensors came back 7.5 s before the arrival. The third attempt had an
-admissible endpoint by its deadline, but lost it afterwards: the new measurements showed how
-far the chasers had drifted, and they corrected their positions. An outage cannot last
-without limit. The plans near the target allow for a position error of 30 mm, and in the
-third trial the error reached 27.5 mm after 45 s. These are trials of the last updates, not
-missions. `config/outage-study.json` declares two complete missions with such outages; they
-have not been flown yet.
+In the first trial the check that every chaser reaches its patch had 0.2 mm left at the last
+endpoint, so an outage before the arrival can hardly be longer. In the second trial the
+fleet flew a new plan in 66 of 67 updates and its stored plan in the other one. The sensors
+came back 7.5 s before the arrival. The third attempt had an admissible endpoint by its
+deadline, but lost it afterwards: the new measurements showed how far the chasers had
+drifted, and they corrected their positions. In the third trial the position error reached
+27.5 mm after 45 s. A stored plan near the target is proved for 30 mm, or for 1.1 times the
+present error if that is larger, so an outage cannot last without limit
+([how long a stored plan lasts](fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements)).
+These are trials of the last updates, not missions. `config/outage-study.json` declares two
+complete missions with such outages; they have not been flown yet.
 
 ## Records and limits
 
