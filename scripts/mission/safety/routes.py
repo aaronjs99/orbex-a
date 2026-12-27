@@ -29,7 +29,7 @@ from orbexa.mission.safety.tracking import (
     FAR_MEDIUM,
     FAR_WIDE,
     NEAR_SHAPES,
-    WIDENINGS,
+    START_WIDENINGS,
     FleetLaws,
     TrackingLaw,
     TrackingShape,
@@ -170,9 +170,9 @@ class RouteFamily:
         """Return the feedback law of every shape for this initial set.
 
         When the initial error is too large for every shape, all laws are scaled by the
-        smallest of the ``WIDENINGS`` with which one of them has a margin.
+        smallest of the ``START_WIDENINGS`` with which one of them has a margin.
         """
-        for factor in (Fraction(1), *WIDENINGS):
+        for factor in START_WIDENINGS:
             laws = tuple(self._law(shape, factor) for shape in self.shapes)
             if any(law.reference_acceleration_limit is not None for law in laws):
                 break

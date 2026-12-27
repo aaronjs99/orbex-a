@@ -66,10 +66,11 @@ NEAR_SHAPES = (
 )
 
 
-# Factors by which a law may be scaled to accept a larger navigation error.
+# Factors by which a law may be scaled along a route, and those for its start.
 WIDENINGS = tuple(
     map(Fraction, ("5/4", "3/2", "7/4", "2", "5/2", "3", "7/2", "4", "5", "6"))
 )
+START_WIDENINGS = Fraction(1), *WIDENINGS, *(6 * factor for factor in WIDENINGS)
 
 # Smallest velocity error that every law is proved for (m/rad).
 VELOCITY_SENSING_ERROR = 6.5
