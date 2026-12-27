@@ -41,21 +41,17 @@ class BlackoutNavigationEstimate:
 class NonlinearExecutionStep(ExecutionStep):
     """Record of one outer execution step, extending ExecutionStep.
 
-    The added fields hold control sources, actual truth, navigation estimate,
-    membership transitions, journal, fallback use, delivered packets, archive events,
-    committed anomaly and any failure event.
+    The added fields hold control sources, actual truth, membership transitions, journal,
+    fallback use, delivered packets and the committed anomaly.
     """
 
     control_sources: list = field(default_factory=list)
     actual_truth_relative: dict = field(default_factory=dict)
-    navigation_estimate: object = None
     membership_transitions: list = field(default_factory=list)
     journal: list = field(default_factory=list)
     used_fallback: bool = False
     delivered_packets: list = field(default_factory=list)
-    archive_events: list = field(default_factory=list)
     actual_committed_q: object = None
-    failure_event: object = None
 
 
 class NonlinearExecutionFailure(RuntimeError):
