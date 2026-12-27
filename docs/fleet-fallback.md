@@ -805,8 +805,10 @@ The plan in use when the sensors fail was accepted with measurements, so it may 
 early without them. `OutageRetreat` (`mission/outage.py`) therefore rehearses it as soon as a
 chaser has had no measured position for one update. If the plan is not proved to its end, or
 has less than two updates left, the fleet changes at once to a retreat that starts now and
-lasts. The check is repeated after every update in which the optimizer flew. If no such
-retreat exists, the fleet keeps its plan and looks again in the next update.
+lasts. The check is repeated after every update in which the optimizer flew. If no retreat is
+proved to its end, the fleet takes the one with the longest proof, provided that this is at
+least one update longer than that of its plan. Otherwise it keeps its plan and looks again in
+the next update.
 
 It matters that this happens early. All sensors of the two-chaser satellite fail 5 s after the
 release. The table compares its stored plan with a new retreat from the same saved states.
@@ -833,8 +835,7 @@ A retreat can also be followed by another one, because it has spread the fleet o
 next one can [start with wider tubes](#tubes-that-grow). In a computation without flight,
 from the first state of the first table and with a new retreat every 40 s, the satellite
 stayed proved for 376.7 s without any measurement. The position error grew to 2.8 m, and the
-spacing from 1.8 to more than 109 m. From a state 3.1 m from the center of the target, with
-a new retreat every 25 s, it stayed proved for 107.3 s.
+spacing from 1.8 to more than 109 m.
 
 A trial on 2026-12-27 flew the satellite through such an outage, with a new plan in every
 update and without any sensor from 5 to 155 s after the release. It covers 330 updates, and
@@ -844,6 +845,35 @@ to 0.92 m, and the first measurements reduced it to 13 mm. From then on the opti
 every hold. The spacing had grown to 12 m, reached 18.5 m after 179 s and was back at 1.80 m
 after 242 s. At the end of the trial, after 317 s, the fleet was 126 m from the target. No
 two chasers came closer than 1.798 m.
+
+#### Leaving the target
+
+A [near retreat](#order-of-the-routes) turns with the target, so that no part of the target
+sweeps past a chaser. This needs more thrust the farther away the chaser is, and without
+measurements the thrust error adds to the position error. After a few such retreats the error
+is too large for the next one.
+
+A fleet without measurements therefore first tries to leave a near target
+(`LeavingRoutes`, `mission/safety/routes.py`). These are the far routes: the chasers brake,
+move 2 m away from the target and drift apart until their tubes have room. They do not turn.
+The [screening](#order-of-the-routes) with the predicted attitude of the target leaves out
+the routes on which the target could sweep past a chaser, and the proof checks the rest as
+always. If no such route is proved, the search goes on with the near retreats.
+
+The table is a computation without flight. All sensors fail in a saved state near the target
+and do not come back. A new retreat is [made ahead](#plans-made-ahead-of-the-motion) whenever
+the timing rules ask for one, and each job counts as ready in time. The times say how long
+the fleet stays proved. The first column is the earlier rule: only near retreats, and only
+those that are proved to their end.
+
+| Saved state | Near retreats only | Leaving first |
+|---|---|---|
+| Two chasers, 694.2 s, 3.1 m from the center of the target | 70 s | 348 s |
+| Eight chasers, reference mission, 787.5 s | 89 s | 267 s |
+| Eight chasers, narrow camera, 808.7 s | 41 s | 236 s |
+
+At the end the position error is 1.4 to 2.3 m and the spacing 20 to 77 m. The fleet is then
+40 to 60 m from the target.
 
 #### Plans made ahead of the motion
 
@@ -858,14 +888,19 @@ measurements has not been rehearsed for it. That job is dropped at once, the fle
 the plan that it has, and a new job starts.
 
 Each job also checks how long the stored plan is proved without the missing measurements. If
-that is not until its end, or the end is less than 2n updates away, the job leaves out the
+that is not until its end, or the end is less than 3n updates away, the job leaves out the
 optimizer. It then proves [a retreat that lasts](#a-retreat-that-lasts), which is much
-quicker. The retreat starts as soon as usual if the proof ends early, but in time before that
-end. Otherwise it starts one update before the stored plan ends.
+quicker. A proof for 2n updates after the start of the retreat is enough, because the next
+job follows. The retreat starts n updates later, or earlier if the proof of the stored plan
+ends before. After a late retreat the next one starts as late as the stored plan allows.
 
 On a slow computer a job with the optimizer can be late again and again, and little time may
-be left for the retreat. After such a late job the planner therefore waits until less than 2n
+be left for the retreat. After such a late job the planner therefore waits until less than 3n
 updates are left, and proves the retreat then.
+
+If the proof of the stored plan ends and no retreat was ready in time, the runner proves one
+from the present boxes, as in the default mode. The fleet would need this plan at once, so a
+mission that uses it was not flown in real time.
 
 Trials on 2026-12-27 flew the two-chaser satellite of `config/observer-ahead-study.json` with
 plans made 12 updates, or 11.5 s, ahead. The first two cover 80 updates after the release,
@@ -919,6 +954,19 @@ later. This trial still used the earlier rule for the routes that are left out, 
 not show whether a retreat existed. The fleet then came back and arrived 17 mm or less from
 its goals. No two chasers came closer than 1.559 m, and none came closer than 0.289 m to the
 target.
+
+The fleet now [leaves the target first](#leaving-the-target). Two trials of the same day flew the
+approach again with this change, from the saved state of 694.2 s, 20 s after the failure:
+
+| All sensors failed | Flown without measurements | Largest position error | Retreats in time | Result |
+|---|---|---|---|---|
+| 674 to 760 s | 86 s | 0.15 m | 2 of 2 | Arrival after 930.9 s |
+| 674 s to the end | 172 s | 0.45 m | 4 of 4 | Still proved for 47 s when the trial was stopped |
+
+In the first trial the fleet moved up to 8.8 m from the center of the target. All 15 jobs after
+the outage were in time as well, and no two chasers came closer than 1.59 m. In the second trial
+it was 15 m from the target at the end. Without the routes that leave the target, the same
+endless outage ended the flight 87.5 s after the failure.
 
 `config/observer-outage-study.json` declares the two long outages of this section as complete
 missions.

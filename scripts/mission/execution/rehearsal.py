@@ -5,7 +5,7 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from fractions import Fraction
 from functools import partial
 
@@ -39,14 +39,14 @@ class RehearsalStop(ValueError):
         super().__init__(reason)
         self.chaser = chaser
 
-
-@contextmanager
-def _flown_by(chaser):
-    """Name the chaser in the errors of its part of a hold."""
-    try:
-        yield
-    except (ValueError, ArithmeticError) as error:
-        raise RehearsalStop(str(error), chaser) from error
+    @classmethod
+    @contextmanager
+    def naming(cls, chaser):
+        """Turn the errors in one chaser's part of a hold into stops of that chaser."""
+        try:
+            yield
+        except (ValueError, ArithmeticError) as error:
+            raise cls(str(error), chaser) from error
 
 
 class BlindRehearsal:
@@ -125,7 +125,7 @@ class BlindRehearsal:
         flown = [item for item in segment.controllers if item[0] in observations]
         applied, swept = {}, {}
         for key, controller in flown:
-            with _flown_by(key):
+            with RehearsalStop.naming(key):
                 command = controller.command(
                     observations[key], q=q, hold_width=h, admitted_invariant=True
                 )
@@ -151,7 +151,7 @@ class BlindRehearsal:
             # Outward rounding keeps the exact numbers short.
             box = IntervalBox(*box.float_bounds())
             result[key] = _observed(context, q + h, box)
-            with _flown_by(key):
+            with RehearsalStop.naming(key):
                 following[key].observation_box(result[key], q + h)
         return result
 
@@ -169,17 +169,18 @@ class BlindRehearsal:
 
 
 class OutageRehearsal:
-    """Check that chasers without measurements can fly a stored plan to its end.
+    """Check how long chasers without measurements can fly a stored plan.
 
     A plan starts with narrow tubes that allow for errors just above the present ones.
     With measurements that is enough. Without them the errors grow, and a plan may end
-    long before its last hold. A plan must therefore pass a rehearsal to its end for
-    every chaser whose position was not measured during a whole update.
+    long before its last hold. A plan must therefore pass a rehearsal for every chaser
+    whose position was not measured during a whole update. It covers the whole plan, or
+    the part that the caller needs.
 
-    The last two plans that passed are remembered with their chasers: the one that the
-    fleet flies and a possible successor. The proof of a plan stays valid while the fleet
-    flies the feedback of that plan, those chasers get no measurement and every hold is
-    proved.
+    The plan that the fleet flies and the plans rehearsed after it are remembered with
+    their chasers and the end of the proof. The proof of a plan stays valid while the
+    fleet flies the feedback of that plan, those chasers get no measurement and every
+    hold is proved.
     """
 
     def __init__(self, executor):
@@ -194,7 +195,8 @@ class OutageRehearsal:
         update = exact(self.executor.config.anom_step)
         chasers = self.executor.navigation.unmeasured_since(q - update)
         self._proved = [
-            (segment, known.intersection(chasers)) for segment, known in self._proved
+            (segment, known.intersection(chasers), end)
+            for segment, known, end in self._proved
         ]
         return chasers
 
@@ -203,21 +205,26 @@ class OutageRehearsal:
         self._proved = []
 
     def proved_end(self, plan, q, boxes, chasers):
-        """Return the anomaly (rad) until which some chasers can fly a plan unmeasured.
+        """Return the anomaly (rad) until which the fleet's plan is proved unmeasured.
 
-        Inputs: ``boxes`` are the present state boxes at anomaly q. The end is that of
-        the plan if it lasts. A remembered plan is not rehearsed again.
+        Inputs: ``boxes`` are the present state boxes at anomaly q and ``chasers`` the
+        ones without measurements. The end is that of the plan if it lasts. A
+        remembered plan is not rehearsed again, and every other one is forgotten.
         """
-        end = plan.certificate.end
-        for segment, known in self._proved:
-            if segment is plan.segments[-1] and known.issuperset(chasers):
-                self._remember(segment, known)
-                return end
-        try:
-            self.require(plan, q, boxes, chasers)
-        except PlanRefusal as refusal:
-            return refusal.q
+        end = self.known_end(plan, chasers)
+        if end is None or end <= q:
+            with suppress(PlanRefusal):
+                self.require(plan, q, boxes, chasers)
+            end = self._proved[-1][2]
+        self._proved = [(plan.segments[-1], set(chasers), end)]
         return end
+
+    def known_end(self, plan, chasers):
+        """Return the remembered end (rad) of a plan's proof for some chasers, or None."""
+        for segment, known, end in self._proved:
+            if segment is plan.segments[-1] and known.issuperset(chasers):
+                return end
+        return None
 
     def forecast(self, plan, q, chasers):
         """Return the boxes of some chasers at q if they fly the plan unmeasured.
@@ -233,12 +240,13 @@ class OutageRehearsal:
             raise ValueError(f"The stored plan ends without measurements: {stop}")
         return {key: value.state_enclosure for key, value in observations.items()}
 
-    def require(self, plan, q, boxes, chasers, *, reserve=0):
-        """Raise PlanRefusal unless some chasers can fly the plan to its end unmeasured.
+    def require(self, plan, q, boxes, chasers, *, reserve=0, enough=None):
+        """Raise PlanRefusal unless some chasers can fly the plan long enough unmeasured.
 
         The rehearsal starts at anomaly q from their boxes, widened by the fraction
-        ``reserve``. The refusal names the end of the last proved hold and the chaser
-        that stopped there. A plan that passes is remembered.
+        ``reserve``. It must reach the end of the plan, or the anomaly ``enough`` (rad)
+        if that is given. The refusal names the end of the last proved hold and the
+        chaser that stopped there. The plan is remembered in both cases.
         """
         observations = {}
         for key, controller in plan.segment_at(q).controllers:
@@ -255,28 +263,25 @@ class OutageRehearsal:
                 ),
             )
         flight = self._flight(plan)(observations)
-        if flight["reason"] is not None:
+        end = Fraction(flight["exact_end"])
+        self._proved.append((plan.segments[-1], set(chasers), end))
+        if flight["reason"] is not None and (enough is None or end < enough):
             raise PlanRefusal(
-                "The plan is not proved to its end without measurements: "
+                "The plan is not proved long enough without measurements: "
                 + flight["reason"],
-                Fraction(flight["exact_end"]),
+                end,
                 flight["chaser"],
             )
-        self._remember(plan.segments[-1], set(chasers))
 
-    def _remember(self, segment, chasers):
-        """Keep the plan with this last segment, and the one that was used before it."""
-        others = [item for item in self._proved if item[0] is not segment]
-        self._proved = [*others[-1:], (segment, chasers)]
-
-    def condition(self, q, boxes, chasers, *, reserve=0):
+    def condition(self, q, boxes, chasers, **limits):
         """Return ``require`` as the condition of a search for plans from q, or None.
 
-        None means that every chaser is measured.
+        ``limits`` are the ``reserve`` and ``enough`` of ``require``. None means that
+        every chaser is measured.
         """
         if not chasers:
             return None
-        return partial(self.require, q=q, boxes=boxes, chasers=chasers, reserve=reserve)
+        return partial(self.require, q=q, boxes=boxes, chasers=chasers, **limits)
 
     def _flight(self, plan):
         """Return the rehearsal of a plan with the thruster errors of the executor."""

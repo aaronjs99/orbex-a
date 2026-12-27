@@ -58,12 +58,12 @@ class AheadPlanner:
     plan leads without them, and the new plan must last without them. The fleet does not
     change to a plan that was made before that chaser lost its measurements.
 
-    A job leaves out the optimizer and only proves a retreat when a new plan is urgent. If
-    the stored plan would not last without measurements, the retreat starts as soon as
-    usual, but before the proof ends. If the plan ends too soon for a usual job, or for two
-    of them without measurements, the retreat starts one update before that end. After a
-    late job with the optimizer, the planner waits for such a retreat if a chaser gets no
-    measurements. The retreat then has the most time.
+    A job leaves out the optimizer and only proves a retreat when a new plan is urgent:
+    if the stored plan would not last without measurements, or ends too soon for a usual
+    job, or for three of them without measurements. The retreat starts as soon as usual,
+    but before that end. After a late retreat the next one gets the most time and starts
+    one update before the end. After a late job with the optimizer, the planner waits
+    until a retreat is urgent if a chaser gets no measurements.
 
     Every job first proves the rotation of the target until after the next job. The
     navigation needs this proof in every hold, also when a job never gets to the optimizer.
@@ -80,7 +80,7 @@ class AheadPlanner:
         self.scenario, self.safety, self.planner = scenario, safety, planner
         self.navigation, self.rehearsal, self.updates = navigation, rehearsal, updates
         self.job, self.records, self._charged_s = None, [], 0.0
-        self._slow = False
+        self._slow = self._slow_retreat = False
 
     def charge(self, wall_s):
         """Add the time of a computation whose result only the next job uses (s)."""
@@ -152,9 +152,9 @@ class AheadPlanner:
         if proved < end:
             urgent = "The stored plan does not last without measurements"
             updates = max(1, min(updates, left))
-        elif left < (2 if silent else 1) * updates:
+        elif left < (3 if silent else 1) * updates:
             urgent = "The stored plan ends too soon for a usual job"
-            updates = max(1, left - 1)
+            updates = max(1, left - 1 if self._slow_retreat else min(updates, left - 1))
         planning, context_record = PlanningStep(None, {}, success=False), {}
         if silent and self._slow and urgent is None:
             with suppress(ValueError, ArithmeticError):
@@ -220,7 +220,14 @@ class AheadPlanner:
         if plan is None and initial is not None and short:
             try:
                 plan = self._prove(
-                    record, runtime, initial, estimate, None, certificate_sink
+                    record,
+                    runtime,
+                    initial,
+                    estimate,
+                    None,
+                    certificate_sink,
+                    enough=start_q + 2 * self.updates * step,
+                    beyond=proved + step,
                 )
             except (ValueError, ArithmeticError) as error:
                 record["renewal_reason"] = str(error)
@@ -228,7 +235,10 @@ class AheadPlanner:
         self._charged_s = 0.0
         used = record["wall_s"] / record["available_s"]
         record["in_time"] = used <= 1
-        self._slow = used > 1 and urgent is None
+        if urgent is None:
+            self._slow = used > 1
+        else:
+            self._slow, self._slow_retreat = False, used > 1
         self.records.append(record)
         free = plan is None and used < 1
         busy = math.ceil(used * updates) if free else updates
@@ -258,12 +268,24 @@ class AheadPlanner:
             forecaster.attitude(estimate, forecaster.target(estimate, width))
         )
 
-    def _prove(self, record, runtime, initial, estimate, path, certificate_sink):
+    def _prove(
+        self,
+        record,
+        runtime,
+        initial,
+        estimate,
+        path,
+        certificate_sink,
+        enough=None,
+        beyond=None,
+    ):
         """Return a proved plan from the initial set and add its preparation to a record.
 
         ``path`` is the PlannedFleetPath to follow first, or None for a retreat at once.
-        Raises ValueError when no plan is proved, or none that every chaser without
-        measurements can fly to its end.
+        The search stops at a plan that every chaser without measurements can fly to its
+        end or to the anomaly ``enough`` (rad). Otherwise it returns the plan that they
+        can fly longest, if that is beyond the anomaly ``beyond``. Raises ValueError
+        when no such plan is proved.
         """
         plan, preparation = self.safety.prepare_ahead(
             runtime,
@@ -275,7 +297,12 @@ class AheadPlanner:
                 initial.exact_event_q,
                 initial.relative_state_box_by_agent,
                 record["rehearsed"],
+                enough=enough,
             ),
+            beyond=beyond,
         )
         record["preparation"] = preparation
+        if record["rehearsed"]:
+            end = self.rehearsal.known_end(plan, record["rehearsed"])
+            record["proved_until_q"] = str(end)
         return plan
