@@ -34,6 +34,14 @@ Public core operations are:
 
 `orbexa.proofs.nonlinear.NonlinearFlowEncloser` takes a `ReachabilityConfig`, which sets its step sizes and its finite work budget. It evaluates the supported nonlinear equations with Arb, the interval arithmetic of the `python-flint` package. On each segment it proves strict interval Picard self-inclusion: the start box plus the integral of the derivative over a candidate box lies strictly inside that candidate box. The exact solution then stays in the candidate box for the whole segment. The certificate retains the state, derivative and Picard boxes as rational numbers. Its status is `PROVEN`, `UNRESOLVED` or `UNAVAILABLE`. Domain escape, incompatible identity, failed inclusion and an exhausted budget give `UNRESOLVED`. A missing `python-flint` gives `UNAVAILABLE`. The result of a numerical integrator (DOP853) is never used as a proof.
 
+The end of a segment of width $h$ starts from the box $[p, w]$, and $A$ is the range of the acceleration over the candidate box. The velocity ends in $w + hA$. In the relative state the derivative of the position is exactly $w$, so the position ends in
+
+$$
+p + h w + \int_0^h (h-s)\, a(s)\, ds \subseteq p + h w + \tfrac{1}{2} h^2 A ,
+$$
+
+because $A$ is convex. The first-order bound $p + hW$ takes the velocity $W$ from the candidate box. That box also contains the velocity change during the segment and the padding of the Picard search, and neither is an error of the position. In one hold of a trial without measurements, the first-order bound added 162 µm to the half-width of the position, and this one adds 140 µm. The target is integrated in SI units, and its position keeps the first-order bound.
+
     target = encloser.enclose_target(
         initial_target_box, (q0,q0), (dq,dq), model, clock,
         initial_time_s=(t0_lower,t0_upper))

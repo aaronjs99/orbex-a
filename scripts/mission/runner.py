@@ -42,7 +42,7 @@ from orbexa.mission.execution.coordinator import (
     CommandDependentActuationPrior,
     NonlinearDenseExecutor,
 )
-from orbexa.mission.execution.rehearsal import BlindRehearsal
+from orbexa.mission.execution.rehearsal import BlindRehearsal, RehearsedSuccessors
 from orbexa.mission.lifecycle.nonlinear.observers import (
     PastNavigationAttitudeObserver,
 )
@@ -425,7 +425,9 @@ class NonlinearMissionRunner:
             encloser=self.encloser,
             attitude_encloser=self.attitude_encloser,
         )
-        self.executor.successor_preparer = self.safety.prepare_successor
+        self.executor.successor_preparer = RehearsedSuccessors(
+            self.safety.prepare_successor, self.executor
+        )
         self.ahead = (
             AheadPlanner(
                 self.scenario,

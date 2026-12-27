@@ -181,7 +181,10 @@ widest position box in the last updates.
 | 1000 times | Directions of all chasers | 1.3 mm | By the deadline, 3.78 mm/s |
 
 With 1000 times the errors a single distance is wrong by up to 1 m, and yet the arrival is
-as slow as with 40 times the errors. The plans need the
+as slow as with 40 times the errors. A
+[complete mission](claims.md#a-mission-with-100-times-the-range-errors) with 100 times the
+errors, adapted parameters and a dynamic bandwidth also arrived by the deadline, with
+3.78 mm/s. The plans need the
 [forecast of the navigation error](sensed-tube.md#where-the-bound-comes-from) for this. With
 the bound for a chaser on its own and 100 times the errors, no plan was found from update
 820 on.
@@ -232,9 +235,26 @@ came back 7.5 s before the arrival. The third attempt had an admissible endpoint
 deadline, but lost it afterwards: the new measurements showed how far the chasers had
 drifted, and they corrected their positions. In the third trial the position error reached
 27.5 mm after 45 s. A plan stored near the target starts with a limit of 30 mm, or 1.1 times
-the present error if that is larger, so no new plan can be made without limit in an outage
+the present error if that is larger, so new plans end at some point of a long outage
 ([how long a stored plan lasts](fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements)).
-These are trials of the last updates, not missions. `config/outage-study.json` declares two
+
+Since these trials navigation has a
+[tighter bound of the position](nonlinear-navigation.md#interval-propagation-and-regional-residuals),
+and new plans are [rehearsed during an outage](fleet-fallback.md#new-plans-during-an-outage).
+Two outages were then flown from the same saved state:
+
+- **From 815 s to the end.** The fleet arrives on time, as it does without the two changes.
+  At the last endpoint the bound of the contact speed fell from 7.65 to 6.79 mm/s, and the
+  check of the reach had 5.6 mm left instead of 3.2 mm.
+- **799.5 s to 844.5 s.** From 832 s on, 32 s after the last measurement, no new plan is
+  proved to its end without measurements. The fleet therefore flies its stored retreat instead
+  of waiting near the docking points. When the sensors come back it is up to 1.9 m from them. It then
+  returns and closes 4% of the distance in each update. The trial ended after 90 updates,
+  0.6 m from the docking points and before an arrival. Before the change the fleet waited near
+  the docking points and arrived at 852 s, with plans that were not checked for a longer
+  outage.
+
+These are trials of the last updates, not missions. `config/outage-study.json` declares the
 complete missions with such outages; they have not been flown yet.
 
 ## Records and limits

@@ -1,6 +1,6 @@
 {
   "schema": "orbexa.nonlinear-study.v1",
-  "study_id": "nonlinear-envisat-outage-2026-12-27-v3",
+  "study_id": "nonlinear-envisat-outage-2026-12-27-v4",
   "options": {
     "release_distance_m": 300.0,
     "release_pitch_m": 1.8,
@@ -123,6 +123,24 @@
   },
   "cases": [
     {
+      "case_id": "release-outage",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.024,
+      "chaser_sigma_m2_kg": 0.054,
+      "target_spin_deg_s": 2.4,
+      "seed": 105449308,
+      "options": {
+        "sensor": {
+          "dropout_bursts_s": [
+            [
+              5,
+              55
+            ]
+          ]
+        }
+      }
+    },
+    {
       "case_id": "blind-arrival",
       "initial_eccentricity": 0.001,
       "target_sigma_m2_kg": 0.024,
@@ -160,5 +178,5 @@
       }
     }
   ],
-  "description": "The case reference of study nonlinear-envisat-robustness-2026-12-25-v2 with the same truth and seed, and with an outage of all sensors of the approach near the arrival, which is due 836 s after the release. In blind-arrival no chaser gets a measurement from 815 s on. In late-arrival the outage lasts from 800 to 845 s, and the mission may use six arrival attempts. The cases are not held out: trials from the saved state of update 819 of the reference mission came first, with frozen parameters and a fixed bandwidth. With the outage from 812.5 s on the fleet arrived on time, but the check that every chaser can reach its patch had only 0.2 mm left. The declared outage therefore begins 2.5 s later. With the outage from 799.5 to 844.5 s it missed three deadlines and arrived in the fourth attempt. Both missions are expected to arrive and to complete. Every 20 updates the mission rehearses a loss of all sensors and records how long the stored plan is proved without them. Versions v1 and v2 were never flown: v1 began the first outage at 812 s, and v2 had no rehearsal."
+  "description": "The case reference of study nonlinear-envisat-robustness-2026-12-25-v2 with the same truth and seed, and with an outage of all sensors of the approach. The arrival is due 836 s after the release without an outage. In release-outage no chaser gets a measurement from 5 to 55 s after the release. In blind-arrival no chaser gets a measurement from 815 s on. In late-arrival the outage lasts from 800 to 845 s, and the mission may use six arrival attempts. The cases are not held out. Trials with this version of the controller came first. A trial of the first 80 updates of release-outage flew through the outage. Two trials continued the saved state of update 819 of the reference mission with frozen parameters and a fixed bandwidth. Without measurements from 815 s on the fleet arrived on time. With an outage from 799.5 to 844.5 s it flew its stored retreat, was 1.9 m from the docking points when the sensors came back, and returned. That trial ended 0.6 m from the docking points, before an arrival. All three missions are expected to arrive and to complete, late-arrival about 100 updates after the others. Every 20 updates the mission rehearses a loss of all sensors and records how long the stored plan is proved without them. Versions v1 to v3 were never flown: v1 began the first outage at 812 s, v2 had no rehearsal, and v3 had no case release-outage."
 }

@@ -719,12 +719,52 @@ The plan at update 61 was compared with the simulated truth for its whole length
 holds. The motion used at most 72% of the predicted boxes. With constant thruster errors at a
 corner of their bounds, and a start at a corner of the box, it stayed inside them as well.
 
-The planner does not require a proved time without measurements. The study option
-`blind_rehearsal_updates` only records it: after every so many updates the mission rehearses
-the loss of all sensors, and `blind_rehearsals` in the metadata of the approach keeps the
-results. A rehearsal took 2 to 8 s of computing far from the target and about 20 s near it.
-In flight the fleet also keeps making new plans during an outage. The
-[trials near the arrival](arrival-policy.md#further-attempts) went on for up to 45 s that way.
+The study option `blind_rehearsal_updates` records the proved time in flight: after every so
+many updates the mission rehearses the loss of all sensors, and `blind_rehearsals` in the
+metadata of the approach keeps the results. A rehearsal took 2 to 8 s of computing far from
+the target and about 20 s near it.
+
+### New plans during an outage
+
+The optimizer goes on during an outage, and each hold it flies must leave a stored plan
+behind. That is the present plan as long as the fleet stays in its tubes. Otherwise the
+planner proves a new one. A new plan starts with narrow tubes again. With measurements this
+is enough, because the next measurements make the error small. Without them a new plan can be
+much worse than the old one: 4 updates into an outage after the release, the newest plan was
+proved for only 5.6 of its 57.5 s.
+
+`RehearsedSuccessors` therefore rehearses every new plan when no measurement has arrived
+during the last 0.001 rad, which is one update. The plan is accepted only if it is proved to
+its end without measurements. The rehearsal starts from boxes that are 5% wider than the
+present ones, because the thruster errors of the next optimizer commands are not known yet.
+If a plan is refused, the fleet flies the plan that it already has, and the optimizer tries
+again in the next update. Plans that are
+[made ahead of the motion](#planning-ahead-of-the-motion) are not rehearsed.
+
+A trial shows the difference. The fleet is released as in the reference case, and no chaser
+gets any measurement from 5 to 55 s after the release.
+
+| Version | Result |
+| --- | --- |
+| New plans accepted without a rehearsal | Stops 13.6 s after the release: the position error exceeds the budget of the newest plan |
+| New plans rehearsed, without the 5% and with a first-order bound of the position | Stops after 22.4 s |
+| New plans rehearsed as above | Flies on |
+
+The second version stopped because navigation in flight lost 5.4 mm per update, while the
+rehearsal expected 4.6 mm. Both now use the same
+[bound of the position](nonlinear-navigation.md#interval-propagation-and-regional-residuals).
+
+In the last version the largest position error grew to 0.28 m until the sensors came back,
+and the first measurements reduced it to 10 mm. During the outage the optimizer flew 40% of
+the holds and the stored plan flew the others. This carried the fleet 3.6 m further out.
+After the outage the optimizer flew every hold. The smallest sampled spacing in the 80
+updates of the trial was 1.79 m, and 1.3 m are required. This trial covers the outage only.
+`config/outage-study.json` declares the complete mission as case `release-outage`.
+
+Near the target the check changes when the fleet gives up. In the
+[trials near the arrival](arrival-policy.md#further-attempts) it accepts the new plans of the
+first 32 s of an outage. After that the fleet flies its stored retreat, and it comes back when
+the sensors do. An arrival that is due within that time is not affected.
 
 ## Evidence boundary
 
