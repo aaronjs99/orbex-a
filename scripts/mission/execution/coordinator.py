@@ -1642,8 +1642,7 @@ class NonlinearDenseExecutor:
         - see `advance`.
 
         Outputs:
-        - NonlinearExecutionStep with truth, estimate, delivered packets and
-          containment.
+        - NonlinearExecutionStep with truth, delivered packets and containment.
           Raises ValueError for no installed runtime, no positive hold, or a failed
           commit or inclusion.
         """

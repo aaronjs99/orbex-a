@@ -167,8 +167,9 @@ The same trials were flown with
 [links between the chasers](nonlinear-navigation.md#directions-from-several-chasers-replace-the-distance).
 Every chaser measures its two nearest peers with errors of up to 1 mm and 0.001 in each
 direction component. The errors of the directions to the target keep their usual size of
-3e-5. All trials have frozen parameters and a fixed bandwidth. The error in the third column
-is the half-width of the widest position box in the last updates.
+3e-5. The first four trials have frozen parameters and a fixed bandwidth, the last one
+adapted parameters and a dynamic bandwidth. The third column gives the half-width of the
+widest position box in the last updates.
 
 | Range errors | Links | Widest box | Arrival |
 | --- | --- | --- | --- |
@@ -176,11 +177,13 @@ is the half-width of the widest position box in the last updates.
 | 40 times | Added to the box of the peer | 5.4 mm, growing | By the deadline, 7.44 mm/s |
 | 40 times | Directions of all chasers | 1.2 mm | By the deadline, 3.68 mm/s |
 | 100 times | Directions of all chasers | 1.2 mm | By the deadline, 3.71 mm/s |
+| 1000 times | Directions of all chasers | 1.3 mm | By the deadline, 3.78 mm/s |
 
-With 100 times the errors a single distance is wrong by up to 0.1 m, and yet the arrival is
-almost as slow as with the usual errors. The plans need the
+With 1000 times the errors a single distance is wrong by up to 1 m, and yet the arrival is
+as slow as with 40 times the errors. The plans need the
 [forecast of the navigation error](sensed-tube.md#where-the-bound-comes-from) for this. With
-the bound for a chaser on its own, no plan was found from update 820 on.
+the bound for a chaser on its own and 100 times the errors, no plan was found from update
+820 on.
 
 ## Entry and dwell
 
