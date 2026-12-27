@@ -838,6 +838,10 @@ optimizer. It then proves [a retreat that lasts](#a-retreat-that-lasts), which i
 quicker. The retreat starts as soon as usual if the proof ends early, but in time before that
 end. Otherwise it starts one update before the stored plan ends.
 
+On a slow computer a job with the optimizer can be late again and again, and little time may
+be left for the retreat. After such a late job the planner therefore waits until less than 2n
+updates are left, and proves the retreat then.
+
 Trials on 2026-12-27 flew the two-chaser satellite of `config/observer-ahead-study.json` with
 plans made 12 updates, or 11.5 s, ahead. The first two cover 80 updates after the release,
 or 76.9 s.
