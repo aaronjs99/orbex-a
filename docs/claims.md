@@ -541,8 +541,10 @@ reference case and eight cases with one change each, all with the adaptive arm a
 bandwidth. Three cases completed on 2026-12-26 with commit `0ef8689`. Then the controller
 changed: each tube now [restarts from the navigation box](sensed-tube.md) after an update.
 The study began again from the reference case with commit `910df1e`, so that all nine cases
-fly with one controller. Of these nine, six have completed so far, and the camera case has
-[failed](#the-camera-that-lost-the-target). The two spin cases are not recorded yet.
+fly with one controller. Of these nine, six have completed so far and two have failed: the
+[camera case](#the-camera-that-lost-the-target) near the arrival and the
+[fast spin](#the-fast-spin-that-was-refused-at-the-lock) at the lock. The slow spin is not
+recorded yet.
 
 | Case, commit | File | SHA-256 |
 |---|---|---|
@@ -564,6 +566,8 @@ fly with one controller. Of these nine, six have completed so far, and the camer
 | | `approach/mission_data.json` | `1a5b62a57e6bf5665cce33e1cd4e6dd8e81cb7214a21419abc9bdad227566ee8` |
 | `high-drag`, `910df1e` | `study-metrics.json` | `1cb2a3abf1cad181627468ce804f9e79824df8e0a7a2354a920241f2573c73b3` |
 | | `approach/mission_data.json` | `f483c92c8372eb4075373d125e91d5085cb8dfe8728c476b2259d3099a5bc90e` |
+| `fast-spin`, `910df1e`, failed | `study-metrics.json` | `b9cf5c759e64342017894c874424d14caefb3d2696e784c4600a950dd7d1a2bb` |
+| | `approach/mission_data.json` | `4448d1e14d5e4edd778a403705e3ef4f97a89cebeb80a13d5c87056982f38033` |
 | `visibility`, `910df1e`, failed | `study-metrics.json` | `53931466ff3ff35bb50cb6a484ed9d81b3879a05748c50dc4f8a2172df8e723c` |
 | | `approach/mission_data.json` | `f5c80f5881a27272222e2db8eeed8b274620ff520ace2dd30b72fec01facebb9` |
 
@@ -615,6 +619,35 @@ The two drag cases differ from the reference no more than the other cases do. Th
 declared range of the drag is smaller than the declared thruster bias
 ([guide](drag-identifiability.md)).
 `orbexa-figures cases NAME RUN...` draws these numbers beside their limits.
+
+### The fast spin that was refused at the lock
+
+In the case `fast-spin` the target turns with 2.813°/s instead of 2.4°/s. The approach was
+complete after 869 updates, all eight pads touched and bonded, and the contact ended 848.0 s
+after the release. The mission then **failed**. The proof of the lock did not show that the
+pad of `chaser_2` can carry its load, so the lock did not start.
+
+- The approach kept its limits. The smallest sampled clearance was 0.201 m and the smallest
+  spacing 1.480 m. The largest contact speed bound was 3.56 mm/s, and 10 mm/s are allowed.
+  Six updates flew the stored plan. The fuel bound was 0.38 to 0.50 kg per chaser, and at
+  least 4.39 kg of 10 kg of fallback fuel were left.
+- The limit is the moment of a pad, 5 N m. The lock brakes the relative motion within 0.25 s.
+  Its proof allows for every relative velocity that the measurements leave possible.
+- The earlier mission of this case with commit `0ef8689` was already close to this limit. The
+  study metrics did not show the load of the lock. Read afterwards from the lock proofs, the
+  largest one was:
+
+| Missions | Largest proved pad load in the lock, of its capacity |
+|---|---|
+| `reference`, `dropout`, `actuator-error`, `sensor-noise`, `low-drag`, `high-drag` | 0.93 to 0.94 |
+| `slow-spin`, `0ef8689` | 0.79 |
+| `fast-spin`, `0ef8689` | 0.98 |
+| `heldout-a`, `heldout-b`, `heldout-c`, adaptive with dynamic bandwidth | 0.85, 0.74, 0.86 |
+
+A lock that is refused is now [tried with twice the duration](finite-contact.md). From the
+recorded contact of this mission, the lock is proved with 0.5 s and 0.65 of the capacity. With
+the recorded contact of the earlier mission the new code gives the same lock as before. The
+study metrics and `orbexa-results table` now report the load.
 
 ### The camera that lost the target
 
@@ -768,9 +801,9 @@ These are limits, and the paper should state them as findings.
 ## Audit of the records
 
 On 2026-12-27 the records of this page were checked against the repository and against each
-other. The spin cases of the robustness study that were still flying are not included. The
+other. The slow spin of the robustness study, which was still flying, is not included. The
 [camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers), the
-two drag cases and the mission with
+two drag cases, the fast spin and the mission with
 [100 times the range errors](#a-mission-with-100-times-the-range-errors) were checked in the
 same way when they ended on that day.
 
@@ -784,7 +817,7 @@ same way when they ended on that day.
   `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 129 hashes. A file or its archived copy was found for 121 of
+- **Hashes.** This page cites 131 hashes. A file or its archived copy was found for 123 of
   them. Two more belong to proof archives that were deleted, and the manifests that remain
   still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14, whose files no longer

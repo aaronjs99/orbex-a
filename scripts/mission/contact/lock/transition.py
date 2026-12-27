@@ -1120,6 +1120,41 @@ class FiniteLockTransition:
     """A finite active closure, with every held flow and load proved first."""
 
     def run(self, *, fleet, options, geometry, contact, environment=None):
+        """Execute the shortest proved lock and return its `FiniteLockResult`.
+
+        The pads brake the relative motion, so their load falls with the duration. A
+        refused advance proof has moved nothing. The lock is then tried with twice the
+        duration, as long as that is at most `max_lock_duration_s`.
+
+        Inputs: as in `_attempt`; `options` gives the first and the largest duration.
+        Outputs: the result of the last attempt. `refused_attempts` in its audit has the
+        duration (s) and the refusal of each earlier one.
+        """
+        refused = []
+        while True:
+            lock = self._attempt(
+                fleet=fleet,
+                options=options,
+                geometry=geometry,
+                contact=contact,
+                environment=environment,
+            )
+            lock.audit["refused_attempts"] = list(refused)
+            longer = 2 * options.lock_duration_s
+            if (
+                lock.audit["preflight"]["status"] == "PROVEN"
+                or longer > options.max_lock_duration_s
+            ):
+                return lock
+            refused.append(
+                {
+                    "duration_s": lock.audit["duration_s"],
+                    "refusal": lock.audit["refusal"],
+                }
+            )
+            options = replace(options, lock_duration_s=longer)
+
+    def _attempt(self, *, fleet, options, geometry, contact, environment):
         """Prove the lock profile, then integrate it and return a `FiniteLockResult`.
 
         Inputs: `fleet` and `options` define the bodies and the lock duration;

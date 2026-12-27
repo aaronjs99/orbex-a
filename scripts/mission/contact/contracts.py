@@ -20,7 +20,9 @@ class FiniteContactOptions:
 
     Inputs: lengths in m, speeds in m/s, accelerations in m/s^2, times in s,
     forces in N, moments in N m, stiffnesses in N/m or N m/rad, dampings in
-    N s/m or N m s/rad, energy in J, power in W, frequencies in rad/s.
+    N s/m or N m s/rad, energy in J, power in W, frequencies in rad/s. A lock that is
+    not proved with ``lock_duration_s`` is tried with twice the duration, as long as that
+    is at most ``max_lock_duration_s``.
     """
 
     handoff_rule: str = "load_bounded_finite_lock"
@@ -65,6 +67,7 @@ class FiniteContactOptions:
     settling_spin_rad_s: float = 0.00001
     max_lock_energy_j: float = 0.0001
     lock_duration_s: float = 0.25
+    max_lock_duration_s: float = 1.0
     minimum_bus_clearance_m: float = 0.001
     momentum_absolute_tolerance: float = 1e-7
     momentum_relative_tolerance: float = 1e-7

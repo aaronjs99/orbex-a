@@ -62,6 +62,7 @@ class RunTable:
         flight = metrics.get("attached_flight") or {}
         return (
             cls._approach(metrics)
+            | cls._lock(flight.get("lock") or {})
             | cls._detumbling(flight.get("detumbling") or {})
             | cls._disposal(flight.get("disposal") or {})
             | {
@@ -201,6 +202,18 @@ class RunTable:
                 min(margins, default=None),
                 ".3f",
                 " s",
+            ),
+        }
+
+    @staticmethod
+    def _lock(stage):
+        """Return the values, formats and units of the lock by label."""
+        return {
+            "Lock time": (stage.get("elapsed_s"), ".2f", " s"),
+            "Proved pad load in the lock, of its capacity": (
+                stage.get("maximum_capacity_ratio"),
+                ".2f",
+                "",
             ),
         }
 

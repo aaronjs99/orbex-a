@@ -254,10 +254,11 @@ Baseline at `0fd25e6`: 278 of 340 Python files need `ruff format`. `ruff check` 
   - With patches 1.8 m apart, the upper stage arrived after 728 updates and detumbled. Its last burn arc then ended at a perigee of 88 km, above the aim, and the assembly entered under attitude control, which cannot prove the crossing. The last arc now lasts until the burn is complete, and the final coast starts above the interface ([guide](../../mission-lifecycle.md)).
 - [ ] Run the robustness sweep: spin, drag truth, noise, dropout, visibility and actuator error.
   - Three of nine cases completed on 2026-12-26 with commit `0ef8689`. The sweep began again with commit `910df1e`, which restarts each tube after an update. The cases `reference`, `sensor-noise`, `dropout`, `actuator-error`, `low-drag` and `high-drag` have completed, and the case `visibility` failed: four chasers lost sight of the target near their patches. `docs/claims.md` gives the record.
+  - The case `fast-spin` failed at the lock: the proved moment of one pad exceeded its capacity. A refused lock is now tried with twice the duration, up to `max_lock_duration_s`, and the study metrics report the load.
   - With `peer_links`, a chaser that loses the target now measures the peers that still see it. In trials from the saved state of the failed case the fleet then arrived. `config/visibility-study.json` declares the complete mission, which completed on 2026-12-27.
   - The same measurements replace a good distance sensor. A development mission with 100 times the range errors (`config/range-study.json`) completed on 2026-12-27.
 - [ ] Audit: matching source and input hashes, the complete grid, and the archived journals.
-  - Done on 2026-12-27 for every mission recorded so far ([result](../../claims.md#audit-of-the-records)). The two spin cases and the central arms are left.
+  - Done on 2026-12-27 for every mission recorded so far ([result](../../claims.md#audit-of-the-records)). The slow spin and the central arms are left.
 
 ## W9 Paper results package
 

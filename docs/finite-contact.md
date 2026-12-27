@@ -98,6 +98,24 @@ An earlier contact step records the SHA-256 of its proof, its checks, its comman
 observation that conditioned its start, but not the full proof. A full proof can be computed
 again from these and compared with its hash.
 
+The pads carry the braking force. The proof must allow for every relative velocity in the
+carried set, and that part of the load falls as $1/T$. A lock that is refused with
+`lock_duration_s` is therefore tried with twice the duration, as long as that is at most
+`max_lock_duration_s`. Nothing moves before a complete proof, so a refused attempt costs
+computing time only. The audit keeps the duration and the refusal of every such attempt.
+The recorded contact of the [fast spin](claims.md#the-fast-spin-that-was-refused-at-the-lock)
+shows the effect. The capacity of a pad is 5 N m.
+
+| Lock duration | Largest proved pad moment, whole carried set | Largest pad moment, simulated end state alone |
+|---|---|---|
+| 0.25 s | more than 5 N m, refused | 0.79 N m |
+| 0.5 s | 3.23 N m | 0.81 N m |
+| 1 s | 2.19 N m | 0.83 N m |
+
+The simulated end state needs almost the same moment at every duration, because its remaining
+relative motion is small and the pads mainly hold the chasers on their circles around the
+spin axis. The rest of the bound is uncertainty.
+
 The complete lock is proved from its immutable initial state, resolved
 configuration and source before any lock motion. The executed integration must
 then give exactly the numerical endpoints that this advance proof recorded.
@@ -167,7 +185,7 @@ servo tracking or attachment material.
 | Handoff rule | `load_bounded_finite_lock` |
 | Residual relative speed / spin, `settled_passive` only | 0.1 mm/s / 10 microrad/s |
 | Residual kinetic energy, `settled_passive` only | 0.1 mJ |
-| Finite lock duration | 0.25 s |
+| Finite lock duration, first and largest attempt | 0.25 s, 1 s |
 
 The standoff, gripper offset, arm reach, remaining mass and actuator limits still come from the vehicle/mission configuration. A 0.85 m COM standoff with a 0.8 m gripper offset begins with a 50 mm tip gap. These parameters must be sized against the actual endpoint enclosure (the set of possible approach end states), pose error, relative speed and subsequent loads. Numerical successful contact does not establish hardware strength.
 
