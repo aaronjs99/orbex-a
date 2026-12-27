@@ -58,9 +58,7 @@ class PreparedRefuge:
             "exact_start": str(self.initial.exact_event_q),
             "route": self.result.route.as_dict(),
             "laws": exact_record(self.result.laws.members),
-            "tube_growth": [
-                [start, str(factor)] for start, factor in self.result.laws.growth
-            ],
+            "tube_growth": self._growth(),
         }
         if self.projection is not None:
             fields["projection_id"] = self.projection.fingerprint
@@ -69,6 +67,22 @@ class PreparedRefuge:
         if not proximity.legacy_default:
             fields["target_proximity"] = proximity.as_dict()
         return fields
+
+    def _growth(self):
+        """Return the start and the factor of every step of the proved tubes' growth.
+
+        The proof can cap the growth that the search proposed, so the factors come from
+        the segments of the plan.
+        """
+        steps, reached = [], 1
+        key, law = next(iter(self.result.laws.members.items()))
+        for segment in self.result.plan.segments:
+            tube = dict(segment.controllers)[key].certificate.spec
+            factor = tube.omega[0] / law.omega[0]
+            if factor != reached:
+                steps.append([str(segment.start), str(factor)])
+                reached = factor
+        return steps
 
     def _record(self):
         """Return the compact record; the witness holds the proof behind it."""

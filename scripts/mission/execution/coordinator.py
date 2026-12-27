@@ -232,27 +232,11 @@ class NonlinearDenseExecutor:
         if admission_runtime is not None:
             self.install_runtime(admission_runtime)
 
+    def measured_since(self, q):
+        """Return whether navigation got a measurement after anomaly q."""
+        return self.sensor_delivery.measured_q > q
+
     # Retain established execution attributes while their owners are explicit.
-    @property
-    def pending_packets(self):
-        """Return the sensor packets awaiting delivery."""
-        return self.sensor_delivery.pending
-
-    @pending_packets.setter
-    def pending_packets(self, value):
-        """Replace the pending sensor packets."""
-        self.sensor_delivery.pending = value
-
-    @property
-    def delivered_since_last_step(self):
-        """Return the packets delivered since they were last drained."""
-        return self.sensor_delivery.delivered
-
-    @delivered_since_last_step.setter
-    def delivered_since_last_step(self, value):
-        """Replace the delivered packet list."""
-        self.sensor_delivery.delivered = value
-
     @property
     def journal(self):
         """Return the completed-hold journal entries of the archive."""
@@ -1004,7 +988,7 @@ class NonlinearDenseExecutor:
             candidate.predict(flows, tf)
         ready = [
             packet
-            for packet in self.pending_packets
+            for packet in self.sensor_delivery.pending
             if packet.delivery_time_s.upper[0] <= candidate.time.lower[0]
         ]
         audit = self.sensor_delivery.acquisition_audit
@@ -1036,13 +1020,7 @@ class NonlinearDenseExecutor:
         self.blackout_holds = []
         self.blackout_observer = None
         self.blackout_time = None
-        accepted = {packet.packet_id for packet in ready}
-        self.pending_packets = [
-            packet
-            for packet in self.pending_packets
-            if packet.packet_id not in accepted
-        ]
-        self.delivered_since_last_step.extend(ready)
+        self.sensor_delivery.accept(ready, exact(estimate.exact_event_q))
         return estimate
 
     def _stage_admitted_hold(

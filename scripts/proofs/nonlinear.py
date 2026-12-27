@@ -625,7 +625,9 @@ class NonlinearFlowEncloser:
             while width >= cfg.min_step:
                 q_bounds = (start[0] + offset, start[1] + offset + width)
                 try:
-                    witness = self._picard(current, q_bounds, width, field, ar)
+                    witness = self._picard(
+                        current, q_bounds, width, field, ar, kinematic=not target
+                    )
                     refusal = ""
                 except (ValueError, ArithmeticError) as error:
                     refusal = f": {error}"
@@ -712,11 +714,14 @@ class NonlinearFlowEncloser:
             **extras,
         )
 
-    def _picard(self, initial, q_bounds, width, field, ar):
+    def _picard(self, initial, q_bounds, width, field, ar, *, kinematic):
         """Return a strict Picard self-inclusion witness for one substep, or None.
 
         Inputs: initial is the state box at the substep start; q_bounds is the
-        anomaly interval; width is the substep length in anomaly.
+        anomaly interval; width is the substep length in anomaly. kinematic states that
+        the derivative of the position is the velocity of the state. The end position
+        then integrates the acceleration twice, which is tighter than the velocity range
+        of the candidate times the width.
         Outputs: (candidate, image, derivative, endpoint, iterations) when every
         image component lies strictly inside the candidate within
         max_picard_iterations; None if any value is non-finite or no inclusion is
@@ -736,6 +741,14 @@ class NonlinearFlowEncloser:
                 return None
             if all(y.contains_interior(value) for y, value in zip(candidate, image)):
                 endpoint = tuple(x + h * f for x, f in zip(initial, derivative))
+                if kinematic:
+                    endpoint = (
+                        *(
+                            x + h * (v + h * a / 2)
+                            for x, v, a in zip(initial, initial[3:], derivative[3:])
+                        ),
+                        *endpoint[3:],
+                    )
                 return candidate, image, derivative, endpoint, iteration
             candidate = ar.inflate(
                 tuple(y.union(value) for y, value in zip(candidate, image)), self.config
