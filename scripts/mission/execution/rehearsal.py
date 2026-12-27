@@ -39,14 +39,14 @@ class RehearsalStop(ValueError):
         super().__init__(reason)
         self.chaser = chaser
 
-
-@contextmanager
-def _flown_by(chaser):
-    """Name the chaser in the errors of its part of a hold."""
-    try:
-        yield
-    except (ValueError, ArithmeticError) as error:
-        raise RehearsalStop(str(error), chaser) from error
+    @classmethod
+    @contextmanager
+    def naming(cls, chaser):
+        """Turn the errors in one chaser's part of a hold into stops of that chaser."""
+        try:
+            yield
+        except (ValueError, ArithmeticError) as error:
+            raise cls(str(error), chaser) from error
 
 
 class BlindRehearsal:
@@ -125,7 +125,7 @@ class BlindRehearsal:
         flown = [item for item in segment.controllers if item[0] in observations]
         applied, swept = {}, {}
         for key, controller in flown:
-            with _flown_by(key):
+            with RehearsalStop.naming(key):
                 command = controller.command(
                     observations[key], q=q, hold_width=h, admitted_invariant=True
                 )
@@ -151,7 +151,7 @@ class BlindRehearsal:
             # Outward rounding keeps the exact numbers short.
             box = IntervalBox(*box.float_bounds())
             result[key] = _observed(context, q + h, box)
-            with _flown_by(key):
+            with RehearsalStop.naming(key):
                 following[key].observation_box(result[key], q + h)
         return result
 
