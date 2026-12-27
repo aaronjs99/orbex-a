@@ -124,11 +124,11 @@ class SensorSuite:
         Returns () without recording the time when it is less than
         acquisition_period_s after the last acquisition. A time inside a dropout burst
         is recorded and returns (). Range/bearing is omitted for an agent whose truth
-        range is outside [minimum_range_m, maximum_range_m], that the visibility
-        gate hides or that drops out; the target pose, which the fleet shares, is
-        omitted on a target dropout or while the gate hides the target from every
-        chaser. With peer links, a chaser from which the gate hides the target measures
-        the range and bearing from its nearest peers that see the target.
+        range is outside [minimum_range_m, maximum_range_m], from which the visibility
+        gate or a failed sensor hides the target, or that drops out; the target pose,
+        which the fleet shares, is omitted on a target dropout or while the target is
+        hidden from every chaser. With peer links, a chaser from which the target is
+        hidden measures the range and bearing from its nearest peers that see it.
         State: sets last_acquisition_s, advances sequence and caches range biases.
         Raises ValueError for a non-finite time, a time before the last acquisition,
         or non-finite or wrongly shaped truth inputs.
@@ -191,7 +191,12 @@ class SensorSuite:
                 )
             )
 
-        in_view, hidden, seeing = self.visibility is None, {}, {}
+        failed = {
+            agent
+            for agent, pairs in profile.hidden_target_s
+            if any(float(lo) <= time <= float(hi) for lo, hi in pairs)
+        }
+        hidden, seeing = {}, {}
         for agent, relative in relative_states.items():
             state = np.asarray(relative, dtype=float)
             if state.shape != (6,) or not np.all(np.isfinite(state)):
@@ -217,15 +222,15 @@ class SensorSuite:
                     frame="inertial-cartesian-si-v1",
                 )
             distance = float(np.linalg.norm(state[:3]))
-            if self.visibility is None:
-                seeing[agent] = state[:3]
-            else:
-                seen = self.visibility(agent, state[:3], rotation).visible
+            seen = str(agent) not in failed and (
+                self.visibility is None
+                or self.visibility(agent, state[:3], rotation).visible
+            )
+            if self.visibility is not None or profile.hidden_target_s:
                 self.outages.record(agent, time, seen)
-                (seeing if seen else hidden)[agent] = state[:3]
-                if not seen:
-                    continue
-                in_view = True
+            (seeing if seen else hidden)[agent] = state[:3]
+            if not seen:
+                continue
             if (
                 distance < profile.minimum_range_m
                 or distance > profile.maximum_range_m
@@ -311,10 +316,10 @@ class SensorSuite:
                     _reported_additive_support(value, error + 1e-12),
                     peer=str(peer),
                 )
-        if self.visibility is not None:
-            self.outages.record("target_pose", time, in_view)
+        if self.visibility is not None or profile.hidden_target_s:
+            self.outages.record("target_pose", time, bool(seeing))
         if (
-            in_view
+            seeing
             and self._random(slot, "target", "target_pose.dropout")
             >= profile.dropout_probability
         ):

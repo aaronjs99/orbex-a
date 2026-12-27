@@ -381,25 +381,26 @@ class FleetInitialSet:
         )
 
     @classmethod
-    def ahead(cls, plan, estimate, target_flow, acceleration_disturbance, boxes=None):
+    def ahead(cls, plan, estimate, target_flow, acceleration_disturbance, unmeasured):
         """Return where a stored plan leads the fleet, for planning ahead of the motion.
 
         The boxes lie around the references of ``plan`` at the end of ``target_flow``, a
         proved flow from the current estimate, and are as wide as the boxes of that
-        estimate. Without measurements the caller gives the ``boxes`` to which the plan
-        leads instead. They forecast a later observation and prove nothing about it, so
+        estimate. ``unmeasured`` gives the boxes to which the plan leads the chasers that
+        get no measurement until then. All boxes forecast a later observation and prove nothing about it, so
         a plan built from them must be entered with the real one.
         """
         q = target_flow.start_anomaly[0] + target_flow.hold_width[0]
-        if boxes is None:
-            boxes = {}
-            for key, controller in plan.segment_at(q).controllers:
-                reference = controller.reference_at(q)
-                box = estimate.relative_state_box_by_agent[key]
-                boxes[key] = IntervalBox.from_center_radius(
-                    (*reference.position, *reference.velocity),
-                    [(high - low) / 2 for low, high in zip(box.lower, box.upper)],
-                )
+        boxes = dict(unmeasured)
+        for key, controller in plan.segment_at(q).controllers:
+            if key in boxes:
+                continue
+            reference = controller.reference_at(q)
+            box = estimate.relative_state_box_by_agent[key]
+            boxes[key] = IntervalBox.from_center_radius(
+                (*reference.position, *reference.velocity),
+                [(high - low) / 2 for low, high in zip(box.lower, box.upper)],
+            )
         return cls(
             q,
             boxes,

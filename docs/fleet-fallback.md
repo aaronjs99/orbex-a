@@ -733,9 +733,11 @@ is enough, because the next measurements make the error small. Without them a ne
 much worse than the old one: 4 updates into an outage after the release, the newest plan was
 proved for only 5.6 of its 57.5 s.
 
-`OutageRehearsal` therefore rehearses every new plan when no measurement has arrived
-during the last 0.001 rad, which is one update. The plan is accepted only if it is proved to
-its end without measurements. The rehearsal starts from boxes that are 5% wider than the
+`OutageRehearsal` therefore asks before every new plan which chasers have no measured
+position from the last 0.001 rad, which is one update. The plan is accepted only if it is
+proved to its end for each of them without measurements. A position that follows from
+[peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers)
+counts as measured. The rehearsal starts from boxes that are 5% wider than the
 present ones, because the thruster errors of the next optimizer commands are not known yet.
 If a plan is refused, the fleet flies the plan that it already has, and the optimizer tries
 again in the next update.
@@ -769,11 +771,13 @@ the sensors do. An arrival that is due within that time is not affected.
 
 When plans are [made ahead of the motion](#planning-ahead-of-the-motion), there is no time
 for a rehearsal at the moment of the exchange. The job that makes the plan does it instead.
-In an outage it first flies the stored plan in advance, without measurements, to the start of
-the new plan. The boxes at that point are the initial set of the new plan, and the new plan
-is then rehearsed to its end. The 5% are not needed, because every hold flies a stored plan.
-A plan whose job began before the outage has not been rehearsed. The fleet does not change to
-it during the outage and stays on the plan that it has.
+For the chasers without measurements it first flies the stored plan in advance to the start
+of the new plan. The boxes at that point belong to the initial set of the new plan, and the
+new plan is then rehearsed to its end. The 5% are not needed, because every hold flies a
+stored plan. The time of the rehearsal belongs to the time of the job, so a plan that is not
+ready in time is dropped as always. A plan whose job began before a chaser lost its
+measurements has not been rehearsed for it. The fleet does not change to that plan while the
+chaser is without measurements, and stays on the plan that it has.
 
 AHEAD_ROWS
 

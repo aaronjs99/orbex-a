@@ -133,7 +133,8 @@ class BoundedNavigationFilter:
             raise ValueError(
                 "Navigation requires a finite nonempty six-state prior and history"
             )
-        self.clock, self.model, self.q = clock, model, exact(initial_q)
+        self.clock, self.model = clock, model
+        self.q = self.start_q = exact(initial_q)
         self.time = (
             initial_time_s
             if isinstance(initial_time_s, IntervalBox)
@@ -356,6 +357,18 @@ class BoundedNavigationFilter:
         return next(
             (fix for fix in self.position_observations[agent] if fix.event == event),
             None,
+        )
+
+    def unmeasured_since(self, event):
+        """Return the chasers whose position was not measured after an anomaly (rad).
+
+        Before its first measurement a chaser counts as measured at the start, where its
+        declared box holds.
+        """
+        return tuple(
+            key
+            for key, fixes in self.position_observations.items()
+            if (fixes[-1].event if fixes else self.start_q) <= event
         )
 
     def _link(self, packet):

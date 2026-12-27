@@ -53,9 +53,9 @@ class AheadPlanner:
     wall time and the outcome of every job, so a mission in this mode depends on the speed
     of the computer.
 
-    In an outage of all sensors a job starts from the boxes to which the stored plan leads
-    without measurements, and the new plan must last without them. The fleet does not
-    change to a plan that was made before the outage.
+    For a chaser that gets no measurements a job starts from the box to which the stored
+    plan leads without them, and the new plan must last without them. The fleet does not
+    change to a plan that was made before that chaser lost its measurements.
     """
 
     def __init__(self, scenario, safety, planner, clock, rehearsal, *, updates):
@@ -89,8 +89,9 @@ class AheadPlanner:
         try:
             if not job.record["in_time"]:
                 raise ValueError("The plan was ready only after its start")
-            if self.rehearsal.silent(job.start_q) and not job.record["rehearsed"]:
-                raise ValueError("The plan was made before the outage of the sensors")
+            silent = set(self.rehearsal.silent(job.start_q))
+            if not silent <= set(job.record["rehearsed"]):
+                raise ValueError("A chaser lost its measurements after the job began")
             runtime.exchange(job.plan, self.safety.setting.observations(estimate))
         except ValueError as error:
             reason = str(error)
@@ -145,9 +146,9 @@ class AheadPlanner:
                 estimate,
                 self.safety.forecaster.target(estimate, start_q - q),
                 runtime.acceleration_disturbance,
-                self.rehearsal.forecast(runtime.active_fallback, start_q)
+                self.rehearsal.forecast(runtime.active_fallback, start_q, silent)
                 if silent
-                else None,
+                else {},
             )
             centers = {key: np.array(value) for key, value in initial.centers.items()}
             expected = CoupledMissionState(
@@ -210,8 +211,8 @@ class AheadPlanner:
         """Return a proved plan from the initial set and add its preparation to a record.
 
         ``path`` is the PlannedFleetPath to follow first, or None for a retreat at once.
-        Raises ValueError when no plan is proved, or in an outage when the plan does not
-        last without measurements.
+        Raises ValueError when no plan is proved, or when a chaser without measurements
+        cannot fly it to its end.
         """
         plan, preparation = self.safety.prepare_ahead(
             runtime,
@@ -222,7 +223,10 @@ class AheadPlanner:
         )
         if record["rehearsed"]:
             self.rehearsal.require(
-                plan, initial.exact_event_q, initial.relative_state_box_by_agent
+                plan,
+                initial.exact_event_q,
+                initial.relative_state_box_by_agent,
+                record["rehearsed"],
             )
         record["preparation"] = preparation
         return plan

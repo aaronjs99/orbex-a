@@ -33,7 +33,8 @@ class BlindRehearsal:
     the midpoints of the boxes, the declared thruster errors at that command and the
     nonlinear drift on the box of each chaser. While the boxes stay within the sensing
     budget of the plan, its proofs of the tube and of the clearance apply. The
-    rehearsal reads the plan and changes nothing.
+    rehearsal covers the chasers of the given observations, reads the plan and changes
+    nothing.
     """
 
     def __init__(self, plan, actuation):
@@ -94,8 +95,9 @@ class BlindRehearsal:
             segment.end - q,
             *(c.certificate.spec.maximum_hold for _, c in segment.controllers),
         )
+        flown = [item for item in segment.controllers if item[0] in observations]
         applied, swept = {}, {}
-        for key, controller in segment.controllers:
+        for key, controller in flown:
             command = controller.command(
                 observations[key], q=q, hold_width=h, admitted_invariant=True
             )
@@ -110,7 +112,7 @@ class BlindRehearsal:
         drift = source.on_boxes(swept, (q, q + h))
         following = dict(self.plan.segment_at(q + h).controllers)
         result = {}
-        for key, controller in segment.controllers:
+        for key, controller in flown:
             context = controller.certificate.spec.context
             box = held_box(
                 observations[key].state_enclosure,
@@ -138,46 +140,48 @@ class BlindRehearsal:
 
 
 class OutageRehearsal:
-    """Accept a new stored plan in an outage only if it lasts without measurements.
+    """Accept a new stored plan only if chasers without measurements can fly it.
 
     A new plan starts with narrow tubes that allow for errors just above the present
     ones. With measurements that is enough. Without them the errors grow, and the plan
-    in use may be proved for much longer than a new one. After a whole update without a
-    measurement a new plan must therefore pass a rehearsal to its end. A refused plan
-    leaves the fleet on the plan in use.
+    in use may be proved for much longer than a new one. A new plan must therefore pass a
+    rehearsal to its end for every chaser whose position was not measured during a whole
+    update. A refused plan leaves the fleet on the plan in use.
     """
 
     def __init__(self, executor):
-        """Store the executor, which knows the sensors and the thruster errors."""
+        """Store the executor, which knows the navigation and the thruster errors."""
         self.executor = executor
 
     def silent(self, q):
-        """Return whether no measurement arrived during the update before anomaly q."""
-        return not self.executor.measured_since(
-            q - exact(self.executor.config.anom_step)
-        )
+        """Return the chasers without a measured position in the update before q (rad)."""
+        update = exact(self.executor.config.anom_step)
+        return self.executor.navigation.unmeasured_since(q - update)
 
-    def forecast(self, plan, q):
-        """Return the box of each chaser at q if the plan is flown without measurements.
+    def forecast(self, plan, q, chasers):
+        """Return the boxes of some chasers at q if they fly the plan unmeasured.
 
         The flight starts from the present observations. Raises ValueError when the plan
         is not proved until q.
         """
+        present = self.executor.observations()
         observations, _, reason = self._flight(plan).fly(
-            self.executor.observations(), q
+            {key: present[key] for key in chasers}, q
         )
         if reason is not None:
             raise ValueError("The stored plan ends without measurements: " + reason)
         return {key: value.state_enclosure for key, value in observations.items()}
 
-    def require(self, plan, q, boxes, *, reserve=0):
-        """Raise ValueError unless the plan is proved to its end without measurements.
+    def require(self, plan, q, boxes, chasers, *, reserve=0):
+        """Raise ValueError unless some chasers can fly the plan to its end unmeasured.
 
-        The rehearsal starts at anomaly q from the boxes, widened by the fraction
+        The rehearsal starts at anomaly q from their boxes, widened by the fraction
         ``reserve``.
         """
         observations = {}
         for key, controller in plan.segment_at(q).controllers:
+            if key not in chasers:
+                continue
             lower, upper = boxes[key].lower, boxes[key].upper
             margin = [reserve * (b - a) / 2 for a, b in zip(lower, upper)]
             observations[key] = _observed(
@@ -200,7 +204,7 @@ class OutageRehearsal:
 
 
 class RehearsedSuccessors:
-    """Prepare the stored plans that follow a hold, and rehearse them in an outage.
+    """Prepare the stored plans that follow a hold, and rehearse them if necessary.
 
     The rehearsal starts from boxes that are wider by the fraction ``reserve``. The
     optimizer may fly several updates before the plan is needed, and the thruster errors
@@ -216,15 +220,17 @@ class RehearsedSuccessors:
     def __call__(self, projection, **request):
         """Return the plan and the record of ``prepare`` for the same request.
 
-        Raises ValueError when no measurement arrived during the last update and the
-        plan is not proved to its end without one.
+        Raises ValueError when a chaser was not measured during the last update and
+        cannot fly the plan to its end without a measurement.
         """
         plan, record = self.prepare(projection, **request)
-        if self.rehearsal.silent(projection.start_q):
+        silent = self.rehearsal.silent(projection.start_q)
+        if silent:
             self.rehearsal.require(
                 plan,
                 projection.end_q,
                 projection.endpoint_boxes,
+                silent,
                 reserve=self.reserve,
             )
         return plan, record
