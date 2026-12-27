@@ -618,21 +618,51 @@ and the response to assumption failure.
 
 When all sensors fail, navigation goes on with the commands alone, and the position error of
 every chaser grows. The stored plan stays valid until this error exceeds the sensing budget of
-its laws. The table is a calculation from four saved states. The errors start at their present
-values and grow with the declared thruster errors along the retreat. The last column is the
-time until the first chaser exceeds its budget of 30 mm.
+its laws, which is 30 mm in the plans below.
 
-| Saved state | Largest position error now | Length of the stored plan | Lasts without measurements |
+Without measurements, every command follows from the last navigation boxes. The blind flight
+can therefore be computed before it happens. `BlindRehearsal` in
+`mission/execution/rehearsal.py` does this hold by hold:
+
+1. The feedback of the stored plan gives the command $u$ at the midpoint of the box of each
+   chaser.
+2. The declared thruster errors give a box $U$ of the acceleration that this command can cause.
+3. The nonlinear drift is bounded on the box $B$ of the chaser, not on the whole tube of the
+   plan. This gives a narrow range $F(B)$.
+4. The box moves through the hold of width $h$. With $a \in U + F(B)$ its ends are
+
+$$
+p^+ = p + h v + \tfrac{1}{2} h^2 a, \qquad v^+ = v + h a .
+$$
+
+The rehearsal ends when a box exceeds the sensing budget or a command exceeds the input
+limits. Until then the proofs of the stored plan hold: each chaser stays in its tube, and the
+tubes keep their clearance. This is a proof under the declared bounds, not an estimate. It
+covers the retreat of the stored plan, and it needs no measurement after the start.
+
+The table gives the rehearsals from five saved states and from the first four updates of a
+short run.
+
+| Saved state | Largest position error at the start | Length of the stored plan | Proved without measurements |
 | --- | --- | --- | --- |
-| Reference mission, update 819 | 0.7 mm | 33 s | 32 s |
-| Mission with more sensor noise, update 841 | 1.0 mm | 31 s | 27 s |
-| 18 times the range errors, update 828 | 10.4 mm | 36 s | 14 s |
-| 18 times the range errors, update 302 | 15.6 mm | 56 s | 8 s |
+| Reference mission, update 819 | 0.7 mm | 33.2 s | 28.9 s |
+| Mission with more sensor noise, update 841 | 1.0 mm | 31.3 s | 25.7 s |
+| Narrow camera, four chasers without a view of the target, update 841 | 13.7 mm | 31.3 s | 17.5 s |
+| First four updates of a mission, 300 m from the target | 9 to 11 mm | 56 to 58 s | 13.4 to 13.9 s |
+| 18 times the range errors, update 828 | 10.4 mm | 36.1 s | 13.0 s |
+| 18 times the range errors, update 302 | 15.6 mm | 55.8 s | 6.5 s |
 
-With the usual sensors the fleet can thus fly nearly the whole retreat blind. With much
-larger range errors it cannot. This is not proved: the planner checks every new observation
-against the budget, but it does not require that a plan lasts without observations. In
-flight, the fleet also keeps making new plans during an outage. The
+With the usual sensors the fleet can thus fly most of the retreat blind when it is near the
+target. Far from it, or with much larger range errors, the error is larger at the start and
+the thrust is stronger, and only the first part of the plan is proved. In a check from the reference state, the simulated motion used at most
+59% of the predicted boxes. With constant thruster errors at a corner of their bounds, and a
+start at a corner of the box, it stayed inside them as well.
+
+The planner does not require a proved time without measurements. The study option
+`blind_rehearsal_updates` only records it: after every so many updates the mission rehearses
+the loss of all sensors, and `blind_rehearsals` in the metadata of the approach keeps the
+results. A rehearsal took about 2 s of computing far from the target and 20 s near it. In flight the fleet also
+keeps making new plans during an outage. The
 [trials near the arrival](arrival-policy.md#further-attempts) went on for up to 45 s that way.
 
 ## Evidence boundary

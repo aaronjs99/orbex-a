@@ -183,6 +183,10 @@ default. These also need an explanation:
 - `arrival_attempts` (1 by default): the number of arrival deadlines that a mission may
   use. A missed deadline ends the mission when none is left
   ([further attempts](arrival-policy.md#further-attempts)).
+- `blind_rehearsal_updates` (0 by default): with a positive number, the mission computes
+  after every so many updates how long its stored plan is proved if all sensors fail at that
+  moment. This changes nothing in the flight
+  ([rehearsal](fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements)).
 - `near_target_radius_m` (30 m by default): the distance from the target's center of
   mass below which the planner uses its near-target methods. The planner raises it for a
   large target or chaser; see [scenario inputs](../config/README.md).

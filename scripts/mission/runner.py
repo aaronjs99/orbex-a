@@ -42,6 +42,7 @@ from orbexa.mission.execution.coordinator import (
     CommandDependentActuationPrior,
     NonlinearDenseExecutor,
 )
+from orbexa.mission.execution.rehearsal import BlindRehearsal
 from orbexa.mission.lifecycle.nonlinear.observers import (
     PastNavigationAttitudeObserver,
 )
@@ -443,6 +444,7 @@ class NonlinearMissionRunner:
         )
         self._record_navigation(self.navigation.estimate())
         self.arrival = ArrivalAttempts(self.options.arrival_attempts)
+        self.blind_rehearsals = []
         self.failure_events = []
         self.update_wall_timing = []
         self._attempt_timing = None
@@ -479,6 +481,27 @@ class NonlinearMissionRunner:
         end = self.executor.runtime.active_fallback.certificate.end
         return float(
             self.clock.elapsed_bounds(exact(self.truth_target.current_q), end).lower[0]
+        )
+
+    def _rehearse_blind(self, update):
+        """Record how long the stored plan is proved if all sensors fail now."""
+        started = time.perf_counter()
+        flight = BlindRehearsal(
+            self.executor.runtime.active_fallback, self.executor.actuation_prior
+        )(self.executor.observations())
+        start = Fraction(flight["exact_start"])
+        proved, planned = (
+            float(self.clock.elapsed_bounds(start, Fraction(flight[key])).lower[0])
+            for key in ("exact_end", "exact_plan_end")
+        )
+        self.blind_rehearsals.append(
+            {
+                "update": update,
+                "proved_s": proved,
+                "plan_s": planned,
+                **flight,
+                "wall_s": time.perf_counter() - started,
+            }
         )
 
     def _finish_attempt_timing(self, status, used_fallback=None):
@@ -1252,6 +1275,10 @@ class NonlinearMissionRunner:
                 self.failure_events.append(failure)
                 messages.append(failure["stage"] + ": " + failure["reason"])
                 valid = False
+            period = self.options.blind_rehearsal_updates
+            if period and valid and not completed and update % period == 0:
+                self.executor.stages.enter("BLIND_REHEARSAL")
+                self._rehearse_blind(update)
             # A shifted trajectory is only a fresh NLP initial guess. A
             # fallback does not authorize replay of an old command, but need
             # not discard useful optimizer initialization.
@@ -1320,6 +1347,7 @@ class NonlinearMissionRunner:
                     "outages": self.executor.sensors.outages.as_dict(),
                 }
             ),
+            blind_rehearsals=self.blind_rehearsals,
             planning_schedule={
                 "method": (
                     "Jacobi-prior-fleet-preview-with-joint-admission"

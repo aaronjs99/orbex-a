@@ -243,6 +243,23 @@ class ApproachHistoryMetrics:
             for key, row in gaps.items()
         }
 
+    def blind_flight(self):
+        """Return how long the stored plans last without sensors, or None.
+
+        Outputs: the number of rehearsals, the shortest proved time (s) and the
+        smallest proved part of a stored plan. None when none was rehearsed.
+        """
+        rows = self.approach.metadata.get("blind_rehearsals")
+        if not rows:
+            return None
+        return {
+            "rehearsals": len(rows),
+            "shortest_proved_s": min(row["proved_s"] for row in rows),
+            "smallest_proved_share": min(
+                row["proved_s"] / row["plan_s"] for row in rows
+            ),
+        }
+
     def command_sources(self):
         """Count the recorded fleet holds by the source of their command."""
         from orbexa.evidence.records.archive import HOLD_INDEX_SCHEMA
@@ -470,6 +487,7 @@ class StudyMetricsCollector:
             "tracking": {},
             "contact_speed_bound_m_s": None,
             "visibility_gaps": None,
+            "blind_flight": None,
             "fuel_bound": None,
             "fuel_equity": None,
             "command_source_counts": {},
@@ -553,6 +571,7 @@ class StudyMetricsCollector:
             "tracking": history.tracking(),
             "contact_speed_bound_m_s": history.contact_speeds(),
             "visibility_gaps": history.visibility_gaps(),
+            "blind_flight": history.blind_flight(),
             "command_source_counts": history.command_sources(),
         }
 

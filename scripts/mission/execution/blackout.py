@@ -10,6 +10,26 @@ from orbexa.control.fallback.refuge import RefugeObservation
 from orbexa.mission.safety.drift import ZERO_NOMINAL_ID
 
 
+def held_box(box, least, most, h):
+    """Return the state box after a hold with bounded acceleration.
+
+    Inputs: box: position (m) and velocity (m/rad). least and most: bounds (m/rad^2) of
+    the acceleration on each axis during the hold. h: hold width (rad).
+    """
+    return IntervalBox(
+        tuple(
+            p + h * v + h * h * a / 2
+            for p, v, a in zip(box.lower[:3], box.lower[3:], least)
+        )
+        + tuple(v + h * a for v, a in zip(box.lower[3:], least)),
+        tuple(
+            p + h * v + h * h * a / 2
+            for p, v, a in zip(box.upper[:3], box.upper[3:], most)
+        )
+        + tuple(v + h * a for v, a in zip(box.upper[3:], most)),
+    )
+
+
 class BlackoutObservationPropagator:
     """Finite sensor-blackout interval propagation, without a solver/flow service.
 
@@ -77,18 +97,13 @@ class BlackoutObservationPropagator:
                 )
             drift = controller.certificate.drift_bounds.mismatch_abs
             applied = inputs[key]
-            al = tuple(u - w for u, w in zip(applied.lower, drift))
-            ah = tuple(u + w for u, w in zip(applied.upper, drift))
-            lo = tuple(
-                p + h * v + h * h * a / 2
-                for p, v, a in zip(box.lower[:3], box.lower[3:], al)
-            ) + tuple(v + h * a for v, a in zip(box.lower[3:], al))
-            hi = tuple(
-                p + h * v + h * h * a / 2
-                for p, v, a in zip(box.upper[:3], box.upper[3:], ah)
-            ) + tuple(v + h * a for v, a in zip(box.upper[3:], ah))
-            result = IntervalBox(lo, hi)
-            measured = tuple((a + c) / 2 for a, c in zip(lo, hi))
+            result = held_box(
+                box,
+                tuple(u - w for u, w in zip(applied.lower, drift)),
+                tuple(u + w for u, w in zip(applied.upper, drift)),
+                h,
+            )
+            measured = tuple((a + c) / 2 for a, c in zip(result.lower, result.upper))
             observation = RefugeObservation(
                 self.q + h,
                 measured,
