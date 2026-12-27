@@ -6,9 +6,10 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cached_property
+from math import sqrt
 
 from orbexa.common.intervals import IntervalBox, _exact
 from orbexa.control.fallback.refuge import (
@@ -144,6 +145,29 @@ class TrackingLaw:
         )
         return None if margins.refusals or min(limit) < 0 else limit
 
+    def scaled(self, factor):
+        """Return this law for a tube that is ``factor`` times as wide.
+
+        Positions grow with the factor g and velocities with sqrt(g), the sliding gain
+        falls with sqrt(g) and every acceleration stays the same. The first-exit
+        inequalities then keep their terms, and those with the hold width shrink. The
+        wider region contains this one, because 2 sqrt(g) <= 1 + g. The proof of a plan
+        checks both for every window.
+        """
+        factor = _exact(factor)
+        root = Fraction(round(4096 * sqrt(factor)), 4096)
+        position, velocity = self.sensing_error_abs[:3], self.sensing_error_abs[3:]
+        return replace(
+            self,
+            omega=tuple(factor * value for value in self.omega),
+            phi=tuple(factor / root * value for value in self.phi),
+            lambda_gain=tuple(value / root for value in self.lambda_gain),
+            sensing_error_abs=(
+                *(factor * value for value in position),
+                *(root * value for value in velocity),
+            ),
+        )
+
     def tracks(self, acceleration):
         """Return whether this law can track a peak acceleration per axis (m/rad^2)."""
         return all(
@@ -195,9 +219,15 @@ class TrackingLaw:
 
 @dataclass(frozen=True)
 class FleetLaws:
-    """The tracking law of every chaser on one fallback route."""
+    """The tracking law of every chaser on one fallback route.
+
+    ``members`` holds the laws at the start of the route. ``growth`` lists anomalies
+    (rad) in ascending order, each with the factor by which all tubes are wider from
+    there on.
+    """
 
     members: Mapping[str, TrackingLaw]
+    growth: tuple[tuple[float, Fraction], ...] = ()
 
     @classmethod
     def uniform(cls, law, chasers):
@@ -217,6 +247,29 @@ class FleetLaws:
                 key: next((law for law in laws if law.tracks(peak)), laws[-1])
                 for key, peak in peaks.items()
             }
+        )
+
+    @cached_property
+    def _stages(self):
+        """Return the laws of every chaser for each factor of the growth."""
+        return {
+            factor: {key: law.scaled(factor) for key, law in self.members.items()}
+            for _, factor in self.growth
+        }
+
+    def factor(self, q):
+        """Return how many times wider the tubes are at anomaly q than at the start."""
+        reached = [factor for start, factor in self.growth if start <= float(q)]
+        return reached[-1] if reached else Fraction(1)
+
+    def at(self, q):
+        """Return the law of every chaser for a window that starts at anomaly q."""
+        return self._stages.get(self.factor(q), self.members)
+
+    def capped(self, factor):
+        """Return these laws without the growth above a factor."""
+        return replace(
+            self, growth=tuple(row for row in self.growth if row[1] <= factor)
         )
 
     @property

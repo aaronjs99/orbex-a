@@ -58,6 +58,9 @@ class PreparedRefuge:
             "exact_start": str(self.initial.exact_event_q),
             "route": self.result.route.as_dict(),
             "laws": exact_record(self.result.laws.members),
+            "tube_growth": [
+                [start, str(factor)] for start, factor in self.result.laws.growth
+            ],
         }
         if self.projection is not None:
             fields["projection_id"] = self.projection.fingerprint
