@@ -62,10 +62,11 @@ def _require_disturbance_source(controller, disturbance, plan_name):
 def _require_policy_supports(current, candidate, start, acceleration_disturbance):
     """Context names alone cannot authenticate tighter physical assumptions.
 
-    A candidate may not silently increase hardware authority or shrink the
-    original sensor/actuator support. A separately authenticated calibration
-    interface would be needed to allow a justified reduction in these budgets.
-    Every future segment, not only its entry controller, is checked.
+    A candidate may not silently increase hardware authority or shrink the original
+    actuator support. A separately authenticated calibration interface would be needed to
+    allow a justified reduction. The sensing budget may differ from plan to plan, because
+    every observation is checked against the budget of the plan that uses it. Every
+    future segment, not only its entry controller, is checked.
     """
     original = dict(current.segment_at(start).controllers)
     disturbance = _absbox(acceleration_disturbance)
@@ -86,12 +87,6 @@ def _require_policy_supports(current, candidate, start, acceleration_disturbance
             ):
                 raise ValueError(
                     "Successor reduced the original physical actuator-error support"
-                )
-            if any(
-                new < old for new, old in zip(b.sensing_error_abs, a.sensing_error_abs)
-            ):
-                raise ValueError(
-                    "Successor reduced the original physical sensing-error support"
                 )
             _require_disturbance_source(controller, disturbance, "Successor")
 
@@ -592,7 +587,7 @@ class FleetAdmissionRuntime:
         """Raise ValueError unless a plan may follow the active one at ``start``.
 
         The plan must be admitted, start there exactly, name the same fleet and keep
-        the bodies, clearances, hardware limits and error supports of the active plan.
+        the bodies, clearances, hardware limits and actuator errors of the active plan.
         """
         current = self.active_fallback
         if (

@@ -20,6 +20,14 @@ def _dot(normal, box):
     return sum(low for low, _ in ends), sum(high for _, high in ends)
 
 
+def _sum(box, offset):
+    """Return the box of a point of one box plus a vector of another."""
+    return IntervalBox(
+        tuple(a + b for a, b in zip(box.lower, offset.lower)),
+        tuple(a + b for a, b in zip(box.upper, offset.upper)),
+    )
+
+
 class Slab(NamedTuple):
     """Space between two parallel planes: ``lower <= normal . p <= upper`` (m)."""
 
@@ -33,22 +41,71 @@ class Slab(NamedTuple):
         return Slab(self.normal, self.lower + low, self.upper + high)
 
 
-def sight_slabs(distance, direction):
-    """Return three slabs around every point r u.
+class Sighting(NamedTuple):
+    """Bounds of the distance (pair, m) and of the unit vector (box) to a chaser."""
 
-    Inputs: ``distance`` is the pair of bounds of r (m) and ``direction`` the box of the
-    vector u. The first slab bounds the distance along the line of sight. The other two
-    contain the line, and their width is the error of the direction times the distance.
-    """
-    sight = np.array(midpoint(direction))
-    first = np.cross(sight, np.eye(3)[np.argmin(np.abs(sight))])
-    return tuple(
-        Slab(normal, *_product(distance, _dot(normal, direction)))
-        for normal in (
-            tuple(map(exact, map(float, vector)))
-            for vector in (sight, first, np.cross(sight, first))
+    distance: tuple
+    direction: IntervalBox
+
+    @classmethod
+    def expected(cls, vector, distance_error_m, direction_error):
+        """Return the bounds that measurements of a vector (m) leave around it.
+
+        Inputs: ``direction_error`` is the error of each component of the unit vector.
+        """
+        length = float(np.linalg.norm(vector))
+        unit = np.asarray(vector) / length
+        return cls(
+            (
+                exact(max(length - distance_error_m, 0.0)),
+                exact(length + distance_error_m),
+            ),
+            IntervalBox(
+                *(
+                    tuple(map(exact, (unit + error).tolist()))
+                    for error in (-direction_error, direction_error)
+                )
+            ),
         )
-    )
+
+    def box(self):
+        """Return the box of the vector: its distance times each component."""
+        ends = zip(self.direction.lower, self.direction.upper)
+        return IntervalBox(*zip(*(_product(self.distance, pair) for pair in ends)))
+
+    def slabs(self):
+        """Return three slabs around every vector that the bounds allow.
+
+        The first slab bounds the distance along the line of sight. The other two
+        contain the line, and their width is the error of the direction times the
+        distance.
+        """
+        sight = np.array(midpoint(self.direction))
+        first = np.cross(sight, np.eye(3)[np.argmin(np.abs(sight))])
+        return tuple(
+            Slab(normal, *_product(self.distance, _dot(normal, self.direction)))
+            for normal in (
+                tuple(map(exact, map(float, vector)))
+                for vector in (sight, first, np.cross(sight, first))
+            )
+        )
+
+
+class PeerLink(NamedTuple):
+    """Measured vector from a peer to the chaser that saw it (m)."""
+
+    observer: str
+    peer: str
+    baseline: IntervalBox
+
+    def seen_from(self, agent):
+        """Return the other chaser and the box of the vector from it to ``agent``."""
+        if agent == self.observer:
+            return self.peer, self.baseline
+        return self.observer, IntervalBox(
+            tuple(-value for value in self.baseline.upper),
+            tuple(-value for value in self.baseline.lower),
+        )
 
 
 class SlabEnclosure:
@@ -109,3 +166,25 @@ class SlabEnclosure:
 
 
 slab_enclosure = SlabEnclosure()
+
+
+def locate(agent, known, links):
+    """Return a box around a chaser from all that was measured at once, or None.
+
+    A peer at p_j with the vector d from it to the chaser gives p_i = p_j + d. Every box
+    and slab around p_j then also holds p_i, moved by the box of d. The errors of the
+    peers are added in full, so the result stays valid although several chasers use the
+    same measurement.
+
+    Inputs: ``known`` returns the boxes and the slabs around the position of one chaser
+    without the ``links``, which are PeerLink values. None when the bounds contradict one
+    another.
+    """
+    boxes, slabs = map(list, known(agent))
+    for link in links:
+        if agent in (link.observer, link.peer):
+            other, baseline = link.seen_from(agent)
+            around, sides = known(other)
+            boxes += (_sum(box, baseline) for box in around)
+            slabs += (slab.moved(baseline) for slab in sides)
+    return slab_enclosure(boxes, slabs)

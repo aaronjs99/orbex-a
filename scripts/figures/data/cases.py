@@ -19,7 +19,7 @@ class Panel:
     """One quantity of every run.
 
     ``label`` is its row in ``RunTable``. With ``share_of``, another row, the panel shows
-    the quotient of the two.
+    the quotient of the two, and nothing when the run lacks one of them.
     """
 
     label: str
@@ -34,8 +34,9 @@ class Panel:
         Inputs: ``numbers`` is what ``RunTable.numbers`` returns.
         """
         value, form, _ = numbers[self.label]
-        if value is not None and self.share_of:
-            value, form = value / numbers[self.share_of][0], ".2f"
+        if self.share_of:
+            whole, form = numbers[self.share_of][0], ".2f"
+            value = value / whole if value is not None and whole else None
         return value, "" if value is None else f"{value:{form}}"
 
 
