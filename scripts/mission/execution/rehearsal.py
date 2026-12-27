@@ -149,40 +149,41 @@ class OutageRehearsal:
     long before its last hold. A plan must therefore pass a rehearsal to its end for
     every chaser whose position was not measured during a whole update.
 
-    The last plan that passed is remembered with its chasers. Its proof stays valid while
-    the fleet flies the feedback of that plan and those chasers get no measurement.
+    The last two plans that passed are remembered with their chasers: the one that the
+    fleet flies and a possible successor. The proof of a plan stays valid while the fleet
+    flies the feedback of that plan and those chasers get no measurement.
     """
 
     def __init__(self, executor):
         """Store the executor, which knows the navigation and the thruster errors."""
-        self.executor, self._proved = executor, None
+        self.executor, self._proved = executor, []
 
     def silent(self, q):
         """Return the chasers without a measured position in the update before q (rad).
 
-        The proof of the remembered plan ends for every other chaser.
+        The proofs of the remembered plans end for every other chaser.
         """
         update = exact(self.executor.config.anom_step)
         chasers = self.executor.navigation.unmeasured_since(q - update)
-        if self._proved is not None:
-            segment, known = self._proved
-            self._proved = segment, known.intersection(chasers)
+        self._proved = [
+            (segment, known.intersection(chasers)) for segment, known in self._proved
+        ]
         return chasers
 
     def forget(self):
-        """Drop the remembered plan, because the fleet left its feedback."""
-        self._proved = None
+        """Drop the remembered plans, because the fleet left their feedback."""
+        self._proved = []
 
     def proved_end(self, plan, q, boxes, chasers):
         """Return the anomaly (rad) until which some chasers can fly a plan unmeasured.
 
         Inputs: ``boxes`` are the present state boxes at anomaly q. The end is that of
-        the plan if it lasts. The remembered plan is not rehearsed again.
+        the plan if it lasts. A remembered plan is not rehearsed again.
         """
         end = plan.certificate.end
-        if self._proved is not None:
-            segment, known = self._proved
+        for segment, known in self._proved:
             if segment is plan.segments[-1] and known.issuperset(chasers):
+                self._remember(segment, known)
                 return end
         try:
             self.require(plan, q, boxes, chasers)
@@ -232,7 +233,12 @@ class OutageRehearsal:
                 + flight["reason"],
                 Fraction(flight["exact_end"]),
             )
-        self._proved = plan.segments[-1], set(chasers)
+        self._remember(plan.segments[-1], set(chasers))
+
+    def _remember(self, segment, chasers):
+        """Keep the plan with this last segment, and the one that was used before it."""
+        others = [item for item in self._proved if item[0] is not segment]
+        self._proved = [*others[-1:], (segment, chasers)]
 
     def condition(self, q, boxes, chasers, *, reserve=0):
         """Return ``require`` as the condition of a search for plans from q, or None.
