@@ -49,18 +49,11 @@ class BlindRehearsal:
         each chaser at that end, and the reason for the stop. The reason is None when
         the whole plan is proved.
         """
-        q = start = next(iter(observations.values())).q
-        end, holds, reason = self.plan.segments[-1].end, 0, None
-        while q < end:
-            try:
-                observations = self._hold(observations, q)
-            except (ValueError, ArithmeticError, _ProofUnresolved) as error:
-                reason = str(error)
-                break
-            q, holds = next(iter(observations.values())).q, holds + 1
+        start, end = next(iter(observations.values())).q, self.plan.segments[-1].end
+        observations, holds, reason = self.fly(observations, end)
         return {
             "exact_start": str(start),
-            "exact_end": str(q),
+            "exact_end": str(next(iter(observations.values())).q),
             "exact_plan_end": str(end),
             "holds": holds,
             "position_error_m": {
@@ -74,6 +67,21 @@ class BlindRehearsal:
             },
             "reason": reason,
         }
+
+    def fly(self, observations, end):
+        """Fly the plan to the anomaly end, or as far as it is proved.
+
+        Outputs: the observations there, the number of holds and the reason for an
+        earlier stop, which is None at the end.
+        """
+        q, holds = next(iter(observations.values())).q, 0
+        while q < end:
+            try:
+                observations = self._hold(observations, q)
+            except (ValueError, ArithmeticError, _ProofUnresolved) as error:
+                return observations, holds, str(error)
+            q, holds = next(iter(observations.values())).q, holds + 1
+        return observations, holds, None
 
     def _hold(self, observations, q):
         """Return the observations after one hold of the plan from q.
@@ -129,50 +137,49 @@ class BlindRehearsal:
         )
 
 
-class RehearsedSuccessors:
-    """Prepare new stored plans that last without measurements while none arrive.
+class OutageRehearsal:
+    """Accept a new stored plan in an outage only if it lasts without measurements.
 
     A new plan starts with narrow tubes that allow for errors just above the present
     ones. With measurements that is enough. Without them the errors grow, and the plan
     in use may be proved for much longer than a new one. After a whole update without a
-    measurement a new plan is therefore accepted only if its rehearsal is proved to the
-    end of the plan. A refused plan leaves the fleet on the plan in use.
-
-    The rehearsal starts from boxes that are wider by the fraction ``reserve``. The
-    optimizer may fly several updates before the plan is needed, and the thruster errors
-    of its commands are not those of the rehearsal.
+    measurement a new plan must therefore pass a rehearsal to its end. A refused plan
+    leaves the fleet on the plan in use.
     """
 
-    reserve = Fraction(1, 20)
+    def __init__(self, executor):
+        """Store the executor, which knows the sensors and the thruster errors."""
+        self.executor = executor
 
-    def __init__(self, prepare, executor):
-        """Store the preparation of a plan and the executor that knows the sensors."""
-        self.prepare, self.executor = prepare, executor
+    def silent(self, q):
+        """Return whether no measurement arrived during the update before anomaly q."""
+        return not self.executor.measured_since(
+            q - exact(self.executor.config.anom_step)
+        )
 
-    def __call__(self, projection, **request):
-        """Return the plan and the record of ``prepare`` for the same request.
+    def forecast(self, plan, q):
+        """Return the box of each chaser at q if the plan is flown without measurements.
 
-        Raises ValueError when no measurement arrived during the last update and the
-        plan is not proved to its end without one.
+        The flight starts from the present observations. Raises ValueError when the plan
+        is not proved until q.
         """
-        plan, record = self.prepare(projection, **request)
-        update = exact(self.executor.config.anom_step)
-        if not self.executor.measured_since(projection.start_q - update):
-            reason = self._rehearse(plan, projection)["reason"]
-            if reason is not None:
-                raise ValueError(
-                    "The new plan is not proved to its end without measurements: "
-                    + reason
-                )
-        return plan, record
+        observations, _, reason = self._flight(plan).fly(
+            self.executor.observations(), q
+        )
+        if reason is not None:
+            raise ValueError("The stored plan ends without measurements: " + reason)
+        return {key: value.state_enclosure for key, value in observations.items()}
 
-    def _rehearse(self, plan, projection):
-        """Return the rehearsal of a plan from the widened end of a projected hold."""
-        q, boxes = projection.end_q, projection.endpoint_boxes
+    def require(self, plan, q, boxes, *, reserve=0):
+        """Raise ValueError unless the plan is proved to its end without measurements.
+
+        The rehearsal starts at anomaly q from the boxes, widened by the fraction
+        ``reserve``.
+        """
         observations = {}
         for key, controller in plan.segment_at(q).controllers:
             lower, upper = boxes[key].lower, boxes[key].upper
-            margin = [self.reserve * (b - a) / 2 for a, b in zip(lower, upper)]
+            margin = [reserve * (b - a) / 2 for a, b in zip(lower, upper)]
             observations[key] = _observed(
                 controller.certificate.spec.context,
                 q,
@@ -181,4 +188,43 @@ class RehearsedSuccessors:
                     tuple(b + m for b, m in zip(upper, margin)),
                 ),
             )
-        return BlindRehearsal(plan, self.executor.actuation_prior)(observations)
+        reason = self._flight(plan)(observations)["reason"]
+        if reason is not None:
+            raise ValueError(
+                "The new plan is not proved to its end without measurements: " + reason
+            )
+
+    def _flight(self, plan):
+        """Return the rehearsal of a plan with the thruster errors of the executor."""
+        return BlindRehearsal(plan, self.executor.actuation_prior)
+
+
+class RehearsedSuccessors:
+    """Prepare the stored plans that follow a hold, and rehearse them in an outage.
+
+    The rehearsal starts from boxes that are wider by the fraction ``reserve``. The
+    optimizer may fly several updates before the plan is needed, and the thruster errors
+    of its commands are not those of the rehearsal.
+    """
+
+    reserve = Fraction(1, 20)
+
+    def __init__(self, prepare, rehearsal):
+        """Store the preparation of a plan and the OutageRehearsal that checks it."""
+        self.prepare, self.rehearsal = prepare, rehearsal
+
+    def __call__(self, projection, **request):
+        """Return the plan and the record of ``prepare`` for the same request.
+
+        Raises ValueError when no measurement arrived during the last update and the
+        plan is not proved to its end without one.
+        """
+        plan, record = self.prepare(projection, **request)
+        if self.rehearsal.silent(projection.start_q):
+            self.rehearsal.require(
+                plan,
+                projection.end_q,
+                projection.endpoint_boxes,
+                reserve=self.reserve,
+            )
+        return plan, record

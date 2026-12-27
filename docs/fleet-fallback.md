@@ -733,13 +733,12 @@ is enough, because the next measurements make the error small. Without them a ne
 much worse than the old one: 4 updates into an outage after the release, the newest plan was
 proved for only 5.6 of its 57.5 s.
 
-`RehearsedSuccessors` therefore rehearses every new plan when no measurement has arrived
+`OutageRehearsal` therefore rehearses every new plan when no measurement has arrived
 during the last 0.001 rad, which is one update. The plan is accepted only if it is proved to
 its end without measurements. The rehearsal starts from boxes that are 5% wider than the
 present ones, because the thruster errors of the next optimizer commands are not known yet.
 If a plan is refused, the fleet flies the plan that it already has, and the optimizer tries
-again in the next update. Plans that are
-[made ahead of the motion](#planning-ahead-of-the-motion) are not rehearsed.
+again in the next update.
 
 A trial shows the difference. The fleet is released as in the reference case, and no chaser
 gets any measurement from 5 to 55 s after the release.
@@ -765,6 +764,18 @@ Near the target the check changes when the fleet gives up. In the
 [trials near the arrival](arrival-policy.md#further-attempts) it accepts the new plans of the
 first 32 s of an outage. After that the fleet flies its stored retreat, and it comes back when
 the sensors do. An arrival that is due within that time is not affected.
+
+#### Plans made ahead of the motion
+
+When plans are [made ahead of the motion](#planning-ahead-of-the-motion), there is no time
+for a rehearsal at the moment of the exchange. The job that makes the plan does it instead.
+In an outage it first flies the stored plan in advance, without measurements, to the start of
+the new plan. The boxes at that point are the initial set of the new plan, and the new plan
+is then rehearsed to its end. The 5% are not needed, because every hold flies a stored plan.
+A plan whose job began before the outage has not been rehearsed. The fleet does not change to
+it during the outage and stays on the plan that it has.
+
+AHEAD_ROWS
 
 ## Evidence boundary
 
