@@ -105,9 +105,10 @@ present states:
 - After a long time without measurements the chasers can be far apart. An offset of length
   $r$ that turns with the target at the rate $\omega$ needs the acceleration $\omega^2r$ for
   the turn alone. If this is more than half of the acceleration limit during the transfer,
-  each chaser flies straight to the place that its reference has at the arrival. It gets
-  there with the velocity and acceleration of the reference. The arrival is the earliest of
-  17 within one turn of the target for which all pairs stay clear on the way.
+  each chaser flies straight to the place that it has in the cluster at the arrival. It gets
+  there with the velocity and acceleration of that place. The arrival is the earliest of
+  17 within one turn of the target for which all pairs stay clear on the way. The mean
+  offset fades on its own, because the fleet can be far behind its schedule by then.
 - After the transfer, a small offset fades to zero in the same way and turns with the
   target. The schedule stays. If a chaser is further away than `rejoin_distance_m` (0.1 m
   by default), all chasers return together. They can return to the schedule as it is now,
@@ -138,8 +139,8 @@ makes. The last row is about the joint return, the others are about new routes:
 The straight return was compared with the turning one for the two-chaser satellite, at rest
 28 m apart after 150 s without sensors. It turns at 2.4 deg/s, and the acceleration limit is
 20,000 m/rad². The turning return would take 166 s, let the chasers drift to 44 m from each
-other first, and need 38,900 m/rad². The straight one takes 71 s, never exceeds the 28 m, and
-needs 15,800 m/rad².
+other first, and need 40,100 m/rad². The straight one takes 119 s, never exceeds the 28 m, and
+needs 9,400 m/rad².
 
 The satellite run also shows a limit. From update 424, 24 m from the target, its renewals
 were refused again. With 64,000 m/rad² the tracking laws for the near region can hardly

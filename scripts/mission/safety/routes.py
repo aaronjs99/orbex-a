@@ -166,17 +166,22 @@ class RouteFamily:
         self.setting, self.initial, self.path = setting, initial, path
 
     @cached_property
+    def _start(self):
+        """Return the factor and the scaled laws with which the routes start."""
+        for factor in START_WIDENINGS:
+            laws = tuple(self._law(shape, factor) for shape in self.shapes)
+            if any(law.reference_acceleration_limit is not None for law in laws):
+                break
+        return factor, laws
+
+    @property
     def laws(self):
         """Return the feedback law of every shape for this initial set.
 
         When the initial error is too large for every shape, all laws are scaled by the
         smallest of the ``START_WIDENINGS`` with which one of them has a margin.
         """
-        for factor in START_WIDENINGS:
-            laws = tuple(self._law(shape, factor) for shape in self.shapes)
-            if any(law.reference_acceleration_limit is not None for law in laws):
-                break
-        return laws
+        return self._start[1]
 
     def _law(self, shape, factor):
         """Return the law of a shape for the initial error, ``factor`` times as wide."""
@@ -388,8 +393,9 @@ class FarRoutes(RouteFamily):
     slowly. The others stop every chaser on its own. Each duration follows from a
     target acceleration and is a whole number of windows. A target acceleration above
     ``usable`` times the limit of the law is reduced to that value. On every route the
-    chasers also move away from the middle of the fleet, by ``spread`` times their
-    distance to it but at most by ``spread_m``. This gives the tubes room to grow.
+    chasers also move away from the middle of the fleet, by at most ``spread`` times
+    their distance to it and at most ``spread_m``. This gives the tubes room to grow. The
+    closest pair needs ``room_m`` for that, or more if the laws start scaled.
     """
 
     shapes = FAR_WIDE, FAR_MEDIUM
@@ -406,7 +412,7 @@ class FarRoutes(RouteFamily):
         (FAR_MEDIUM.label, 63000.0),
     )
     outward_m = 2.0
-    spread, spread_m = Fraction(3, 2), 10
+    spread, spread_m, room_m = Fraction(3, 2), 10.0, 4.5
     usable = 0.95
 
     @property
@@ -450,11 +456,14 @@ class FarRoutes(RouteFamily):
 
     def _spreading(self, positions):
         """Return the factor by which the chasers leave the middle of the fleet."""
-        distances = np.linalg.norm(positions - positions.mean(axis=0), axis=1)
-        widest = distances.max() * float(self.spread)
-        if widest <= self.spread_m:
+        first, second = np.triu_indices(len(positions), 1)
+        if not len(first):
             return self.spread
-        return self.spread * Fraction(self.spread_m / widest)
+        closest = np.linalg.norm(positions[first] - positions[second], axis=1).min()
+        farthest = np.linalg.norm(positions - positions.mean(axis=0), axis=1).max()
+        missing = self.room_m * float(self._start[0]) / closest - 1
+        useful = max(0.0, min(missing, self.spread_m / farthest))
+        return min(self.spread, Fraction(useful))
 
     def _coordinated(self, departure, limit):
         """Yield the routes with separate shared and relative braking.

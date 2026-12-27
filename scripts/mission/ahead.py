@@ -54,10 +54,13 @@ class AheadPlanner:
     of the computer.
 
     For a chaser that gets no measurements a job starts from the box to which the stored
-    plan leads without them, and the new plan must last without them. If the stored plan
-    does not last, the job leaves out the optimizer and proves a retreat that starts at
-    the latest before the proof of the stored plan ends. The fleet does not change to a
-    plan that was made before that chaser lost its measurements.
+    plan leads without them, and the new plan must last without them. The fleet does not
+    change to a plan that was made before that chaser lost its measurements.
+
+    A job leaves out the optimizer and only proves a retreat when a new plan is urgent. If
+    the stored plan would not last without measurements, the retreat starts as soon as
+    usual, but before the proof ends. If the plan ends too soon for a usual job, or for two
+    of them without measurements, the retreat starts one update before that end.
     """
 
     def __init__(self, scenario, safety, planner, clock, rehearsal, *, updates):
@@ -136,9 +139,13 @@ class AheadPlanner:
         active, silent = runtime.active_fallback, self.rehearsal.silent(q)
         boxes, end = estimate.relative_state_box_by_agent, active.certificate.end
         proved = self.rehearsal.proved_end(active, q, boxes, silent) if silent else end
-        lasting, updates = proved == end, self.updates
-        if not lasting:
-            updates = max(1, min(updates, (proved - q) // step))
+        left, updates, urgent = (proved - q) // step, self.updates, None
+        if proved < end:
+            urgent = "The stored plan does not last without measurements"
+            updates = max(1, min(updates, left))
+        elif left < (2 if silent else 1) * updates:
+            urgent = "The stored plan ends too soon for a usual job"
+            updates = max(1, left - 1)
         start_q = q + updates * step
         record = {
             "update": update,
@@ -158,8 +165,8 @@ class AheadPlanner:
                 runtime.acceleration_disturbance,
                 self.rehearsal.forecast(active, start_q, silent) if silent else {},
             )
-            if not lasting:
-                raise ValueError("The stored plan does not last without measurements")
+            if urgent is not None:
+                raise ValueError(urgent)
             centers = {key: np.array(value) for key, value in initial.centers.items()}
             expected = CoupledMissionState(
                 float(start_q),
@@ -191,7 +198,7 @@ class AheadPlanner:
             )
         except (ValueError, ArithmeticError) as error:
             record["reason"] = str(error)
-        short = not lasting or end < start_q + self.updates * step
+        short = urgent is not None or end < start_q + self.updates * step
         if plan is None and initial is not None and short:
             try:
                 plan = self._prove(

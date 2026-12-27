@@ -317,11 +317,12 @@ the planner after the updates that it took, and the next update starts a new job
 job blocks the planner until its start.
 
 A job starts inside the stored plan, so it must not run out. If the optimizer or the
-proof refuses and the stored plan ends less than n updates after the start of the job, the
-same job proves a retreat that begins at once. Only if that fails too does the stored plan
-end without a successor. The runner then installs a plan from the current observations, as
-in the default mode. The time of that proof counts as feedback, so the record then shows
-late commands.
+proof refuses and the stored plan ends less than n updates after the start of the new one,
+the same job proves a retreat that begins at once. If the stored plan ends even before a
+usual job could finish, the job leaves out the optimizer and proves a retreat that starts
+one update before that end. Only if that fails too does the stored plan end without a
+successor. The runner then installs a plan from the current observations, as in the default
+mode. The time of that proof counts as feedback, so the record then shows late commands.
 
 All holds of this mode fly a stored plan. No performance hold is proposed. The optimized
 path is part of each stored plan, so the fleet still follows the optimizer as long as
@@ -552,8 +553,10 @@ thrust ratings or force certificates.
 On every far route the fleet also spreads out. Each chaser moves away from the middle of
 the fleet by 1.5 times its distance to it, along the same quintic as the shared
 displacement. The chasers fly 1.8 m apart, so they end 4.5 m apart. This gives their tubes
-[room to grow](#tubes-that-grow). No chaser moves outward by more than 10 m in this way. A
-fleet that is already far apart would otherwise separate faster than its laws can track.
+[room to grow](#tubes-that-grow). The usual tubes need no more room than that. The fleet
+therefore spreads less if its closest pair has more than 1.8 m, and not at all from 4.5 m
+on. Laws that [start g times as wide](#tubes-that-grow) need g times this distance. No
+chaser moves outward by more than 10 m in this way, because the laws could not track it.
 
 Every law uses the global actuator error of the study, 300 m per rad squared by default,
 and a sensing budget of at least 6.5 m per rad and a position error that depends on its
