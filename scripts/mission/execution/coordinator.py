@@ -1045,33 +1045,8 @@ class NonlinearDenseExecutor:
         self.delivered_since_last_step.extend(ready)
         return estimate
 
-    def _publish_archive(
-        self,
-        kind,
-        record,
-        outcome,
-        *,
-        target=None,
-        flows=None,
-        nominal=None,
-        navigation_flows=None,
-        successor_witnesses=None,
-    ):
-        """Publish an archive event of the given kind through the execution archive."""
-        return self.archive.publish(
-            kind,
-            record,
-            outcome,
-            target=target,
-            flows=flows,
-            nominal=nominal,
-            navigation_flows=navigation_flows,
-            successor_witnesses=successor_witnesses,
-        )
-
     def _stage_admitted_hold(
         self,
-        outcome,
         q,
         h,
         decision,
@@ -1171,10 +1146,9 @@ class NonlinearDenseExecutor:
             if successor_witnesses is None
             else successor_witnesses,
         }
-        self._publish_archive(
+        self.archive.publish(
             "ADMITTED_BEFORE_MOTION",
             record,
-            outcome,
             target=self._active_staged["target"],
             flows=self._active_staged["flows"],
             nominal=self._active_staged["nominal"],
@@ -1232,13 +1206,11 @@ class NonlinearDenseExecutor:
         outcome.end_anomaly = float(actual_q)
         outcome.actual_committed_q = actual_q
         outcome.actual_truth_relative = truth
-        outcome.failure_event = event
-        outcome.navigation_estimate = self.navigation.estimate()
         outcome.delivered_packets = list(self.drain_delivered_packets())
         outcome.sampled_tube_contained = False
         self.last_assumption_violation = event
         try:
-            self._publish_archive("ASSUMPTION_VIOLATION", event, outcome)
+            self.archive.publish("ASSUMPTION_VIOLATION", event)
         except Exception as archive_error:  # noqa: BLE001 - the first failure is raised below
             event["failure_archive_error"] = {
                 "type": type(archive_error).__name__,
@@ -1285,8 +1257,7 @@ class NonlinearDenseExecutor:
         (containment, flow inclusion, clearance, membership transitions), and raises
         ValueError if any inclusion failed. It then commits the controller state,
         computes spacing, archives APPLIED_HOLD_COMPLETE, records the hold in the
-        ledger, calls `completed_hold_sink` and stores the new tube witnesses. Returns
-        the navigation estimate.
+        ledger, calls `completed_hold_sink` and stores the new tube witnesses.
         """
         self.stages.enter("SENSOR_GENERATION")
         self._sample()
@@ -1586,7 +1557,7 @@ class NonlinearDenseExecutor:
         }
         record["staged_identity"] = self._active_staged["staged_identity"]
         self._active_completion = record
-        self._publish_archive("APPLIED_HOLD_COMPLETE", record, outcome)
+        self.archive.publish("APPLIED_HOLD_COMPLETE", record)
         # Only an acknowledged completion belongs in the compact physical
         # ledger. A later outer-update failure must not discard this hold.
         self._active_completion = None
@@ -2070,7 +2041,6 @@ class NonlinearDenseExecutor:
             self.stages.enter("ACTUATOR_REALIZATION")
             self.actuator.begin_hold(q, h)
             self._stage_admitted_hold(
-                outcome,
                 q,
                 h,
                 decision,
@@ -2104,7 +2074,7 @@ class NonlinearDenseExecutor:
                     "Physical target commit did not advance the admitted exact clock"
                 )
             outcome.actual_committed_q = self.actual_committed_q
-            estimate = self._complete_admitted_hold(
+            self._complete_admitted_hold(
                 state,
                 outcome,
                 phase,
@@ -2131,9 +2101,6 @@ class NonlinearDenseExecutor:
         outcome.actual_truth_relative = {
             key: value.copy() for key, value in self.truth_relative_by_agent.items()
         }
-        outcome.navigation_estimate = (
-            estimate if "estimate" in locals() else self.navigation.estimate()
-        )
         outcome.delivered_packets = list(self.drain_delivered_packets())
         outcome.sampled_tube_contained = all(
             value >= -1e-8 for value in outcome.containment.values()
