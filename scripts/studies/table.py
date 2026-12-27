@@ -95,6 +95,7 @@ class RunTable:
         fuel = (metrics["fuel_bound"] or {}).get("translation_fuel_debit_kg") or {}
         eccentricity = metrics["set_width"].get("eccentricity") or {}
         gaps = metrics.get("visibility_gaps")
+        speeds = metrics.get("contact_speed_bound_m_s")
         bandwidth = [
             value
             for chaser in (metrics.get("bandwidth") or {}).values()
@@ -131,6 +132,11 @@ class RunTable:
                 " /rad",
             ),
             "Largest final position error": (max(errors, default=None), ".4f", " m"),
+            "Largest contact speed bound at the arrival": (
+                1000 * max(speeds.values()) if speeds else None,
+                ".2f",
+                " mm/s",
+            ),
             "Final width of the eccentricity range": (
                 eccentricity.get("final"),
                 ".2e",
