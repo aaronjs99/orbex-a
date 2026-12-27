@@ -364,11 +364,13 @@ class BoundedNavigationFilter:
 
         Before its first measurement a chaser counts as measured at the start, where its
         declared box holds.
+        Fixes are stored in the order of their arrival, which can differ from that of
+        their events.
         """
         return tuple(
             key
             for key, fixes in self.position_observations.items()
-            if (fixes[-1].event if fixes else self.start_q) <= event
+            if max((fix.event for fix in fixes), default=self.start_q) <= event
         )
 
     def _link(self, packet):
