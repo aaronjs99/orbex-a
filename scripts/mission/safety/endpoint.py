@@ -391,9 +391,10 @@ class FleetInitialSet:
         a plan built from them must be entered with the real one.
         """
         q = target_flow.start_anomaly[0] + target_flow.hold_width[0]
-        boxes = dict(unmeasured)
+        boxes = {}
         for key, controller in plan.segment_at(q).controllers:
-            if key in boxes:
+            if key in unmeasured:
+                boxes[key] = unmeasured[key]
                 continue
             reference = controller.reference_at(q)
             box = estimate.relative_state_box_by_agent[key]
