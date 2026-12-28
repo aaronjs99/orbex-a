@@ -146,9 +146,13 @@ errors of 1 m and 5 mm/s per component, a measurement about every 20 s, the prio
 | Arc start (s) | Duration (s) | Lowest altitude (km) | Largest hidden difference (m²/kg) | Range from one noisy record (m²/kg) |
 |---|---|---|---|---|
 | 1462 | 1721 | 814 | whole prior | no reduction |
-| 4546 | 4300 | 583 | whole prior | 0.0092 to 0.0393 |
-| 10492 | 4160 | 336 | 0.0093, 25% of the prior | 0.0248 to 0.0269 |
-| 16231 | 1620 | 122 | 0.0114, 31% of the prior | 0.0243 to 0.0268 |
+| 4546 | 4300 | 583 | whole prior | 0.0092 to 0.0401 |
+| 10492 | 4160 | 336 | 0.0095, 26% of the prior | 0.0247 to 0.0270 |
+| 16231 | 1620 | 122 | 0.0114, 31% of the prior | 0.0243 to 0.0272 |
+
+A proof covers a box of twice the measurement error around the recorded start of the arc.
+Whatever the first measurement was, every start that it allows lies in this box. The largest
+hidden difference therefore holds for all admissible records of the recorded motion.
 
 The simulated values are 0.02644, 0.02565 and 0.02479 m²/kg on the last three arcs; the fuel
 burned in between changes the mean. All lie inside their ranges. The records are the
@@ -186,7 +190,7 @@ Both parts matter. For one orbit of a target that is known to 3 m and 1 cm/s, th
 uncertain by 270 m at the end. The part of it that the proof cannot attribute to the start is
 6.2 m in Cartesian coordinates with the turning basis, and 0.24 m in the elements. An earlier
 version kept $S$ in the coordinates of the start and lost the proof before the orbit was
-complete. It gave 43% instead of 25% in the table above.
+complete. It gave 43% instead of 26% in the table above.
 
 ## What exact knowledge of the drag could change
 
@@ -291,7 +295,7 @@ every admissible record excludes a part of the prior. `false` proves nothing.
 - The gravity and density formulas are used up to 5 km outside the radius domain that the
   mission declared, because the last recorded state may lie just below the entry altitude.
 - The elements are singular for an orbit in the x-y plane of the inertial axes that runs
-  against the z axis. The proof is then refused.
+  against the z axis, and for a fall on a straight line. The proof is then refused.
 
 - The first bound compares trajectories from the same initial state and actuator
   realisation. An unknown initial state makes separation harder and is not credited in

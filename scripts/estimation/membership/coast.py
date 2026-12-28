@@ -67,6 +67,9 @@ class CoastDragIdentification:
         ):
             raise ValueError("Identification needs a coast, noise bounds and a prior")
         self._rows = np.concatenate([s.frame[:6] for s in self.samples])
+        # The drag parameter is its middle plus the drag coordinate times its reach.
+        self._middle = self.samples[0].center[DRAG]
+        self._reach = self.samples[0].frame[DRAG, DRAG]
 
     def _weights(self, center, limits, start_limit):
         """Return weights whose sum of measurements bounds the drag coordinate above.
@@ -154,11 +157,10 @@ class CoastDragIdentification:
         )
 
     def _to_drag(self, bound):
-        """Return ``bound`` half-widths of the prior as an Arb drag difference."""
+        """Return a bound on the drag coordinate as an Arb drag difference (m^2/kg)."""
         import flint
 
-        low, high = map(flint.arb, self.prior)
-        return bound * (high - low) / 2 * (1 + flint.arb(2) ** -40)
+        return bound * flint.arb(float(self._reach))
 
     def certificate(self) -> CoastDragCertificate:
         """Bound the drag difference that some admitted record cannot reveal."""
@@ -207,7 +209,7 @@ class CoastDragIdentification:
                 bounds.append(None if bound is None else self._to_drag(bound))
         low, high = self.prior
         with _ARB_LOCK, flint.ctx.workprec(128):
-            middle = flint.arb(low) / 2 + flint.arb(high) / 2
+            middle = flint.arb(float(self._middle))
             upper, lower = high, low
             if bounds[0] is not None:
                 upper = min(

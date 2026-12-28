@@ -5,7 +5,7 @@ The elements are the semi-latus rectum ``p`` (m), the eccentricity components ``
 Without oblateness and drag the first five are constant, and only ``L`` moves. A set of
 nearby orbits therefore keeps almost the same shape in these elements, while it bends in
 Cartesian coordinates. The equations are singular only for an orbit in the x-y plane that
-runs against the z axis.
+runs against the z axis, and for motion on a line through the centre.
 
 Copyright: Aaron John Sabu
 """

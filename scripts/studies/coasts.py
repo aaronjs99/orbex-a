@@ -96,7 +96,7 @@ class RecordedCoastIdentification:
             "coasts": coasts,
             "scope": (
                 "A guaranteed certificate holds for every measurement error inside the "
-                "bounds. It assumes the declared gravity and atmosphere, so an unknown "
+                "bounds on the recorded motion. It assumes the declared gravity and atmosphere, so an unknown "
                 "air density changes only the product of density and drag parameter. "
                 "The identified range uses recorded simulated states with synthetic "
                 "noise."
@@ -114,7 +114,10 @@ class RecordedCoastIdentification:
             "lowest_radius_m": float(np.linalg.norm(truth[:, :3], axis=1).min()),
         }
         try:
-            samples = proof(record[0], self.half_widths, self.prior, times - times[0])
+            # Every first measurement of this motion admits only starts inside this box.
+            samples = proof(
+                truth[0], 2 * self.half_widths, self.prior, times - times[0]
+            )
             identification = CoastDragIdentification(
                 samples, self.half_widths, self.prior
             )

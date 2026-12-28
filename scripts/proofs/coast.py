@@ -102,7 +102,7 @@ class _Jet:
         return result
 
     def sqrt(self):
-        """Return the square root.
+        """Return the square root, or raise ValueError for a series that is zero.
 
         The recurrence keeps the first terms tight. The library forms the root as the
         series times its reciprocal root, which triples the radius of a wide ball.
@@ -110,6 +110,8 @@ class _Jet:
         import flint
 
         terms = self.value.coeffs()
+        if not terms:
+            raise ValueError("The root of zero has no derivative")
         root = [terms[0].sqrt()]
         for index in range(1, min(flint.ctx.cap, self.value.prec)):
             known = sum(root[i] * root[index - i] for i in range(1, index))
@@ -218,14 +220,14 @@ class _SensitivitySet:
         return [flint.arb(float(v)) for v in self.center]
 
     def box(self):
-        """Return seven balls that contain every state of the set."""
+        """Return seven balls that contain the centre and every state of the set."""
         import flint
 
         unit = flint.arb_mat(SIZE, 1, [flint.arb(0, 1)] * SIZE)
         reach = self.exact(self.frame) * unit + self.exact(self.basis) * (
             self.spread * unit + self.offset
         )
-        return [v + reach[i, 0] for i, v in enumerate(self.point())]
+        return [v + reach[i, 0].union(0) for i, v in enumerate(self.point())]
 
     def extent(self):
         """Return binary64 bounds on ``M r + e``."""
@@ -474,8 +476,9 @@ class CoastSensitivityProof:
         Inputs: ``start`` is the centre of the start box, position (m) and velocity (m/s)
         in inertial axes; ``half_widths`` are its six half-widths; ``drag_range_m2_kg`` is
         the pair of drag parameters; ``times_s`` are the increasing output times (s), the
-        first at the start. Each pair of neighbours is one step. With the default order a
-        step of 60 s loses nothing in a low orbit.
+        first at the start. Each pair of neighbours is one step. With the default order,
+        steps of 60 s in a low orbit cost the difference of two motions almost nothing. They
+        add up to about 1 m per orbit to ``offset``, and steps of 20 s add less than 1 mm.
         Raises ValueError when an input is invalid or a step cannot be proved.
         """
         import flint
@@ -483,8 +486,8 @@ class CoastSensitivityProof:
         low, high = map(float, drag_range_m2_kg)
         times = np.asarray(times_s, dtype=float)
         center = np.r_[np.asarray(start, dtype=float), (low + high) / 2]
-        widths = np.r_[np.asarray(half_widths, dtype=float), (high - low) / 2]
-        widths[-1] = np.nextafter(widths[-1] * (1 + 1e-15), np.inf)
+        reach = np.nextafter(max(center[-1] - low, high - center[-1]), np.inf)
+        widths = np.r_[np.asarray(half_widths, dtype=float), reach]
         if (
             center.shape != (SIZE,)
             or widths.shape != (SIZE,)
