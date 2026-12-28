@@ -865,7 +865,9 @@ flight the fleet did not [leave the target first](#leaving-the-target).
 rotation, and its uncertainty grows without measurements. In a trial in which the fleet left
 the target first, the flight ended 274 s after the failure, because the angular acceleration
 in this prediction exceeded its declared bound. All seven retreats until then were ready in
-time. With near retreats only, the same outage ended the flight after 87.5 s.
+time. With near retreats only, the same outage ended the flight after 87.5 s. A fleet that is
+far enough from the target no longer needs this prediction: it can stop its engines and
+[drift](passive-safety.md).
 
 ## Evidence boundary
 
