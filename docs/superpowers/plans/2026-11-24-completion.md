@@ -82,9 +82,8 @@ are left.
 - [ ] Run the full matched factorial: adaptive/frozen × dynamic/tuned-fixed, for the central
   case and each held-out case. Include every failure. Left: the central arms adaptive/fixed
   and frozen/dynamic, which are running.
-- [ ] Run the robustness sweep: spin, drag truth, noise, dropout, visibility and actuator
-  error. Left: the case `fast-spin` with the
-  [longer lock](../../claims.md#the-fast-spin-that-was-refused-at-the-lock), which is running.
+- [x] Run the [robustness sweep](../../claims.md#robustness-study): spin, drag truth, noise,
+  dropout, visibility and actuator error.
 - [ ] Audit: matching source and input hashes, the complete grid, and the archived journals.
   Left: the central arms and every other mission that the
   [audit of the records](../../claims.md#audit-of-the-records) does not cover yet.
