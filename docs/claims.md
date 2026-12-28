@@ -214,6 +214,25 @@ perigee altitude of 80 km, and the perigee at the end of the record is 73.7 km. 
 missions ended their burn on the osculating perigee, which changes along the orbit. The
 current version ends the burn on the perigee predicted at entry.
 
+**Flown again with the later code.** The same study completed on 2026-12-28 from commit
+`a14169d`, in one run without a resumption. The approach is the same to the digits of the
+table above: 684 updates, one of them with the stored plan, a clearance of 0.296 m and a
+spacing of 1.525 m. The burn of 75.8 N took 4,239 s for 208 m/s and 110.2 kg of fuel. The
+largest pad load was 0.74 of the declared capacity, and the mission ended after 17,651 s.
+The perigee at the end is 79.5 km, below the target of 80 km, so this mission reports the
+perigee as achieved.
+
+| File | SHA-256 |
+|---|---|
+| `study-manifest.json` | `7d0fc02a34676d2cae79730ed6ce07384ac51258688efb87b8326174afdd34db` |
+| `source-manifest.json` | `cbbabfaf820a0da83a04e12e7408ad783c56affe3dfd3c2a60778668d7d98c54` |
+| `study-metrics.json` | `7f67659cdcca395801cba4ca81cce9d1377da6239c034637dea68925e4e2b4bc` |
+| `nonlinear-certificates.jsonl.zst` | `6f86459c6af35d5a682de6cc8882f47e9bcdde7c2c31a2165284fa4d34e12926` |
+| `approach/mission_data.json` | `a21f7c229de249dd86009c7dc41ffdf06af491065e1ab9885727bfb580f1fc2a` |
+| `completion/chaser_attitude.json` | `535a9a5366a28b62fd1333c38432925747f1ab495051c86f6f7f1080d9b43234` |
+| `completion/lifecycle_data.json` | `36dffee707012fafc4036a9e75e4e1b8333f1b4771ee6a52e69b7d750649ef59` |
+| `completion/complete_mission.json` | `dbf75d4009f649892622072f486e584214e3d20bd6674fe6fa74127c285afacb` |
+
 ### The same satellite with every plan and command in time
 
 In the missions above, every update took longer than the time that it covers. Study
