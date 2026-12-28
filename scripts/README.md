@@ -6,9 +6,9 @@ dynamic-tube model predictive control (MPC) steers the chasers during the approa
 
 The layers are, from lowest to highest: `common`, `models`, `proofs`, `control`,
 `estimation`, `solvers`, `evidence`, `mission`, `studies`, `figures`, `service`, `cli`.
-A module imports only from its own layer or from a lower one. The design is in
-[the restructure spec](../docs/superpowers/specs/2026-11-24-restructure-design.md).
-[The architecture guide](../docs/architecture.md) describes how the parts work together.
+A module imports only from its own layer or from a lower one.
+[The architecture guide](../docs/architecture.md#package-boundaries) describes the
+layers and how the parts work together.
 
 ## File Structure
 

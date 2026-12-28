@@ -54,7 +54,7 @@ A chaser whose docking point lies beside the reflector then had no plan with roo
 neighbor.
 
 Each component gets its own normal. This represents exclusion of every member
-of the union and remains a nonconvex nonlinear GEKKO/IPOPT problem. Each
+of the union and remains a nonconvex nonlinear problem for IPOPT. Each
 absolute value is replaced by an epigraph, a nonnegative auxiliary variable that
 bounds it from above. No complementarity or binary switch is needed.
 A declared attachment face can add a fixed outward support plane during
@@ -85,7 +85,7 @@ including solar-wing and antenna envelopes. The six absolute-value epigraph
 objective terms per component/node retain their fixed constant contributions.
 Nominal dynamics, adaptive bandwidth, tube comparison, input reserves, pairwise
 separation, state and terminal constraints retain their original formulation.
-This remains a nonlinear GEKKO/IPOPT problem. The original normalized numerical
+This remains a nonlinear problem for IPOPT. The original normalized numerical
 component-margin gate and independent whole-hold safety admission both remain.
 
 This option **restricts** the feasible set. Take a component box with 1 m half

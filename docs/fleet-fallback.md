@@ -402,34 +402,17 @@ nodes, whose acceleration exceeded the planned one by up to 15%.
 The limits only shape the plan. The proof still decides whether it is flown. Plans that start
 at once have no such limits, because their retreat may leave the path at any node.
 
-The limits come from the second mission of study `nonlinear-envisat-ahead-2026-12-26-v2`,
-which [did not arrive](claims.md#two-earlier-missions-that-did-not-arrive). From its saved state at
-update 1,014 the approach was flown again. These are development trials in which the
-computing time counted as free. The first ones had no limit against the target, a
-half-width of 6 cm and 1 cm instead of 5 mm between docking points:
-
-| Approach from update 1,014 | Plans | Refused |
-|---|---|---|
-| As flown, without the limits, to update 1,077 | 5 | 1,029 and 1,077: two chasers too close |
-| With room only, to update 1,183 | 13 | 1,085 and 1,183: acceleration above the limit of the law. 1,127: the optimizer diverged. 1,169: chaser 2 too close to the reflector of an antenna |
-| With room and the limit of the acceleration, to update 1,155 | 11 | none |
-
-Later trials went on from there. The docking point of chaser 2 lies beside the reflector of
-the Ka-band antenna. At update 1,067 the proof found no separation between the two, and at
-update 1,081 the optimizer found no plan. Four changes followed: the limits to the target,
-a reserve for the rotation error [of each component](composite-approach.md), the
-[projection on the nearest line](#whole-fleet-geometry) with the bound by one angle, and
-the retreat of 3 m. From update 1,080 the outcomes were:
-
-| Approach from update 1,080 | Plans | Refused |
-|---|---|---|
-| With the limits to the target, a half-width of 6 cm and 1 cm between docking points, to update 1,161 | 7 | 1,123: two chasers too close. 1,161: chaser 2 too close to the reflector, after 38 s |
-| With a half-width of 5.3 cm and 5 mm | 12 | none. All eight chasers arrived at update 1,246, with a bound of 4.3 mm/s on the contact speed (limit 10 mm/s) |
-
-The second trial needed no retreat of 3 m. This one and the screening against the target were
-tried from a repetition of the first trial: its last plan was refused after 28 s without
-them and accepted after 15 s with them. The trials flew with up to four other programs on
-the same computer, so their computing times say little about the deadline.
+The limits follow from refused plans. In the second mission of study
+`nonlinear-envisat-ahead-2026-12-26-v2`, which
+[did not arrive](claims.md#two-earlier-missions-that-did-not-arrive), two chasers were
+planned too close three times. In trials that flew its approach again, some accelerations
+were above the limit of the law. The docking point of chaser 2 also lies beside the
+reflector of the Ka-band antenna, and the proof found no separation between the two. The
+limits to the target, the reserve for the rotation error
+[of each component](composite-approach.md), the
+[projection on the nearest line](#whole-fleet-geometry) and the longer retreat of 3 m are
+there for such places. With them, a trial that continued this approach flew 12 plans without
+a refusal, and all eight chasers arrived. That trial did not check the computing time.
 
 ## Same-time peer geometry
 
@@ -647,6 +630,12 @@ by `performance_resource_bound(id,input_box,q,h)`. Without it, the proposal
 must fit the installed feedback command envelope. This prevents charging a
 high-thrust performance action at the smaller fallback fuel rate.
 
+The fuel debit of a fallback hold is the smaller of two upper bounds of the same fuel: the
+uniform bound of the certificate and the `CommandResourceBound` of the command that is
+flown. Without a valid bound of the command the uniform one counts. The reserve for the
+rest of the plan is not reduced. A hold is refused if its debit and this reserve together
+exceed the fuel that is left.
+
 `BlackoutObservationPropagator` advances a valid enclosure using known applied
 commands and the globally proved actual-drift envelope. It needs no fresh
 flow proof or optimizer. The midpoint of the enclosure is a virtual measurement
@@ -755,17 +744,10 @@ grows with the thrust. The next routes are therefore those that ask for the smal
 acceleration of this chaser. A route is left out if its laws allow for no larger error of
 the chaser at that point and it asks for no less acceleration.
 
-This rule saves time but proves nothing. An earlier version left out every route that
-allowed for no larger error, and in one of the states below it lost a retreat that the
-complete search finds. The states follow from retreats that start 3.1 m from the center of
-the target, and the time counts from the failure of all sensors:
-
-| State | Complete search, processor time | This rule, processor time |
-|---|---|---|
-| 48.1 s | none found, 283 s | none found, 16 s |
-| 50.0 s | retreat found, 39 s | the same retreat found, 8 s |
-| 80.8 s | none found, 53 s | none found, 6 s |
-| 100.0 s | none found, 55 s | none found, 5 s |
+This rule saves time but proves nothing: a route that it leaves out could still have a
+proof. A rule that looked only at the allowed error lost a retreat that the complete search
+finds. In four saved states near the target the present rule gave the same result as the
+complete search, in 5 to 16 s of processor time instead of 39 to 283 s.
 
 A position that follows from
 [peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers)
@@ -774,25 +756,12 @@ present ones, because the thruster errors of the next optimizer commands are not
 If a plan is refused, the fleet flies the plan that it already has, and the optimizer tries
 again in the next update.
 
-A trial shows the difference. The fleet is released as in the reference case, and no chaser
-gets any measurement from 5 to 55 s after the release.
-
-| Version | Result |
-| --- | --- |
-| New plans accepted without a rehearsal | Stops 13.6 s after the release: the position error exceeds the budget of the newest plan |
-| New plans rehearsed, without the 5% and with a first-order bound of the position | Stops after 22.4 s |
-| New plans rehearsed as above | Flies on |
-
-The second version stopped because navigation in flight lost 5.4 mm per update, while the
-rehearsal expected 4.6 mm. Both now use the same
+The rehearsal and the navigation in flight use the same
 [bound of the position](nonlinear-navigation.md#interval-propagation-and-regional-residuals).
-
-In the last version the largest position error grew to 0.28 m until the sensors came back,
-and the first measurements reduced it to 10 mm. During the outage the optimizer flew 40% of
-the holds and the stored plan flew the others. This carried the fleet 3.6 m further out.
-After the outage the optimizer flew every hold. The smallest sampled spacing in the 80
-updates of the trial was 1.79 m, and 1.3 m are required. This trial covers the outage only.
-`config/outage-study.json` declares the complete mission as case `release-outage`.
+In a trial without the rehearsal and without any sensor from 5 s after the release, the
+flight stopped 13.6 s after the release, because the position error exceeded the budget of
+the newest plan. With the rehearsal, a mission without any sensor from 5 to 55 s
+[completed](claims.md#a-mission-without-any-sensor-after-the-release).
 
 Near the target the check changes when the fleet gives up. In the
 [trials near the arrival](arrival-policy.md#further-attempts) it accepts the new plans of the
@@ -810,41 +779,17 @@ any kind is proved to its end, the fleet takes the one with the longest proof, p
 this is at least one update longer than that of its plan. Otherwise it keeps its plan and looks
 again in the next update.
 
-It matters that this happens early. All sensors of the two-chaser satellite fail 5 s after the
-release. The table compares its stored plan with a new retreat from the same saved states.
-
-| Time after the failure | Stored plan is proved for | A retreat that starts now is proved for |
-|---|---|---|
-| 0.8 s | 19.4 s | 58 of 58 s |
-| 1.7 s | 18.4 s | 58 of 58 s |
-| 3.7 s | 16.5 s | 58 of 58 s |
-| 11.3 s | 8.8 s | 58 of 58 s |
-| 17.1 s | 3.0 s | none found |
-
-The same holds in four saved states of the eight-chaser fleet, if all sensors fail there. The
-last column is the processor time of the search with its rehearsals.
-
-| Saved state | Stored plan is proved for | A retreat that starts now is proved for | Search |
-|---|---|---|---|
-| Reference mission, 787.5 s | 28.9 of 33.2 s | 32 of 32 s | 27 s |
-| 1.5 times the sensor errors, 808.7 s | 25.7 of 31.3 s | 27 of 27 s | 22 s |
-| Narrow camera, 808.7 s | 17.5 of 31.3 s | 32 of 32 s | 48 s |
-| 18 times the range errors, 290.3 s | 6.5 of 55.8 s | 67 of 67 s | 15 s |
+It matters that this happens early. In saved states of the two-chaser satellite, whose
+sensors all fail 5 s after the release, a retreat that starts within about 11 s of the
+failure was proved for its full 58 s. After 17 s none was found, and the stored plan was
+proved for only 3 s more. In four saved states of the eight-chaser fleet, three of them near
+the target, a retreat that starts at the failure was proved to its end, and the stored plan
+was not.
 
 A retreat can also be followed by another one, because it has spread the fleet out and the
-next one can [start with wider tubes](#tubes-that-grow). In a computation without flight,
-from the first state of the first table and with a new retreat every 40 s, the satellite
-stayed proved for 376.7 s without any measurement. The position error grew to 2.8 m, and the
-spacing from 1.8 to more than 109 m.
-
-A trial on 2026-12-27 flew the satellite through such an outage, with a new plan in every
-update and without any sensor from 5 to 155 s after the release. It covers 330 updates, and
-each update could take as long as it needed. The optimizer flew a third of the holds in the
-outage, the last of them after 79 s. Then the fleet flew its retreats. The position error grew
-to 0.92 m, and the first measurements reduced it to 13 mm. From then on the optimizer flew
-every hold. The spacing had grown to 12 m, reached 18.5 m after 179 s and was back at 1.80 m
-after 242 s. At the end of the trial, after 317 s, the fleet was 126 m from the target. No
-two chasers came closer than 1.798 m.
+next one can [start with wider tubes](#tubes-that-grow). This was computed without a flight,
+from the state of the satellite 0.8 s after the same failure. With a new retreat every 40 s
+it stayed proved for 376.7 s without any measurement.
 
 #### Leaving the target
 
@@ -860,20 +805,11 @@ The [screening](#order-of-the-routes) with the predicted attitude of the target 
 the routes on which the target could sweep past a chaser, and the proof checks the rest as
 always. If no such route is proved, the search goes on with the near retreats.
 
-The table is a computation without flight. All sensors fail in a saved state near the target
-and do not come back. A new retreat is [made ahead](#plans-made-ahead-of-the-motion) whenever
-the timing rules ask for one, and each job counts as ready in time. The times say how long
-the fleet stays proved. The first column is the earlier rule: only near retreats, and only
-those that are proved to their end.
-
-| Saved state | Near retreats only | Leaving first |
-|---|---|---|
-| Two chasers, 694.2 s, 3.1 m from the center of the target | 70 s | 348 s |
-| Eight chasers, reference mission, 787.5 s | 89 s | 267 s |
-| Eight chasers, narrow camera, 808.7 s | 41 s | 236 s |
-
-At the end the position error is 1.4 to 2.3 m and the spacing 20 to 77 m. The fleet is then
-40 to 60 m from the target.
+This was computed without a flight from three saved states near the target. All sensors stay
+out, and every retreat counts as [made ahead](#plans-made-ahead-of-the-motion) in time. The
+fleet stays proved for 236 to 348 s when it leaves first, instead of 41 to 89 s with near
+retreats only. At the end it is 40 to 60 m from the target, and the position error is 1.4 to
+2.3 m.
 
 #### Plans made ahead of the motion
 
@@ -902,79 +838,33 @@ If the proof of the stored plan ends and no retreat was ready in time, the runne
 from the present boxes, as in the default mode. The fleet would need this plan at once, so a
 mission that uses it was not flown in real time.
 
-Trials on 2026-12-27 flew the two-chaser satellite of `config/observer-ahead-study.json` with
-plans made 12 updates, or 11.5 s, ahead. The first two cover 80 updates after the release,
-or 76.9 s.
+`config/observer-outage-study.json` declares two long outages of the two-chaser satellite
+with such plans as complete missions: from 5 to 155 s after the release, and from 674 to
+760 s near the arrival. The [claims](claims.md) record the missions that were flown with a
+loss of all sensors.
 
-| Sensors that failed | Without this rule | With this rule |
-|---|---|---|
-| All, 5 to 55 s | Mission lost after 28.8 s | All 80 updates flown, position error up to 214 mm and back to 9 mm |
-| Target sensor of one chaser, 5 to 55 s | Mission lost after 28.8 s | All 80 updates flown, position error up to 214 mm and back to 9 mm |
+**After the release.** Two trials of 76.9 s were flown with and without the rehearsals for
+the chasers that are not measured. In one, all sensors failed from 5 to 55 s, in the other
+only the target sensor of one chaser. Without these rehearsals the flight was lost after
+28.8 s in both. With them it reached the end in both, and the position error grew to 214 mm
+at most. The computing time of the second trial counted as zero.
 
-In the second row, the comparison flight rehearsed new plans only while no chaser was
-measured. Its computing time counted as zero in both flights. With plans made in each update
-the satellite also flew all 80 updates while one chaser had no target sensor.
+In a trial with the outage of 150 s the position error grew to 0.71 m. The spacing was 26 m
+when the sensors returned and reached 27 m. The satellite then closed to 1.8 m again, and
+the two chasers never came closer than 1.799 m.
 
-A third trial of the same day covers 500 updates, with all sensors out from 5 to 155 s. It also
-used the jobs without the optimizer, the wider first tubes and the straight return.
+**Near the arrival.** The errors that a plan allows for are small near the target, and a
+rehearsal is long there. Two trials whose jobs always ran the optimizer first lost the
+mission near the arrival, 40 and 65 s after the sensors failed. With jobs that only prove a
+retreat, the mission without any sensor from 674 to 760 s
+[completed](claims.md#the-same-satellite-without-any-sensor-near-the-arrival). In that
+flight the fleet did not [leave the target first](#leaving-the-target).
 
-| Time after the release | Position error | Spacing | Distance to the target |
-|---|---|---|---|
-| Release | 5 mm | 1.80 m | 300 m |
-| 58 s | 215 mm | 4.5 m | 302 m |
-| 115 s | 484 mm | 11.3 m | 304 m |
-| 155 s, the sensors return | 706 mm | 26 m | 306 m |
-| 173 s | 3 mm | 27.0 m | 306 m |
-| 231 s | 3 mm | 10.1 m | 286 m |
-| 269 s | 5 mm | 1.82 m | 243 m |
-| 481 s, the end of the trial | 1 mm | 2.58 m | 19.8 m |
-
-No two chasers came closer than 1.799 m. During the outage no plan with an optimized path was
-ready in time on the busy computer of this trial. The fleet flew its first stored plan to the
-end and then two retreats. The first of them had been made ahead. The jobs for the second were
-1.3 and 7.5 s late, so the runner installed it from the current boxes, as in the default mode.
-Since then the planner waits after a late job, and rehearsals are quicker. The first 185
-updates were flown again with both changes. Three retreats after each other were then made
-ahead, in 8.3 to 8.8 s of the 21 s that each of them had.
-
-The errors that a plan allows for are small near the target, and a rehearsal is long there.
-Before these additions, two trials lost the mission near the arrival, which is due after
-694 s. With them, a complete mission survived the longer of the two outages.
-
-| All sensors failed | Before | Now |
-|---|---|---|
-| 655 to 700 s | Mission lost 40 s after the failure | Not flown |
-| 674 to 760 s | Mission lost 65 s after the failure | Mission completed, arrival after 924 s |
-
-During this outage the fleet entered two retreats, 31 and 57 s after the failure. The position
-error grew to about 0.2 m, and the fleet moved from 2.8 to 7 m from the center of the target.
-No later job found a further retreat. When the stored plan ended, 84 s after the failure, the
-fleet entered a plan that was not proved without measurements, and the sensors returned 2 s
-later. This trial still used the earlier rule for the routes that are left out, so it does
-not show whether a retreat existed. The fleet then came back and arrived 17 mm or less from
-its goals. No two chasers came closer than 1.559 m, and none came closer than 0.289 m to the
-target.
-
-The fleet now [leaves the target first](#leaving-the-target). Two trials of the same day flew the
-approach again with this change, from the saved state of 694.2 s, 20 s after the failure:
-
-| All sensors failed | Flown without measurements | Largest position error | Retreats in time | Result |
-|---|---|---|---|---|
-| 674 to 760 s | 86 s | 0.15 m | 2 of 2 | Arrival after 930.9 s |
-| 674 s to the end | 274 s | 1.15 m | 7 of 7 | Flight ended, because the rotation of the target was no longer proved |
-
-In the first trial the fleet moved up to 8.8 m from the center of the target. All 15 jobs after
-the outage were in time as well, and no two chasers came closer than 1.59 m. In the second trial
-it was 30 m from the target at the end, and its last plan was still proved for 23 s. Navigation
-also needs a proved prediction of the target's rotation, and its uncertainty grows without
-measurements. After 274 s the angular acceleration in this prediction exceeded the declared
-bound. Without the routes that leave the target, the same endless outage ended the flight
-87.5 s after the failure.
-
-`config/observer-outage-study.json` declares the two long outages of this section as complete
-missions. The one near the arrival
-[completed](claims.md#the-same-satellite-without-any-sensor-near-the-arrival) before the fleet
-learned to leave the target first.
+**Without sensors to the end.** Navigation also needs a proved prediction of the target's
+rotation, and its uncertainty grows without measurements. In a trial in which the fleet left
+the target first, the flight ended 274 s after the failure, because the angular acceleration
+in this prediction exceeded its declared bound. All seven retreats until then were ready in
+time. With near retreats only, the same outage ended the flight after 87.5 s.
 
 ## Evidence boundary
 

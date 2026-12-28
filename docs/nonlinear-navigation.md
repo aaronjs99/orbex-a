@@ -1,6 +1,6 @@
 # Nonlinear reference motion and bounded navigation
 
-The nonlinear services simulate the spacecraft motion with a synthetic model (the plant). They also prove continuous bounds on that motion over finite intervals. These bounds hold under the declared assumptions. The services do not establish flight qualification, atmosphere/weather coverage, sensor calibration, or a completed closed-loop mission. The nominal plan comes from GEKKO/IPOPT with the Carter-Humi (CH) dynamics, a simplified model of relative motion with quadratic drag. Mission orchestration must select the nonlinear plant, sensing and admission services explicitly; `orbexa.mission.runner.NonlinearMissionRunner` does so.
+The nonlinear services simulate the spacecraft motion with a synthetic model (the plant). They also prove continuous bounds on that motion over finite intervals. These bounds hold under the declared assumptions. The services do not establish flight qualification, atmosphere/weather coverage, sensor calibration, or a completed closed-loop mission. The nominal plan comes from IPOPT, through GEKKO or CasADi, with the Carter-Humi (CH) dynamics, a simplified model of relative motion with quadratic drag. Mission orchestration must select the nonlinear plant, sensing and admission services explicitly; `orbexa.mission.runner.NonlinearMissionRunner` does so.
 
 ## Coordinates, clock and forces
 
@@ -257,7 +257,7 @@ gap was measured with declared blackouts instead (`dropout_bursts_s`). A central
 The values are the largest over the fleet and the axes, taken at the update points. The
 true states stayed inside the estimate at every update. All holds after the first update
 ran under the optimizer's commands, as in the run without blackouts. This run covers the
-transfer near 300 m only. Trials with longer blackouts close to the target are described
+transfer near 300 m only. Missions with longer blackouts close to the target are described
 with the [arrival attempts](arrival-policy.md#further-attempts).
 
 ## Nonlinear target truth, observed preview and occupied pose

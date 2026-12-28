@@ -14,9 +14,9 @@ patch layouts and vehicle designs enter through
 **Start with [mission readiness](docs/mission-readiness.md).** It says what works,
 what the recorded evidence shows and what is still open. Complete simulated
 missions are recorded for the central study case and for two other spacecraft.
-One of them kept every command and every flown plan of its approach in time, if each
-spacecraft has a computer like the one used. Operation on flight hardware remains
-unverified.
+Three of them kept every command and every flown plan of the approach in time: the central
+case if each spacecraft has a computer like the one used, the two others with one such
+computer for the whole fleet. Operation on flight hardware remains unverified.
 
 [Nonlinear mission theory](docs/nonlinear-mission.md) connects the equations and
 assumptions. The commanded reference orbit frame has a fixed clock; it is not

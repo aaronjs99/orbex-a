@@ -16,8 +16,10 @@ come from the study options, not from the YAML. A run copies its three input fil
 
 `observer.yaml`, `observer-study.json` and `spacecraft/observer.json` declare the same
 mission for another target: a synthetic 1,340 kg satellite and two chasers. They are the
-exact input files of the run that [the claims](../docs/claims.md) record. Its study
-differs from the Envisat study only in its identity and in the spin limit after capture.
+exact input files of its
+[mission with thrust that turns with the buses](../docs/claims.md#the-same-satellite-with-thrust-that-turns-with-the-buses).
+Its study differs from the Envisat study only in its identity and in the spin limit after
+capture.
 `stage.yaml`, `stage-study.json` and `spacecraft/stage.json` do the same for a synthetic
 2,810 kg upper stage and three chasers. Its study also declares a longer lock and a
 longer time limit for the burns.
@@ -68,7 +70,7 @@ The first declares three cases that no development run used, for the comparison 
 four arms. The second declares one reference case and eight cases that each change one
 thing: spin, drag, sensor noise, lost measurements, the camera's view or thruster error.
 Both files state how their cases were chosen. The [claims](../docs/claims.md) record the
-three held-out cases and the first missions of the second file.
+three held-out cases and the missions of the second file.
 `visibility-study.json` repeats the case of the robustness study in which chasers lost sight
 of the target, now with
 [measurements between the chasers](../docs/nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers).
@@ -86,9 +88,8 @@ these missions also
 `observer-outage-study.json` flies the small satellite through longer outages, of 150 s
 after the release and of 86 s before the arrival, with
 [plans computed ahead](../docs/fleet-fallback.md#plans-made-ahead-of-the-motion).
-`bandwidth-study.json` repeats the first held-out case with a wider bandwidth range and
-states the result that was predicted before the run. `ahead-study.json` flies the central
-case with [plans computed ahead of the motion](../docs/fleet-fallback.md#planning-ahead-of-the-motion)
+`ahead-study.json` flies the central case with
+[plans computed ahead of the motion](../docs/fleet-fallback.md#planning-ahead-of-the-motion)
 and a slower deployment. `observer-ahead-study.json` and `stage-ahead-study.json` do the
 same with the small satellite and the upper stage, which take less computing.
 
@@ -109,7 +110,6 @@ same with the small satellite and the upper stage, which take less computing.
 | `visibility-study.json` | The camera case of the robustness study with measurements between the chasers. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `range-study.json` | Two development cases with 100 and 1000 times the range errors and measurements between the chasers. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `outage-study.json` | Three cases that lose every sensor, one after the release and two near the arrival. | `studies/request.py` validates it for a run | `run.py` with `--study` |
-| `bandwidth-study.json` | One development case with a bandwidth of up to 5000/rad. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `ahead-study.json` | The central case with plans that start 14 updates after their observations. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `nonlinear-study.json` | The prospective study profile: explicit options and the independently selected truth and noise cases. | `studies/request.py` validates it for a run | `run.py`, `orbexa-run-nonlinear`, `orbexa-identifiability` |
 | `spacecraft/` | The complete target geometry JSON files: components, attachment patches, mass and inertia. | `models/geometry` | `run.py`, `serve.py`, `mission/lifecycle/configuration` |
