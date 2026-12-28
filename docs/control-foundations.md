@@ -499,6 +499,6 @@ loop.
 The [complete 300 m mission](claims.md#record-of-the-central-mission) and the
 [held-out comparison](claims.md#held-out-comparison-of-the-four-arms) are recorded. Every
 update of these missions took longer than the time that it covers
-([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
+([timing](mission-readiness.md#identification-and-timing)).
 Missions that plan ahead of the motion can
 [keep every command in time](mission-readiness.md#computing-time-of-every-command).

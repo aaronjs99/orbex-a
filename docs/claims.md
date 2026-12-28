@@ -685,12 +685,18 @@ The arms of one case differ far less than the table can show:
 
 Study `nonlinear-envisat-robustness-2026-12-25-v2`, inputs `config/envisat.yaml`,
 `config/spacecraft/envisat.json` and `config/robustness-study.json`. The study declares a
-reference case and eight cases with one change each, all with the adaptive arm and a
-dynamic bandwidth. Three cases completed on 2026-12-26 with commit `0ef8689`. Then the
-controller changed: each tube now [restarts from the navigation box](sensed-tube.md) after
-an update. The study began again from the reference case with commit `910df1e`, so that all
-nine cases fly with one controller. All nine have ended. Seven completed and two failed:
-the [camera case](#the-camera-that-lost-the-target) near the arrival and the [fast
+reference case and eight cases, all with the adaptive arm and a dynamic bandwidth. Each of
+the eight changes one property of the reference case and has its own noise seed.
+
+The study began with commit `0ef8689`. Two cases had completed when the controller changed
+on 2026-12-26: each tube now [restarts from the navigation box](sensed-tube.md) after an
+update. A third case completed later that day. The change was tried on a saved state of
+`heldout-c`, not on a case of this study, but the first results of the reference case and
+the slow spin were known.
+
+The study began again from the reference case with commit `910df1e`, so that all nine cases
+fly once with one controller. All nine have ended. Seven completed and two failed: the
+[camera case](#the-camera-that-lost-the-target) near the arrival and the [fast
 spin](#the-fast-spin-that-was-refused-at-the-lock) at the lock. Both completed later, the
 first with measurements between the chasers and the second with a longer lock. The three
 missions with `0ef8689` and the cases `actuator-error`, `sensor-noise`, `low-drag`,
@@ -743,13 +749,14 @@ The restart changed the tubes and almost nothing else: the two reference mission
 same arrival update, and their fuel, clearance and spacing differ by less than 0.1%. The
 faster spin cost eight more updates and nine more fallback updates.
 
-The next table has the completed cases of the restarted study. In `dropout` every measurement
-is lost with a probability of 5%. In `actuator-error` the thrusters have twice the gain and
-alignment error, and the stored plan allows for 1.5 times the acceleration error. In
-`sensor-noise` the range and bearing errors are 1.5 times as large. In `low-drag` and
-`high-drag` the target and the chasers have 0.4 and 1.6 times the drag of the reference case.
-The controller is not told, and both values lie inside its declared range. In `slow-spin` the
-target turns with 1.987°/s.
+The next table has the completed cases of the restarted study. In `dropout` every
+measurement is lost with a probability of 5%. In `actuator-error` the thrusters have twice
+the gain and alignment error, and the stored plan allows for 1.5 times the acceleration
+error. In `sensor-noise` the range and bearing errors are 1.5 times as large. The
+controller is given the larger bounds in these two cases, so they do not test errors beyond
+the declared ones. In `low-drag` and `high-drag` the target and the chasers have 0.4 and
+1.6 times the drag of the reference case. The controller is not told, and both values lie
+inside its declared range. In `slow-spin` the target turns with 1.987°/s.
 
 | Quantity, commit `910df1e` | `reference` | `dropout` | `actuator-error` | `sensor-noise` | `low-drag` | `high-drag` | `slow-spin` |
 |---|---|---|---|---|---|---|---|
@@ -1100,7 +1107,7 @@ These are limits, and the paper should state them as findings.
   a retreat at once, the stored plan keeps every hold safe, but near the target the fleet
   moves away: from 8.8 m to 15.6 m in 60 updates. This is measured in two trials of one
   mission, not a proved limit, and it assumes that a plan takes no time
-  ([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
+  ([timing](mission-readiness.md#identification-and-timing)).
   Record: `rare-command-experiment-2026-12-24.json`, SHA-256
   `490e65b5c96ac589d19e449f0c8ee48af24d86227b69e5724a29e24d6afcad0e`. Plans that are made
   ahead of the motion remove this limit
@@ -1142,4 +1149,4 @@ first](#the-same-loss-of-all-sensors-when-the-fleet-leaves-first).
 
 The development comparison v6 and the results in the [history](history.md) are not supported by
 a record that this page can name. The paper should not use them as evidence for the current
-mission. Robustness (L12) has a [partial record](#robustness-study).
+mission.

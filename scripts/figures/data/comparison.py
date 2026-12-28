@@ -25,7 +25,7 @@ from orbexa.figures.data.effects import (
 )
 from orbexa.figures.plots.canvas import artifact_subplots
 from orbexa.figures.plots.nonlinear import reference_density_coefficient
-from orbexa.figures.style import _STYLE
+from orbexa.figures.style import _STYLE, chaser_color
 
 ARMS = (
     ("adaptive", "dynamic"),
@@ -568,19 +568,42 @@ class MatchedNonlinearComparison:
         }
         return self.report
 
-    def _save(self, figure, filename, label):
-        """Tighten the layout, save the figure into the output directory and clear it.
+    def _save(self, figure, filename, label, title, note, *, arms=False):
+        """Write title and note around the axes, save the figure and clear it.
 
         Inputs:
             figure: Matplotlib figure to save.
             filename: file name under ``output_dir``.
             label: description recorded with the artifact.
+            title: text after the name of the study, above the axes.
+            note: text below the axes, one or more lines.
+            arms: whether a legend of the four arms follows the title.
 
         Outputs:
             Writes the PNG at ``dpi`` and appends (path, label) to ``artifacts``.
         """
+        height = figure.get_figheight()
         try:
-            figure.tight_layout(rect=(0, 0.035, 1, 0.92))
+            figure.suptitle(
+                f"{self.report['study_id']}: {title}", fontsize=14, y=1 - 0.12 / height
+            )
+            if arms:
+                figure.legend(
+                    handles=[
+                        Patch(color=color, label=" / ".join(arm))
+                        for arm, color in zip(ARMS, _COLORS)
+                    ],
+                    loc="upper center",
+                    ncol=4,
+                    bbox_to_anchor=(0.5, 1 - 0.4 / height),
+                    fontsize=9,
+                    frameon=False,
+                )
+            figure.text(0.02, 0.08 / height, note, fontsize=8, va="bottom")
+            bottom = 0.15 + 0.14 * (note.count("\n") + 1)
+            # Matplotlib adds the height of the title itself.
+            top = 0.3 if arms else 0.0
+            figure.tight_layout(rect=(0, bottom / height, 1, 1 - top / height))
             path = self.output_dir / filename
             figure.savefig(path, dpi=self.dpi)
         finally:
@@ -690,19 +713,12 @@ class MatchedNonlinearComparison:
             ylim=(len(self.case_ids) - 0.5, -0.5),
         )
         axis.tick_params(length=0)
-        figure.suptitle(
-            str(self.report["study_id"]) + " — every predeclared outcome", fontsize=14
-        )
-        figure.text(
-            0.03,
-            0.015,
-            "Operational failure is retained; execution errors have UNKNOWN physical feasibility. A completed approach alone is not a completed mission.",
-            fontsize=8,
-        )
         self._save(
             figure,
             "nonlinear_comparison_outcomes.png",
             "Complete declared case-by-arm outcome matrix, including failed and capped runs.",
+            "outcome of every declared run",
+            "Failed runs are kept. An execution error says nothing about physical feasibility. A completed approach alone is not a completed mission.",
         )
 
     def _bars(self, axis, values, title):
@@ -826,53 +842,31 @@ class MatchedNonlinearComparison:
 
         fields = (
             (
-                "Recorded physical duration (s; prefixes retained)",
+                "Recorded flight time (s)",
                 lambda row: _finite(row["metrics"].get("physical_elapsed_s")),
             ),
-            ("Translation propellant upper debit (kg)", fuel),
-            ("Delivered reference-input effort (m²/rad³)", effort),
-            ("Final largest position-tube radius ‖Ω‖ (m)", omega),
+            ("Fuel of all chasers in the approach, upper bound (kg)", fuel),
+            ("Control effort of the approach (m²/rad³)", effort),
+            ("Largest position tube radius at the end (m)", omega),
             (
-                "Native solver attempts, all outcomes",
+                "Solver calls, with and without a solution",
                 lambda row: _finite(
                     row["metrics"].get("native_attempts", {}).get("total")
                 ),
             ),
-            ("Recorded full-update offline deadline misses", deadline),
+            ("Updates computed slower than they were flown", deadline),
         )
         figure, axes = artifact_subplots(3, 2, figsize=(14, 11))
-        figure.suptitle(
-            str(self.report["study_id"]) + " — recorded metrics across every arm",
-            fontsize=14,
-        )
-        figure.legend(
-            handles=[
-                Patch(color=color, label=a + " / " + b)
-                for (a, b), color in zip(ARMS, _COLORS)
-            ],
-            loc="upper center",
-            ncol=4,
-            bbox_to_anchor=(0.5, 0.955),
-            fontsize=9,
-        )
         for axis, (title, function) in zip(axes.flat, fields):
             self._bars(axis, function, title)
-        figure.text(
-            0.02,
-            0.017,
-            "C completed / I incomplete / F run failed / E execution error (feasibility UNKNOWN) / S setup / M metrics / ? unknown. N/A is unavailable.",
-            fontsize=8,
-        )
-        figure.text(
-            0.02,
-            0.004,
-            "Prefix exposures differ: these duration/effort bars are not success times or method improvements. No common-window effort is inferred.",
-            fontsize=8,
-        )
         self._save(
             figure,
             "nonlinear_comparison_metrics.png",
             "All-arm recorded durations, fuel bounds, delivered effort, tubes, native attempts and explicitly full-update deadline misses.",
+            "main numbers of every run",
+            "C completed, I incomplete, F failed, E execution error, S setup failed, M metrics refused, ? unknown, N/A not recorded.\n"
+            "A run that ended early has the numbers of its flown part only, so its bars cannot be compared with those of a complete run.",
+            arms=True,
         )
 
     def _widths(self):
@@ -899,40 +893,23 @@ class MatchedNonlinearComparison:
             return value / reference_density_coefficient(model)
 
         figure, axes = artifact_subplots(3, 1, figsize=(12, 9))
-        figure.suptitle(
-            str(self.report["study_id"]) + " — final recorded marginal widths",
-            fontsize=14,
-        )
-        figure.legend(
-            handles=[
-                Patch(color=color, label=a + " / " + b)
-                for (a, b), color in zip(ARMS, _COLORS)
-            ],
-            loc="upper center",
-            ncol=4,
-            bbox_to_anchor=(0.5, 0.955),
-            fontsize=9,
-        )
         for axis, key, label in zip(
             axes,
             ("eccentricity", "alpha", "beta"),
             (
-                "Initial osculating eccentricity width",
-                "Reference-mapped target CdA/m width (m²/kg)",
-                "Reference-mapped chaser CdA/m width (m²/kg)",
+                "Range of the initial eccentricity",
+                "Range of the ballistic coefficient CdA/m of the target (m²/kg)",
+                "Range of the ballistic coefficient CdA/m of the chasers (m²/kg)",
             ),
         ):
             self._bars(axis, lambda row, key=key: width(row, key), label)
-        figure.text(
-            0.02,
-            0.01,
-            "Reference density maps alpha/beta to sigma=CdA/m. Prefix marginal widths are not set volumes; E denotes execution error, feasibility UNKNOWN.",
-            fontsize=8,
-        )
         self._save(
             figure,
             "nonlinear_comparison_set_widths.png",
             "All-arm final initial-eccentricity and reference-mapped physical drag marginal widths, including prefixes.",
+            "what each run still did not know at its end",
+            "Each bar is the width of the range that remains for one quantity. The drag widths use the reference density. C completed; other letters as in the metrics figure.",
+            arms=True,
         )
 
     def _success_times(self):
@@ -941,20 +918,6 @@ class MatchedNonlinearComparison:
         Saves nonlinear_comparison_time_to_success.png.
         """
         figure, axis = artifact_subplots(figsize=(12, 5))
-        figure.suptitle(
-            str(self.report["study_id"]) + " — time to full mission success",
-            fontsize=14,
-        )
-        figure.legend(
-            handles=[
-                Patch(color=color, label=a + " / " + b)
-                for (a, b), color in zip(ARMS, _COLORS)
-            ],
-            loc="upper center",
-            ncol=4,
-            bbox_to_anchor=(0.5, 0.94),
-            fontsize=9,
-        )
 
         def successful_time(row):
             """Return physical_elapsed_s in s if success-time eligible, else None."""
@@ -969,18 +932,15 @@ class MatchedNonlinearComparison:
         self._bars(
             axis,
             successful_time,
-            "Full simulated mission success time (s); other outcomes remain N/A",
-        )
-        figure.text(
-            0.02,
-            0.01,
-            "Every arm remains visible. Failed/capped/error prefix duration is not a success time; E means execution error, feasibility UNKNOWN.",
-            fontsize=8,
+            "Flight time from the release to the end of the mission (s)",
         )
         self._save(
             figure,
             "nonlinear_comparison_time_to_success.png",
             "Full-mission success times only; every failed, capped or unknown arm remains explicitly unavailable.",
+            "duration of the completed missions",
+            "A run that did not complete has no duration and is marked N/A.",
+            arms=True,
         )
 
     def _effects(self):
@@ -1001,10 +961,6 @@ class MatchedNonlinearComparison:
             figsize=(18, 1.6 + 3.1 * len(self.case_ids)),
             squeeze=False,
         )
-        figure.suptitle(
-            str(self.report["study_id"]) + " — effect of each factor on the approach",
-            fontsize=14,
-        )
         for case, (left, middle, right) in zip(self.case_ids, axes):
             for number, arm in enumerate(ARMS):
                 series = effects.bandwidth((case, *arm))
@@ -1020,14 +976,21 @@ class MatchedNonlinearComparison:
                 if series is not None:
                     time, gap = series
                     moved = gap > 0
+                    factor, shared = name.split(", ")
                     middle.semilogy(
-                        time[moved], gap[moved], color=_PAIR_COLORS[number], label=name
+                        time[moved],
+                        gap[moved],
+                        color=_PAIR_COLORS[number],
+                        linestyle="--" if number == 1 else "-",
+                        label=f"other {factor}, both {shared}",
                     )
             forcing = self.records[(case, *ARMS[0])]["forcing"]
             if forcing is not None:
                 updates, shares = forcing.history()
-                for source, share in shares.items():
-                    right.semilogy(updates, share, label=source)
+                for number, (source, share) in enumerate(shares.items()):
+                    right.semilogy(
+                        updates, share, color=chaser_color(number), label=source
+                    )
             left.set(title=case + ": median tube bandwidth", ylabel="1/rad")
             middle.set(title=case + ": largest position difference", ylabel="m")
             right.set(title=case + ": sources of the tube forcing", ylabel="share")
@@ -1036,18 +999,19 @@ class MatchedNonlinearComparison:
                 axis.set_xlabel("Physical time (s)")
             for axis in (left, middle, right):
                 axis.grid(True, alpha=0.6)
-                if axis.lines:
-                    axis.legend(fontsize=8)
-        figure.text(
-            0.02,
-            0.01,
-            "Middle: two arms that differ only in the named factor, at equal reference "
-            "anomaly; simulated positions, largest over the chasers. Right: median "
-            "shares in the plans of the adaptive / dynamic arm.",
-            fontsize=8,
-        )
+                if case == self.case_ids[0] and axis.lines:
+                    axis.legend(
+                        loc="lower center",
+                        bbox_to_anchor=(0.5, 1.12),
+                        ncol=2,
+                        fontsize=8,
+                        frameon=False,
+                    )
         self._save(
             figure,
             "nonlinear_comparison_effects.png",
             "Median tube bandwidth per arm, the largest position difference between arms that differ in one factor and the sources of the tube forcing.",
+            "effect of each factor on the approach",
+            "Middle: two arms that differ in one factor only, at equal reference anomaly; simulated positions, largest over the chasers. "
+            "Right: median shares in the plans of the adaptive / dynamic arm.",
         )

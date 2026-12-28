@@ -12,7 +12,7 @@ patch layouts and vehicle designs enter through
 [explicit mission configuration](docs/configuration.md).
 
 **Start with [mission readiness](docs/mission-readiness.md).** It says what works,
-what the recorded evidence shows and what is still open. Complete simulated
+what the recorded evidence shows and what it does not show. Complete simulated
 missions are recorded for the central study case and for two other spacecraft.
 Three of them kept every command and every flown plan of the approach in time: the central
 case if each spacecraft has a computer like the one used, the two others with one such
@@ -170,7 +170,8 @@ recorded output of real runs, each bound to its source and input hashes:
 - the matched study comparison, which refuses unmatched sources, declarations or
   grids, and reports failed and capped arms;
 - [mission readiness](docs/mission-readiness.md), which separates what is
-  verified, what is only a component check, and what is open;
+  verified, what is only a component check, and what is closed by a limit
+  instead of a demonstration;
 - the drag identifiability bound, which is computed from the declared plant and
   sensor supports, not simulated, and states its own limits.
 
