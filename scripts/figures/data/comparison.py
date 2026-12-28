@@ -999,14 +999,19 @@ class MatchedNonlinearComparison:
                 axis.set_xlabel("Physical time (s)")
             for axis in (left, middle, right):
                 axis.grid(True, alpha=0.6)
-                if case == self.case_ids[0] and axis.lines:
-                    axis.legend(
-                        loc="lower center",
-                        bbox_to_anchor=(0.5, 1.12),
-                        ncol=2,
-                        fontsize=8,
-                        frameon=False,
-                    )
+        for column in axes.T:
+            # A curve can be missing in the first case and present in a later one.
+            lines = {line.get_label(): line for axis in column for line in axis.lines}
+            if lines:
+                column[0].legend(
+                    lines.values(),
+                    lines.keys(),
+                    loc="lower center",
+                    bbox_to_anchor=(0.5, 1.12),
+                    ncol=2,
+                    fontsize=8,
+                    frameon=False,
+                )
         self._save(
             figure,
             "nonlinear_comparison_effects.png",
