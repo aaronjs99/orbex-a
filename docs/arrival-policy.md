@@ -192,9 +192,10 @@ needs a further attempt. Without an outage their arrival is due 835.6 s after th
   arrives on time, after 835.6 s, in its only attempt. The bound on the contact speed is at
   most 6.8 mm/s, and 10 mm/s are allowed. In a trial of the last updates with this outage, the
   check that every chaser reaches its patch had 5.6 mm left at the last endpoint.
-- **No sensor from 800 to 845 s, case `late-arrival`.** The fleet misses its first deadline.
-  When the sensors come back it returns, and it arrives in the second of six allowed
-  attempts, 962.6 s after the release. The later stages of this mission are still being flown.
+- **No sensor from 800 to 845 s, case `late-arrival`.** The mission has
+  [completed](claims.md#an-arrival-in-the-second-attempt-after-a-loss-of-all-sensors). The
+  fleet misses its first deadline. When the sensors come back it returns, and it arrives in
+  the second of six allowed attempts, 962.6 s after the release.
 
 An outage of the second kind lasts too long to wait beside the docking points. In a trial, no
 new plan was proved to its end without measurements from 32 s after the last measurement on.

@@ -85,12 +85,6 @@ are left.
 - [ ] Run the robustness sweep: spin, drag truth, noise, dropout, visibility and actuator
   error. Left: the case `fast-spin` with the
   [longer lock](../../claims.md#the-fast-spin-that-was-refused-at-the-lock), which is running.
-- [ ] Fly the missions that lose all sensors. Two of them are running:
-  - the Envisat case `late-arrival` of `config/outage-study.json`, without any sensor from
-    800 to 845 s. The fleet has arrived, and the later stages are left;
-  - the small satellite in the case `release-outage` of `config/observer-outage-study.json`,
-    without any sensor from 5 to 155 s. The fleet
-    [leaves the target first](../../fleet-fallback.md#leaving-the-target).
 - [ ] Audit: matching source and input hashes, the complete grid, and the archived journals.
   Left: the central arms and every other mission that the
   [audit of the records](../../claims.md#audit-of-the-records) does not cover yet.

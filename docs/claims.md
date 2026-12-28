@@ -356,6 +356,55 @@ late, by up to 122 s. With a computer on each spacecraft 14,650 would have been 
 11.3 s. Seven plans were ready too late and were dropped. This is therefore not a flight in
 real time either.
 
+### The same satellite without any sensor for 150 s after the release
+
+The case `release-outage` of the same study **completed** on 2026-12-28 from commit
+`6f1e8d1`. No chaser gets any measurement from 5 to 155 s. The run was continued once from
+its own saved state, after update 16. The study file declared the case before this flight,
+but after a trial had survived the same outage.
+
+| File | SHA-256 |
+|---|---|
+| `study-metrics.json` | `bb862673bc6a35351012f7a3061334a2db9c69446d49dd565e77289b805836b6` |
+| `approach/mission_data.json` | `9429dbf7519ca08152dd784ad9171c6a6ce88b96164f512049df7435d8b9c168` |
+
+| Time after the release | Largest proved position error on any axis | Distance between the chasers |
+|---|---|---|
+| 5 s | 8 mm | 1.8 m |
+| 58 s | 216 mm | 5.4 m |
+| 115 s | 510 mm | 12.2 m |
+| 155 s, the last update without measurements | 750 mm | 28.8 m |
+| 156 s | 12 mm | 29.3 m |
+| 173 s | 3 mm | 36.5 m |
+
+| Quantity | Value |
+|---|---|
+| Updates until arrival | 1,100 |
+| Flight time of the approach | 1,057.9 s |
+| Changes to a new stored plan during the outage, all ready in time | 4 |
+| Time for which the last of them was proved beyond the outage | 37 s |
+| Shortest stored plan during the outage | 22.1 s |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.44 mm/s |
+| Smallest sampled clearance to the target | 0.296 m |
+| Smallest sampled spacing | 1.556 m |
+| Proved translation fuel per chaser | 1.10 to 1.12 kg |
+| Smallest fallback fuel left of 10 kg | 2.42 kg |
+| Fuel used in disposal | 109.9 kg of 197.7 kg |
+| Largest pad load at the lock, of its capacity | 0.76 |
+| Flight time from release to the end | 12,025 s |
+
+The fleet drifted apart as the stored plans intended, stayed about 300 m from the target and
+closed up again after the outage. Without an outage the approach takes 694 s. This one took
+longer for two reasons: the outage itself, and a computer that flew other missions at the
+same time. Of the 92 plans made ahead, 26 took too long, most of them near the target, where
+the fleet then flew its retreat and had to come back.
+
+At update 675, with all sensors working, the stored plan had only 0.5 s left and no new plan
+was ready. The runner then proved a retreat from the present boxes while the simulated clock
+stood still. With one process 42,053 of 56,000 commands were late, by up to 284 s. With a
+computer on each spacecraft 39,230 would have been late, by up to 44 s. This mission is
+therefore not a flight in real time.
+
 ## Mission of an upper stage
 
 A synthetic 2,810 kg spent upper stage with three chasers completed its mission on
@@ -922,6 +971,50 @@ arrived at the planned time with twice the contact speed bound of the reference 
 later end comes from the disposal. It burned with 328 N instead of 416 N and took 21,967 s
 instead of 16,405 s.
 
+### An arrival in the second attempt after a loss of all sensors
+
+The case `late-arrival` of the same study **completed** on 2026-12-28, also from commit
+`4afbfd0`. No chaser gets any measurement from 800 to 845 s after the release, so the outage
+covers the usual arrival at 835.6 s. The run was continued twice from its own saved states:
+after update 646 and, at the arrival, after update 1,001. The study file declared the case
+before this flight, but after trials of the last updates.
+
+| File | SHA-256 |
+|---|---|
+| `study-metrics.json` | `ce121b06fb2882bdadc147b6035c6cbd3a2ea882bc2990bd488c37c277564641` |
+| `approach/mission_data.json` | `2867e93833c3c3360bd88d63413e62fb7864a4393c7e961f2678c02defcddb52` |
+
+| Time after the release | Largest proved position error on any axis | Largest distance to the center of the target |
+|---|---|---|
+| 800 s | 0.7 mm | 3.2 m |
+| 815 s | 4.0 mm | 3.2 m |
+| 831 s | 11 mm | 3.2 m |
+| 844 s, the last update without measurements | 30 mm | 4.9 m |
+| 845 s | 1.2 mm | 5.0 m |
+| 962.6 s, the arrival | 0.6 mm | 3.2 m |
+
+| Quantity | `reference`, `910df1e` | No sensor from 800 to 845 s, `4afbfd0` |
+|---|---|---|
+| Updates until arrival | 869 | 1,001 |
+| Flight time of the approach | 835.6 s | 962.6 s |
+| Arrival attempts used | 1 | 2 of 6 allowed |
+| Holds that flew a stored plan | 32 of 27,808 | 1,548 of 33,169 |
+| Shortest stored plan | 26.4 s | 15.5 s |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.38 mm/s | 3.01 mm/s |
+| Smallest sampled clearance to the target | 0.186 m | 0.185 m |
+| Smallest sampled spacing | 1.488 m | 1.488 m |
+| Largest radius of a position tube | 16 mm | 49 mm |
+| Proved translation fuel, largest of the chasers | 0.43 kg | 0.54 kg |
+| Smallest fallback fuel left of 10 kg | 4.46 kg | 3.58 kg |
+| Largest pad load while the spin stops, of its capacity | 0.78 | 0.80 |
+| Fuel used in disposal | 615.0 kg of 795.6 kg | 613.3 kg of 794.8 kg |
+| Flight time from release to the end | 17,867 s | 17,744 s |
+
+The optimizer flew on for the first 31 s without measurements. Then the fleet retreated on
+its stored plan, up to 5.0 m from the center of the target, and missed its first deadline.
+Its sensors came back, it returned and arrived 127 s later than planned, with a smaller
+contact speed bound than the reference case.
+
 ### A mission with 100 times the range errors
 
 This mission **completed** on 2026-12-27, in study `nonlinear-envisat-range-development` with
@@ -995,12 +1088,14 @@ These are limits, and the paper should state them as findings.
 On 2026-12-27 and 2026-12-28 the records of this page were checked against the repository and
 against each other. The [camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers),
 the two drag cases, the two cases with another spin, the mission with
-[100 times the range errors](#a-mission-with-100-times-the-range-errors) and the four missions
+[100 times the range errors](#a-mission-with-100-times-the-range-errors) and the six missions
 without any sensor were checked in the same way after they ended: Envisat
 [after the release](#a-mission-without-any-sensor-after-the-release) and
-[at the arrival](#an-arrival-without-any-sensor), and the satellite near the arrival
-[beside the target](#the-same-satellite-without-any-sensor-near-the-arrival) and
-[leaving first](#the-same-loss-of-all-sensors-when-the-fleet-leaves-first).
+[at the arrival](#an-arrival-without-any-sensor) and
+[before it](#an-arrival-in-the-second-attempt-after-a-loss-of-all-sensors), and the satellite
+[after the release](#the-same-satellite-without-any-sensor-for-150-s-after-the-release) and
+near the arrival, [beside the target](#the-same-satellite-without-any-sensor-near-the-arrival)
+and [leaving first](#the-same-loss-of-all-sensors-when-the-fleet-leaves-first).
 
 - **Source.** The package files of each audited mission were compared with the history. They
   equal those of the commit that this page names.
@@ -1012,7 +1107,7 @@ without any sensor were checked in the same way after they ended: Envisat
   `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 147 hashes. A file or its archived copy was found for 139 of
+- **Hashes.** This page cites 151 hashes. A file or its archived copy was found for 143 of
   them. Two more belong to proof archives that were deleted, and the manifests that remain
   still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14, whose files no longer
