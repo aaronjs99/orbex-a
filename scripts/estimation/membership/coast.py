@@ -67,6 +67,9 @@ class CoastDragIdentification:
         ):
             raise ValueError("Identification needs a coast, noise bounds and a prior")
         self._rows = np.concatenate([s.frame[:6] for s in self.samples])
+        # The drag parameter is its middle plus the drag coordinate times its reach.
+        self._middle = self.samples[0].center[DRAG]
+        self._reach = self.samples[0].frame[DRAG, DRAG]
 
     def _weights(self, center, limits, start_limit):
         """Return weights whose sum of measurements bounds the drag coordinate above.
@@ -115,23 +118,27 @@ class CoastDragIdentification:
                 sum(row[i] * arb(float(sample.frame[i, j])) for i in range(6))
                 for j in range(7)
             ]
+            turned = [
+                sum(row[i] * arb(float(sample.basis[i, j])) for i in range(6))
+                for j in range(7)
+            ]
             coefficients = [
                 c
                 + pulled[j]
-                + sum(p * arb(0, float(e)) for p, e in zip(pulled, sample.spread[:, j]))
+                + sum(p * arb(0, float(e)) for p, e in zip(turned, sample.spread[:, j]))
                 for j, c in enumerate(coefficients)
             ]
             total += sum(abs(v) * n for v, n in zip(row, noise))
             if record is None:
                 total += sum(
-                    2 * abs(p) * float(e) for p, e in zip(pulled, sample.forced)
+                    2 * abs(p) * float(e) for p, e in zip(turned, sample.forced)
                 )
             else:
                 total += sum(
                     sign * w * (arb(float(y)) - arb(float(c)))
                     for w, y, c in zip(row, record[index], sample.center)
                 )
-                total += sum(abs(p) * float(e) for p, e in zip(pulled, sample.offset))
+                total += sum(abs(p) * float(e) for p, e in zip(turned, sample.offset))
         gain = coefficients.pop(DRAG)
         if not gain > 0:
             return None
@@ -144,17 +151,16 @@ class CoastDragIdentification:
         return np.concatenate(
             [
                 factor * self.half_widths
-                + factor * (np.abs(s.frame[:6]) @ (s.spread.sum(axis=1) + s.offset))
+                + factor * (np.abs(s.basis[:6]) @ (s.spread.sum(axis=1) + s.offset))
                 for s in self.samples
             ]
         )
 
     def _to_drag(self, bound):
-        """Return ``bound`` half-widths of the prior as an Arb drag difference."""
+        """Return a bound on the drag coordinate as an Arb drag difference (m^2/kg)."""
         import flint
 
-        low, high = map(flint.arb, self.prior)
-        return bound * (high - low) / 2 * (1 + flint.arb(2) ** -40)
+        return bound * flint.arb(float(self._reach))
 
     def certificate(self) -> CoastDragCertificate:
         """Bound the drag difference that some admitted record cannot reveal."""
@@ -203,7 +209,7 @@ class CoastDragIdentification:
                 bounds.append(None if bound is None else self._to_drag(bound))
         low, high = self.prior
         with _ARB_LOCK, flint.ctx.workprec(128):
-            middle = flint.arb(low) / 2 + flint.arb(high) / 2
+            middle = flint.arb(float(self._middle))
             upper, lower = high, low
             if bounds[0] is not None:
                 upper = min(

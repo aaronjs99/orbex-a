@@ -25,12 +25,11 @@ class RecordedCoastIdentification:
     the synthetic measurement noise.
     """
 
-    # The shortest time between two measurements that are used. A longer step of the
-    # proof has a wider rough enclosure.
+    # The shortest time between two measurements that are used.
     measurement_period_s = 19.5
-    # The rough enclosure of a step covers about 150 km of path. The gravity and density
-    # formulas are used this far outside the radius domain that the mission declared.
-    domain_margin_m = 100000.0
+    # The last recorded state may lie just below the entry altitude, where the radius
+    # domain of the mission ends.
+    domain_margin_m = 5000.0
 
     def __init__(self, model, sensor, prior_m2_kg, disturbance_m_s2, *, seed=0):
         """Store the declarations."""
@@ -97,7 +96,7 @@ class RecordedCoastIdentification:
             "coasts": coasts,
             "scope": (
                 "A guaranteed certificate holds for every measurement error inside the "
-                "bounds. It assumes the declared gravity and atmosphere, so an unknown "
+                "bounds on the recorded motion. It assumes the declared gravity and atmosphere, so an unknown "
                 "air density changes only the product of density and drag parameter. "
                 "The identified range uses recorded simulated states with synthetic "
                 "noise."
@@ -115,7 +114,10 @@ class RecordedCoastIdentification:
             "lowest_radius_m": float(np.linalg.norm(truth[:, :3], axis=1).min()),
         }
         try:
-            samples = proof(record[0], self.half_widths, self.prior, times - times[0])
+            # Every first measurement of this motion admits only starts inside this box.
+            samples = proof(
+                truth[0], 2 * self.half_widths, self.prior, times - times[0]
+            )
             identification = CoastDragIdentification(
                 samples, self.half_widths, self.prior
             )
