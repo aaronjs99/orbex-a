@@ -109,20 +109,14 @@ class NonlinearFleetPlant:
         return proposal, results, solutions
 
 
-def sampled_clearance(state, q, phase, *, target, safety, composite_center):
+def sampled_clearance(state, q, *, target, center, chaser_body_radius):
     """Return the diagnostic clearance (m) of a relative state at anomaly `q`.
 
-    With a composite center the state is rotated into the target body frame and the
-    signed distance to the target geometry minus the chaser body radius is returned;
-    otherwise the active margin of `safety` for the state and phase is returned. It
+    The state is rotated about the body `center` (m) into the target frame. The result
+    is the signed distance to the target geometry minus the chaser body radius (m). It
     does not substitute for continuous fleet admission.
     """
-    # Same declared occupied-union distance as MissionSafety.composite_margin,
-    # without copying a full serialized geometry for every offline sample.
-    # This diagnostic never substitutes for continuous fleet admission.
-    if composite_center is not None:
-        body = target.rotation_matrix_at(q).T @ (
-            np.asarray(state[:3]) - composite_center
-        )
-        return float(target.geometry.signed_distance(body) - safety.chaser_body_radius)
-    return safety.active_margin_for_state(state, q, phase)
+    # Same distance as MissionSafety.composite_margin, without copying a full
+    # serialized geometry for every offline sample.
+    body = target.rotation_matrix_at(q).T @ (np.asarray(state[:3]) - center)
+    return float(target.geometry.signed_distance(body) - chaser_body_radius)

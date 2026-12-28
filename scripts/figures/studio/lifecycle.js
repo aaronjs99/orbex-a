@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
-import { representativeSpacecraft, compositeSpacecraft, starField } from './spacecraft.js';
+import { compositeSpacecraft, starField } from './spacecraft.js';
 import { SceneVideoExporter, downloadVideo } from './recorder.js';
 import { LifecycleScene } from './lifecycle-scene.js';
 import { lifecycleTimeline, phaseTitle } from './mission-timeline.js';
@@ -43,17 +43,15 @@ function view(container, distance) {
 }
 
 function setup() {
-  const composite=data.target.shape==='composite_spacecraft';
-  const near=view($('life-near'),composite ? (data.target.bounding_sphere_radius || 10)*1.9 : 2.5), orbit=view($('life-orbit'),2.8);
+  const near=view($('life-near'),(data.target.bounding_sphere_radius || 10)*1.9), orbit=view($('life-orbit'),2.8);
   if (data.finite_contact) {
     const host = { ...near, mode:'mission', model:new THREE.Group() };
     near.lifecycleScene = new LifecycleScene(host,data); near.lifecycleScene.setVisible(true); near.lifecycleScene.setCamera('mission');
   } else {
   const assembly = new THREE.Group(); near.scene.add(assembly); near.assembly=assembly;
   near.structure=new THREE.Group(); assembly.add(near.structure);
-  if(composite)near.structure.add(compositeSpacecraft(data.target.geometry));
-  else if(data.target.shape==='cylinder')near.structure.add(representativeSpacecraft(data.target.radius,data.target.height || 2*data.target.half_length));
-  else throw new Error('Unsupported recorded target geometry.');
+  if(data.target.shape!=='composite_spacecraft')throw new Error('Unsupported recorded target geometry.');
+  near.structure.add(compositeSpacecraft(data.target.geometry));
   for(const component of data.components.filter(x=>x.name!=='target')){
     const size=(data.body_radii_m?.[component.name] ?? data.body_radius_m)*2/Math.sqrt(3);
     const bus=new THREE.Mesh(new THREE.BoxGeometry(size,size,size),new THREE.MeshStandardMaterial({color:'#5bd4bd',metalness:.65,roughness:.32}));
@@ -63,8 +61,8 @@ function setup() {
     near.structure.add(bus);
     const anchor=new THREE.Mesh(new THREE.SphereGeometry(.012,8,6),new THREE.MeshBasicMaterial({color:'#f5b567'}));
     const contact=data.surface_contacts?.[component.name];
-    const surface=new THREE.Vector3(...(contact?.surface_point_body_m ?? component.position_body_m));
-    if(!contact){if(composite)throw new Error('Composite attachment replay requires actual recorded surface contacts.');const radial=Math.hypot(surface.x,surface.y);surface.x*=data.target.radius/radial;surface.y*=data.target.radius/radial;}
+    if(!contact)throw new Error('Composite attachment replay requires actual recorded surface contacts.');
+    const surface=new THREE.Vector3(...contact.surface_point_body_m);
     anchor.position.copy(surface);near.structure.add(anchor);
     const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([surface,bus.position]),new THREE.LineBasicMaterial({color:'#f5b567'}));near.structure.add(line);
   }

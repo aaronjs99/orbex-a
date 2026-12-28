@@ -153,9 +153,7 @@ class SavedArrival:
 
     def _fixed_deadline(self, anchor_event):
         """Return the deadline of an attempt: one declared horizon after its anchor."""
-        count = self.metadata.get("horizon_steps", {}).get(
-            "docking", self.metadata.get("horizon_steps", {}).get("all")
-        )
+        count = self.metadata.get("horizon_steps", {}).get("docking")
         step = self.metadata.get("anom_step")
         _require(
             isinstance(step, (int, float))

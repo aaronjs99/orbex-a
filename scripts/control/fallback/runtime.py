@@ -185,18 +185,17 @@ class FleetAdmissionRuntime:
         self.events = []
         self.meter = unmetered
 
-    def _fallback(self, observations, q, h, attempt, reason, *, refine_resources=True):
+    def _fallback(self, observations, q, h, attempt, reason):
         """Build the HeldFleetDecision applying the stored fallback feedback for a hold.
 
         Inputs:
             observations: per-member observations. q, h: exact clock and hold length.
             attempt: PerformanceAttempt retained in the decision. reason: text.
-            refine_resources: if True and a resource bound exists, charge the smaller
-                valid fuel bound instead of the uniform rate times h.
 
-        A resource callback failure or invalid bound falls back to the uniform
-        charge. Raises ValueError if the fleet differs or the charge plus the
-        remaining route fuel exceeds the reserve. Does not mutate the runtime.
+        Charges the uniform rate times h, or the fuel bound of the resource callback
+        if there is one and it is valid and smaller. Raises ValueError if the fleet
+        differs or the charge plus the remaining route fuel exceeds the reserve. Does
+        not mutate the runtime.
         """
         plan = self.active_fallback
         if set(observations) != set(plan.ids):
@@ -214,7 +213,7 @@ class FleetAdmissionRuntime:
                 uniform = cost = h * b.fuel_rate_upper_per_q
                 # The installed invariant already covers this complete command.
                 # A refused optional refinement cannot interrupt its execution.
-                if refine_resources and self.performance_resource_bound is not None:
+                if self.performance_resource_bound is not None:
                     try:
                         resource = self.performance_resource_bound(
                             key, value.applied_input, q, h
@@ -293,7 +292,6 @@ class FleetAdmissionRuntime:
         proposal: PerformanceProposal | None = None,
         failed_attempt: PerformanceAttempt | None = None,
         target_flow_fingerprint: str | None = None,
-        refine_fallback_resources=True,
     ):
         """Select a held fleet decision, trying the proposal after queuing the fallback.
 
@@ -305,16 +303,13 @@ class FleetAdmissionRuntime:
                 hold and use no sampling limit of the stored plan. failed_attempt:
                 attempt retained when no proposal is given.
             target_flow_fingerprint: trusted target-flow identity for the proposal.
-            refine_fallback_resources: bool, passed to the fallback charge.
 
         Returns the PERFORMANCE decision if admission succeeds; otherwise the
         fallback decision, retaining an ADMISSION_REFUSED attempt when admission
         raised. Sets self._pending. Raises ValueError if a decision is pending or q
-        differs from self.q, and TypeError for a non-bool flag or a non-typed attempt.
+        differs from self.q, and TypeError for a non-typed attempt.
         """
         q, h = _exact(q), _exact(hold_width)
-        if not isinstance(refine_fallback_resources, bool):
-            raise TypeError("Fallback resource refinement must be an explicit boolean")
         if self._pending is not None or q != self.q:
             raise ValueError("A decision is pending or the execution clock changed")
         attempt = (
@@ -334,7 +329,6 @@ class FleetAdmissionRuntime:
             h,
             attempt,
             "Stored finite feedback policy selected: " + attempt.status,
-            refine_resources=refine_fallback_resources,
         )
         if proposal is None:
             self._pending = (fallback, self.active_fallback, None)
@@ -372,7 +366,6 @@ class FleetAdmissionRuntime:
                 h,
                 refused_attempt,
                 f"Performance admission refused ({type(error).__name__}: {error}); stored finite feedback selected",
-                refine_resources=refine_fallback_resources,
             )
             self._pending = (fallback, self.active_fallback, None)
             return fallback

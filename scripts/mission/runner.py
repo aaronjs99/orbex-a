@@ -116,18 +116,15 @@ class NonlinearMissionRunner:
         design,
         *,
         case: IndependentTruthCase,
+        certificate_sink,
         options=None,
         adaptation_mode="adaptive",
         bandwidth_mode="dynamic",
         progress_sink=None,
-        certificate_sink=None,
         checkpoint_sink=None,
         snapshot_sink=None,
-        reachability_config=None,
         controller_factory=None,
         initial_target_spin_prior=None,
-        streamed_hold_index=False,
-        retain_journal=True,
     ):
         """Build every component of one case/arm run.
 
@@ -136,9 +133,10 @@ class NonlinearMissionRunner:
         dense executor and safety planner from config, design, case and options, and
         records the initial navigation estimate.
         Inputs: adaptation_mode is 'adaptive' or 'frozen' and bandwidth_mode is
-        'dynamic' or 'fixed'; snapshot_sink receives this runner after every committed
-        update, when ``loop`` holds all that the next update needs. Raises ValueError
-        for an unknown arm, a streamed hold index without a certificate sink or an
+        'dynamic' or 'fixed'; certificate_sink stores the full record of every hold,
+        because the mission record keeps only an index of it; snapshot_sink receives this
+        runner after every committed update, when ``loop`` holds all that the next update
+        needs. Raises ValueError for an unknown arm, a missing certificate sink or an
         initial spin prior that does not cover the case, and TypeError for a non-case
         or non-callable controller_factory.
         """
@@ -160,7 +158,7 @@ class NonlinearMissionRunner:
         self.adaptation_mode, self.bandwidth_mode = adaptation_mode, bandwidth_mode
         self.checkpoint_sink, self.certificate_sink = checkpoint_sink, certificate_sink
         self.snapshot_sink = snapshot_sink
-        if streamed_hold_index and certificate_sink is None:
+        if certificate_sink is None:
             raise ValueError(
                 "Lightweight hold indexes require a durable full certificate sink"
             )
@@ -180,9 +178,7 @@ class NonlinearMissionRunner:
             sigma_target=case.target_sigma_m2_kg,
             sigma_chaser=case.chaser_sigma_m2_kg,
         )
-        self.encloser = NonlinearFlowEncloser(
-            reachability_config or ReachabilityConfig(max_step="0.00025")
-        )
+        self.encloser = NonlinearFlowEncloser(ReachabilityConfig(max_step="0.00025"))
         # A piece per outer update makes every planning node the end of a piece.
         self.attitude_encloser = AttitudeFlowEncloser(
             ReachabilityConfig(max_step=self.config.anom_step)
@@ -377,7 +373,6 @@ class NonlinearMissionRunner:
             clock=self.clock,
             study_options=self.options,
             case=case,
-            streamed_hold_index=streamed_hold_index,
         )
         self.executor = NonlinearDenseExecutor(
             self.scenario,
@@ -415,7 +410,6 @@ class NonlinearMissionRunner:
             certificate_sink=certificate_sink,
             maximum_blackout_q=".0005",
             planning_model_validator=self._validate_contracted_model,
-            retain_journal=retain_journal,
             completed_hold_sink=self.recorder.record_completed_hold,
         )
         self.safety = NonlinearSafetyPlanner(
@@ -1218,7 +1212,6 @@ class NonlinearMissionRunner:
                 outcome = self.executor.advance(
                     self.state,
                     planning,
-                    phase,
                     planner=self.planner,
                     failed_attempt=failed,
                 )

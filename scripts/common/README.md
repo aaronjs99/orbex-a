@@ -7,7 +7,7 @@ and vector algebra. This is the lowest layer: it imports no other layer of `orbe
 
 | File | Relevance | Dependencies | Used by |
 |---|---|---|---|
-| `geometry/` | Point distance, skew-symmetric matrix and Tait-Bryan rotation matrix. | `numpy` | `evidence/projections`, `mission/coordination/allocation/policies`, `models/dynamics`, `models/geometry`, `models/targets`, `solvers` |
+| `geometry/` | Point distance, skew-symmetric matrix and Tait-Bryan rotation matrix. | `numpy` | `evidence/projections`, `mission/coordination/allocation/policies`, `models/dynamics`, `solvers` |
 | `io/` | Reads YAML configuration files, and reads and writes JSON data files. | `common`, `numpy`, `pyyaml` | `evidence/records`, `figures/renderers`, `mission/lifecycle`, `models/configuration` |
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
 | `computation.py` | How a stage calls its expensive pure computations; the default calls them directly and keeps nothing. | none | `mission/attached`, `mission/attached/disposal`, `mission/lifecycle`, `mission/lifecycle/configuration`, `mission/lifecycle/nonlinear` |
@@ -19,5 +19,5 @@ and vector algebra. This is the lowest layer: it imports no other layer of `orbe
 | `layout.py` | Paths of the checkout, the package and generated outputs, from the standard library only; `ORBEXA_DATA` and `ORBEXA_RESULTS` move the outputs. | none | `cli`, `common/io`, `figures/publishing`, `mission/attached`, `mission/contact`, `mission/contact/lock`, +8 more |
 | `metering.py` | A meter that measures nothing. A mission replaces it to learn which computing time only one spacecraft needs. | none | `control/fallback`, `estimation/navigation` |
 | `pickling.py` | Pickles trusted project records; an object that belongs to one process is stored only as a name. | none | `evidence` |
-| `serialization.py` | Canonical JSON text and SHA-256 digests of records and files. | `numpy` | `cli`, `control`, `control/fallback`, `control/terminal`, `control/tubes`, `estimation/membership`, +27 more |
+| `serialization.py` | Canonical JSON text and SHA-256 digests of records and files. | `numpy` | `cli`, `control`, `control/fallback`, `control/terminal`, `control/tubes`, `estimation/navigation`, +27 more |
 | `solver_options.py` | Checks of backend options that need no optimization library: target geometry mode and GEKKO memory. | none | `models/configuration`, `solvers`, `solvers/tube` |

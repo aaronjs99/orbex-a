@@ -115,10 +115,9 @@ class StudyTelemetry:
             runner: mission runner supplying holds, state and recorder.
             outcome: result whose ``control_sources`` are counted.
         Outputs:
-            Clears ``runner.executor.journal`` and ``runner.executor.runtime.events``,
-            appends a checkpoint event to ``progress.jsonl`` and writes
-            ``progress.json``. Raises ValueError when the archive's hold count differs
-            from the runner's committed hold records.
+            Clears ``runner.executor.runtime.events``, appends a checkpoint event to
+            ``progress.jsonl`` and writes ``progress.json``. Raises ValueError when the
+            archive's hold count differs from the runner's committed hold records.
         """
         import numpy as np
 
@@ -127,7 +126,6 @@ class StudyTelemetry:
             raise ValueError(
                 "Durable archive count differs from the committed exact hold index"
             )
-        runner.executor.journal.clear()
         runner.executor.runtime.events.clear()
         phase = runner.recorder.arrays.sample_phases[-1]
         distance = max(
@@ -158,7 +156,6 @@ class StudyTelemetry:
             "elapsed_wall_s": time.perf_counter() - self.started,
             "completed_holds": archive.holds,
             "archive_entries": archive.entries,
-            "retained_full_journal_holds": len(runner.executor.journal),
             "retained_runtime_events": len(runner.executor.runtime.events),
         }
         self.put(

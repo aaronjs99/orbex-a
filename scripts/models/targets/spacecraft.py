@@ -5,7 +5,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -84,11 +83,6 @@ class RigidBodySpacecraftTarget(RigidBodyMotion):
             for p in c.vertices_body_m
         )
 
-    @property
-    def rendezvous_radius(self):
-        """Scale of reference standoffs (m); exclusion uses the occupied union."""
-        return self.bounding_sphere_radius
-
     def collision_params(self, operation: str, anom: float) -> dict[str, Any]:
         """Return the composite collision parameters for an operation at an anomaly.
 
@@ -108,18 +102,6 @@ class RigidBodySpacecraftTarget(RigidBodyMotion):
             "attitude_model": self.attitude_model,
         }
 
-    def assign_docking_targets(self, initial_states: Sequence[np.ndarray]):
-        """Return docking assignments for the chaser initial states on this composite.
-
-        Delegates to assign_composite_docking_targets in
-        orbexa.models.geometry.rendezvous.
-        """
-        from orbexa.models.geometry.rendezvous import (
-            assign_composite_docking_targets,
-        )
-
-        return assign_composite_docking_targets(self, initial_states)
-
     @classmethod
     def from_config(
         cls,
@@ -128,24 +110,20 @@ class RigidBodySpacecraftTarget(RigidBodyMotion):
         geometry: SpacecraftGeometry,
         mass_kg: float,
         initial_body_angular_velocity,
+        anomaly_domain,
         initial_quaternion=None,
         inertia=None,
-        anomaly_domain=None,
         gravity_gradient=True,
         docking_standoff=None,
         **integration_options,
     ):
         """Build a target from a SimulationConfig plus explicit geometry and mass.
 
-        Inputs: mass_kg in kg, initial_body_angular_velocity in rad/s. Defaults come
-        from config for the quaternion, inertia (kg m^2) and docking standoff (m);
-        the anomaly domain runs from 0 to the last update plus its longest prediction
-        horizon. integration_options are forwarded to the constructor.
+        Inputs: mass_kg in kg, initial_body_angular_velocity in rad/s, anomaly_domain
+        the first and last anomaly in rad. Defaults come from config for the
+        quaternion, inertia (kg m^2) and docking standoff (m). integration_options are
+        forwarded to the constructor.
         """
-        end = (
-            max(config.total_anom, config.iter_anomaly)
-            + max(config.mpc.horizon_steps.values()) * config.anom_step
-        )
         return cls(
             geometry=geometry,
             mass_kg=mass_kg,
@@ -160,7 +138,7 @@ class RigidBodySpacecraftTarget(RigidBodyMotion):
             alpha=config.orbit.target_drag,
             mu=config.orbit.mu,
             semi_major_axis=config.orbit.semi_major_axis,
-            anomaly_domain=(0.0, end) if anomaly_domain is None else anomaly_domain,
+            anomaly_domain=anomaly_domain,
             docking_standoff=config.target.docking_standoff
             if docking_standoff is None
             else docking_standoff,
@@ -181,7 +159,7 @@ class RigidBodySpacecraftTarget(RigidBodyMotion):
             "geometry_fingerprint": self.geometry.fingerprint,
             "mass_kg": self.mass_kg,
             "bounding_sphere_radius": self.bounding_sphere_radius,
-            "rendezvous_sphere_radius": self.rendezvous_radius,
+            "rendezvous_sphere_radius": self.bounding_sphere_radius,
             "initial_orientation": self.initial_orientation.tolist(),
             "docking_standoff": self.docking_standoff,
             "docking_clearance": self.docking_standoff,
@@ -226,42 +204,3 @@ class RigidBodySpacecraftTarget(RigidBodyMotion):
                 "unprepared structural-face candidates; contact strength and flexible appendages are not qualified",
             ],
         }
-
-    @classmethod
-    def from_dict(cls, value):
-        """Build a target from a dict produced by as_dict.
-
-        Raises ValueError when shape is not composite_spacecraft, when the stored
-        geometry fingerprint differs from the rebuilt geometry, or when the clock
-        model or integrator is unsupported.
-        """
-        if value.get("shape") != "composite_spacecraft":
-            raise ValueError("Unsupported physical spacecraft target shape")
-        geometry = SpacecraftGeometry.from_dict(value["geometry"])
-        if value.get("geometry_fingerprint") != geometry.fingerprint:
-            raise ValueError(
-                "Target geometry fingerprint differs from its occupied components"
-            )
-        clock, integration = value["clock_parameters"], value["integration"]
-        if (
-            value.get("clock_model") != "analytical_inverse_radius_quadratic_drag"
-            or integration.get("method") != "DOP853"
-        ):
-            raise ValueError("Unsupported target clock or attitude integrator")
-        return cls(
-            geometry=geometry,
-            mass_kg=value["mass_kg"],
-            initial_quaternion=value["initial_quaternion"],
-            initial_body_angular_velocity=value["initial_body_angular_velocity_rad_s"],
-            inertia=value["inertia_kg_m2"],
-            eccentricity=clock["eccentricity"],
-            alpha=clock["alpha"],
-            mu=clock["mu"],
-            semi_major_axis=clock["semi_major_axis"],
-            anomaly_domain=tuple(value["anomaly_domain"]),
-            docking_standoff=value["docking_standoff"],
-            gravity_gradient=value["gravity_gradient"],
-            integration_rtol=integration["rtol"],
-            integration_atol=integration["atol"],
-            integration_max_step=integration["max_anomaly_step"],
-        )

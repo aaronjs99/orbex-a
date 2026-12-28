@@ -1,10 +1,6 @@
 # Spent upper stage: a synthetic target for 3 chasers. This is not flight telemetry.
-# Physical target spin is supplied explicitly by the spacecraft mission profile;
-# the prescribed Euler-rate field below is not a body-rate measurement.
-seed: 0
+# The study options, not this file, declare the spin of the target.
 anom_step: 0.001
-total_anom: 1.2
-num_update_steps: 1200
 num_chasers: 3
 
 mission:
@@ -33,8 +29,6 @@ orbit:
   target_drag: 2.0e-9
   chaser_drag: 4.5e-9
   time_periapsis: 0.0
-  # The deployment service adds the finite dispenser offsets to this distant LVLH centre.
-  initial_conditions: [0.0, 0.0, 300.0, 0.0, 0.0, 0.0]
 
 mpc:
   terminal_cost_enabled: true
@@ -61,13 +55,8 @@ mpc:
 
 target:
   shape: composite_spacecraft
-  center: [0.0, 0.0, 0.0]
-  limits: {}
-  tolerance: 0.0
   docking_standoff: 0.85
-  assignment_strategy: composite_accessible_patch_routes
   initial_orientation: [0.0, 0.2, -0.1]
-  initial_angular_velocity: [0.0, 0.0, 0.0]
   inertia:
     - [2404.562, -71.074, 0.0]
     - [-71.074, 14045.897, 0.0]

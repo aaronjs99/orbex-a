@@ -7,9 +7,8 @@ master `07073759b14e2afef96f744362b5a78577020d5f` and the unmerged
 
 Earlier ORBEX-A versions adapted barrier, command-projection, residual-GP,
 consensus, connectivity, trajectory-hint and policy-training modules from that
-source. Those modules are no longer in the tree. `solvers/proposals.py` and
-`solvers/proposal_seed.py` keep only the affine-prediction and proposal-seeding
-interface, which retains structure adapted from that source. ORBEX-A supplies
+source. Those modules are no longer in the tree. Only the affine prediction in
+`solvers/proposals.py` keeps structure adapted from that source. ORBEX-A supplies
 its own dynamics, units, solver boundary, physical admission and mission
 orchestration.
 

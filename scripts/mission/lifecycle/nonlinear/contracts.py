@@ -7,7 +7,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import copy
 import re
 from fractions import Fraction
 from math import isqrt
@@ -16,7 +15,6 @@ import numpy as np
 from orbexa.common.intervals import IntervalBox
 from orbexa.common.layout import PACKAGE_ROOT
 from orbexa.common.serialization import digest, file_digest, fingerprint
-from orbexa.control.fallback.refuge import fingerprint as exact_fingerprint
 
 _COMPLETION_SOURCES = (
     "common/layout.py",
@@ -141,33 +139,3 @@ def _dyadic_upper(value, bits=128):
     """Return ``value`` rounded up to a multiple of 2**-bits as a Fraction."""
     scale = 1 << bits
     return Fraction(-(-value.numerator * scale // value.denominator), scale)
-
-
-def _compact_hold(record):
-    """Return the compact projection of a full hold record.
-
-    Drops the decision geometry, replacing it with its fingerprint as
-    geometry_id, and replaces the runtime commit with its status and remaining
-    fuel.
-    """
-    result = {
-        key: copy.deepcopy(value)
-        for key, value in record.items()
-        if key not in ("decision", "runtime_commit")
-    }
-    decision, commit = record["decision"], record["runtime_commit"]
-    result["decision"] = {
-        key: copy.deepcopy(value)
-        for key, value in decision.items()
-        if key != "geometry"
-    }
-    result["geometry_id"] = (
-        None
-        if decision.get("geometry") is None
-        else exact_fingerprint(decision["geometry"])
-    )
-    result["runtime_commit_status"], result["remaining_fuel"] = (
-        commit["status"],
-        copy.deepcopy(commit["remaining_fuel"]),
-    )
-    return result

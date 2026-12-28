@@ -348,7 +348,7 @@ async function loadScenario(key) {
     state.selected = 0;
     $('mission-title').textContent = entry.title;
     $('mission-subtitle').textContent = data.synthetic ? 'Synthetic physics fixture' : `${data.tracks.length} chasers · adaptive tube MPC`;
-    $('mission-model').textContent = data.target.shape === 'composite_spacecraft' ? 'Declared component model' : 'Cylinder baseline';
+    $('mission-model').textContent = 'Declared component model';
     $('outcome').textContent = outcomeLabel();
     $('outcome').classList.toggle('failed', entry.physical_outcome?.success === false || data.outcome.complete && !data.outcome.success);
     $('footer-outcome').textContent = `${data.outcome.label} · sampled model evidence`;

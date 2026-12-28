@@ -361,8 +361,6 @@ class StudyArmExecution:
                     snapshot_sink=self._save_snapshot,
                     controller_factory=self.controller,
                     initial_target_spin_prior=self.prior,
-                    streamed_hold_index=True,
-                    retain_journal=False,
                 )
                 self._write_manifest()
             self.approach = self.runner.run(mission="multi", steps=self.cap)

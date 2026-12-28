@@ -182,7 +182,8 @@ In the mission above, the simulated thrust had the commanded direction exactly. 
 flies, the simulated thrust turns with it, and the actuator bound charges the direction
 error ([method](nonlinear-navigation.md#thrust-direction-of-a-turning-bus)). This mission
 completed on 2026-12-25 from commit `8fe850b`, after two resumptions from its own saved
-states. The three files in `config/` are now its exact inputs.
+states. Its inputs are the three files in `config/`; its own copy of `observer.yaml` also
+holds settings without effect that were removed later.
 
 | File | SHA-256 |
 |---|---|

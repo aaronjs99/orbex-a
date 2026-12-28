@@ -6,9 +6,6 @@ rigid-body equation. By default the gravity-gradient torque of a central gravity
 acts on it, computed from the instantaneous orbital radius and attitude.
 `gravity_gradient=False` removes that torque.
 
-`TumblingCylinderTarget` is a different model. Its Euler angles are a prescribed linear
-function of the orbital anomaly. The generic `MissionScenario` builds it when no target is given.
-
 The collision shape is the union of explicit component solids. Mass and inertia are
 separate declared inputs. The inertia is refused when a body of this mass within the
 bounding sphere of the components cannot have it.
@@ -188,7 +185,8 @@ $$
 
 `docking_state(g_B, q)` returns `[p_g, v_g]`, and `docking_acceleration(g_B, q)` returns
 `a_g`. These methods use no finite differences of Euler angles and no formula that assumes
-constant Euler rates. The reference policy `MissionReferencePolicy` calls them directly.
+constant Euler rates. The reference policy `CompositeDeploymentPolicy` calls them for the
+docking phase.
 
 `orientation_at(q)` returns Euler angles with
 `R = Rx(roll) Ry(pitch) Rz(yaw)`. `angular_velocity_at(q)` returns derivatives
@@ -205,64 +203,29 @@ rotation-matrix, docking and collision queries remain valid at such an attitude.
 ```python
 import numpy as np
 
-from orbexa.estimation.adaptation.belief import ParameterBelief
-from orbexa.mission.approach.scenario import MissionScenario
 from orbexa.models.configuration.model import SimulationConfig
 from orbexa.models.geometry.composite import SpacecraftGeometry
 from orbexa.models.targets.spacecraft import RigidBodySpacecraftTarget
 
-config = SimulationConfig.load()
 target = RigidBodySpacecraftTarget.from_config(
-    config,
+    SimulationConfig.load(),
     geometry=SpacecraftGeometry.from_json("config/spacecraft/envisat.json"),
     mass_kg=7827.867,
     initial_body_angular_velocity=np.array([0.0002, 0.0003, 0.00015]),
+    anomaly_domain=(0.0, 1.212),
 )
-# Illustrative prior. It is declared here, not read from the plant's truth object.
-belief = ParameterBelief(
-    feasible_sets={
-        "eccentricity": (0.0003, 0.0017),
-        "alpha": (0.8e-9, 4e-9),
-        "beta": (1.8e-9, 9e-9),
-    },
-    estimates={"eccentricity": 0.0012, "alpha": 2.5e-9, "beta": 5e-9},
-)
-scenario = MissionScenario(config=config, target=target, initial_belief=belief)
 print(target.attitude_model, target.anomaly_domain)
 ```
 
-The example prints `gravity_gradient_rigid_body (0.0, 1.212)`. The prior contains the orbit values of the shipped
-configuration. `MissionScenario` does not check this.
-
-The scenario object only combines the parts of an approach: plant truth, target, fleet,
-reference, safety limits, prior and controller factory. The sensed nonlinear mission does
-not use the object built here. `NonlinearMissionRunner` (`orbexa.mission.runner`) runs that
-mission and builds its own scenario from a composite spacecraft design. See
+The example prints `gravity_gradient_rigid_body (0.0, 1.212)`. A mission builds its target
+from the spacecraft file and the study options instead. See
 [the nonlinear mission](nonlinear-mission.md).
 
-Without a `fleet` or `reference` argument, `MissionScenario` builds the generic
-`FleetInitializer` and `MissionReferencePolicy`. That policy first aims every chaser at
-a sphere around the target, called the shell. The shell radius is the target's
-`rendezvous_radius` plus `mission.rendezvous_standoff` (m), or plus 0.2 m if that option
-is smaller. `rendezvous_radius` is the largest distance from the center of mass to an occupied
-vertex.
-
-Docking starts once every chaser meets three limits. Its distance from the target center
-is at least `rendezvous_radius`. The distance is also at most an outer radius plus
-`mission.rendezvous_position_tolerance` (m). The outer radius is the larger of
-`mission.rendezvous_capture_radius` (m) and `rendezvous_radius` plus the standoff option.
-The chaser's speed is at most `mission.rendezvous_velocity_tolerance` (m/rad). Nothing
-else reads these four options. The composite missions that `NonlinearMissionRunner` runs
-use their deployment's `staging_position_tolerance_m` and
-`staging_velocity_tolerance_m_per_rad` instead.
-
 The spin above is an illustrative slow-debris input, not an observed or
-representative population measurement. `from_config` requires this explicit
-rad/s input. It deliberately ignores `target.initial_angular_velocity`, because that
-option holds Euler-angle derivatives per anomaly radian. `from_config` takes geometry,
-initial orientation, inertia and the analytical orbital clock from the configuration.
-The optional arguments `initial_quaternion` and `inertia` replace the configured
-orientation and inertia.
+representative population measurement. `from_config` requires this explicit rad/s
+input. It takes the initial orientation, inertia, docking standoff and the analytical
+orbital clock from the configuration. The optional arguments `initial_quaternion`,
+`inertia` and `docking_standoff` replace the configured values.
 
 The target and the plant must use the same orbital clock. `MissionScenario` raises a
 `ValueError` when the target's `eccentricity`, `alpha`, `mu` or `semi_major_axis` differs
@@ -285,15 +248,12 @@ The direct constructor takes these arguments.
 | `integration_max_step` | Largest anomaly step, rad | `0.05` |
 | `gravity_gradient` | Whether gravity-gradient torque acts | `True` |
 
-`from_config` also accepts `anomaly_domain`, `gravity_gradient` and the three integration
-options.
+`from_config` requires `anomaly_domain`. It also accepts `gravity_gradient` and the three
+integration options.
 
 `anomaly_domain=(q_a,q_b)` has finite, strictly increasing bounds. Every query
 must be a finite scalar within this closed domain. The model never extrapolates.
-The direct constructor defaults to `[0,2*pi]`. `from_config` defaults to zero
-through `max(total_anom, num_update_steps*anom_step)` plus the longest configured
-prediction horizon. For a longer mission, explicitly supply a domain that
-includes every update and every preview node.
+The domain must include every update of a mission and every preview node.
 
 These methods give access to the motion:
 
@@ -329,9 +289,9 @@ realizable inertia and principal moments, initial physical spin,
 quaternion ordering, frames, clock, domain, integration settings and assumptions.
 It also contains the component geometry with its fingerprint and the docking assignment
 strategy.
-`collision_params` supplies the `rotation_matrix` and the matching
-Euler orientation. It leaves out the Euler rates. The planner builds its preview of the
-target attitude from `rotation_matrix_at`, which has no singular attitude.
+`collision_params` supplies the `rotation_matrix`, without Euler angles or rates. The
+planner builds its preview of the target attitude from `rotation_matrix_at`, which has no
+singular attitude.
 
 ## Scope
 

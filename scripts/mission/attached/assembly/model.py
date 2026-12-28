@@ -125,11 +125,6 @@ class MassElement:
         rotation.setflags(write=False)
         object.__setattr__(self, "rotation_element_to_assembly", rotation)
 
-    @property
-    def initial_mass_kg(self):
-        """Return dry mass plus initial fuel (kg)."""
-        return self.dry_mass_kg + self.initial_fuel_kg
-
     def to_dict(self):
         """Return a JSON-ready dict of the element fields."""
         return {
@@ -318,11 +313,6 @@ class AttachedAssembly:
                             "Assembly anchor set omits its declared physical joint location"
                         )
             object.__setattr__(self, "parameter_enclosure", parameters)
-
-    @property
-    def initial_mass_kg(self):
-        """Return the total initial mass of all elements (kg)."""
-        return sum(element.initial_mass_kg for element in self.elements)
 
     @property
     def initial_fuel_kg(self):

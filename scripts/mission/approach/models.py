@@ -32,7 +32,7 @@ class ChaserConfig:
     docking_point_body: np.ndarray
     docking_normal_body: np.ndarray
     docking_azimuth: float
-    docking_surface: str = "cylinder_side"
+    docking_surface: str
     docking_standoff: float = 0.0
     docking_candidate_index: int = 0
     attachment_patch_id: str | None = None

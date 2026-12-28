@@ -18,7 +18,7 @@ Imports only go downward. Each layer is one top-level package of `orbexa`.
 | 2 | `proofs` | Picard flow enclosures, orbital hold proofs, attitude flow, rotation bounds, rigid interval numerics |
 | 3 | `control` | Tubes, MPC formulation, finite fallback, terminal and contact control, actuation |
 | 4 | `estimation` | Sensors, bounded navigation, membership, adaptation |
-| 5 | `solvers` | GEKKO/IPOPT reference backend, optional backends, the `MPCController` dispatcher and proposal seeds |
+| 5 | `solvers` | GEKKO/IPOPT reference backend, optional backends and the `MPCController` dispatcher |
 | 6 | `evidence` | Journals, proof archives, result records, stage envelopes, native solver evidence, source freezing, data projections |
 | 7 | `mission` | Approach, execution, safety, contact, attached flight, lifecycle, records collected during a run, coordination |
 | 8 | `studies` | Study arms, telemetry and metrics |

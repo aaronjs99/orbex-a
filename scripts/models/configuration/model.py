@@ -33,10 +33,7 @@ from orbexa.models.configuration.types import (
 class SimulationConfig:
     """Main simulation configuration."""
 
-    seed: int
     anom_step: float
-    total_anom: float
-    num_update_steps: int
 
     orbit: OrbitConfig
     mpc: MPCConfig
@@ -50,25 +47,12 @@ class SimulationConfig:
     def __post_init__(self) -> None:
         """Validate the scenario-level settings.
 
-        Raises ValueError if seed is not an integer of at least 0, num_chasers or
-        num_update_steps is not an integer of at least 1, or anom_step or total_anom
+        Raises ValueError if num_chasers is not an integer of at least 1 or anom_step
         is not finite and positive.
         """
-        _positive_integer(self.seed, "seed", 0)
         _positive_integer(self.num_chasers, "num_chasers")
-        _positive_integer(self.num_update_steps, "num_update_steps")
-        if any(
-            not np.isfinite(value) or value <= 0
-            for value in (self.anom_step, self.total_anom)
-        ):
-            raise ValueError(
-                "Anomaly step and total anomaly must be finite and positive"
-            )
-
-    @property
-    def iter_anomaly(self) -> float:
-        """Return the anomaly span of one update, num_update_steps * anom_step."""
-        return self.num_update_steps * self.anom_step
+        if not np.isfinite(self.anom_step) or self.anom_step <= 0:
+            raise ValueError("Anomaly step must be finite and positive")
 
     @classmethod
     def load(cls, path: str | None = None) -> "SimulationConfig":

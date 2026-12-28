@@ -132,13 +132,8 @@ class _NonlinearTargetQueries:
         allowed = {
             "geometry",
             "mass_kg",
-            "radius",
-            "half_length",
-            "height",
-            "tolerance",
             "docking_standoff",
             "bounding_sphere_radius",
-            "rendezvous_radius",
             "shape",
         }
         if name not in allowed:
@@ -376,16 +371,13 @@ class _NonlinearTargetQueries:
         """Return the template collision declaration updated with the current attitude.
 
         The template declaration for ``operation`` is evaluated once at ``initial_q``
-        and cached without its attitude angles. The returned copy carries the rotation
-        matrix at ``anom``, the attitude model, the reference frame id and the reference
-        clock fingerprint.
+        and cached. The returned copy carries the rotation matrix at ``anom``, the
+        attitude model, the reference frame id and the reference clock fingerprint.
         """
         if operation not in self._collision_declarations:
-            declaration = copy.deepcopy(
+            self._collision_declarations[operation] = copy.deepcopy(
                 self._template.collision_params(operation, float(self.initial_q))
             )
-            declaration.pop("orientation", None)
-            self._collision_declarations[operation] = declaration
         result = copy.deepcopy(self._collision_declarations[operation])
         result.update(
             rotation_matrix=self.rotation_matrix_at(anom).tolist(),
@@ -394,20 +386,6 @@ class _NonlinearTargetQueries:
             reference_clock_fingerprint=self.reference_clock.fingerprint,
         )
         return result
-
-    def assign_docking_targets(self, initial_states):
-        """Assign docking targets to the chaser initial states.
-
-        Uses composite docking assignment when the template declares geometry;
-        otherwise delegates to the template.
-        """
-        if getattr(self._template, "geometry", None) is not None:
-            from orbexa.models.geometry.rendezvous import (
-                assign_composite_docking_targets,
-            )
-
-            return assign_composite_docking_targets(self, initial_states)
-        return self._template.assign_docking_targets(initial_states)
 
     def as_dict(self):
         """Return the template record extended with the nonlinear target declaration.

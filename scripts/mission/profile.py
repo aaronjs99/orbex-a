@@ -310,10 +310,6 @@ class NonlinearStudyOptions:
                 raise TypeError(
                     "Deployment must declare CompositeDeploymentOptions or its named fields"
                 )
-            if declared.carrier_center_lvlh_m is None:
-                raise ValueError(
-                    "A nonlinear deployment requires an explicit carrier LVLH release centre"
-                )
             if (
                 duration is not None
                 and float(duration) != declared.carrier_transfer_duration_rad
@@ -419,14 +415,11 @@ class NonlinearStudyOptions:
     def controller_config(self, base):
         """Return a deep copy of base with this study's controller settings applied.
 
-        Sets the release state, sliding gains, bandwidth and its bounds and rate limit,
-        docking tolerances, horizon steps and terminal activation distance, then
-        re-runs the configuration's __post_init__.
+        Sets the sliding gains, bandwidth and its bounds and rate limit, docking
+        tolerances, horizon steps and terminal activation distance, then re-runs the
+        configuration's __post_init__.
         """
         cfg = copy.deepcopy(base)
-        cfg.orbit.initial_conditions = np.array(
-            (0.0, 0.0, self.release_distance_m, 0.0, 0.0, 0.0)
-        )
         cfg.tube.sliding_gains = np.full(3, self.lambda_per_rad)
         cfg.tube.bandwidth_0 = np.full(3, self.initial_bandwidth_per_rad)
         cfg.tube.bandwidth_range = {

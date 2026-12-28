@@ -145,9 +145,8 @@ class CoupledMissionPlanner:
         paths = {}
         for chaser in chasers:
             center = np.asarray(state.centers[chaser.chaser_id], dtype=float)
-            goal = reference.phase_reference_state(phase, chaser, center, q)
             nodes = reference.phase_reference_preview(
-                phase, chaser, goal, q, count, dynamics
+                phase, chaser, q, count, dynamics
             )[0].T
             offset = center - nodes[0]
             paths[chaser.chaser_id] = nodes[:, :3] + offset[:3] + elapsed * offset[3:]
@@ -207,35 +206,21 @@ class CoupledMissionPlanner:
                 phase, chaser, state.centers[key], q
             )
             references, feedforward = scenario.reference.phase_reference_preview(
-                phase, chaser, goal, q, count, dynamics
+                phase, chaser, q, count, dynamics
             )
             target = scenario.target.collision_params(phase.operation, q)
-            rotation_at = getattr(scenario.target, "rotation_matrix_at", None)
-            if callable(rotation_at):
-                target["rotation_matrices"] = [
-                    rotation_at(q + k * cfg.anom_step).tolist() for k in range(count)
-                ]
-            else:
-                target["orientations"] = [
-                    scenario.target.orientation_at(q + k * cfg.anom_step).tolist()
-                    for k in range(count)
-                ]
             target.update(
-                robust_side_corridor=phase.operation == "docking"
-                and target.get("shape") == "cylinder",
-                docking_normal_body=chaser.docking_normal_body,
+                rotation_matrices=[
+                    scenario.target.rotation_matrix_at(q + k * cfg.anom_step).tolist()
+                    for k in range(count)
+                ],
                 safety_reserve=cfg.mission.target_barrier_clearance
                 + scenario.safety.chaser_body_radius,
+                attachment_patch_id=chaser.attachment_patch_id,
+                attachment_component_id=chaser.attachment_component_id,
+                robust_attachment_corridor=phase.operation == "docking",
+                orientation_matrix_errors=self.target_rotation_errors(count),
             )
-            if target.get("shape") == "composite":
-                target.update(
-                    attachment_patch_id=chaser.attachment_patch_id,
-                    attachment_component_id=chaser.attachment_component_id,
-                    robust_attachment_corridor=phase.operation == "docking",
-                    orientation_matrix_errors=self.target_rotation_errors(count),
-                )
-            if phase.operation == "rendezvous" and target.get("shape") != "composite":
-                target["rendezvous_radius"] += target["safety_reserve"]
             # Arm an explicit terminal set only near the final approach.
             # Completion always checks that set, including the current tube.
             self.configure_terminal(spec, phase, state, goal, key)

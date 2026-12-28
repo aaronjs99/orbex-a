@@ -9,5 +9,5 @@ The scenario configuration: one class per section of the YAML file, and the load
 |---|---|---|---|
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
 | `loader.py` | Reads a scenario YAML file into the configuration classes and refuses unknown settings. | `common`, `common/io`, `model`, `numpy`, `types` | `model` |
-| `model.py` | `SimulationConfig`: the whole scenario, made of the section classes in `types.py`. | `loader`, `numpy`, `types` | `cli`, `loader`, `mission/approach`, `mission/approach/references`, `models/dynamics`, `models/targets`, +2 more |
+| `model.py` | `SimulationConfig`: the whole scenario, made of the section classes in `types.py`. | `loader`, `numpy`, `types` | `cli`, `loader`, `mission/approach`, `models/dynamics`, `service/jobs`, `studies` |
 | `types.py` | Settings of orbit, MPC, target, tube, mission policy and solver, each with its checks. | `common`, `numpy` | `loader`, `model` |

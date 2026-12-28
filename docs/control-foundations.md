@@ -1,10 +1,7 @@
 # ORBEX-A: control foundations for adaptive orbital capture
 
 This is a teaching derivation and a map to the implementation. The maintained
-mission controller is adaptive dynamic tube MPC (ADTMPC). An optional proposal
-provider may seed its native nonlinear solve; none replaces nonlinear motion
-admission. The package defines this interface (`proposal_provider` of
-`MPCController`) but supplies no provider, and the maintained mission passes none.
+mission controller is adaptive dynamic tube MPC (ADTMPC).
 
 Read sections 1–3 for motion, prediction and braking geometry; 4–6 for MPC,
 tubes and adaptation; 7–9 for attachment, contact and online operation. Each
@@ -109,9 +106,9 @@ different numerical method, so predicted positions from the two conventions
 disagree.
 
 `AffinePrediction` builds the ORBEX nominal RK4 map, including its
-time-varying affine drift. Given $x_0$ and controls $u_k$, every proposal and the
-ordinary GEKKO, CasADi and SciPy backends use that same map. Ordinary here means a
-problem without a dynamic tube. The mission's coupled tube solve writes the same
+time-varying affine drift. Given $x_0$ and controls $u_k$, the ordinary GEKKO,
+CasADi and SciPy backends use that same map. Ordinary here means a problem without
+a dynamic tube. The mission's coupled tube solve writes the same
 RK4 step as solver equations.
 
 ## 3. Shared braking references
@@ -489,9 +486,7 @@ flowchart LR
 
 Keep a previously admitted continuation valid for the current state, time,
 uncertainty, fuel and hold; an old successful plan is not automatically valid
-now. `ProposalSeededSolver.maximum_preparation_s` can reject a late completed
-proposal and records preparation time. It does **not** preempt Python or native
-code. Hard online deadlines require a separate proposal worker, bounded
+now. Hard online deadlines require a separate proposal worker, bounded
 communication and an actuation/admission schedule with measured worst-case
 behavior. The offline runner prepares each plan between two holds and has no such worker.
 

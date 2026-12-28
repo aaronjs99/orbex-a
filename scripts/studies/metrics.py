@@ -262,15 +262,9 @@ class ApproachHistoryMetrics:
 
     def command_sources(self):
         """Count the recorded fleet holds by the source of their command."""
-        from orbexa.evidence.records.archive import HOLD_INDEX_SCHEMA
-
         sources = {}
         for row in self.approach.metadata.get("fleet_hold_records", []):
-            source = (
-                row["command_source"]
-                if row.get("schema") == HOLD_INDEX_SCHEMA
-                else row["decision"]["source"]
-            )
+            source = row["command_source"]
             sources[source] = sources.get(source, 0) + 1
         return sources
 

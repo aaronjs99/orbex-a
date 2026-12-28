@@ -24,9 +24,8 @@ def recorded_array(value) -> np.ndarray:
 class MissionSamples:
     """Aligned recorded states and saved target orientation for the Studio projection.
 
-    Missing histories are never extrapolated from a new scenario. A saved target's
-    own constant orientation-rate model may reconstruct missing target samples;
-    this fallback is recorded in ``notes``.
+    Missing histories are never extrapolated or reconstructed. ``notes`` names what the
+    record lacks.
     """
 
     def __init__(self, result: ADTMPCMissionResult):
@@ -39,8 +38,8 @@ class MissionSamples:
             Sets the aligned arrays and metadata as attributes (``q``, ``states``,
             ``ids``, ``phases``, ``orientation``, ``rotations``, ``goals_body``,
             ``position_error``, ``notes``). Samples are cut at the first nonfinite
-            value and at the shortest trajectory; ``notes`` records each truncation,
-            reconstruction or omission.
+            value and at the shortest trajectory; ``notes`` records each truncation or
+            omission.
         """
         if isinstance(result, Mapping):
             result = SimpleNamespace(
@@ -67,7 +66,6 @@ class MissionSamples:
             self.notes.append(
                 "Views stop before the first nonfinite recorded anomaly sample."
             )
-        self.recorded_q = q
         trajectories = {}
         for identifier, values in result.actual_trajectories.items():
             values = recorded_array(values)
@@ -111,18 +109,7 @@ class MissionSamples:
             result.sample_phase_history or self.metadata.get("sample_phase_history", [])
         )
         self.phases = (phases + ["unknown"] * count)[:count]
-        self.recorded_orientation = self._target_history(
-            result.target_attitude_history, self.recorded_q
-        )
-        self.orientation = (
-            None
-            if self.recorded_orientation is None or not count
-            else self.recorded_orientation[:count]
-        )
-        if count and self.orientation is None:
-            self.orientation = self._target_history(
-                result.target_attitude_history, self.q
-            )
+        self.orientation = self._target_history(result.target_attitude_history, count)
         self.rotations = (
             None
             if self.orientation is None
@@ -179,47 +166,27 @@ class MissionSamples:
                 self.states[:, :, :3] - positions, axis=2
             )
 
-    def _target_history(self, history, q) -> np.ndarray | None:
-        """Return an (N, 3) target orientation history (rad) aligned to q, or None.
+    @staticmethod
+    def _target_history(history, count) -> np.ndarray | None:
+        """Return the first ``count`` target orientations (rad), or None.
 
         Inputs:
             history: recorded per-sample rows of three angles.
-            q: sample anomalies.
+            count: number of samples of the views.
         Outputs:
-            The recorded rows when finite and long enough. Otherwise the saved
-            ``initial_orientation`` plus ``q`` times the saved ``angular_velocity``,
-            keeping finite recorded rows, with a note appended to ``self.notes``; None
-            when the saved values are missing or nonfinite.
+            A (count, 3) array; None when there is no sample or the recorded rows are
+            too few, malformed or nonfinite.
         """
-        if not len(q):
-            return None
         values = recorded_array(history)
         if (
-            values.ndim == 2
+            count
+            and values.ndim == 2
             and values.shape[1] == 3
-            and len(values) >= len(q)
-            and np.all(np.isfinite(values[: len(q)]))
+            and len(values) >= count
+            and np.all(np.isfinite(values[:count]))
         ):
-            return values[: len(q)]
-        saved = recorded_array(self.target.get("initial_orientation", []))
-        if saved.shape != (3,) or not np.all(np.isfinite(saved)):
-            return None
-        rate = recorded_array(self.target.get("angular_velocity", []))
-        if rate.shape != (3,) or not np.all(np.isfinite(rate)):
-            return None
-        reconstructed = saved + q[:, None] * rate
-        # Preserve finite recorded rows when a saved model completes a partial
-        # history. Never extend a final recorded pose by holding it constant.
-        if values.ndim == 2 and values.shape[1] == 3:
-            count = min(len(values), len(q))
-            finite = np.all(np.isfinite(values[:count]), axis=1)
-            reconstructed[np.flatnonzero(finite)] = values[:count][finite]
-        if not np.all(np.isfinite(reconstructed)):
-            return None
-        note = "Target orientation samples reconstructed from the model stored in this result."
-        if note not in self.notes:
-            self.notes.append(note)
-        return reconstructed
+            return values[:count]
+        return None
 
     def matched_tube(self, identifier: str):
         """Return this chaser's aligned nominal center and component tube bounds."""
@@ -247,30 +214,3 @@ class MissionSamples:
         ):
             return None
         return center, omega
-
-    def cylinder(self) -> tuple[float, float] | None:
-        """Return (radius, half_length) of the saved cylindrical target, or None.
-
-        Both dimensions are inflated by ``1 + tolerance``. Returns None when the
-        target shape is not "cylinder", a dimension is missing or malformed, or a
-        result is not positive and finite.
-        """
-        target = self.target
-        if target.get("shape", "cylinder") != "cylinder":
-            return None
-        try:
-            radius = float(target["radius"]) * (
-                1.0 + float(target.get("tolerance", 0.0))
-            )
-            half_length = float(
-                target.get("half_length", float(target.get("height", 0.0)) / 2.0)
-            ) * (1.0 + float(target.get("tolerance", 0.0)))
-            if (
-                radius > 0
-                and half_length > 0
-                and np.all(np.isfinite((radius, half_length)))
-            ):
-                return radius, half_length
-        except (KeyError, TypeError, ValueError):
-            pass
-        return None

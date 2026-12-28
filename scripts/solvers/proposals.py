@@ -1,8 +1,7 @@
-"""proposals.py: One-interval maps of an MPC problem and the initial guesses that follow them.
+"""proposals.py: One-interval maps of an MPC problem and the states that they give.
 
-These hints own no motion authority. The actual moving reference, frame, input
-units and RK4 coefficients come from MPCProblem. No toy simulator is substituted.
-The ordinary GEKKO, CasADi and SciPy backends take the same maps as their dynamics.
+The GEKKO, CasADi and SciPy backends take these maps as their dynamics. The moving
+reference, frame, input units and RK4 coefficients come from MPCProblem.
 MIT source attribution: THIRD_PARTY_NOTICES.md.
 
 Copyright: Aaron John Sabu
@@ -142,25 +141,3 @@ class AffinePrediction:
         if not np.all(np.isfinite(x)):
             raise ValueError("Nominal initial-guess rollout overflowed")
         return x
-
-
-def input_limits(problem):
-    """Return per-input (lower, upper) arrays from problem.input_bounds.
-
-    A missing bound or missing input_bounds gives -inf or +inf. Raises ValueError
-    if the bounds do not match the input count, contain NaN, or have lower > upper.
-    """
-    bounds = problem.input_bounds
-    if bounds is None:
-        return np.full(problem.num_inputs, -np.inf), np.full(problem.num_inputs, np.inf)
-    if len(bounds) != problem.num_inputs:
-        raise ValueError("One input-bound mapping is required per command")
-    lo = np.array(
-        [-np.inf if b.get("lower") is None else b["lower"] for b in bounds], dtype=float
-    )
-    hi = np.array(
-        [np.inf if b.get("upper") is None else b["upper"] for b in bounds], dtype=float
-    )
-    if np.any(np.isnan(lo)) or np.any(np.isnan(hi)) or np.any(lo > hi):
-        raise ValueError("Initial-guess input bounds are inconsistent")
-    return lo, hi

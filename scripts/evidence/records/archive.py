@@ -5,7 +5,6 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import io
 import json
@@ -204,22 +203,6 @@ class _RecordedEntries:
 _recorded_entries = _RecordedEntries()
 
 
-def _open_archive_binary(path):
-    """Open a closed archive for binary reading, chosen by its leading magic bytes.
-
-    Returns a buffered verified Zstd reader or a gzip reader. Raises ValueError for
-    any other content.
-    """
-    # Magic, rather than the name, preserves reads of renamed legacy gzip files.
-    with Path(path).open("rb") as source:
-        magic = source.read(4)
-    if magic == _ZSTD_MAGIC:
-        return io.BufferedReader(_ClosedZstdReader(path), buffer_size=64 * 1024)
-    if magic.startswith(b"\x1f\x8b"):
-        return gzip.open(path, "rb")
-    raise ValueError("Closed nonlinear archive is neither a Zstd frame nor legacy gzip")
-
-
 def _builtin(value):
     """Convert an array, NumPy scalar, path, fraction or dataclass for JSON.
 
@@ -297,15 +280,18 @@ class NonlinearProofArchive:
         """Create a new archive file for writing; an existing file is not overwritten.
 
         Inputs:
-            path: archive path; a ``.zst`` suffix selects a checksummed Zstd frame,
-                any other suffix gzip.
+            path: archive path with the suffix ``.zst``; the file is one checksummed
+                Zstd frame.
             maximum_entry_bytes: largest permitted encoded entry, from 1 up to
                 ``MAXIMUM_ENTRY_BYTES``.
         Outputs:
-            Creates path exclusively. Raises ValueError for an invalid byte budget,
-            FileExistsError if path exists, ImportError if Zstd is needed but missing.
+            Creates path exclusively. Raises ValueError for another suffix or an
+            invalid byte budget, FileExistsError if path exists, and ImportError if
+            zstandard is missing.
         """
         self.path = Path(path).resolve()
+        if self.path.suffix.lower() != ".zst":
+            raise ValueError("Nonlinear proof archive requires a .zst path")
         if (
             isinstance(maximum_entry_bytes, bool)
             or not isinstance(maximum_entry_bytes, int)
@@ -315,44 +301,38 @@ class NonlinearProofArchive:
                 "Proof archive requires a positive finite entry byte budget"
             )
         self.maximum_entry_bytes = maximum_entry_bytes
-        self._raw = None
-        self._compression = None
-        if self.path.suffix.lower() == ".zst":
-            zstd = _zstandard()
-            parameters = zstd.ZstdCompressionParameters.from_level(
-                3,
-                window_log=27,
-                enable_ldm=True,
-                threads=0,
-                write_checksum=True,
-                write_content_size=False,
-            )
-            self._raw = self.path.open("xb")
-            try:
-                compressor = zstd.ZstdCompressor(compression_params=parameters)
-                binary = compressor.stream_writer(self._raw, closefd=False)
-                # Match gzip.open(..., 'xt', encoding='utf-8'): on Windows this
-                # preserves the existing CRLF bytes as well as the exact JSON.
-                self.stream = io.TextIOWrapper(binary, encoding="utf-8")
-            except BaseException:
-                self._raw.close()
-                raise
-            self._compression = {
-                "codec": "zstd",
-                "python_zstandard": zstd.__version__,
-                "libzstd": list(zstd.ZSTD_VERSION),
-                "backend": zstd.backend,
-                "level": 3,
-                "window_log": 27,
-                "window_bytes": ZSTD_WINDOW_BYTES,
-                "long_distance_matching": True,
-                "checksum": True,
-                "content_size": False,
-                "threads": 0,
-                "event_flush": "FLUSH_BLOCK",
-            }
-        else:
-            self.stream = gzip.open(self.path, "xt", encoding="utf-8", compresslevel=3)  # noqa: SIM115 - the object owns the file and closes it
+        zstd = _zstandard()
+        parameters = zstd.ZstdCompressionParameters.from_level(
+            3,
+            window_log=27,
+            enable_ldm=True,
+            threads=0,
+            write_checksum=True,
+            write_content_size=False,
+        )
+        self._raw = self.path.open("xb")
+        try:
+            compressor = zstd.ZstdCompressor(compression_params=parameters)
+            binary = compressor.stream_writer(self._raw, closefd=False)
+            # Lines end with os.linesep. The readers accept both line ends.
+            self.stream = io.TextIOWrapper(binary, encoding="utf-8")
+        except BaseException:
+            self._raw.close()
+            raise
+        self._compression = {
+            "codec": "zstd",
+            "python_zstandard": zstd.__version__,
+            "libzstd": list(zstd.ZSTD_VERSION),
+            "backend": zstd.backend,
+            "level": 3,
+            "window_log": 27,
+            "window_bytes": ZSTD_WINDOW_BYTES,
+            "long_distance_matching": True,
+            "checksum": True,
+            "content_size": False,
+            "threads": 0,
+            "event_flush": "FLUSH_BLOCK",
+        }
         self.entries = self.holds = 0
         self.kinds, self.closed = {}, False
         self._rolling = hashlib.sha256()
@@ -509,11 +489,8 @@ class NonlinearProofArchive:
             # Text flush calls the Zstd writer's FLUSH_BLOCK (not FLUSH_FRAME),
             # retaining prior history while making this event decodable.
             self.stream.flush()
-            if self._raw is not None:
-                self._raw.flush()
-                os.fsync(self._raw.fileno())
-            else:
-                os.fsync(self.stream.buffer.fileobj.fileno())
+            self._raw.flush()
+            os.fsync(self._raw.fileno())
 
     def close(self):
         """Finish the archive, write its manifest, and return a NonlinearHoldArchive.
@@ -527,17 +504,12 @@ class NonlinearProofArchive:
         if self.closed:
             return self._source
         self.stream.close()
-        if self._raw is not None:
-            # Closing text/binary writes the final checksummed frame.  Finish
-            # durability before releasing the large compressor context.
-            self._raw.flush()
-            os.fsync(self._raw.fileno())
-            self._raw.close()
-            self._raw = self.stream = None
-        else:
-            with self.path.open("ab") as durable:
-                durable.flush()
-                os.fsync(durable.fileno())
+        # Closing text/binary writes the final checksummed frame.  Finish
+        # durability before releasing the large compressor context.
+        self._raw.flush()
+        os.fsync(self._raw.fileno())
+        self._raw.close()
+        self._raw = self.stream = None
         self.closed = True
         record = {
             "schema": SCHEMA,
@@ -547,9 +519,8 @@ class NonlinearProofArchive:
             "event_kinds": self.kinds,
             "payload_identities_sha256": self._rolling.hexdigest(),
             "scope": "Exact streamed producer witnesses and actual hold/failure events; not a new proof or fabricated execution",
+            "compression": self._compression,
         }
-        if self._compression is not None:
-            record["compression"] = self._compression
         manifest = self.path.with_name(self.path.name + ".manifest.json")
         temporary = manifest.with_name(manifest.name + ".tmp")
         temporary.write_text(
@@ -661,7 +632,9 @@ class NonlinearHoldArchive:
         entries = holds = 0
         pending = None
         rolling = hashlib.sha256()
-        with _open_archive_binary(self.path) as stream:
+        with io.BufferedReader(
+            _ClosedZstdReader(self.path), buffer_size=64 * 1024
+        ) as stream:
             while True:
                 line = stream.readline(self.maximum_entry_bytes + 1)
                 if not line:
