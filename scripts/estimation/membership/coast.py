@@ -115,23 +115,27 @@ class CoastDragIdentification:
                 sum(row[i] * arb(float(sample.frame[i, j])) for i in range(6))
                 for j in range(7)
             ]
+            turned = [
+                sum(row[i] * arb(float(sample.basis[i, j])) for i in range(6))
+                for j in range(7)
+            ]
             coefficients = [
                 c
                 + pulled[j]
-                + sum(p * arb(0, float(e)) for p, e in zip(pulled, sample.spread[:, j]))
+                + sum(p * arb(0, float(e)) for p, e in zip(turned, sample.spread[:, j]))
                 for j, c in enumerate(coefficients)
             ]
             total += sum(abs(v) * n for v, n in zip(row, noise))
             if record is None:
                 total += sum(
-                    2 * abs(p) * float(e) for p, e in zip(pulled, sample.forced)
+                    2 * abs(p) * float(e) for p, e in zip(turned, sample.forced)
                 )
             else:
                 total += sum(
                     sign * w * (arb(float(y)) - arb(float(c)))
                     for w, y, c in zip(row, record[index], sample.center)
                 )
-                total += sum(abs(p) * float(e) for p, e in zip(pulled, sample.offset))
+                total += sum(abs(p) * float(e) for p, e in zip(turned, sample.offset))
         gain = coefficients.pop(DRAG)
         if not gain > 0:
             return None
@@ -144,7 +148,7 @@ class CoastDragIdentification:
         return np.concatenate(
             [
                 factor * self.half_widths
-                + factor * (np.abs(s.frame[:6]) @ (s.spread.sum(axis=1) + s.offset))
+                + factor * (np.abs(s.basis[:6]) @ (s.spread.sum(axis=1) + s.offset))
                 for s in self.samples
             ]
         )

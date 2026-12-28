@@ -25,12 +25,11 @@ class RecordedCoastIdentification:
     the synthetic measurement noise.
     """
 
-    # The shortest time between two measurements that are used. A longer step of the
-    # proof has a wider rough enclosure.
+    # The shortest time between two measurements that are used.
     measurement_period_s = 19.5
-    # The rough enclosure of a step covers about 150 km of path. The gravity and density
-    # formulas are used this far outside the radius domain that the mission declared.
-    domain_margin_m = 100000.0
+    # The last recorded state may lie just below the entry altitude, where the radius
+    # domain of the mission ends.
+    domain_margin_m = 5000.0
 
     def __init__(self, model, sensor, prior_m2_kg, disturbance_m_s2, *, seed=0):
         """Store the declarations."""

@@ -84,7 +84,7 @@ limit exists instead of a demonstrated result. A coast of the captured assembly 
 guaranteed contraction for the first 3372 s when only satellite navigation observes it.
 
 Longer and lower coasts do identify drag. On the disposal arc with its lowest point at
-336 km, every admissible satellite navigation record is proved to leave at most 43% of the
+336 km, every admissible satellite navigation record is proved to leave at most 25% of the
 drag prior, and on the last arc at most 31%. This was computed after the flight from the
 recorded states ([certificate](drag-identifiability.md#certificate-that-drag-is-identified-on-a-coast)).
 

@@ -294,20 +294,29 @@ def radial(position, model, arithmetic):
     return radius
 
 
+def oblateness(position, radius, par, arithmetic):
+    """Return the J2 part of the gravitational acceleration at ``position``, m/s^2.
+
+    Inputs: as for ``gravity``."""
+    mu, axis = par["mu"], par["axis"]
+    projected = dot(position, axis)
+    factor = 3 * par["j2"] * mu * par["re"] ** 2 / 2
+    return tuple(
+        factor
+        * ((5 * arithmetic.square(projected) / radius**2 - 1) * x - 2 * projected * k)
+        / radius**5
+        for x, k in zip(position, axis)
+    )
+
+
 def gravity(position, radius, par, arithmetic):
     """Return the central plus J2 gravitational acceleration at ``position``, m/s^2.
 
     Inputs: ``position`` (m) and its distance ``radius`` (m); ``par`` is the
     dictionary from ``parameters``."""
-    mu, axis = par["mu"], par["axis"]
-    projected = dot(position, axis)
-    factor = 3 * par["j2"] * mu * par["re"] ** 2 / 2
     return tuple(
-        -mu * x / radius**3
-        + factor
-        * ((5 * arithmetic.square(projected) / radius**2 - 1) * x - 2 * projected * k)
-        / radius**5
-        for x, k in zip(position, axis)
+        -par["mu"] * x / radius**3 + a
+        for x, a in zip(position, oblateness(position, radius, par, arithmetic))
     )
 
 

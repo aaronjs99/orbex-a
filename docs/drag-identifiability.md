@@ -15,7 +15,7 @@ is not proved.
 
 The second result: after capture, drag can be identified. On the last two coasts of the
 recorded disposal every admissible satellite navigation record is proved to exclude more
-than half of the drag prior.
+than two thirds of the drag prior.
 
 The third result: exact knowledge of the drag would change the tubes of the approach by at
 most about 0.01%. The air would have to be about 1,700 times denser before it mattered
@@ -125,11 +125,9 @@ component. The proof has two steps.
 
 1. `CoastSensitivityProof` encloses every admitted motion and its derivative `Y(t)` with
    respect to the start and the drag parameter. It uses a Taylor step with a proved
-   remainder in Arb. The set is kept in the coordinates of the numerical sensitivity, so
-   its error grows with the change of `Y` over the set and not with the natural spreading
-   of the orbits. The difference of the two motions is `Y z` for some `Y` in the enclosure,
-   plus the effect of the unmodelled accelerations. `z` holds the start difference and the
-   drag difference.
+   remainder in Arb ([below](#the-motion-in-orbital-elements)). The difference of the two
+   motions is `Y z` for some `Y` in the enclosure, plus the effect of the unmodelled
+   accelerations. `z` holds the start difference and the drag difference.
 2. For any weights `m`, the sum of `m` times the measured differences is a linear
    function of `z`. A linear program finds weights for which the coefficient of the drag
    difference is close to 1 and the others are close to 0. The bound is then computed for
@@ -140,27 +138,55 @@ prior width, every record excludes a part of the prior. The same weights applied
 measured record give the drag range that fits it. A record that no admitted motion fits is
 refused, for example when a burn falls inside the arc.
 
-These are the arcs between the burns of the recorded central disposal (study v14), with GNSS
+These are the arcs between the burns of the
+[recorded central disposal](claims.md#record-of-the-central-mission) (study v17), with GNSS
 errors of 1 m and 5 mm/s per component, a measurement about every 20 s, the prior 0.0092 to
 0.0459 m²/kg and an unmodelled acceleration of up to `1e-8 m/s^2`:
 
 | Arc start (s) | Duration (s) | Lowest altitude (km) | Largest hidden difference (m²/kg) | Range from one noisy record (m²/kg) |
 |---|---|---|---|---|
-| 1463 | 1721 | 814 | whole prior | no reduction |
-| 4546 | 4300 | 584 | whole prior | no reduction |
-| 10494 | 4160 | 336 | 0.0158, 43% of the prior | 0.0224 to 0.0298 |
-| 16252 | 1600 | 121 | 0.0113, 31% of the prior | 0.0244 to 0.0262 |
+| 1462 | 1721 | 814 | whole prior | no reduction |
+| 4546 | 4300 | 583 | whole prior | 0.0092 to 0.0393 |
+| 10492 | 4160 | 336 | 0.0093, 25% of the prior | 0.0248 to 0.0269 |
+| 16231 | 1620 | 122 | 0.0114, 31% of the prior | 0.0243 to 0.0268 |
 
-The simulated values are 0.02565 and 0.02478 m²/kg on the last two arcs; the fuel burned
-in between changes the mean. Both lie inside their ranges. The records are the recorded
-simulated states with synthetic uniform noise. The mission did not use this estimate while
-it flew.
+The simulated values are 0.02644, 0.02565 and 0.02479 m²/kg on the last three arcs; the fuel
+burned in between changes the mean. All lie inside their ranges. The records are the
+recorded simulated states with synthetic uniform noise. The mission did not use this
+estimate while it flew.
 
 The estimate would have changed little. From the recorded state after the last burn of the
 robustness case `dropout`, the coast to 120 km altitude was computed numerically for both
 ends of the prior. The crossing moves by 0.03 s and 0.23 km. For the range from one noisy
 record it moves by about 0.02 km. The study atmosphere falls by a factor of $e$ every 80 km
 and is far thinner than the real air at 120 km, so this says nothing about a real re-entry.
+
+### The motion in orbital elements
+
+The proof carries the set in modified equinoctial elements
+(`models/dynamics/elements.py`): the size of the orbit, two components of its eccentricity,
+two of its inclination, and the angle along it. Only the angle moves quickly, and a set of
+nearby orbits hardly bends in these elements. In Cartesian coordinates it bends all the time.
+
+After $k$ steps the derivative with respect to the start is $Y_k = F_k + Q_k S_k$. $F_k$ is
+the numerical derivative. $S_k$ is a small interval matrix that holds everything else: the
+change of the derivative over the set, and the rounding. With the enclosure $A$ of the
+derivative of one step,
+
+$$
+Y_{k+1} = A F_k + A Q_k S_k ,\qquad
+S_{k+1} = Q_{k+1}^{-1}(A F_k - F_{k+1}) + (Q_{k+1}^{-1} A Q_k)\,S_k .
+$$
+
+$Q_{k+1}$ comes from a QR decomposition of $A Q_k$ (Lohner's method). Orbits of different
+size drift apart along the track, so a set becomes long and thin. The basis $Q$ turns with it,
+and $S$ then grows only as fast as the orbits really separate.
+
+Both parts matter. For one orbit of a target that is known to 3 m and 1 cm/s, the position is
+uncertain by 270 m at the end. The part of it that the proof cannot attribute to the start is
+6.2 m in Cartesian coordinates with the turning basis, and 0.24 m in the elements. An earlier
+version kept $S$ in the coordinates of the start and lost the proof before the orbit was
+complete. It gave 43% instead of 25% in the table above.
 
 ## What exact knowledge of the drag could change
 
@@ -262,8 +288,10 @@ every admissible record excludes a part of the prior. `false` proves nothing.
   is unknown, the result applies to the product of density and drag parameter.
 - It treats the assembly as one body with one drag parameter. The declared unmodelled
   acceleration must cover the difference to the simulated rigid assembly.
-- The gravity and density formulas are used up to 100 km outside the radius domain that
-  the mission declared, because one step is enclosed coarsely before it is proved.
+- The gravity and density formulas are used up to 5 km outside the radius domain that the
+  mission declared, because the last recorded state may lie just below the entry altitude.
+- The elements are singular for an orbit in the x-y plane of the inertial axes that runs
+  against the z axis. The proof is then refused.
 
 - The first bound compares trajectories from the same initial state and actuator
   realisation. An unknown initial state makes separation harder and is not credited in

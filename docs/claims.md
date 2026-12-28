@@ -1116,7 +1116,7 @@ These are limits, and the paper should state them as findings.
   is needed. `nonlinear_physical_set_widths.png` shows that the drag ranges of the mission did not
   shrink.
 - **L9, drag after capture.** On the last two disposal coasts, every admissible satellite
-  navigation record is proved to leave at most 43% and 31% of the drag prior.
+  navigation record is proved to leave at most 25% and 31% of the drag prior.
   `orbexa-identifiability --mission-record completion/lifecycle_data.json` computes this from the
   central mission ([method](drag-identifiability.md#certificate-that-drag-is-identified-on-a-coast)).
 
