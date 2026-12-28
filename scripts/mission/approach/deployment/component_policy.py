@@ -61,7 +61,8 @@ class CompositeDeploymentPolicy(MissionReferencePolicy):
     def staging_margins(self, state, chasers):
         """Return named staging margins; a nonnegative value means satisfied.
 
-        Includes reference_staged (anomaly minus staging anomaly) and, per chaser,
+        Includes reference_staged (anomaly minus the anomaly at which every reference is
+        at its staging point) and, per chaser,
         nominal and actual position and velocity tolerance margins, signed distance
         to the target components for the nominal centre (less tube radius) and the
         actual state, and pair spacing for nominal and actual positions. Lengths in
@@ -79,7 +80,7 @@ class CompositeDeploymentPolicy(MissionReferencePolicy):
         margins, radii = (
             {
                 "reference_staged": float(
-                    state.anomaly - self.deployment.staging_anomaly
+                    state.anomaly - self.deployment.reference_staged_anomaly
                 )
             },
             {},

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
+from itertools import count
 from pathlib import Path
 
 from orbexa.studies.catalog import RunRecord
@@ -44,10 +45,14 @@ class StudyBatchArm:
     def options(self, inputs) -> list[str]:
         """Return the command-line options that start the arm or resume its run.
 
+        A run can be resumed once it has saved a snapshot. A directory without one is
+        renamed, and the arm starts again.
         Inputs: ``inputs`` maps config, spacecraft and study to their paths.
         """
-        if self.directory.exists():
+        if any(self.directory.glob("snapshots/update-*.json")):
             return ["--resume", str(self.directory)]
+        if self.directory.exists():
+            self._set_aside()
         values = inputs | {
             "case": self.case,
             "adaptation": self.adaptation,
@@ -58,13 +63,20 @@ class StudyBatchArm:
             part for name, value in values.items() for part in ("--" + name, str(value))
         ]
 
+    def _set_aside(self):
+        """Rename the run directory to the first free name ``<arm>.incomplete-<n>``."""
+        names = (f"{self.directory.name}.incomplete-{n}" for n in count(1))
+        free = (self.directory.with_name(name) for name in names)
+        self.directory.rename(next(path for path in free if not path.exists()))
+
 
 class StudyBatch:
     """Start the open arms of a study in their declared order, a few at a time.
 
     Every arm runs in its own process and its own directory. An arm with a result is
-    left alone, also when the mission failed. An interrupted arm is resumed. The batch
-    can therefore be stopped and started again at any time.
+    left alone, also when the mission failed. An interrupted arm is resumed, or started
+    again if it had not saved a snapshot yet. The batch can therefore be stopped and
+    started again at any time.
     """
 
     poll_s = 10.0

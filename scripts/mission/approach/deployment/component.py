@@ -370,8 +370,8 @@ class CompositePatchDeployment:
         present, options = self.delay, []
         domain = getattr(self.target, "anomaly_domain", None)
         starts = {row[0] for segments in self.schedule.values() for row in segments}
-        for time in (anomaly - present, *starts):
-            self.delay = delay = float(anomaly - time)
+        for delay in (present, *(float(anomaly - start) for start in starts)):
+            self.delay = delay
             if delay < present or domain and self.staging_anomaly >= domain[1]:
                 continue
             fade = self._turning_return(anomaly, states)
@@ -521,6 +521,15 @@ class CompositePatchDeployment:
     def staging_anomaly(self):
         """Return the anomaly (rad) at which the last scheduled route segment ends."""
         return self._schedule_end + self.delay
+
+    @property
+    def reference_staged_anomaly(self):
+        """Return the anomaly (rad) at which every reference is at its staging point.
+
+        This is later than the end of the schedule while the fleet still returns to it.
+        """
+        ends = [own.start + own.duration for own in self.returns]
+        return max([self.staging_anomaly, *ends])
 
     def rotation_kinematics(self, anomaly):
         """Return the body-to-reference-orbit-frame rotation and two derivatives.

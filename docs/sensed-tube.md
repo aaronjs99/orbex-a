@@ -104,8 +104,9 @@ the error of the direction times the distance. With
 [links between the chasers](nonlinear-navigation.md#directions-from-several-chasers-replace-the-distance)
 the runner also forecasts what the directions of several chasers leave. It runs the
 calculation of the filter (`locate`) on the measurements that the sensor model expects at the
-present positions, and takes the length of the vector of half-widths. That length does not
-depend on how the fleet is turned. The smaller of the two errors counts.
+present positions, and takes the length of the vector of half-widths. That length changes
+when the fleet turns during a plan, by up to about 30% in samples near the target; a factor
+of 1.5 covers this. The smaller of the two errors counts.
 
 `N` is a forecast and not a proof about later errors. A lost link or a hidden target can
 make a box wider. The check before each hold, described below, finds that before the command

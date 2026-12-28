@@ -120,8 +120,9 @@ orbexa-run-batch --config config/envisat.yaml --spacecraft config/spacecraft/env
 Every arm writes to `data/nonlinear/<study id>/<case>/<adaptation>-<bandwidth>/`, with
 its printed output in the `.log` file beside it. Start the same command again after an
 interruption: it leaves every arm with a result alone, resumes the interrupted ones and
-starts the rest. `--cases` and `--arms` select a part of the study, for example to share
-it between computers. New arms use the source of the checkout, so do not change the
+starts the rest. An arm that was stopped before it saved its first state starts again; its
+old directory gets a name that ends with `.incomplete-1`. `--cases` and `--arms` select a
+part of the study, for example to share it between computers. New arms use the source of the checkout, so do not change the
 checkout before all arms have started. An Envisat mission needs up to about 4.5 GB of
 memory near its end.
 
@@ -148,7 +149,8 @@ a matched comparison of study arms, and `cases` puts the main numbers of several
 beside their limits. `orbexa-identifiability` writes the drag
 distinguishability bound for a study to `results/identifiability/`, with the
 method in [drag identifiability](docs/drag-identifiability.md). `orbexa-results list`
-indexes every run below `data/` in `results/index.jsonl`. `show` prints one run with its
+indexes every study run below `data/` in `results/index.jsonl`. Runs started in the Studio
+are in `data/live-jobs/`; they are not listed and are deleted by hand. `show` prints one run with its
 host, solver versions and deadline misses. `table` prints the main numbers of several runs
 side by side, for example the cases of a sweep. `clean --yes` deletes the runs that you
 name and refuses a run that is still being written.

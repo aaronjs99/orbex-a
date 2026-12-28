@@ -120,7 +120,7 @@ class RunRecord:
             "physical_end_time_s": (
                 (progress or {}).get("physical_time_s")
                 if metrics is None
-                else metrics["physical_end_time_s"]
+                else metrics.get("physical_end_time_s")
             ),
             "timing": self._timing(metrics),
             "host": self.source.get("host"),

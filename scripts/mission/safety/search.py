@@ -151,10 +151,10 @@ class RefugeSearch:
                         refused = RefugeSearchResult(plan, grown, route, forecast, ())
                         longest = error.q, refused
                     if isinstance(error, PlanRefusal) and error.chaser is not None:
-                        key, room = error.chaser, grown.position_errors(error.q)
-                        limits.append(
-                            (error.q, key, room[key], self._effort(route, key))
-                        )
+                        key = error.chaser
+                        spec = dict(plan.segment_at(error.q).controllers)[key]
+                        room = max(spec.certificate.spec.sensing_error_abs[:3])
+                        limits.append((error.q, key, room, self._effort(route, key)))
                         candidates.sort(key=lambda item: self._effort(item[1], key))
                     if (
                         isinstance(error, RefugeWindowRefusal)

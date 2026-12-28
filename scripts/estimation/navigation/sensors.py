@@ -128,7 +128,9 @@ class SensorSuite:
         gate or a failed sensor hides the target, or that drops out; the target pose,
         which the fleet shares, is omitted on a target dropout or while the target is
         hidden from every chaser. With peer links, a chaser from which the target is
-        hidden measures the range and bearing from its nearest peers that see it.
+        hidden measures the range and bearing from its nearest peers that see it. With
+        ``peer_links_in_view``, a chaser that sees the target measures its nearest peers
+        that see it as well.
         State: sets last_acquisition_s, advances sequence and caches range biases.
         Raises ValueError for a non-finite time, a time before the last acquisition,
         or non-finite or wrongly shaped truth inputs.

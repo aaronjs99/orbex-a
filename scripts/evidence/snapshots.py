@@ -38,7 +38,9 @@ class MissionSnapshotStore:
         self.retained = retained
 
     def save(self, state, record, *, owners):
-        """Write one snapshot and delete the ones older than the retained count.
+        """Write one snapshot and delete all but the newest retained ones.
+
+        Parts of a snapshot that a killed process left behind are deleted too.
 
         Inputs:
             state: picklable mission state.
@@ -76,9 +78,13 @@ class MissionSnapshotStore:
         }
         text = json.dumps(record, allow_nan=False).encode("utf-8")
         self._publish(self.directory / (stem + ".json"), lambda raw: raw.write(text))
-        for old in sorted(self.directory.glob("update-*.json"))[: -self.retained]:
-            old.unlink()
-            old.with_name(old.stem + ".pkl.zst").unlink(missing_ok=True)
+        records = sorted(self.directory.glob("update-*.json"))[-self.retained :]
+        kept = {
+            name for path in records for name in (path.name, path.stem + ".pkl.zst")
+        }
+        for old in self.directory.glob("update-*"):
+            if old.name not in kept:
+                old.unlink()
         return record
 
     def _publish(self, path, write):

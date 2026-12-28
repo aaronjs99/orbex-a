@@ -200,12 +200,8 @@ class StudioDataset:
             "SYNTHETIC" in str(metadata.get("qualification_provenance", "")).upper()
         )
         message = getattr(result, "message", "")
-        update_limit = not complete and message in (
-            "max_mpc_updates_reached_before_terminal_tube_dwell",
-            "nonlinear_approach_not_complete_within_declared_update_budget",
-        )
-        checkpoint = not complete and message == (
-            "bounded_continuation_checkpoint; max_mpc_updates_reached_before_terminal_tube_dwell"
+        update_limit = not complete and message == (
+            "nonlinear_approach_not_complete_within_declared_update_budget"
         )
         return {
             "schema": STUDIO_DATA_SCHEMA,
@@ -237,8 +233,6 @@ class StudioDataset:
                 if synthetic
                 else "Approach criteria passed"
                 if complete and successful
-                else "Recorded checkpoint"
-                if checkpoint
                 else "Approach unfinished"
                 if update_limit
                 else "Recorded failure"

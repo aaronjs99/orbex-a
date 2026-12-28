@@ -43,8 +43,8 @@ class OutageRetreat:
 
         Inputs: ``estimate`` is the navigation estimate at the runtime clock.
         ``certificate_sink`` receives the witness of a new plan. With ``last`` the plan
-        is exchanged only if its remembered proof ends within one update. That is the
-        last resort when the plans are made ahead of the motion and none was in time.
+        is exchanged only if its proof ends within one update. That is the last resort
+        when the plans are made ahead of the motion and none was in time.
         Outputs: the record of the change or of its refusal, or None when the fleet is
         measured or the active plan lasts long enough.
         """
@@ -54,12 +54,12 @@ class OutageRetreat:
             return None
         plan, boxes = runtime.active_fallback, estimate.relative_state_box_by_agent
         if last:
-            needed = q + self.update
-            end = self.rehearsal.known_end(plan, silent)
+            needed, end = q + self.update, self.rehearsal.known_end(plan, silent)
         else:
-            needed = max(plan.certificate.end, q + 2 * self.update)
+            needed, end = max(plan.certificate.end, q + 2 * self.update), None
+        if end is None:
             end = self.rehearsal.proved_end(plan, q, boxes, silent)
-        if end is None or end >= needed:
+        if end >= needed:
             return None
         record = {
             "kind": "outage_retreat",

@@ -39,7 +39,10 @@ def save_data(filename: str | Path, data: Any) -> bool:
         data (Any): Data to save.
 
     Returns:
-        bool: True if success, False otherwise.
+        bool: True if success, False if the file could not be written.
+
+    Raises:
+        TypeError, ValueError: The data holds a value that JSON cannot express.
     """
     temporary = None
     try:
@@ -61,7 +64,7 @@ def save_data(filename: str | Path, data: Any) -> bool:
         os.replace(temporary, path)
         temporary = None
         return True
-    except Exception as error:  # noqa: BLE001 - the caller gets False and the old file stays
+    except OSError as error:
         logger.error("Error saving %s: %s", filename, error)
         return False
     finally:
