@@ -78,7 +78,14 @@ Study `nonlinear-envisat-2026-12-24-v14` flew the same case on 2026-12-24 with t
 had the commanded direction exactly, and solved with GEKKO. The source is commit `5457d82`.
 Its inputs are the three files as commit `532d3c5` has them. The bus rates in the table come from its attitude replay.
 The limits on [drag identification](drag-identifiability.md) and the trials with rare plans
-were computed from this study.
+were computed from this study. In a copy of the run that was resumed after its last update,
+contact began about 7 s after the arrival and the lock was admitted 12.7 s after it. The
+proved bounds are at most 6.5 mm/s of the 10 mm/s contact speed limit and 79.6 mm of the
+100 mm latch length. The disposal of the run itself had three burns of 1,356, 1,630 and
+1,580 s. The ideal impulsive minimum for the same strategy is 579 kg of fuel. At the
+crossing every state is at 120.127 km or higher at one instant and at 119.934 km or lower one
+second later. The summary, the fuel record, the mission report, the study metrics, a track of
+the disposal and the hashes of the full record are kept outside the repository.
 
 | File | SHA-256 |
 |---|---|
@@ -288,14 +295,65 @@ the case before this flight, but after a trial had survived the same outage.
 | Smallest sampled clearance to the target | 0.288 m |
 | Smallest sampled spacing | 1.535 m |
 | Proved translation fuel per chaser | 0.53 to 0.60 kg |
-| Smallest fallback fuel left of 10 kg | 3.74 kg |
+| Smallest fallback fuel left of 10 kg | 3.73 kg |
 | Fuel used in disposal | 110.5 kg of 198.8 kg |
 | Flight time from release to the end | 17,727 s |
+| Commands that were late with one process for the whole fleet | 34,154 of 47,840, by up to 43.9 s |
+| The same with a computer on each spacecraft | 564, by up to 0.79 s |
+| Plans that were ready too late | 4, begun at updates 313, 409, 702 and 793 |
+
+At update 794, after the sensors had returned, no plan made ahead was ready, and the runner
+proved one from the present boxes. This mission was therefore not flown in real time.
 
 The second retreat was proved until 4 s after the outage, and two later jobs found no other.
-A longer outage could therefore have ended this mission. The fleet now
-[leaves the target first](fleet-fallback.md#leaving-the-target), and a trial then flew 274 s
-without measurements.
+A longer outage could therefore have ended this mission. The controller was changed for that
+reason, and the [next section](#the-same-loss-of-all-sensors-when-the-fleet-leaves-first)
+repeats the case.
+
+### The same loss of all sensors when the fleet leaves first
+
+The same case of the same study **completed** once more on 2026-12-27, from commit `6f1e8d1`.
+With this code a fleet without measurements prefers a stored plan that
+[leaves the target](fleet-fallback.md#leaving-the-target) to one that stays beside it. Trials
+of the same outage came first.
+
+| File | SHA-256 |
+|---|---|
+| `study-metrics.json` | `204c3a6ff6ac3bbe6a760b283f8838dc51c7c98dd17c417d58e42a0116f25f69` |
+| `approach/mission_data.json` | `92d03c0d6cdcc6b61e01681163567dc0e301688a6eb90286fc087759974f10c1` |
+
+| Time after the release | Largest proved position error on any axis | Largest distance to the center of the target |
+|---|---|---|
+| 684 s | 3 mm | 3.2 m |
+| 711 s | 39 mm | 5.0 m |
+| 738 s | 93 mm | 7.0 m |
+| 760 s, the last update without measurements | 143 mm | 8.5 m |
+| 778 s | 0.8 mm | 9.5 m |
+| 939 s, the arrival | 0.6 mm | 2.0 m |
+
+| Quantity | Beside the target, `19b8a70` | Leaving first, `6f1e8d1` |
+|---|---|---|
+| Updates until arrival | 964 | 977 |
+| Flight time of the approach | 927.0 s | 939.5 s |
+| Time for which the last retreat was proved beyond the outage | 4 s | 31 s |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.41 mm/s | 3.54 mm/s |
+| Smallest sampled clearance to the target | 0.288 m | 0.292 m |
+| Smallest sampled spacing | 1.535 m | 1.534 m |
+| Proved translation fuel per chaser | 0.53 to 0.60 kg | 0.54 to 0.56 kg |
+| Smallest fallback fuel left of 10 kg | 3.73 kg | 3.69 kg |
+| Fuel used in disposal, of 198.8 kg | 110.5 kg | 110.0 kg |
+| Largest pad load at the lock, of its capacity | 0.53 | 0.84 |
+| Flight time from release to the end | 17,727 s | 17,665 s |
+
+The fleet was further away at the end of the outage, its position error was smaller, and its
+plan would have lasted longer. It paid with 12.5 s more until the arrival. The larger pad load
+comes from another state at the contact; the two missions do not show whether leaving first
+causes it.
+
+The computer was busy with other missions. With one process 32,768 of 46,304 commands were
+late, by up to 122 s. With a computer on each spacecraft 14,650 would have been late, by up to
+11.3 s. Seven plans were ready too late and were dropped. This is therefore not a flight in
+real time either.
 
 ## Mission of an upper stage
 
@@ -494,7 +552,8 @@ Study `nonlinear-envisat-heldout-2026-12-25-v2`, commit `0ef8689`, inputs
 The study declares three cases that no development run used. Each case has four arms:
 adaptive or frozen drag estimate, and dynamic or fixed tube bandwidth. All twelve missions
 completed on 2026-12-25 and 2026-12-26, with the crossing of 120 km proved for the whole
-state set.
+state set. The arms frozen/fixed of all three cases and frozen/dynamic of `heldout-c` were
+continued from their own saved states after an interruption.
 
 **Result.** In each of the three cases the four arms had the same outcome, arrival update
 and margins. Neither the drag estimate nor the dynamic bandwidth helped or harmed this
@@ -569,7 +628,7 @@ The arms of one case differ far less than the table can show:
   0.08 mm in every case. The dynamic bandwidth went to its declared upper bound of
   1,200/rad and stayed there for 96% of its values, because the
   [best bandwidth](control-foundations.md#the-bandwidth-with-the-smallest-tube) is higher in every
-  plan. The largest sliding tube radius is 22.2 m/rad in every arm of `heldout-a`, 22.1 m/rad
+  plan. This holds for tubes that did not yet restart after each update. The largest sliding tube radius is 22.2 m/rad in every arm of `heldout-a`, 22.1 m/rad
   in `heldout-b` and 22.4 m/rad in `heldout-c`.
 
 ## Robustness study, first missions
@@ -582,7 +641,9 @@ changed: each tube now [restarts from the navigation box](sensed-tube.md) after 
 The study began again from the reference case with commit `910df1e`, so that all nine cases
 fly with one controller. All nine have ended. Seven completed and two failed: the
 [camera case](#the-camera-that-lost-the-target) near the arrival and the
-[fast spin](#the-fast-spin-that-was-refused-at-the-lock) at the lock.
+[fast spin](#the-fast-spin-that-was-refused-at-the-lock) at the lock. The three missions with
+`0ef8689` and the cases `actuator-error`, `sensor-noise`, `low-drag`, `high-drag` and
+`fast-spin` with `910df1e` were continued from their own saved states after an interruption.
 
 | Case, commit | File | SHA-256 |
 |---|---|---|
@@ -816,8 +877,49 @@ apart. The study file declared the case before this flight.
 | Flight time from release to the end | 17,867 s | 17,866 s |
 
 During the outage the optimizer flew 42% of the holds and the stored plans the rest, and the
-chasers drifted apart. The fleet then closed up again and arrived on time. The mission does not
-show an outage near the target, where there is less room.
+chasers drifted apart. The fleet then closed up again and arrived on time. The next mission
+loses its sensors near the target, where there is less room.
+
+### An arrival without any sensor
+
+The case `blind-arrival` of the same study **completed** on 2026-12-27, also from commit
+`4afbfd0`. No chaser gets any measurement from 815 s after the release until the arrival at
+835.6 s. The stages after the arrival have their own sensors, which worked. The study file
+declared the case before this flight, but after a trial of the last updates with a frozen drag
+estimate and a fixed bandwidth had arrived.
+
+| File | SHA-256 |
+|---|---|
+| `study-metrics.json` | `96d2b55987f191eceec383ff36331dd1286a369723229c765d67a04c364a6707` |
+| `approach/mission_data.json` | `a0277d530fbd047a9302fa5708ebc7fdb86d9ca50a51a630361ec9b8f3d24752` |
+
+| Time after the release | Largest proved position error on any axis |
+|---|---|
+| 815 s, the last update with measurements | 0.6 mm |
+| 821 s | 1.5 mm |
+| 827 s | 2.9 mm |
+| 833 s | 4.9 mm |
+| 835.6 s, the arrival | 6.0 mm |
+
+| Quantity | `reference`, `910df1e` | No sensor from 815 s on, `4afbfd0` |
+|---|---|---|
+| Updates until arrival | 869 | 869 |
+| Holds that flew a stored plan | 32 of 27,808 | 32 of 27,808 |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.38 mm/s | 6.79 mm/s |
+| Smallest sampled clearance to the target | 0.186 m | 0.185 m |
+| Smallest sampled spacing | 1.488 m | 1.488 m |
+| Largest radius of a position tube | 16 mm | 16 mm |
+| Largest radius of a sliding tube | 9.8 m/rad | 9.8 m/rad |
+| Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.34 to 0.43 kg |
+| Smallest fallback fuel left of 10 kg | 4.46 kg | 4.46 kg |
+| Largest pad load while the spin stops, of its capacity | 0.78 | 0.78 |
+| Fuel used in disposal | 615.0 kg of 795.6 kg | 612.5 kg of 795.6 kg |
+| Flight time from release to the end | 17,867 s | 23,429 s |
+
+The fleet did not retreat, because its stored plans stayed proved without measurements. It
+arrived at the planned time with twice the contact speed bound of the reference case. The
+later end comes from the disposal. It burned with 328 N instead of 416 N and took 21,967 s
+instead of 16,405 s.
 
 ### A mission with 100 times the range errors
 
@@ -889,13 +991,15 @@ These are limits, and the paper should state them as findings.
 
 ## Audit of the records
 
-On 2026-12-27 the records of this page were checked against the repository and against each
-other. The [camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers),
+On 2026-12-27 and 2026-12-28 the records of this page were checked against the repository and
+against each other. The [camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers),
 the two drag cases, the two cases with another spin, the mission with
-[100 times the range errors](#a-mission-with-100-times-the-range-errors) and the two missions
-without any sensor [after the release](#a-mission-without-any-sensor-after-the-release) and
-[near the arrival](#the-same-satellite-without-any-sensor-near-the-arrival) were checked in the
-same way when they ended on that day.
+[100 times the range errors](#a-mission-with-100-times-the-range-errors) and the four missions
+without any sensor were checked in the same way after they ended: Envisat
+[after the release](#a-mission-without-any-sensor-after-the-release) and
+[at the arrival](#an-arrival-without-any-sensor), and the satellite near the arrival
+[beside the target](#the-same-satellite-without-any-sensor-near-the-arrival) and
+[leaving first](#the-same-loss-of-all-sensors-when-the-fleet-leaves-first).
 
 - **Source.** The package files of each audited mission were compared with the history. They
   equal those of the commit that this page names.
@@ -907,7 +1011,7 @@ same way when they ended on that day.
   `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 143 hashes. A file or its archived copy was found for 135 of
+- **Hashes.** This page cites 147 hashes. A file or its archived copy was found for 139 of
   them. Two more belong to proof archives that were deleted, and the manifests that remain
   still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14, whose files no longer

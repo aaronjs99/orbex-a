@@ -282,10 +282,13 @@ recorded tubes; the mission itself uses the complete stage bounds. In the record
 of the [three held-out cases](claims.md#held-out-comparison-of-the-four-arms), the formula
 for $\Phi$ is within 0.6% of the recorded radius in the median and within 9% for 95% of the
 plans. There $\alpha^*$ lies between 1,880 and 4,110/rad, above the declared upper bound of
-1,200/rad in every plan. The optimizer therefore stays at that bound, and a dynamic
-bandwidth acts like a fixed one.
-[`config/bandwidth-study.json`](../config/bandwidth-study.json) declares a case with a
-wider range and the prediction for it; it has not run yet.
+1,200/rad in every plan. In those arms, flown with commit `0ef8689`, the optimizer therefore
+stayed at that bound, and the dynamic bandwidth acted like a fixed one.
+
+Since each tube
+[restarts from the navigation box](sensed-tube.md#the-tube-restarts-from-each-navigation-box),
+the tubes are not in this steady state. The bandwidth then stays below the bound, with a
+median of about 1,000/rad in the reference case.
 
 ### Held feedback and sensing change the forcing
 
@@ -385,27 +388,14 @@ measurement error is the only large part that flight data can reduce. The bound 
 plan covers the worst error that the sensor model allows. In these records the error that
 navigation reached is mostly between a tenth and two thirds of it.
 
-An option of 2026-12-26 let the adaptive arms learn this error. They planned with 1.5 times
-the largest error of their last 16 updates, if that was smaller than $N$. Three results led
-to its removal on 2026-12-27.
-
-- **It did not change the arrival.** Trials continued the saved state of update 819 of the
-  robustness reference case with 24 times the range errors. Learning and the dynamic
-  bandwidth together halved the growth of the sliding tube inside a plan, from 12.9 to
-  6.6 m/rad at its end. Both arms arrived by the deadline, with 9.17 and 9.15 mm/s. The
-  [arrival check](arrival-policy.md#the-limits-forecast-the-arrival-check) sees the tube
-  right after a restart, and the restart already takes the error that navigation reached.
-- **It did not change a whole approach.** Two missions flew from the release with 18 times
-  the range errors, one frozen with a fixed bandwidth and one with both options. Their
-  nominal paths differ by at most 0.005 mm. Both
-  [arrived by the deadline](arrival-policy.md#larger-range-errors).
-- **It ended a mission.** With 100 times the range errors the boxes still widened when the
-  first 16 updates were over. A box left the learned bound in the next update. The fleet
-  changed to its stored plan, whose own error budget was too small as well, and no valid
-  plan was left. The frozen arm passed this point.
+An option of 2026-12-26 let the adaptive arms learn this error. In trials with 18 to 40 times
+the range errors it gave the same outcome as the frozen arms, because the
+[arrival check](arrival-policy.md#the-limits-forecast-the-arrival-check) sees each tube right
+after its restart, which already takes the error that navigation reached. With 100 times the
+range errors the option ended a mission. It was therefore removed ([history](history.md)).
 
 Past errors do not bound the next one. The sensor model does, and it can also use the
-geometry of the fleet. The bound $N$ now contains such a
+geometry of the fleet. The bound $N$ contains such a
 [forecast](sensed-tube.md#where-the-bound-comes-from), for all four arms alike.
 
 ## 7. Why attachment must not depend on reaching a tube edge
@@ -509,7 +499,11 @@ Measure end-to-end sensing, belief update, proposal, native solve, physical
 admission, continuation and recording separately, then against the actual
 hold deadline. Warm median inference timings do not cover startup, OS
 scheduling, worst-case geometry, interval subdivision or a full eight-agent
-loop. The complete 300 m physical mission and its full comparison
-grid remain separate qualification obligations until their closed records
-establish every stage.
+loop.
 
+The [complete 300 m mission](claims.md#record-of-the-central-mission) and the
+[held-out comparison](claims.md#held-out-comparison-of-the-four-arms) are recorded. Every
+update of these missions took longer than the time that it covers
+([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
+Missions that plan ahead of the motion can
+[keep every command in time](mission-readiness.md#computing-time-of-every-command).

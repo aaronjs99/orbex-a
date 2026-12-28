@@ -10,8 +10,8 @@ not independently certify the nonlinear plant.
 
 This document states the model, derives the implemented feedback and tube,
 and separates mathematical inclusion from numerical evidence. Read it together
-with the [equation audit](theory-audit.md), [deployment formulation](deployment.md)
-and [research review](research-review.md). The approach task is translational
+with the [deployment formulation](deployment.md) and the
+[research review](research-review.md). The approach task is translational
 free-flight rendezvous at a specified standoff from a rotating target. The
 physical profile supplies quaternion rigid-body motion; modeled attachment,
 detumbling and orbital lowering have their own [SI dynamics](mission-lifecycle.md).
@@ -60,7 +60,9 @@ difference between the two spacecraft's orbital angular rates. This last
 assumption is consequential: the model is not the exact first variation of a
 general quadratic-drag two-spacecraft plant. The physical-coordinate coefficient
 signs agree with their equations 19–21 after setting the density factor to
-inverse radius. [Carter and Humi (2002)](https://doi.org/10.2514/2.5010).
+inverse radius. [Carter and Humi (2002)](https://doi.org/10.2514/2.5010). The package
+does not use the transformed coordinates of that paper, because they cannot be combined
+directly with collision geometry in meters.
 
 Define the logarithmic radius derivative $k=r_o'/r_o$, the drag difference
 $\gamma=\beta-\alpha$ where $\beta$ is the chaser drag constant, the curvature
@@ -179,9 +181,7 @@ nonlinear plant and its disturbance, input and timing bounds; it is not a theore
 about arbitrary physical plants.
 
 `MissionScenario(initial_belief=...)` allows an independently specified controller
-prior. Historical demonstrations used config-centered synthetic priors, exact
-states and exact target preview. Those runs do not establish robustness to
-sensing errors or independent full identification of all three parameters.
+prior.
 
 ## 4. Sliding coordinates and the continuous-feedback result
 
@@ -232,7 +232,7 @@ Equation (9) alone does **not** justify holding equation (8) between samples.
 
 ## 5. Derived correction for held ancillary feedback
 
-This section gives the bounded-term correction used by the revised controller.
+This section gives the bounded-term correction that the controller uses.
 It assumes that the feedback uses the exact state. The mission's feedback uses a
 bounded observation, which adds measurement terms to the reserve and the forcing;
 [the sensed tube](sensed-tube.md) derives them.
@@ -337,18 +337,18 @@ does not assert that a particular historical mission left its tube.
 The optimizer shoots one RK4 step over each outer interval. The executor does not
 reuse that step. It keeps its own nominal center and advances it over every held
 input with a certified enclosure of the continuous nominal flow. The next center is
-the midpoint of the endpoint enclosure. The recorded six-component center defect is
-the componentwise radius of that enclosure about the new center, with position part
-$\delta_p$ and velocity part $\delta_v$. The executor adds $\delta_p$ to $\Omega$
-and $\delta_v+\Lambda\delta_p$ to $\Phi$. It refuses the performance command if the
-defect exceeds its declared budget, or if the widened tube exceeds the solved stage
-peaks. The planner has already charged this budget to its tube at every feedback
-hold; [the sensed tube](sensed-tube.md) derives that reset forcing. The defect does
-not measure the distance to the optimizer's next node. Its position and velocity
-components have different units, so its Euclidean norm is only a diagnostic. After a
-fallback hold the center restarts at the midpoint of the navigation box, with tube
-widths taken from that box. After every controller update the widths restart from the
-box as well, while the center stays; see
+the midpoint of the endpoint enclosure. The six-component center defect, recorded as
+`nominal_center_defect`, is the componentwise radius of that enclosure about the new
+center, with position part $\delta_p$ and velocity part $\delta_v$. The executor adds
+$\delta_p$ to $\Omega$ and $\delta_v+\Lambda\delta_p$ to $\Phi$. It refuses the
+performance command if the defect exceeds its declared budget, or if the widened tube
+exceeds the solved stage peaks. The planner has already charged this budget to its tube
+at every feedback hold; [the sensed tube](sensed-tube.md) derives that reset forcing.
+The defect does not measure the distance to the optimizer's next node. Its position and
+velocity components have different units, so its Euclidean norm is only a diagnostic.
+After a fallback hold the center restarts at the midpoint of the navigation box, with
+tube widths taken from that box. After every controller update the widths restart from
+the box as well, while the center stays; see
 [the tube restart](sensed-tube.md#the-tube-restarts-from-each-navigation-box).
 
 The held-input comparison in section 5 is a continuous ODE inclusion result.
@@ -370,7 +370,8 @@ for the nominal center above, through the
 declared [nonlinear plant](nonlinear-navigation.md). The mission uses it for the
 motion of the plant, and admits a performance hold only if both enclosures are
 proven. Neither class validates a run that did not use it, or proves that its model
-includes every environmental force.
+includes every environmental force. The simulated plant and `NonlinearFlowEncloser` use
+the same declared gravity, J2 and drag model, so a run does not test that model.
 
 ## 7. Geometry, whole-tube accuracy and terminal cost
 
@@ -465,14 +466,17 @@ penalty supplies no terminal invariance theorem for the moving nonlinear task.
 | Held-feedback inclusion using equations (10)–(13) | Conditional continuous-ODE comparison with declared stage peaks, maximum hold, reserve and model bounds. |
 | Contractor preserves consistent parameters | Conditional on the declared continuous nonlinear plant, its held-input flow enclosure, measurement boxes and enclosure arithmetic. |
 | Nodewise tube/target exclusion and pair separation | Sufficient geometry constraints at checked nodes, subject to feasible numerical solution. |
+| Clearance margins of a cylinder target | `CylinderConstraint` in `models/geometry/constraints.py`. The radial and the axial margin are both lengths in m. Their maximum is a conservative margin. Outside the rim it is not the exact distance. A target made of components uses its own signed distance (`models/geometry/composite.py`). |
+| Release and staging routes clear the target and the standing chasers | Numerical check in `mission/approach/deployment/component.py` and `mission/rendezvous/routes.py`. Every route segment clears each enlarged component, and keeps the declared pair distance plus both reference-tube radii to the standing chasers. The transfer from the carrier is checked against the target only at its start and end. This checks the reference, not the flown path. |
 | Whole-tube standoff tolerance at accepted endpoints | Direct component-box bound, conditional on error containment; consecutive endpoints are explicitly counted. |
+| Terminal residuals of the optimizer | `solvers/tube/program.py` divides the squared box error by the squared physical tolerance, so the residual has no unit. A small residual shows numerical consistency; it is not an interval proof. |
 | Fixed-deadline whole-tube arrival | During docking, the runner anchors an immutable absolute deadline at the first update where every nominal center is within the activation distance of its previewed goal. Every plan from that update on carries whole-tube terminal limits at its nodes at or after the deadline. The limits [forecast the arrival check](arrival-policy.md#the-limits-forecast-the-arrival-check) with the tube at the start of the plan. A plan that cannot meet them [comes as close as it can](arrival-policy.md#a-plan-that-cannot-meet-the-limits) and records its shortfall. Actual endpoint gates remain separate and hard; neither rule guarantees that a local NLP succeeds. |
 | Numerical mission completion | Evidence for each saved run and its exact source/configuration; not a universal theorem. |
 | Continuous held-input orbital flow and finite-body collision exclusion | Implemented Arb Picard enclosures and swept separating geometry. Conditional on the declared initial/model/input/clock/target-pose bounds; unresolved holds refuse execution. An RK4 trajectory is not substituted for this certificate. |
 | Admissible continuation on performance-solver failure | Implemented stored backup-chain supervisor. Admission requires swept safety and a successor enclosure inside the next certified entry set. Request/flow/geometry identities are bound together; stale or incomplete certificates refuse admission. |
-| Recursive feasibility of every nonlinear performance optimization | Not claimed. The continuation supervisor preserves an already certified backup; it does not prove that every GEKKO problem has a feasible solution, or that a new backup can always be prepared before the stored one ends. |
+| Recursive feasibility of every nonlinear performance optimization | Not claimed. The continuation supervisor preserves an already certified backup; it does not prove that every nonlinear program has a feasible solution, or that a new backup can always be prepared before the stored one ends. |
 | Attachment, detumbling and orbital delivery | Implemented distinct physical stages with finite-bus/reach/attitude gates, finite compliant contact, a finite load-bounded lock, external nozzle forces, propellant depletion and descending entry-event localization. Successful runs establish numerical evidence under the recorded representative assumptions. |
-| Real-time eight-agent execution, sensing accuracy, physical release/contact and atmospheric demise | Require separate engineering or experimental evidence. Offline simulation and interval arithmetic do not establish these properties. |
+| Real-time eight-agent execution, sensing accuracy, valve and pressure dynamics of the thrusters, physical release/contact and atmospheric demise | Require separate engineering or experimental evidence. Offline simulation and interval arithmetic do not establish these properties. |
 
 ### How the proof and execution boundaries fit together
 
@@ -491,10 +495,20 @@ after a valid fallback has been admitted; the mission refuses to move without on
 It covers the finite window of that fallback. A swept collision guard alone does
 not supply a fallback.
 
+The mission stops when no first fallback can be installed or no admitted hold remains.
+Among other cases, it also stops when the simulated plant leaves a proved enclosure,
+when the observations exclude every retained parameter value, or when the last allowed
+[arrival deadline](arrival-policy.md) is missed. A failed sampled check of tube
+containment, clearance or spacing does not stop the run; it makes the result
+unsuccessful.
+
 The matched empirical study has four arms: adaptive or frozen belief, each with
 dynamic or fixed bandwidth. All arms of one case use the same declared prior,
 payload deployment, simulated truth and reference orbit. A frozen arm keeps its
-prior drag intervals. Numerical failures and measured offline deadline misses
-remain outcomes. A separate source cohort is required after a backend repair, so
-an improved solver is not confused with an adaptation benefit. See
-[the research review](research-review.md) for the recorded comparisons.
+prior drag intervals. The first satellite-navigation measurements narrow the
+eccentricity interval in every arm (`initial_orbit_conditioning: enabled`). Otherwise a
+difference between the arms could come from this first step alone. Numerical failures
+and measured offline deadline misses remain outcomes. A separate source cohort is
+required after a backend repair, so an improved solver is not confused with an
+adaptation benefit. The results are in
+[the held-out comparison](claims.md#held-out-comparison-of-the-four-arms).

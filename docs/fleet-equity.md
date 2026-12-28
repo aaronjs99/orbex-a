@@ -37,26 +37,3 @@ squared-input integral was 0.94 to 1.02 times that of its reference over updates
 12 to 110, before the first failed plan. The reference therefore sets the shares,
 and the release layout sets most of the reference: see
 [deployment](deployment.md#component-aware-release).
-
-A weight on each chaser's input cost, `clip(burden / mean, 0.5, 2)`, was an option
-until 23 December 2026. It was removed because its effect fades with the start-up
-correction and is gone before the staging points:
-
-| Change of the squared-input integral with the weight | Largest | Total |
-|---|---|---|
-| 9 updates, one recorded pair of runs (29 November 2026) | -4.2% | -2.6% |
-| 9 updates, computed | -4.0% | -2.4% |
-| 40 updates, computed | -1.1% | -0.7% |
-| 140 updates, computed | -0.2% | -0.1% |
-| Release to staging, computed | below 0.01% | below 0.01% |
-
-The computed rows follow the study reference with the planner's feedback, starting
-from the recorded error after the first update. The recorded weighted run left the
-terminal cost unweighted. No complete approach was flown with the weight.
-
-A matching that first minimizes the longest route was an option until the same
-date. On the study reference from release to staging it changes the largest
-squared-input integral by -4.1% and the total by +2.4%, the largest delta-v by
-+0.2% and the total by +2.9%, and the staging anomaly by +0.001 rad. The least
-pair distance (1.498 m) and the least surface clearance (0.200 m) stay the
-same. These values are computed from the reference, not flown.

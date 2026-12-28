@@ -1,9 +1,9 @@
 # Continuous held-input reachability
 
-## Verdict
+## What is proved
 
-**Pass with stated conditions for the continuous affine model and a supplied
-held candidate.** A hold is an interval in which the commanded acceleration stays
+The proof covers the continuous affine model and one supplied held command, under the
+conditions stated below. A hold is an interval in which the commanded acceleration stays
 constant. `proofs/reachability.py` encloses the complete motion during one hold,
 between the samples as well, and includes numerical rounding. A successful flow
 certificate is independent of the executor's numerical plant integration. It proves
@@ -18,17 +18,16 @@ enclosure in `proofs/nonlinear.py`.
 A flow certificate has the status `PROVEN`, `UNRESOLVED` or `UNAVAILABLE`. Only
 `PROVEN` permits the checked hold. The Arb interval arithmetic
 comes from the optional package `python-flint`, which the `certification` extra
-installs. The code imports it only when a proof starts. (The bounded examples below
-used version 0.8.0 on CPython 3.11, Windows x64.) A missing package gives
-`UNAVAILABLE`; exhausted resources and unresolved domains give `UNRESOLVED`. Unexpected program exceptions propagate. No failure is converted to a
-positive certificate.
+installs. The code imports it only when a proof starts. A missing package gives
+`UNAVAILABLE`; exhausted resources and unresolved domains give `UNRESOLVED`. Unexpected
+program exceptions propagate. No failure is converted to a positive certificate.
 
 ## Conventions and assumptions
 
 The frame is `physical-lvlh-v1`: the x axis is opposite transverse motion, y is
 radially outward and z follows orbital angular momentum. The independent
 variable is unwrapped true anomaly. State velocities are derivatives with
-respect to anomaly, not seconds. Physical geometry uses metres.
+respect to anomaly, not seconds. Physical geometry uses meters.
 
 The certificate is conditional on all of the following premises:
 
@@ -70,9 +69,9 @@ continuous-model parameter premise without a separately valid model-mismatch bou
 | T, Y, F | One clock interval, candidate swept state box, derivative enclosure | Interval, state box, state-derivative box |
 | delta | Width of one integration substep | Scalar, rad |
 
-## Line-by-line audit
+## Steps of the proof
 
-| Location | Claimed step | Status | Issue or required condition | Correction |
+| Location | Step | Status | Condition or limit | How it is met, or what is needed |
 |---|---|---|---|---|
 | `_exact`, `_ArbArithmetic.scalar` in `common/intervals.py` | Interpret supplied floating values | Valid | Float means its exact binary rational value, not an intended decimal | Strings or `Fraction` express exact decimal/rational bounds |
 | `_ArbArithmetic.interval` in `common/intervals.py` | Enclose all parameter/clock values | Valid under condition | Arb's ball operations obey containment semantics | Midpoint/radius rounding is included by Arb |
@@ -81,7 +80,7 @@ continuous-model parameter premise without a separately valid model-mismatch bou
 | `_integrate` | Compose continuous endpoint boxes | Valid under condition | Complete finite partition, no unproved gap | Exact rational durations and finite adaptive subdivision |
 | Candidate/backup integration | Recursive feasibility | Not established by this guard alone | Need a backup at every certified successor | Supply an invariant admissible backup set or a valid terminal argument |
 
-## First consequential error addressed
+## Why samples are not enough
 
 A sampled numerical trajectory, even one with small steps and safe endpoints, has an
 unproved integration remainder and can miss a collision between two samples. Bounds
@@ -90,7 +89,7 @@ This module uses a continuous integral inclusion instead. It changes neither
 the optimizer nor the executor's numerical integrator; their outputs may
 propose a candidate, while this independent guard accepts only a proved hold.
 
-## Corrected derivation
+## Derivation
 
 ### Full-domain orbital coefficients
 
@@ -216,25 +215,11 @@ detumbling and deorbit need their own mode dynamics and transition contracts.
 Physical deployment correctness and allowable thrust cannot be inferred from
 this affine flow computation.
 
-## Sanity and numerical checks
+## Premises that the proof does not cover
 
-The following bounded development probes were run outside the repository,
-under the workspace `work/completion-2026-10-14/reachability` directory. They
-are evidence about these examples, not an exhaustive proof of the software.
-
-| Example | Observed result |
-|---|---|
-| Zero one-dimensional field with a non-dyadic initial interval | Exact initial interval retained; six validated substeps across a binary .01 hold |
-| One-dimensional identity field | Endpoint contains independently evaluated Arb exp(.01) |
-| No-drag circular six-state model, .00049 rad | Endpoint contains the analytic mapped HCW solution evaluated independently at 192 bits |
-| Interior eccentricity/drag values | Three independent high-accuracy numerical trajectories stayed inside the full-box flow; those numerical comparisons alone are not proof |
-| Domain failure and explicit budget exhaustion | Both return UNRESOLVED without a usable endpoint |
-
-## Unresolved ambiguities
-
-Bounds on omitted physical acceleration need an independent source. Parameter boxes fitted to numerical trajectories need a
-continuous-model consistency argument before serving as physical guarantees.
-The reachability proof cannot prove those input premises.
+Bounds on omitted physical acceleration need an independent source. Parameter boxes
+fitted to numerical trajectories need a continuous-model consistency argument before
+serving as physical guarantees. The reachability proof cannot prove those input premises.
 
 Arb's contract is documented in the primary
 [FLINT real-ball reference](https://flintlib.org/doc/arb.html): operations enclose

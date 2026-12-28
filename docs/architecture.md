@@ -82,7 +82,7 @@ it. There are no forwarding modules.
 | 1 | `common/` | Solver records, project paths, serialization, intervals, geometry algebra and explicit configuration and data IO | [package table](../scripts/common/README.md) |
 | 2 | `models/` | Structured configuration, force and frame dynamics, spacecraft and patch geometry, target motion | [theory](theory.md), [Envisat](envisat.md), [target](uncontrolled-target.md) |
 | 3 | `proofs/` | Arb interval flows, held-input and attitude enclosures | [continuous safety](continuous-safety.md), [held flow](orbital-held-flow.md) |
-| 4 | `control/` | MPC, tube algebra, actuation, finite fallback and terminal admission | [controller design](adtmpc-design.md), [sensed tube](sensed-tube.md), [fallback](fleet-fallback.md) |
+| 4 | `control/` | MPC, tube algebra, actuation, finite fallback and terminal admission | [theory](theory.md), [sensed tube](sensed-tube.md), [fallback](fleet-fallback.md) |
 | 5 | `estimation/` | Navigation, conservative membership and adaptation | [navigation](nonlinear-navigation.md), [drag identifiability](drag-identifiability.md) |
 | 6 | `solvers/` | Coupled path and tube program for IPOPT through GEKKO or CasADi, and the SciPy backend | [solver acceptance](nonlinear-solver.md) |
 | 7 | `evidence/` | Journals, proof archives, source freezing and recorded-data projections | [package table](../scripts/evidence/README.md) |
@@ -94,7 +94,7 @@ it. There are no forwarding modules.
 
 A package imports only from itself and from packages with a lower layer number.
 
-The folder name `scripts/` and the names of the four commands stay the same. `setup.py`
+The folder name `scripts/` and the names of the commands stay the same. `setup.py`
 finds the Python packages recursively. The static Studio files are package data, not
 packages. The exporters find the folder of these files from the package root, so they do
 not depend on where their own module lies.

@@ -10,7 +10,7 @@ Section 5 of `theory.md` derives the bounds for an exactly known state. The code
 
 The performance controller flies the chasers while all checks pass. Otherwise the
 stored plan that `fleet-fallback.md` describes flies them. The performance controller
-solves a multiple-shooting problem with GEKKO and IPOPT. In multiple shooting the
+solves a multiple-shooting problem with IPOPT, through GEKKO or CasADi. In multiple shooting the
 states at the planning nodes are unknowns besides the inputs, and the dynamics link each
 node to the next one. Only the first node is given: it is the current nominal center.
 

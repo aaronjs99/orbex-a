@@ -11,7 +11,7 @@ every plan. A fixed deadline cannot.
 The mission changes from rendezvous to docking when the staged routes have ended
 and every chaser passes the staging checks
 (`CompositeDeploymentPolicy.select_phase`). The runner anchors the deadline at the
-first docking update where every chaser's nominal centre is close enough to its
+first docking update where every chaser's nominal center is close enough to its
 previewed docking position. The limit is the declared activation distance,
 `options.terminal_activation_distance_m` in the study JSON. Let $q_a$ be the observed
 exact anomaly at that update, $N$ the number of docking horizon nodes and $h$ the
@@ -78,6 +78,13 @@ plan assumed. Safety does not depend on the forecast: clearance, spacing, inputs
 stored retreat use the tube with its growth, and the [observed sets](#entry-and-dwell) decide
 about the arrival.
 
+Limits on the grown tube would ask for an arrival in the worst case of the whole horizon. In
+trials from a saved state near the target, hard limits of that kind lost the arrival at 8 and
+at 18 times the usual range errors, although the fleet could have arrived within its limits.
+With limits that a plan [may exceed at a cost](#a-plan-that-cannot-meet-the-limits), the plans
+still hurried toward the goal to win back the growth. At 18 times the errors the bound on the
+contact speed then exceeded its limit at three endpoints.
+
 At nodes after node zero, the solver uses limits multiplied by one minus
 `terminal_solve_reserve` ($10^{-6}$ by default). It then rechecks the returned arrays against
 the unreduced limits. The reserve leaves room for finite-precision export and changes no
@@ -99,78 +106,37 @@ hard limits give. Otherwise the plan comes as close to the limits as the weight 
 other constraints stay hard. The record of each solve holds `terminal_shortfall`: the value
 of $\sigma$, its weight, and whether the plan met the unrelaxed limits.
 
-The solver option `terminal_shortfall_weight` is $\rho$, 100 by default. Saved programs of
-earlier runs were solved again on 2026-12-26 to choose it. They have the earlier limits with
-the grown tube.
-
-| Saved programs with terminal limits | Hard limits | One shortfall, $\rho=100$ |
-| --- | --- | --- |
-| 110 of four runs with the usual errors | 110 solved | 110 solved, $\sigma<10^{-10}$, the same cost within $10^{-7}$ |
-| 96 of three trials with 8 to 18 times the errors | None solved. Median of 118 to 258 iterations in each trial | 89 solved. Median of 55 to 99 iterations |
-
-In nine of these programs the limits were then tightened to 0.1% above the smallest value
-that the program can reach. The multipliers stayed below 4.
-
-### Why the earlier limits were replaced
-
-Until 2026-12-26 the limits were hard and used the grown tube of node $k$. They asked for an
-arrival in the worst case of the whole horizon. With large navigation errors no plan can give
-that. The fleet then flew its stored plan, which leads away from the target, and lost an
-arrival that was within its limits. Trials continued the saved state of update 819 of the
-robustness reference case for up to 52 updates, with larger range errors, frozen parameters
-and a fixed bandwidth. The deadline was the end of update 868. An arrival that is ready by the
-deadline has its five admitted endpoints in updates 864 to 868. The speeds are the largest
-contact speed bound of these endpoints; the limit is 10 mm/s.
-
-| Range errors | Hard limits, grown tube | One shortfall, grown tube | One shortfall, start tube |
-| --- | --- | --- | --- |
-| Usual | Arrived by the deadline, 3.4 mm/s | Arrived by the deadline, 3.4 mm/s | Arrived by the deadline, 3.4 mm/s |
-| 8 times | No plan after update 864, deadline missed | Arrived by the deadline, 9.6 mm/s | Arrived by the deadline, 5.5 mm/s |
-| 18 times | Deadline missed | Three endpoints over the limit, up to 11.7 mm/s. First admitted endpoint in update 867 | Arrived by the deadline, 7.9 mm/s |
-
-The shortfall alone is not enough. With the grown tube the plans hurry toward the goal to win
-back room that the check never asks for, and the speed takes the fleet close to its limit or
-over it. With the start tube no plan of these trials needed a shortfall, and the speeds agree
-within 0.01 mm/s with trials that had no arrival limits at all. With the usual errors the
-three versions agree in every printed digit.
+The solver option `terminal_shortfall_weight` is $\rho$, 100 by default. In saved programs
+whose limits could only just be met, the multipliers stayed below 4. In 110 saved programs
+with the usual errors, $\sigma$ stayed below $10^{-10}$ and the cost equaled that of hard
+limits within $10^{-7}$.
 
 ### Larger range errors
 
-The same trials were flown with the merged limits and still larger errors. Then the filter
-learned to [cancel the constant part of the range error](nonlinear-navigation.md#sensor-products-and-state-estimation)
-in its velocity bound, and three of them were flown again. All have frozen parameters and a
-fixed bandwidth, except the one with the usual errors, which flew with the adaptive options
-of its mission. The speeds are the largest contact speed bound of the last five endpoints.
+These results are for a fleet without measurements between the chasers. The trials continued
+the saved state of update 819 of the reference case of the robustness study, with larger range
+errors than the study declares. The deadline was the end of update 868. The fleet arrived by
+the deadline with up to 30 times the range errors and missed it with 40 times. At 30 times the
+errors the bound on the contact speed was 9.73 mm/s, and 10 mm/s are allowed. This arrival
+needs the filter to
+[cancel the constant part of the range error](nonlinear-navigation.md#sensor-products-and-state-estimation)
+in its velocity bound. Without that, the same trial missed the deadline.
 
-| Range errors | Constant part counted twice | Constant part cancelled |
-| --- | --- | --- |
-| Usual | Arrived by the deadline, 3.38 mm/s | Arrived by the deadline, 3.26 mm/s |
-| 24 times | Arrived by the deadline, 9.17 mm/s | Not flown |
-| 30 times | Deadline missed. First admitted endpoint in update 868, up to 10.5 mm/s before | Arrived by the deadline, 9.73 mm/s |
-| 40 times | Deadline missed, 11.0 to 16.3 mm/s | Deadline missed, 10.5 to 18.0 mm/s |
-
-With the usual errors the sliding tube at the start of the last plan is 23% smaller. With 18,
-24, 30 and 40 times the errors, arms that learned the navigation error, an option that has
-since been [removed](control-foundations.md#what-adaptation-can-improve), and used a dynamic
-bandwidth gave the same outcome as the frozen ones, with speeds within 1%.
-
-The trials start with the narrow navigation boxes of a mission with the usual errors. Two
-missions therefore flew from the release with 18 times the errors, before the constant part
-was cancelled. One had frozen parameters and a fixed bandwidth, the other learned its error
-and had a dynamic bandwidth. The largest half-width of their position boxes was 22 mm shortly
-after the release and stayed between 9 and 13 mm in the last 370 updates. Both arrived by the deadline, with
-8.58 and 8.54 mm/s. The trials had given 7.89 and 7.87 mm/s. The missions were stopped after
-the arrival.
+The trials start with the narrow navigation boxes of a mission with the usual errors. One
+mission therefore flew from the release with 18 times the errors, before the filter canceled
+the constant part. It also arrived by the deadline, with 8.58 mm/s, and was stopped after the
+arrival.
 
 ### Directions instead of distances
 
-The same trials were flown with
-[links between the chasers](nonlinear-navigation.md#directions-from-several-chasers-replace-the-distance).
-Every chaser measures its two nearest peers with errors of up to 1 mm and 0.001 in each
-direction component. The errors of the directions to the target keep their usual size of
-3e-5. The first four trials have frozen parameters and a fixed bandwidth, the last one
-adapted parameters and a dynamic bandwidth. The third column gives the half-width of the
-widest position box in the last updates.
+With [links between the chasers](nonlinear-navigation.md#directions-from-several-chasers-replace-the-distance)
+every chaser also measures its two nearest peers, and the directions of the whole fleet
+replace the distance. The same trials were flown with such links, whose errors are up to 1 mm
+and 0.001 in each direction component. The errors of the directions to the target keep their
+usual size of 3e-5. The first four trials have frozen parameters and a fixed bandwidth, the
+last one adapted parameters and a dynamic bandwidth. In the second row each measured vector
+is only added to the box of the peer. The third column gives the half-width of the widest
+position box in the last updates.
 
 | Range errors | Links | Widest box | Arrival |
 | --- | --- | --- | --- |
@@ -207,8 +173,8 @@ ends as a failure with `ARRIVAL_DEADLINE_MISSED`, unless it has an attempt left.
 
 ### Further attempts
 
-A missed deadline is not a loss of safety: the fleet still has a proved plan and stands
-beside its docking points. The study option `arrival_attempts` (1 by default) therefore
+A missed deadline is not a loss of safety: the fleet still has a proved plan and is near its
+docking points. The study option `arrival_attempts` (1 by default) therefore
 allows more than one attempt. After a miss the deadline is cleared, and the plans have no
 terminal limits. The next attempt begins with a new deadline at the first docking update
 where every nominal center is within the activation distance. This can be the next update.
@@ -218,46 +184,22 @@ Within an attempt nothing changes: its deadline is fixed, and no plan can postpo
 number of attempts is declared before the flight, so the arrival cannot be postponed
 without end either.
 
-Three trials show what this is for. Each continues the saved state of update 819 of the
-reference mission, whose arrival is due at 835.6 s, with frozen parameters and a fixed
-bandwidth. No chaser gets any measurement during the outage.
+Two missions of `config/outage-study.json` lose every sensor near the arrival, and one of them
+needs a further attempt. Without an outage their arrival is due 835.6 s after the release.
 
-| Outage of all sensors | Half-width of the widest position box at the first deadline | Attempts used | Result |
-| --- | --- | --- | --- |
-| From 812.5 s to the end | 9.7 mm | 1 | Arrives on time, 23 s after the last measurement, 8.51 mm/s |
-| 799.5 s to 844.5 s | 18.2 mm | 4 | Misses three deadlines and arrives at 852 s, 2.72 mm/s |
-| From 790.5 s to the end | 27.5 mm | 1 allowed | Misses the only deadline, 45 s after the last measurement |
+- **No sensor from 815 to 900 s, case `blind-arrival`.** The mission has
+  [completed](claims.md#an-arrival-without-any-sensor). The fleet
+  arrives on time, after 835.6 s, in its only attempt. The bound on the contact speed is at
+  most 6.8 mm/s, and 10 mm/s are allowed. In a trial of the last updates with this outage, the
+  check that every chaser reaches its patch had 5.6 mm left at the last endpoint.
+- **No sensor from 800 to 845 s, case `late-arrival`.** The fleet misses its first deadline.
+  When the sensors come back it returns, and it arrives in the second of six allowed
+  attempts, 962.6 s after the release. The later stages of this mission are still being flown.
 
-In the first trial the check that every chaser reaches its patch had 0.2 mm left at the last
-endpoint, so an outage before the arrival can hardly be longer. In the second trial the
-fleet flew a new plan in 66 of 67 updates and its stored plan in the other one. The sensors
-came back 7.5 s before the arrival. The third attempt had an admissible endpoint by its
-deadline, but lost it afterwards: the new measurements showed how far the chasers had
-drifted, and they corrected their positions. In the third trial the position error reached
-27.5 mm after 45 s. A plan stored near the target starts with a limit of 30 mm, or 1.1 times
-the present error if that is larger, so new plans end at some point of a long outage
-([how long a stored plan lasts](fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements)).
-
-Since these trials navigation has a
-[tighter bound of the position](nonlinear-navigation.md#interval-propagation-and-regional-residuals),
-and new plans are [rehearsed during an outage](fleet-fallback.md#new-plans-during-an-outage).
-Two outages were then flown from the same saved state:
-
-- **From 815 s to the end.** The fleet arrives on time, as it does without the two changes.
-  At the last endpoint the bound of the contact speed fell from 7.65 to 6.79 mm/s, and the
-  check of the reach had 5.6 mm left instead of 3.2 mm.
-- **799.5 s to 844.5 s.** From 832 s on, 32 s after the last measurement, no new plan is
-  proved to its end without measurements. The fleet therefore flies its stored retreat instead
-  of waiting near the docking points. When the sensors come back it is up to 1.9 m from them. It then
-  returns and closes 4% of the distance in each update. The trial ended after 90 updates,
-  0.6 m from the docking points and before an arrival. Before the change the fleet waited near
-  the docking points and arrived at 852 s, with plans that were not checked for a longer
-  outage.
-
-These are trials of the last updates, not missions. `config/outage-study.json` declares
-complete missions with such outages. They have not been flown to the end yet. Its third
-mission, with an outage after the release,
-[completed](claims.md#a-mission-without-any-sensor-after-the-release).
+An outage of the second kind lasts too long to wait beside the docking points. In a trial, no
+new plan was proved to its end without measurements from 32 s after the last measurement on.
+The fleet then flies its stored retreat
+([new plans during an outage](fleet-fallback.md#new-plans-during-an-outage)).
 
 ## Records and limits
 

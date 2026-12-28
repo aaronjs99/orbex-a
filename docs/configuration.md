@@ -43,7 +43,8 @@ spacecraft file replaces `target.docking_standoff` and `target.inertia`.
 
 The run records the resolved values, the source, the input files and their hashes before
 motion. Changing the model requires new evidence: a result for one target does not
-qualify another.
+qualify another. When a run ends, it writes `study-metrics.json`. This file also reports how
+evenly the chasers [share effort and fuel](fleet-equity.md).
 
 ## Spacecraft and fleet
 
@@ -179,7 +180,11 @@ default. These also need an explanation:
 - `terminal_activation_distance_m` (0.25 m by default, 0.02 m in the shipped study): once
   every chaser's nominal center is this close to its docking position, the runner fixes
   the arrival deadline and the terminal constraints apply; see
-  [arrival](arrival-policy.md).
+  [arrival](arrival-policy.md). Before that, the YAML value
+  `mission.docking_position_weight_factor` (6 when omitted, 2400 in the shipped YAML) sets how
+  fast the fleet closes in. With an earlier, smaller weight the fleet would have needed about
+  960 updates from its stations to a distance of 0.25 m. A deadline that began there forced a
+  sprint that the optimizer could not hold.
 - `arrival_attempts` (1 by default): the number of arrival deadlines that a mission may
   use. A missed deadline ends the mission when none is left
   ([further attempts](arrival-policy.md#further-attempts)).
@@ -200,7 +205,10 @@ default. These also need an explanation:
   spin rate and its angular acceleration. The acceleration bound times the age of the
   last attitude measurement widens the spin interval, and so uses up docking tolerance.
   It is checked against the proved attitude motion at every update, and a bound that is
-  too small stops planning.
+  too small stops planning. The shipped study declares 0.0005 rad/s². In its three cases the
+  proved value was at most 0.00047 rad/s² at the release and about 0.0001 rad/s² near docking.
+  The default of 0.005 rad/s² only widened the predicted docking goal, by up to 18 mm of the
+  40 mm tolerance.
 - The complete `sensor` record. Its `processing_delay_s` (0 by default) is the time that every
   packet waits before its use, so that the command of a hold can be computed meanwhile. With
   a positive value the record of each update says how many commands were late
@@ -225,7 +233,7 @@ default. These also need an explanation:
 - `sensor_visibility`: when declared, a chaser gets no range or bearing measurement
   while too few attachment patches are in its view, and the fleet gets no target pose
   measurement while no chaser sees the target. When omitted, a chaser sees the target
-  whenever it is within sensor range. `boresight` centres the field of view on the target
+  whenever it is within sensor range. `boresight` centers the field of view on the target
   (`target-center`, the default) or on the chaser's docking axis (`docking-axis`). See
   [sensor visibility](nonlinear-navigation.md#sensor-visibility). With `peer_links` in the
   `sensor` option, a chaser that loses the target
@@ -246,7 +254,10 @@ default. These also need an explanation:
   each candidate and chaser it may split the set of possible errors into at most
   `membership_max_nuisance_cells` (2) parts. For each candidate it computes at most
   `membership_max_flow_evaluations_per_candidate` (256) motion bounds. A candidate that
-  these limits leave undecided is kept.
+  these limits leave undecided is kept. In the recorded central approach the 43 tests excluded
+  nothing, as the [identifiability bound](drag-identifiability.md) predicts, and an update with
+  a test took about 0.8 s longer in the median. The tests stay, because they can also refute
+  the declared model.
 - `near_feedback_subdivisions`: a positive integer that divides the base feedback hold
   near the target, 1 by default and 4 in the shipped study. The executor obeys the
   shorter certified hold. This is a faster control rate, not interpolation between
@@ -333,17 +344,17 @@ not a flexible-body model.
 
 ## Current evidence
 
-A synthetic 1,340 kg satellite with two chasers completed two missions from the release
-to the 120 km entry interface. In the second one the simulated thrust turned with the
-simulated buses. [The claims](claims.md#mission-of-another-spacecraft) give the numbers of
-both. To fly the second one again:
+Two synthetic spacecraft completed missions from the release to the 120 km entry interface:
+a 1,340 kg satellite with two chasers and a 2,810 kg upper stage with three. The claims
+record the missions of the [satellite](claims.md#mission-of-another-spacecraft) and of the
+[upper stage](claims.md#mission-of-an-upper-stage). `config/observer-study.json` is the study
+of the satellite in which the simulated thrust turns with the simulated buses. To fly it:
 
 ```bash
 python run.py --config config/observer.yaml --spacecraft config/spacecraft/observer.json --study config/observer-study.json --case central --adaptation adaptive --bandwidth dynamic
 ```
 
-A synthetic 2,810 kg upper stage with three chasers completed one mission, also to the
-120 km entry interface ([record](claims.md#mission-of-an-upper-stage)). To fly it again:
+To fly the upper stage:
 
 ```bash
 python run.py --config config/stage.yaml --spacecraft config/spacecraft/stage.json --study config/stage-study.json --case central --adaptation adaptive --bandwidth dynamic
