@@ -109,6 +109,7 @@ about 15 s for two chasers and 25 s for eight.
 - Gravity, J2, the density formula and the drag intervals are the declared ones. The drag
   parameter of a spacecraft is constant during the drift. A leaking thruster is covered only
   up to the declared acceleration.
-- After about ten orbits the start error has grown so much that nothing is proved any more.
+- The error of the start grows with time. The drift after the stop at 731 s is proved clear
+  for 7 orbits, and after 9 orbits nothing is proved any more.
 - The first state of an approach cannot be used: the position of the target is known only to
   5 km before the first measurement.
