@@ -104,11 +104,12 @@ are left.
 
 This is not an item of the ledger.
 
-- [ ] **Drifting with the engines off as the last resort.** Numerically, a small satellite
-  fleet that leaves the target and stops its engines about 200 s later then stays at least
-  20 m away during the first 0.6 orbits and at least 168 m away from 0.6 to 10 orbits. The
-  present interval proof covers only half an hour, because its sets grow with every step. A
-  proof over whole orbits needs another set description, for example orbital elements.
+- [x] **Drifting with the engines off as the last resort.** A [proof over whole
+  orbits](../../passive-safety.md) shows for a recorded state how long the fleet stays clear
+  if all its engines stop.
+- [ ] **Choosing the drift.** Retreats that also keep the chasers apart for hours, and an
+  approach whose drift does not pass through the target. Both need the drift proof while the
+  fleet plans, and it takes 15 to 25 s for one orbit.
 
 ## Risks
 

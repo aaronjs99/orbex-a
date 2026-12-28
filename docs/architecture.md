@@ -81,7 +81,7 @@ it. There are no forwarding modules.
 |---|---|---|---|
 | 1 | `common/` | Solver records, project paths, serialization, intervals, geometry algebra and explicit configuration and data IO | [package table](../scripts/common/README.md) |
 | 2 | `models/` | Structured configuration, force and frame dynamics, spacecraft and patch geometry, target motion | [theory](theory.md), [Envisat](envisat.md), [target](uncontrolled-target.md) |
-| 3 | `proofs/` | Arb interval flows, held-input and attitude enclosures | [continuous safety](continuous-safety.md), [held flow](orbital-held-flow.md) |
+| 3 | `proofs/` | Arb interval flows, held-input and attitude enclosures, and coasts over whole orbits | [continuous safety](continuous-safety.md), [held flow](orbital-held-flow.md), [passive safety](passive-safety.md) |
 | 4 | `control/` | MPC, tube algebra, actuation, finite fallback and terminal admission | [theory](theory.md), [sensed tube](sensed-tube.md), [fallback](fleet-fallback.md) |
 | 5 | `estimation/` | Navigation, conservative membership and adaptation | [navigation](nonlinear-navigation.md), [drag identifiability](drag-identifiability.md) |
 | 6 | `solvers/` | Coupled path and tube program for IPOPT through GEKKO or CasADi, and the SciPy backend | [solver acceptance](nonlinear-solver.md) |
@@ -90,7 +90,7 @@ it. There are no forwarding modules.
 | 9 | `studies/` | Matched adaptive/frozen by dynamic/fixed arms, their records and metrics | [configuration](configuration.md) |
 | 10 | `figures/` | Plots, renderers, publishing and the browser Studio assets | [package table](../scripts/figures/README.md) |
 | 11 | `service/` | Live job control, snapshots and the loopback HTTP adapter | [package table](../scripts/service/README.md) |
-| 12 | `cli/` | The `orbexa-run-nonlinear`, `orbexa-run-batch`, `orbexa-serve-studio`, `orbexa-figures`, `orbexa-identifiability` and `orbexa-results` commands | [root README](../README.md#usage) |
+| 12 | `cli/` | The `orbexa-run-nonlinear`, `orbexa-run-batch`, `orbexa-serve-studio`, `orbexa-figures`, `orbexa-identifiability`, `orbexa-passive-safety` and `orbexa-results` commands | [root README](../README.md#usage) |
 
 A package imports only from itself and from packages with a lower layer number.
 

@@ -69,6 +69,7 @@ setup(
             "orbexa-serve-studio = orbexa.cli.serve_studio:main",
             "orbexa-figures = orbexa.cli.figures:main",
             "orbexa-identifiability = orbexa.cli.identifiability:main",
+            "orbexa-passive-safety = orbexa.cli.passive_safety:main",
             "orbexa-results = orbexa.cli.results:main",
         ]
     },

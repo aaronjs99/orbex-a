@@ -470,7 +470,7 @@ class CoastSensitivityProof:
 
         return rule
 
-    def __call__(self, start, half_widths, drag_range_m2_kg, times_s):
+    def __call__(self, start, half_widths, drag_range_m2_kg, times_s, *, partial=False):
         """Return the ``CoastSample`` tuple of one coast, the start included.
 
         Inputs: ``start`` is the centre of the start box, position (m) and velocity (m/s)
@@ -479,6 +479,8 @@ class CoastSensitivityProof:
         first at the start. Each pair of neighbours is one step. With the default order,
         steps of 60 s in a low orbit cost the difference of two motions almost nothing. They
         add up to about 1 m per orbit to ``offset``, and steps of 20 s add less than 1 mm.
+        With ``partial`` the coast ends before the first step that cannot be proved, unless
+        that is the first one.
         Raises ValueError when an input is invalid or a step cannot be proved.
         """
         import flint
@@ -521,10 +523,15 @@ class CoastSensitivityProof:
             samples = [self._output(states, float(times[0]))]
             for first, last in pairwise(times):
                 step = flint.arb(float(last)) - flint.arb(float(first))
-                _, rows, change = self._step(states.box(), step)
-                moved, _, _ = self._step(states.point(), step)
-                states = states.image(
-                    moved, flint.arb_mat(rows), change, self._follow(states, scale)
-                )
-                samples.append(self._output(states, float(last)))
+                try:
+                    _, rows, change = self._step(states.box(), step)
+                    moved, _, _ = self._step(states.point(), step)
+                    states = states.image(
+                        moved, flint.arb_mat(rows), change, self._follow(states, scale)
+                    )
+                    samples.append(self._output(states, float(last)))
+                except ValueError:
+                    if partial and len(samples) > 1:
+                        break
+                    raise
         return tuple(samples)

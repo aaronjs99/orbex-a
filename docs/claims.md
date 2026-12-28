@@ -1120,6 +1120,14 @@ These are limits, and the paper should state them as findings.
   `orbexa-identifiability --mission-record completion/lifecycle_data.json` computes this from the
   central mission ([method](drag-identifiability.md#certificate-that-drag-is-identified-on-a-coast)).
 
+- **Drift without engines.** If all engines stop during the outage of the
+  [satellite mission that leaves first](#the-same-loss-of-all-sensors-when-the-fleet-leaves-first),
+  57 s after the sensors failed, no two spacecraft can touch for five orbits. In the
+  [central mission](#record-of-the-central-mission) contact is excluded for a whole orbit after a
+  stop in the first 96 s. After a later stop it is not excluded while the fleet passes or leaves
+  the target, for 31 minutes at most. `orbexa-passive-safety` computes this from
+  `approach/mission_data.json` and draws `engines_off.png` ([method and all
+  results](passive-safety.md)). No drift was flown.
 - **L7, planning without delay time.** In the central mission of the
   [first record](#record-of-the-central-mission) every update took longer than the time that
   it covers. If a new plan comes only every 12.5 s, about the time of one update, and begins

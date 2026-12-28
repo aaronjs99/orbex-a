@@ -1,0 +1,115 @@
+# Drifting without engines
+
+What happens if all engines of the fleet stop, and nobody can steer any more? This guide
+describes a proof that the spacecraft then stay clear of each other for whole orbits, and
+what it shows for the recorded missions. The code is `scripts/proofs/clearance.py`
+(`FleetCoastClearance`) and `scripts/studies/passive.py`. The command is
+`orbexa-passive-safety`.
+
+A [stored fallback plan](fleet-fallback.md) needs thrust, fuel and a prediction of the
+errors, and it ends after some minutes. A drift needs nothing, and it is the last resort
+when no plan is left. The proof of a plan cannot be used for it: its sets grow with every
+step and cover at most half an hour.
+
+## Which distance is proved
+
+The proof starts from the box that the navigation of the mission has proved for the moment
+of the stop: the inertial state of the target, and the state of every chaser relative to it.
+It holds for every state in this box, every drag parameter of the declared intervals, and
+every further acceleration up to a declared bound (`1e-8 m/s^2` by default).
+
+Two spacecraft are *clear* when the distance between their centres of mass is larger than the
+sum of the radii of the spheres around them. They then cannot touch in any attitude, so the
+rotation of the target does not matter. The grippers of the chasers are stowed inside the
+spheres, as during the approach. With a chaser radius of 0.55 m this distance is
+21.1 m for Envisat, 5.5 m for the small satellite and 1.1 m for two chasers. Inside it the
+proof says nothing: a chaser may be next to the target without touching it.
+
+## The proof
+
+**One orbit for the whole fleet.** A box is formed that contains the target and all chasers.
+`CoastSensitivityProof` encloses every orbit that starts in it, together with the derivative
+of the motion with respect to the start and the drag parameter
+([method](drag-identifiability.md#the-motion-in-orbital-elements)). For two spacecraft of the
+fleet the vector between them at an output time is
+
+$$
+r(t) = F(t)\,d + Q(t)\,\bigl(M d + e\bigr),
+$$
+
+where $d$ is the difference of their starts and of their drag parameters. $F$ and $Q$ are
+known matrices, and $M$ and $e$ are bounded by the proof. The navigation knows $d$ to
+centimetres, although it knows the orbit of the target only to metres. The error of the orbit
+itself cancels.
+
+**Between two output times** the vector stays close to its chord. It bows by at most
+$h^2/8$ times its largest second derivative, with $h$ the length of the interval. This
+derivative is bounded by the gravity gradient times the distance, the drag of both
+spacecraft and twice the unmodelled acceleration. The intervals grow from 5 s to 60 s,
+because the spacecraft pass each other closely only near the start.
+
+**The result** is a lower bound on the distance of every pair for every interval, and the
+time windows in which all pairs are clear. If a step cannot be proved, the proof ends there
+and the record states until when it holds.
+
+## Results from the recorded missions
+
+All engines are taken to stop at the start of every 20th update, from the first to the
+arrival, and one orbit of 101 minutes is proved. This is computed from the saved navigation
+boxes of two missions. No drift was flown.
+
+**[Envisat, central mission](claims.md#record-of-the-central-mission), eight chasers, 43
+stops.**
+
+| Stop, after the release | When contact with the target is not excluded |
+|---|---|
+| 19 to 96 s | never; the chasers stay at least 28 m from the center of the target |
+| 115 to 404 s | for 1 to 2 minutes, when the fleet passes the target; 8 minutes after the first of these stops, 20 s after the last |
+| 423 to 827 s | from the stop until the fleet has left the sphere of Envisat: 2 to 11 minutes, and 19 to 31 minutes for the stops at 500 to 538 s |
+
+After that the fleet is proved clear until the end of the orbit, with six exceptions. After
+the stops at 404 and 423 s it comes near the target again after half an orbit, for 2 to 3
+minutes. After those at 442, 615, 635 and 654 s the last 1 to 12 minutes are not proved. Two
+chasers are proved clear of each other except in the first 11 s after two stops and the last
+2 minutes after one.
+
+**[Small satellite that lost all sensors near the
+arrival](claims.md#the-same-loss-of-all-sensors-when-the-fleet-leaves-first), two chasers, 48
+stops.** All sensors are out from 674 to 760 s, and the fleet leaves the target on stored
+plans.
+
+| Stop | Result for five orbits, 8.4 hours |
+|---|---|
+| 692 and 712 s | proved clear from 11 s after the stop |
+| 731 s | proved clear |
+| 750 and 760 s | proved clear of the target; the two chasers may meet after 27 minutes and after 5.3 hours |
+
+A fleet that leaves the target first can therefore stop its engines about a minute after it
+has lost all sensors. It then needs no further plan, no fuel and no prediction of the
+target's rotation for many hours. The two later stops show what is missing: the retreats do
+not yet choose velocities that also keep the chasers apart for hours.
+
+The approach itself is not safe in this sense. From 115 s on the fleet flies toward the
+target, so a drift passes it. Until it has moved away, only a stored plan keeps it safe.
+
+```bash
+orbexa-passive-safety data/nonlinear/central/adaptive-dynamic/<run id> --every 20 --orbits 1
+```
+
+The command writes `engines-off.json`, with the proved distances and windows of every pair,
+and `engines_off.png`, which shows for each stop when contact is not excluded. One stop takes
+about 15 s for two chasers and 25 s for eight.
+
+## Limits
+
+- *Not excluded* does not mean that a contact happens. The sphere of Envisat has a radius of
+  20.6 m, but most of it is empty.
+- The proof was computed after the flight. A fleet that wants to rely on it has to compute it
+  before it stops its engines.
+- Gravity, J2, the density formula and the drag intervals are the declared ones. The drag
+  parameter of a spacecraft is constant during the drift. A leaking thruster is covered only
+  up to the declared acceleration.
+- The error of the start grows with time. The drift after the stop at 731 s is proved clear
+  for 7 orbits, and after 9 orbits nothing is proved any more.
+- The first state of an approach cannot be used: the position of the target is known only to
+  5 km before the first measurement.
