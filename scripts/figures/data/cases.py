@@ -49,7 +49,7 @@ class CaseFigure:
         """Read the metrics of the runs.
 
         Inputs: ``runs`` are ``RunRecord`` objects, drawn from top to bottom. Raises
-        ValueError for a run without metrics.
+        ValueError for a run without metrics or without a record of its approach.
         """
         self.output_dir = Path(output_dir)
         self.dpi = dpi
@@ -58,6 +58,11 @@ class CaseFigure:
             entry, metrics = run.as_dict(), run.metrics()
             if metrics is None:
                 raise ValueError(f"The run has no metrics yet: {run.directory}")
+            if "continuous_execution" not in metrics:
+                raise ValueError(
+                    f"The run has no record of its approach ({entry['status']}): "
+                    f"{run.directory}"
+                )
             self.completed.append(entry["status"] == "COMPLETED")
             self.names.append(
                 entry["case"] + ("" if self.completed[-1] else "\n(not completed)")

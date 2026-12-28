@@ -1,7 +1,7 @@
 """results.py: command line that lists, shows and removes recorded runs.
 
-``orbexa-results list`` writes ``results/index.jsonl`` and prints one line per run
-below ``data/``. ``show`` prints the full entry of one run, with its host, solver
+``orbexa-results list`` writes ``results/index.jsonl`` and prints one line per study run
+below ``data/``. It leaves out the Studio jobs in ``data/live-jobs/``. ``show`` prints the full entry of one run, with its host, solver
 versions and deadline misses. ``table`` prints the main numbers of several runs side by
 side. ``clean`` deletes the named runs.
 
@@ -34,7 +34,9 @@ class ResultsCommand:
             description="List, show or remove recorded runs."
         )
         actions = parser.add_subparsers(dest="action", required=True)
-        listing = actions.add_parser("list", help="Index every run below the root")
+        listing = actions.add_parser(
+            "list", help="Index every study run below the root"
+        )
         listing.add_argument(
             "--index", type=Path, default=layout.results_root / "index.jsonl"
         )

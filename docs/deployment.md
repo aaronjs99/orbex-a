@@ -121,6 +121,7 @@ present states:
 - If no joint return passes, chasers away from their staging points get new routes from
   where they are, one after the other. The velocity that they still have fades to zero. If
   the search finds no routes, the fleet returns to the present schedule instead.
+- Docking starts only after the return has ended.
 
 The speed and acceleration limits of the reference also limit the return, on top of the
 schedule. The record keeps every change under `deployment.rejoins`. Like the routes, the

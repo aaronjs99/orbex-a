@@ -67,7 +67,7 @@ class RunTable:
             | cls._disposal(flight.get("disposal") or {})
             | {
                 "Flight time from release to the end": (
-                    metrics["physical_elapsed_s"],
+                    metrics.get("physical_elapsed_s"),
                     ",.0f",
                     " s",
                 )
@@ -88,13 +88,17 @@ class RunTable:
             for update in updates
             if "feedback_wall_s" in update
         ]
-        safety = metrics["safety"] or {}
+        safety = metrics.get("safety") or {}
         radii = [
-            tube["max_position_radius_norm_m"] for tube in metrics["tubes"].values()
+            tube["max_position_radius_norm_m"]
+            for tube in metrics.get("tubes", {}).values()
         ]
-        errors = [row["final_position_error_m"] for row in metrics["tracking"].values()]
-        fuel = (metrics["fuel_bound"] or {}).get("translation_fuel_debit_kg") or {}
-        eccentricity = metrics["set_width"].get("eccentricity") or {}
+        errors = [
+            row["final_position_error_m"]
+            for row in metrics.get("tracking", {}).values()
+        ]
+        fuel = (metrics.get("fuel_bound") or {}).get("translation_fuel_debit_kg") or {}
+        eccentricity = metrics.get("set_width", {}).get("eccentricity") or {}
         gaps = metrics.get("visibility_gaps")
         speeds = metrics.get("contact_speed_bound_m_s")
         blind = metrics.get("blind_flight") or {}

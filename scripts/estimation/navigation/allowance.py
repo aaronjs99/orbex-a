@@ -80,8 +80,9 @@ class NavigationAllowance:
         """Return the largest position error (m) that directions and links leave.
 
         The filter's own calculation runs on the measurements that the sensor model
-        expects at the present positions. The length of the vector of half-widths does
-        not depend on how the fleet is turned, which changes during a plan.
+        expects at the present positions. The length of the vector of half-widths changes
+        when the fleet turns during a plan, by up to about 30 % in samples near the
+        target. ``MARGIN`` covers this.
         """
         sensor = self.sensor
         points = {

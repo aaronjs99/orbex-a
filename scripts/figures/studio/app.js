@@ -33,7 +33,7 @@ function outcomeLabel() {
   const physical = currentEntry?.physical_outcome;
   const terminalLive = liveJobId && liveSnapshot?.job_id === liveJobId && ['completed','stopped','failed'].includes(liveSnapshot.status);
   if (terminalLive && (liveSnapshot.success !== true || physical?.success !== true)) return 'Mission unfinished';
-  if (!physical) return dataset?.outcome.message === 'max_mpc_updates_reached_before_terminal_tube_dwell' ? 'Approach unfinished' : dataset?.outcome.label ?? '';
+  if (!physical) return dataset?.outcome.label ?? '';
   return physical.success ? `${physical.attached_chaser_count} attached · mission complete` : 'Mission unfinished';
 }
 

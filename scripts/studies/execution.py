@@ -271,6 +271,7 @@ class StudyArmExecution:
             "execution-error.txt",
             "fuel-bound-refused.json",
             "study-metrics.json",
+            "stage-progress.json",
         ):
             (self.directory / name).unlink(missing_ok=True)
         self.archive.discard_interrupted()

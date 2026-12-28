@@ -65,8 +65,9 @@ class AheadPlanner:
     starts before that end. After a late job with the optimizer, the planner waits until
     a retreat is urgent if a chaser gets no measurements.
 
-    Every job first proves the rotation of the target until after the next job. The
-    navigation needs this proof in every hold, also when a job never gets to the optimizer.
+    Every job whose start the stored plan reaches proves the rotation of the target until
+    after the next job. The navigation needs this proof in every hold, also when a job
+    never gets to the optimizer.
     """
 
     def __init__(self, scenario, safety, planner, navigation, rehearsal, *, updates):
