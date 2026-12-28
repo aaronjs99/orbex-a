@@ -76,7 +76,6 @@ class ScenarioDecoder:
             semi_major_axis=self.number("orbit.semi_major_axis"),
             eccentricity=self.number("orbit.eccentricity"),
             time_periapsis=self.number("orbit.time_periapsis"),
-            initial_conditions=section["initial_conditions"],
             central_body_radius=self.number("orbit.central_body_radius", 0.0),
             **{
                 name: self.number(f"orbit.{name if name in section else alias}", 0.0)
@@ -111,16 +110,9 @@ class ScenarioDecoder:
         section = self.data["target"] or {}
         return TargetConfig(
             initial_orientation=section["initial_orientation"],
-            initial_angular_velocity=section["initial_angular_velocity"],
             inertia=section["inertia"],
             shape=section["shape"],
-            center=section["center"],
-            limits=section["limits"],
-            tolerance=self.number("target.tolerance", 0.0),
             docking_standoff=self.number("target.docking_standoff", 0.12),
-            assignment_strategy=section.get(
-                "assignment_strategy", "cylinder_side_approach_hungarian"
-            ),
         )
 
     def tube(self) -> TubeMPCConfig:
@@ -185,10 +177,7 @@ class SimulationConfigLoader:
             "tube": scenario.tube(),
         }
         config = cls(
-            seed=data["seed"],
             anom_step=scenario.number("anom_step"),
-            total_anom=scenario.number("total_anom"),
-            num_update_steps=data["num_update_steps"],
             num_chasers=data["num_chasers"],
             **sections,
             mission=scenario.mission(),

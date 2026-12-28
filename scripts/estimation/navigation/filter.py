@@ -24,7 +24,7 @@ from orbexa.estimation.navigation.target_pose import (
     propagate_pose_estimate,
 )
 from orbexa.estimation.navigation.triangulation import PeerLink, Sighting, locate
-from orbexa.models.dynamics.reference_frame import bounds, exact
+from orbexa.models.dynamics.reference_frame import exact
 from orbexa.proofs.nonlinear import FRAME, MODEL
 
 
@@ -82,6 +82,8 @@ class BoundedNavigationFilter:
 
     # Range and bearing from the target, and from another chaser that sees the target.
     RANGE_BEARING = ("range_bearing", "peer_range_bearing")
+    # Holds, and position fixes of each chaser, that the filter keeps.
+    HISTORY_LENGTH = 512
 
     def __init__(
         self,
@@ -89,10 +91,7 @@ class BoundedNavigationFilter:
         target_ephemeris_box,
         clock,
         model,
-        initial_q=0,
-        initial_time_s=(0, 0),
         *,
-        history_length=512,
         initial_target_rotation=((1, 0, 0), (0, 1, 0), (0, 0, 1)),
         initial_target_rotation_error=2,
         target_rate_bound_rad_s="0.1",
@@ -101,45 +100,34 @@ class BoundedNavigationFilter:
         initial_target_rate_box=None,
         persistent_range_error_m=0,
     ):
-        """Store the priors and validate them.
+        """Store the priors at anomaly 0 and physical time 0 s and validate them.
 
         Inputs: initial_relative_boxes: agent to six-state IntervalBox;
             target_ephemeris_box: six-state IntervalBox; clock, model: identity
-            sources for fingerprints; initial_q: unwrapped anomaly; initial_time_s:
-            physical-time enclosure in s (pair or IntervalBox); history_length:
-            maximum retained holds and observations per agent;
-            initial_target_rotation: 3x3 matrix; initial_target_rotation_error:
-            operator-error bound; target_rate_bound_rad_s and
-            target_acceleration_bound_rad_s2: norm bounds; sensor_fingerprints:
+            sources for fingerprints; initial_target_rotation: 3x3 matrix;
+            initial_target_rotation_error: operator-error bound;
+            target_rate_bound_rad_s and target_acceleration_bound_rad_s2: norm
+            bounds; sensor_fingerprints:
             allowed sensor model fingerprints (if empty, the first admitted packet
             sets one);
             initial_target_rate_box: body-rate box in rad/s, default a cube of
             half-width target_rate_bound_rad_s;
             persistent_range_error_m: part of the range error bound that covers an error
             which is the same in every range of a chaser.
-        Raises ValueError for an empty prior, a non-six-state box, a history_length
-        that is a bool or below 1, a negative error or bound, a rate box that is not
-        a three-dimensional IntervalBox, a rate box whose norm exceeds
-        target_rate_bound_rad_s, or a negative persistent error.
+        Raises ValueError for an empty prior, a non-six-state box, a negative error or
+        bound, a rate box that is not a three-dimensional IntervalBox, a rate box whose
+        norm exceeds target_rate_bound_rad_s, or a negative persistent error.
         """
         self.boxes, self.target = dict(initial_relative_boxes), target_ephemeris_box
         if (
             not self.boxes
             or any(box.dimension != 6 for box in self.boxes.values())
             or self.target.dimension != 6
-            or isinstance(history_length, bool)
-            or history_length < 1
         ):
-            raise ValueError(
-                "Navigation requires a finite nonempty six-state prior and history"
-            )
+            raise ValueError("Navigation requires a finite nonempty six-state prior")
         self.clock, self.model = clock, model
-        self.q = self.start_q = exact(initial_q)
-        self.time = (
-            initial_time_s
-            if isinstance(initial_time_s, IntervalBox)
-            else IntervalBox(*zip(bounds(initial_time_s)))
-        )
+        self.q = self.start_q = exact(0)
+        self.time = IntervalBox.point((0,))
         self.rotation = tuple(tuple(map(exact, row)) for row in initial_target_rotation)
         self.rotation_error = exact(initial_target_rotation_error)
         self.rate_bound = exact(target_rate_bound_rad_s)
@@ -173,12 +161,12 @@ class BoundedNavigationFilter:
             raise ValueError(
                 "Initial target body-rate box exceeds the declared norm bound"
             )
-        self.history = deque(maxlen=int(history_length))
+        self.history = deque(maxlen=self.HISTORY_LENGTH)
         self.acceleration_moments = {
-            key: AccelerationMoments(int(history_length)) for key in self.boxes
+            key: AccelerationMoments(self.HISTORY_LENGTH) for key in self.boxes
         }
         self.position_observations = {
-            key: deque(maxlen=int(history_length)) for key in self.boxes
+            key: deque(maxlen=self.HISTORY_LENGTH) for key in self.boxes
         }
         self.peer_links = {}
         self.packet_ids, self.sensor_ids = PacketLog(), set()
@@ -615,29 +603,21 @@ class BoundedNavigationFilter:
                 )
         return candidate
 
-    def consume(self, packets, event_q=None, physical_time_box=None):
+    def consume(self, packets):
         """Narrow the retained state with packets and return the resulting estimate.
 
-        Inputs: packets: iterable of SensorPacket; event_q: optional, must equal q;
-            physical_time_box: optional, must equal the retained time enclosure.
+        Inputs: packets: iterable of SensorPacket.
         Outputs: NavigationEstimate. Packets already accepted are skipped, and so are
         packets with an unsupported frame, acquisition after q, delivery after the
         lower physical-time bound, non-VALID quality or an unavailable replay.
         Accepted packets append to packet_ids and extend packet_history_id.
         State: sets status INCONSISTENT and returns at once when a sensor fingerprint
         is not allowed or an observation contradicts the retained enclosure.
-        Raises ValueError when the filter is already INCONSISTENT, event_q or
-        physical_time_box does not match, a velocity constraint is disjoint, or a
-        target pose packet does not have 12 components.
+        Raises ValueError when the filter is already INCONSISTENT, a velocity
+        constraint is disjoint, or a target pose packet does not have 12 components.
         """
         if self.status == "INCONSISTENT":
             raise ValueError("An inconsistent navigation filter cannot resume silently")
-        if event_q is not None and exact(event_q) != self.q:
-            raise ValueError("Measurements cannot relabel the navigation event")
-        if physical_time_box is not None and physical_time_box != self.time:
-            raise ValueError(
-                "Measurement consumer must use the retained physical-time enclosure"
-            )
         packets = tuple(packets)
         for packet in packets:
             # Every spacecraft needs the target pose and the bounds on the target's orbit.

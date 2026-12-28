@@ -9,7 +9,6 @@ from dataclasses import asdict, dataclass
 
 import numpy as np
 from numpy.polynomial.polynomial import polyval
-from orbexa.mission.approach.fleet import FleetInitializer
 from orbexa.mission.approach.models import ChaserConfig
 from orbexa.mission.approach.references.returning import FleetReturn
 from orbexa.mission.rendezvous.carrier import CarrierTransferReference
@@ -49,9 +48,9 @@ class CompositeDeploymentOptions:
     rejoin_distance_m, the schedule also gets a delay or new routes.
     """
 
+    carrier_center_lvlh_m: tuple[float, float, float]
     release_direction_body: tuple[float, float, float] | None = None
     release_center_body_m: tuple[float, float, float] | None = None
-    carrier_center_lvlh_m: tuple[float, float, float] | None = None
     carrier_transfer_duration_rad: float = 0.18
     release_clearance_m: float = 4.0
     separation_buffer_m: float = 0.45
@@ -92,12 +91,11 @@ class CompositeDeploymentOptions:
                 "release_center_body_m",
                 tuple(_point(self.release_center_body_m, "Release center")),
             )
-        if self.carrier_center_lvlh_m is not None:
-            object.__setattr__(
-                self,
-                "carrier_center_lvlh_m",
-                tuple(_point(self.carrier_center_lvlh_m, "Carrier LVLH centre")),
-            )
+        object.__setattr__(
+            self,
+            "carrier_center_lvlh_m",
+            tuple(_point(self.carrier_center_lvlh_m, "Carrier LVLH centre")),
+        )
         object.__setattr__(
             self,
             "carrier_transfer_duration_rad",
@@ -167,23 +165,22 @@ class CompositePatchDeployment:
 
     turning_share = 0.5
 
-    def __init__(self, config, target, *, body_radius_m, options=None):
+    def __init__(self, config, target, *, body_radius_m, options):
         """Build the release cluster, patch routes and anomaly schedule.
 
         Inputs: config with num_chasers and mission/mpc settings; target with explicit
-        composite geometry; body_radius_m, the chaser body radius (m); options,
-        defaulting to CompositeDeploymentOptions().
-        Outputs: sets the release centre, initial body-frame positions, optional
-        carrier transfer, planned routes, per-chaser segment schedule, staging
-        anomaly (rad) and the LVLH release states at anomaly 0.
+        composite geometry; body_radius_m, the chaser body radius (m); options, a
+        CompositeDeploymentOptions.
+        Outputs: sets the release centre, initial body-frame positions, carrier
+        transfer, planned routes, per-chaser segment schedule, staging anomaly (rad)
+        and the LVLH release states at anomaly 0.
         Raises TypeError if options has the wrong type. Raises ValueError for a
         non-integer or nonpositive fleet size, a target without composite collision
         geometry, a carrier release point inside an inflated component, or a target
         anomaly domain that does not extend beyond the staging anomaly.
         """
-        self.config, self.target = config, target
-        self.options = CompositeDeploymentOptions() if options is None else options
-        if not isinstance(self.options, CompositeDeploymentOptions):
+        self.config, self.target, self.options = config, target, options
+        if not isinstance(options, CompositeDeploymentOptions):
             raise TypeError("options must be CompositeDeploymentOptions")
         self.body_radius = _positive(body_radius_m, "Deployment body radius")
         count = config.num_chasers
@@ -236,27 +233,20 @@ class CompositePatchDeployment:
             + self.options.separation_buffer_m
         )
         self.initial_body_positions = self.release_center + self.release_pitch * offsets
-        self.carrier_transfer = (
-            None
-            if self.options.carrier_center_lvlh_m is None
-            else CarrierTransferReference(
-                self.options.carrier_center_lvlh_m,
-                tuple(self.release_center),
-                self.options.carrier_transfer_duration_rad,
-            )
+        self.carrier_transfer = CarrierTransferReference(
+            self.options.carrier_center_lvlh_m,
+            tuple(self.release_center),
+            self.options.carrier_transfer_duration_rad,
         )
-        if self.carrier_transfer is not None:
-            rotation = self.rotation_kinematics(0.0)[0]
-            for point in self.initial_body_positions:
-                actual = np.asarray(self.options.carrier_center_lvlh_m) + rotation @ (
-                    point - self.release_center
+        rotation = self.rotation_kinematics(0.0)[0]
+        for point in self.initial_body_positions:
+            actual = np.asarray(self.options.carrier_center_lvlh_m) + rotation @ (
+                point - self.release_center
+            )
+            if not self.planner.segment_clear(rotation.T @ actual, rotation.T @ actual):
+                raise ValueError(
+                    "Carrier release cluster intersects an inflated spacecraft component"
                 )
-                if not self.planner.segment_clear(
-                    rotation.T @ actual, rotation.T @ actual
-                ):
-                    raise ValueError(
-                        "Carrier release cluster intersects an inflated spacecraft component"
-                    )
         routes = self.planner.plan(
             self.initial_body_positions,
             com_standoff_m=target.docking_standoff,
@@ -268,9 +258,6 @@ class CompositePatchDeployment:
         # A preview target answers past anomalies only until its next observation.
         self.release_states = tuple(
             self.kinematics(index, 0.0)[0] for index in range(self.count)
-        )
-        self.release_center_lvlh_m = (
-            self.rotation_kinematics(0.0)[0] @ self.release_center
         )
 
     def _install(self, routes, clock):
@@ -495,27 +482,23 @@ class CompositePatchDeployment:
         This is the declared direction. Without one it is the target's initial spin
         axis, about which a waiting chaser co-rotates with the smallest lever arm, on
         the side that faces the carrier. The first attachment patch decides the side
-        when the carrier is abeam or absent, and its normal is the axis of a target
-        without spin.
+        when the carrier is abeam, and its normal is the axis of a target without spin.
         """
         if self.options.release_direction_body is not None:
             return np.asarray(self.options.release_direction_body)
         patch = self.target.geometry.attachment_patches[0]
         normal = np.asarray(patch.normal_body, dtype=float)
         spin = np.asarray(self.target.initial_body_angular_velocity, dtype=float)
-        axis, facing = (spin if np.any(spin) else normal), normal
-        if self.options.carrier_center_lvlh_m is not None:
-            facing = normal + self.rotation_kinematics(0.0)[0].T @ np.asarray(
-                self.options.carrier_center_lvlh_m
-            )
+        axis = spin if np.any(spin) else normal
+        facing = normal + self.rotation_kinematics(0.0)[0].T @ np.asarray(
+            self.options.carrier_center_lvlh_m
+        )
         return axis * np.copysign(1.0, axis @ facing) / np.linalg.norm(axis)
 
     @property
     def transfer_anomaly(self):
-        """Return the carrier transfer duration (rad of anomaly); 0.0 without one."""
-        return (
-            0.0 if self.carrier_transfer is None else self.carrier_transfer.duration_rad
-        )
+        """Return the carrier transfer duration (rad of anomaly)."""
+        return self.carrier_transfer.duration_rad
 
     @property
     def staging_anomaly(self):
@@ -595,7 +578,7 @@ class CompositePatchDeployment:
         """
         point, velocity, acceleration = self.body_kinematics(index, anomaly)
         rotation, derivative, second = turns
-        if self.carrier_transfer is not None and anomaly < self.transfer_anomaly:
+        if anomaly < self.transfer_anomaly:
             return self.carrier_transfer.kinematics(
                 anomaly,
                 self.initial_body_positions[index] - self.release_center,
@@ -634,20 +617,20 @@ class CompositePatchDeployment:
     def scenario_metadata(self):
         """Return the deployment provenance as a nested mapping.
 
-        Records options, geometry identity, release centre, staging anomaly and the
-        route order, waypoints and schedules. When a carrier transfer exists, adds
-        its centre, transfer end anomaly and initial reference-frame states.
+        Records options, geometry identity, release centre, staging anomaly, the route
+        order, waypoints and schedules, and the centre, end anomaly and initial
+        reference-frame states of the carrier transfer.
         """
-        metadata = {
+        return {
             "deployment": {
-                "kind": "compact_component_aware_patch_routes",
+                "kind": "carrier_cluster_to_component_aware_patch_routes",
                 "options": asdict(self.options),
                 "geometry_id": self.target.geometry.geometry_id,
                 "geometry_fingerprint": self.target.geometry.fingerprint,
                 "count": self.count,
                 "initial_anomaly": 0.0,
                 "release_center_body_m": self.release_center.tolist(),
-                "common_direction_position": self.release_center_lvlh_m.tolist(),
+                "common_direction_position": list(self.carrier_transfer.center_lvlh_m),
                 "initial_pitch_m": float(self.release_pitch),
                 "staging_anomaly": self.staging_anomaly,
                 "rejoins": [dict(record) for record in self.rejoins],
@@ -675,18 +658,14 @@ class CompositePatchDeployment:
                     for route in self.routes
                 ],
                 "reference_geometry_only": True,
-                "scope": "Numerically screened finite-bus reference routes around all declared components; no carrier/ejection model, actuator feasibility or swept-flow proof is implied",
-            }
-        }
-        if self.carrier_transfer is not None:
-            metadata["deployment"].update(
-                kind="carrier_cluster_to_component_aware_patch_routes",
-                carrier_center_lvlh_m=list(self.carrier_transfer.center_lvlh_m),
-                transfer_end_anomaly=self.transfer_anomaly,
-                initial_states_lvlh=[state.tolist() for state in self.release_states],
-                close_route_start_body_m=self.initial_body_positions.tolist(),
-                common_direction_position=list(self.carrier_transfer.center_lvlh_m),
-                carrier_context={
+                "scope": "Declared finite post-release cluster with a fixed LVLH centre and small rotating dispenser offsets; parallel far transfer followed by screened close routes. Actual nonlinear control and all-component swept admission remain mandatory. No carrier ascent or ejection dynamics are claimed.",
+                "carrier_center_lvlh_m": list(self.carrier_transfer.center_lvlh_m),
+                "transfer_end_anomaly": self.transfer_anomaly,
+                "initial_states_lvlh": [
+                    state.tolist() for state in self.release_states
+                ],
+                "close_route_start_body_m": self.initial_body_positions.tolist(),
+                "carrier_context": {
                     "role": "illustrative_release_vehicle",
                     "position_lvlh_m": (
                         np.asarray(self.carrier_transfer.center_lvlh_m)
@@ -694,16 +673,14 @@ class CompositePatchDeployment:
                     ).tolist(),
                     "scope": "Initial cleared dispenser context; carrier propulsion, launch and ejection dynamics are not simulated",
                 },
-                scope="Declared finite post-release cluster with a fixed LVLH centre and small rotating dispenser offsets; parallel far transfer followed by screened close routes. Actual nonlinear control and all-component swept admission remain mandatory. No carrier ascent or ejection dynamics are claimed.",
-            )
-        return metadata
+            }
+        }
 
-    def create_scenario(self, *, horizon_steps=None, **dependencies):
+    def create_scenario(self, **dependencies):
         """Return a MissionScenario that uses this deployment's fleet and reference.
 
-        Inputs: horizon_steps for the reference policy; dependencies, forwarded to
-        MissionScenario. Raises ValueError if dependencies include config, target,
-        fleet or reference.
+        Inputs: dependencies, forwarded to MissionScenario. Raises ValueError if they
+        include config, target, fleet or reference.
         """
         from orbexa.mission.approach.deployment.component_policy import (
             CompositeDeploymentPolicy,
@@ -718,18 +695,28 @@ class CompositePatchDeployment:
             config=self.config,
             target=self.target,
             fleet=CompositeDeploymentFleet(self),
-            reference=CompositeDeploymentPolicy(self, horizon_steps=horizon_steps),
+            reference=CompositeDeploymentPolicy(self),
             **dependencies,
         )
 
 
-class CompositeDeploymentFleet(FleetInitializer):
-    """Fleet initializer that issues the release states and routes of one deployment."""
+class CompositeDeploymentFleet:
+    """Fleet with the release states and routes of one deployment."""
 
     def __init__(self, deployment):
-        """Store the deployment and initialise the base fleet from its inputs."""
-        super().__init__(deployment.config, deployment.target)
+        """Store the deployment."""
         self.deployment = deployment
+
+    def chasers(self, mission):
+        """Return the chaser assignments for mission "single" or "multi".
+
+        Raises ValueError for any other mission name.
+        """
+        if mission == "single":
+            return self.single_chaser()
+        if mission == "multi":
+            return self.multi_chasers()
+        raise ValueError(f"Unknown ADTMPC mission: {mission}")
 
     def single_chaser(self):
         """Return the assignments of a one-chaser deployment.
@@ -747,37 +734,4 @@ class CompositeDeploymentFleet(FleetInitializer):
         return [
             self.deployment.assignment(index, state)
             for index, state in enumerate(self.deployment.release_states)
-        ]
-
-    def multi_initial_states(self, count):
-        """Return each chaser's reference-orbit-frame state at anomaly 0.
-
-        Raises ValueError if count is not an integer equal to the deployment's chaser
-        count.
-        """
-        if (
-            isinstance(count, bool)
-            or not isinstance(count, (int, np.integer))
-            or count != self.deployment.count
-        ):
-            raise ValueError(
-                "Composite fleet count must match its predeclared release routes"
-            )
-        return [state.copy() for state in self.deployment.release_states]
-
-    def build_chaser_configs(self, initial_states):
-        """Return the assignments for initial_states, which must be the release states.
-
-        Raises ValueError if the states differ in shape or value from the
-        deployment's release states.
-        """
-        states = np.asarray(initial_states, dtype=float)
-        expected = np.asarray(self.multi_initial_states(self.deployment.count))
-        if states.shape != expected.shape or not np.array_equal(states, expected):
-            raise ValueError(
-                "Changed release states require explicit composite route replanning"
-            )
-        return [
-            self.deployment.assignment(index, state)
-            for index, state in enumerate(states)
         ]

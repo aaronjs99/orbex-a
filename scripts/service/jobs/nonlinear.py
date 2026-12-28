@@ -60,8 +60,6 @@ class NonlinearMissionJob:
                 checkpoint_sink=self._checkpoint,
                 controller_factory=controller_factory,
                 initial_target_spin_prior=prior,
-                streamed_hold_index=True,
-                retain_journal=False,
             )
             approach = runner.run(mission="multi", steps=self.settings.maximum_updates)
             source = self.archive.close()
@@ -166,9 +164,8 @@ class NonlinearMissionJob:
     def _checkpoint(self, update, runner, outcome):
         """Flush the proof archive and record its progress after an update.
 
-        Clears the executor journal and runtime events and writes
-        archive-progress.json. Raises ValueError when the hold count of the archive
-        differs from the recorder's.
+        Clears the runtime events and writes archive-progress.json. Raises ValueError
+        when the hold count of the archive differs from the recorder's.
         """
         archive = self.archive
         archive.flush()
@@ -176,9 +173,8 @@ class NonlinearMissionJob:
             raise ValueError(
                 "Durable completed-hold archive does not match the committed mission index"
             )
-        # Both owners confirmed these lists are evidence-only. Their
-        # full records already have durable archive receipts at this point.
-        runner.executor.journal.clear()
+        # The runtime events are evidence only, and the archive has already stored
+        # the full records of their holds.
         if runner.executor.runtime is not None:
             runner.executor.runtime.events.clear()
         _write_json(
@@ -188,7 +184,6 @@ class NonlinearMissionJob:
                 "entries": archive.entries,
                 "completed_holds": archive.holds,
                 "event_kinds": archive.kinds,
-                "retained_executor_holds": len(runner.executor.journal),
                 "retained_runtime_events": 0
                 if runner.executor.runtime is None
                 else len(runner.executor.runtime.events),

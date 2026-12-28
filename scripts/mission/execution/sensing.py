@@ -80,7 +80,7 @@ class SensorAcquisitionAudit:
             raise SensorAcquisitionArchiveError(event, error) from error
         self.unconfirmed_event = None
 
-    def acquired(self, packets, *, q=None, time_s=None, origin="GENERATED"):
+    def acquired(self, packets, *, q, time_s):
         """Publish a SENSOR_ACQUISITION audit event for a batch of measured packets.
 
         The event lists each packet with its noise slot, the sensor profile and the
@@ -88,9 +88,7 @@ class SensorAcquisitionAudit:
 
         Inputs:
         - packets: measured packets of the batch.
-        - q, time_s: exact anomaly and physical time (s) of the acquisition; unused for
-          an INITIAL_SUPPLIED origin.
-        - origin: label of where the batch came from.
+        - q, time_s: exact anomaly and physical time (s) of the acquisition.
         """
         profile = self.sensors.profile
         field = {
@@ -99,7 +97,7 @@ class SensorAcquisitionAudit:
             "physical_slot": None,
             "scope": "Noise field declaration, not an enforced observation schedule",
         }
-        if self.sensors.noise is not None and time_s is not None:
+        if self.sensors.noise is not None:
             field["physical_slot"] = self.sensors.noise.slot_at(time_s)
         rows = []
         for packet in packets:
@@ -123,15 +121,11 @@ class SensorAcquisitionAudit:
             dict(
                 archive_event_kind="SENSOR_ACQUISITION",
                 schema="orbexa.sensor-acquisition-audit.v1",
-                origin=origin,
-                acquisition_event=(
-                    None
-                    if origin == "INITIAL_SUPPLIED"
-                    else {
-                        "exact_q": str(exact(q)),
-                        "physical_time_s": str(exact(time_s)),
-                    }
-                ),
+                origin="GENERATED",
+                acquisition_event={
+                    "exact_q": str(exact(q)),
+                    "physical_time_s": str(exact(time_s)),
+                },
                 packet_count=len(rows),
                 packets=rows,
                 noise_field=field,
@@ -183,31 +177,21 @@ class MissionSensorDelivery:
     delivery time has passed.
     """
 
-    def __init__(self, initial_packets=(), *, acquisition_audit=None):
-        """Store the initial packets as pending, with an optional acquisition audit."""
-        self.pending = list(initial_packets)
-        self.delivered = []
+    def __init__(self, *, acquisition_audit=None):
+        """Start without packets, with an optional acquisition audit."""
+        self.pending, self.delivered = [], []
         self.acquisition_audit = acquisition_audit
-        self._initial_recorded = not bool(self.pending)
-
-    def record_initial(self):
-        """Audit the initially supplied packets once, if there were any."""
-        if not self._initial_recorded:
-            if self.acquisition_audit is not None:
-                self.acquisition_audit.acquired(self.pending, origin="INITIAL_SUPPLIED")
-            self._initial_recorded = True
 
     def sample(self, sensors, target, clock, relative_states):
         """Sample the sensors at the target's current anomaly and queue the packets.
 
-        It requires the previous audit write to be confirmed and records the initial
-        packets first. The chaser inertial states are derived from the relative states
-        through the clock. New packets are appended to `pending`; an acquisition event
-        is audited only if the sensors' last acquisition time changed.
+        It requires the previous audit write to be confirmed. The chaser inertial states
+        are derived from the relative states through the clock. New packets are appended
+        to `pending`; an acquisition event is audited only if the sensors' last
+        acquisition time changed.
         """
         if self.acquisition_audit is not None:
             self.acquisition_audit.require_confirmed()
-        self.record_initial()
         q = target.current_q
         previous = sensors.last_acquisition_s
         states = {
@@ -241,7 +225,6 @@ class MissionSensorDelivery:
         """
         if self.acquisition_audit is not None:
             self.acquisition_audit.require_confirmed()
-        self.record_initial()
         ready = [
             packet
             for packet in self.pending

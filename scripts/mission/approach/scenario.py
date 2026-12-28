@@ -20,16 +20,15 @@ from __future__ import annotations
 import copy
 import json
 from collections.abc import Callable
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
-import numpy as np
 from orbexa.estimation.adaptation.belief import ParameterBelief
-from orbexa.mission.approach.fleet import FleetInitializer
-from orbexa.mission.approach.references.policy import MissionReferencePolicy
 from orbexa.mission.approach.safety import MissionSafety
 from orbexa.models.configuration.model import SimulationConfig
 from orbexa.models.dynamics.parameters import OrbitalPlantTruth
-from orbexa.models.targets.prescribed import TargetGeometry, TumblingCylinderTarget
+
+if TYPE_CHECKING:
+    from orbexa.models.targets.contracts import TargetGeometry
 
 
 class CoupledController(Protocol):
@@ -73,39 +72,32 @@ class MissionScenario:
     def __init__(
         self,
         *,
+        target: TargetGeometry,
+        fleet,
+        reference,
         config: SimulationConfig | None = None,
         truth: OrbitalPlantTruth | None = None,
-        target: TargetGeometry | None = None,
-        fleet: FleetInitializer | None = None,
-        reference: MissionReferencePolicy | None = None,
         safety: MissionSafety | None = None,
         controller_factory: ControllerFactory | None = None,
         initial_belief: ParameterBelief | None = None,
         progress_sink: Callable[[dict[str, Any]], None] | None = None,
         vehicle_design: dict[str, Any] | None = None,
         adaptation_mode: str = "adaptive",
-        horizon_steps: int | None = None,
-        actuation_steps: int | None = None,
-        approximation: str = "nonlinear",
     ):
         """Store the mission dependencies, building defaults for omitted ones.
 
-        Defaults are SimulationConfig.load(), the plant truth from config, the
-        tumbling cylinder target, FleetInitializer, MissionReferencePolicy,
-        MissionSafety and default_controller_factory.
-        Raises ValueError if both reference and horizon_steps are given, if
-        adaptation_mode is not "adaptive" or "frozen", if a reference-orbit target
-        lacks a matching reference clock or the plant's time_periapsis is not zero, if
-        a physical target clock disagrees with the plant truth or the zero anomaly
-        origin, or if actuation_steps is not the integer one.
+        fleet and reference are the CompositeDeploymentFleet and the
+        CompositeDeploymentPolicy of one deployment. Defaults are
+        SimulationConfig.load(), the plant truth from config, MissionSafety and
+        default_controller_factory.
+        Raises ValueError if adaptation_mode is not "adaptive" or "frozen", if a
+        reference-orbit target lacks a matching reference clock or the plant's
+        time_periapsis is not zero, or if a physical target clock disagrees with the
+        plant truth or the zero anomaly origin.
         Raises TypeError if initial_belief, progress_sink or vehicle_design have the
         wrong type.
         """
         self.config = config if config is not None else SimulationConfig.load()
-        if reference is not None and horizon_steps is not None:
-            raise ValueError(
-                "Inject horizon_steps into the supplied MissionReferencePolicy"
-            )
         self.truth = (
             truth if truth is not None else OrbitalPlantTruth.from_config(self.config)
         )
@@ -124,11 +116,7 @@ class MissionScenario:
         # Observation happens only at shared committed endpoints. It cannot
         # replace a controller, alter a proposed input or admit an interval.
         self.progress_sink = progress_sink
-        self.target = (
-            target
-            if target is not None
-            else TumblingCylinderTarget.from_config(self.config)
-        )
+        self.target = target
         if (
             getattr(self.target, "reference_frame_id", None)
             == "reference-orbit-frame-v1"
@@ -164,14 +152,8 @@ class MissionScenario:
                     "vehicle_design must be explicit JSON-compatible metadata"
                 )
             json.dumps(self.vehicle_design, allow_nan=False)
-        self.fleet = (
-            fleet if fleet is not None else FleetInitializer(self.config, self.target)
-        )
-        self.reference = (
-            reference
-            if reference is not None
-            else MissionReferencePolicy(self.config, self.target, horizon_steps)
-        )
+        self.fleet = fleet
+        self.reference = reference
         self.safety = (
             safety if safety is not None else MissionSafety(self.config, self.target)
         )
@@ -180,14 +162,6 @@ class MissionScenario:
             if controller_factory is not None
             else default_controller_factory
         )
-        if actuation_steps is not None and (
-            isinstance(actuation_steps, bool)
-            or not isinstance(actuation_steps, (int, np.integer))
-            or actuation_steps != 1
-        ):
-            raise ValueError("Coupled ADTMPC actuation_steps must be the integer one")
-        self.actuation_steps = None if actuation_steps is None else int(actuation_steps)
-        self.approximation = approximation
 
     @property
     def solver_backend(self) -> str:
@@ -214,49 +188,29 @@ class MissionScenario:
     def require_coupled_execution(self) -> None:
         """Raise ValueError unless the scenario supports coupled ADTMPC execution.
 
-        Requires the nonlinear approximation, tube.run_tube enabled, every actuation
-        step count equal to one, and a docking goal clear of the target (component
-        clearance for geometry targets, standoff for the cylinder).
+        Requires tube.run_tube enabled, every actuation step count equal to one, and
+        docking goals with room for the chaser body in front of the target components.
         """
-        if self.approximation != "nonlinear":
-            raise ValueError(
-                "ADTMPC missions require the nonlinear coupled dynamic-tube controller"
-            )
         if not self.config.tube.run_tube:
             raise ValueError(
                 "ADTMPC missions require tube.run_tube=True; use MPCController for ordinary MPC"
             )
-        counts = (
-            [self.actuation_steps]
-            if self.actuation_steps is not None
-            else list(self.config.mpc.actuation_steps.values())
-        )
-        if any(count != 1 for count in counts):
+        if any(count != 1 for count in self.config.mpc.actuation_steps.values()):
             raise ValueError(
                 "Coupled ADTMPC replans every outer interval; actuation_steps must be one"
             )
-        if getattr(self.target, "geometry", None) is not None:
-            for chaser in self.fleet.chasers(
-                "single" if self.config.num_chasers == 1 else "multi"
-            ):
-                margin = self.target.geometry.signed_distance(chaser.docking_point_body)
-                if (
-                    margin
-                    <= self.config.mission.target_barrier_clearance
-                    + self.safety.chaser_body_radius
-                ):
-                    raise ValueError(
-                        "Assigned spacecraft COM goals leave no finite-body component clearance"
-                    )
-            return
-        if self.target.docking_standoff <= (
-            self.target.radius * self.target.tolerance
-            + self.config.mission.target_barrier_clearance
-            + self.safety.chaser_body_radius
+        for chaser in self.fleet.chasers(
+            "single" if self.config.num_chasers == 1 else "multi"
         ):
-            raise ValueError(
-                "The docking standoff leaves no free-flight tube clearance; contact requires an explicit contact model"
-            )
+            margin = self.target.geometry.signed_distance(chaser.docking_point_body)
+            if (
+                margin
+                <= self.config.mission.target_barrier_clearance
+                + self.safety.chaser_body_radius
+            ):
+                raise ValueError(
+                    "Assigned spacecraft COM goals leave no finite-body component clearance"
+                )
 
     def create_controller(self) -> CoupledController:
         """Return a controller from the factory, built with the declared backend.

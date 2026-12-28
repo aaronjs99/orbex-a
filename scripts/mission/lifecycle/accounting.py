@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from orbexa.common.serialization import plain
-from orbexa.evidence.records.archive import NonlinearHoldArchive
 from orbexa.mission.attached.assembly.model import STANDARD_GRAVITY
 from orbexa.mission.lifecycle.nonlinear.contracts import (
     _dyadic_upper,
@@ -79,7 +78,7 @@ class NonlinearTranslationAccountant:
             approach: recorded approach result the journal must belong to.
             model: physical truth model of the journal.
             clock: committed reference clock.
-            hold_records: saved nonlinear hold records.
+            hold_records: NonlinearHoldArchive of the saved full hold records.
             expected_actuator_id, expected_sensor_id: identities the journal
                 must carry.
 
@@ -158,9 +157,7 @@ class NonlinearTranslationAccountant:
         accounting = {
             "source_approach_sha256": binding.source_hash,
             "full_journal_sha256": binding.journal_hash,
-            "full_journal_archive": binding.records.as_dict()
-            if isinstance(binding.records, NonlinearHoldArchive)
-            else None,
+            "full_journal_archive": binding.records.as_dict(),
             "exact_start_anomaly": str(start),
             "exact_end_anomaly": str(end),
             "holds": len(binding.records),

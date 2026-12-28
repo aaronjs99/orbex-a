@@ -40,11 +40,6 @@ class CommandActuationSupport:
             "method": "declared-gain-tilt-bias-command-support-v1",
         }
 
-    @cached_property
-    def fingerprint(self):
-        """Return the SHA-256 fingerprint of ``as_dict()`` (cached)."""
-        return fingerprint(self.as_dict())
-
 
 @dataclass(frozen=True)
 class CommandDependentActuationPrior:

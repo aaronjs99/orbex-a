@@ -218,14 +218,6 @@ class StudioDataset:
             "chaser_body_radius_m": metadata.get("scenario", {}).get(
                 "chaser_body_bounding_radius_m", 0.0
             ),
-            "collision_envelope": None
-            if samples.cylinder() is None
-            else {
-                "shape": "cylinder",
-                "radius": samples.cylinder()[0],
-                "half_length": samples.cylinder()[1],
-                "semantics": "Recorded target dimensions inflated by the saved geometric tolerance",
-            },
             "outcome": {
                 "success": successful,
                 "complete": complete,

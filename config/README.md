@@ -7,19 +7,20 @@ The current sensed nonlinear mission uses three explicit inputs:
 - `nonlinear-study.json`: the study options and the independently selected truth and noise cases. The command line selects one case and one arm: adaptive or frozen belief, and dynamic or fixed bandwidth.
 
 `NonlinearStudyOptions.controller_config` writes the study's controller settings
-over the base YAML: release state, tube gains and bandwidth, docking tolerances,
-horizon steps and terminal activation distance. An option that the study file omits
-uses its default in `NonlinearStudyOptions`, not the YAML value. The spacecraft file
-replaces `target.docking_standoff` and `target.inertia`. Sensing and parameter priors
-come from the study options, not from the YAML. A run copies its three input files to
-`inputs/` and saves the resolved study options in `study-manifest.json` before motion.
+over the base YAML: tube gains and bandwidth, docking tolerances, horizon steps and
+terminal activation distance. An option that the study file omits uses its default in
+`NonlinearStudyOptions`, not the YAML value. The spacecraft file replaces
+`target.docking_standoff` and `target.inertia`. Sensing and parameter priors come from
+the study options, not from the YAML. A run copies its three input files to `inputs/`
+and saves the resolved study options in `study-manifest.json` before motion.
 
 `observer.yaml`, `observer-study.json` and `spacecraft/observer.json` declare the same
-mission for another target: a synthetic 1,340 kg satellite and two chasers. They are the
-exact input files of its
+mission for another target: a synthetic 1,340 kg satellite and two chasers. The study file
+is the one of its
 [mission with thrust that turns with the buses](../docs/claims.md#the-same-satellite-with-thrust-that-turns-with-the-buses).
-Its study differs from the Envisat study only in its identity and in the spin limit after
-capture.
+The copy of the YAML file that this mission saved also holds settings that had no effect and
+that the loader now refuses. The study differs from the Envisat study only in its identity
+and in the spin limit after capture.
 `stage.yaml`, `stage-study.json` and `spacecraft/stage.json` do the same for a synthetic
 2,810 kg upper stage and three chasers. Its study also declares a longer lock and a
 longer time limit for the burns.

@@ -34,7 +34,6 @@ from orbexa.control.tubes.sensed import (
 from orbexa.estimation.membership.nonlinear import NonlinearTransitionObservation
 from orbexa.estimation.navigation.boxes import midpoint
 from orbexa.evidence.journal import ExecutionJournal
-from orbexa.mission.approach.safety import MissionSafety
 from orbexa.mission.execution.bindings import PerformanceStageBindings
 from orbexa.mission.execution.blackout import BlackoutObservationPropagator
 from orbexa.mission.execution.contracts import (
@@ -82,17 +81,11 @@ class NonlinearDenseExecutor:
         point_truth,
         sensor_suite,
         actuator_realization=None,
-        admission_runtime=None,
         encloser=None,
-        nominal_encloser=None,
         certificate_sink=None,
         maximum_blackout_q="0.02",
-        sensor_id=None,
-        initial_packets=(),
         planning_model_validator=None,
-        retain_journal=True,
         actuation_prior=None,
-        successor_preparer=None,
         completed_hold_sink=None,
     ):
         """Validate the truth, navigation, actuation and sensing inputs; build services.
@@ -101,16 +94,14 @@ class NonlinearDenseExecutor:
         - truth_relative_by_agent: agent key to six-element relative truth state at the
           truth target's current anomaly; copied.
         - maximum_blackout_q: largest anomaly extent without a proved motion; positive.
-        - admission_runtime: optional FleetAdmissionRuntime installed at construction.
-        - retain_journal: whether completed holds are kept in the journal.
 
         Outputs:
         - Raises ValueError if the truth and navigation fleets or clocks differ, a truth
           parameter escapes the declared bounds, or the blackout duration is not
-          positive; TypeError for a non-callable actuator, sink or preparer, a wrong
-          actuation prior type or a non-boolean `retain_journal`. It samples the sensors
-          if none were acquired, consumes ready packets and installs the runtime if
-        given.
+          positive; TypeError for a non-callable actuator or sink or a wrong actuation
+          prior type. It samples the sensors if none were acquired and consumes ready
+          packets. The caller then installs the runtime and may set
+          `successor_preparer`.
         """
         self.scenario, self.config, self.navigation = (
             scenario,
@@ -165,37 +156,21 @@ class NonlinearDenseExecutor:
         self.actuation_maximum_error_abs = (
             self.actuation_prior.error_for_component_limits(command_limits)
         )
-        self.sensor_id = sensor_id or sensor_suite.profile.fingerprint
+        self.sensor_id = sensor_suite.profile.fingerprint
         self.planning_model_validator = planning_model_validator
-        if successor_preparer is not None and not callable(successor_preparer):
-            raise TypeError("successor_preparer must be callable or None")
-        self.successor_preparer = successor_preparer
-        self.truth_safety = MissionSafety(
-            self.config,
-            self.truth_target,
-            chaser_body_radius=getattr(scenario.safety, "chaser_body_radius", 0.0),
-        )
+        self.successor_preparer = None
+        self.chaser_body_radius = scenario.safety.chaser_body_radius
         static_collision = truth_target.collision_params(
             "docking", float(truth_target.current_q)
         )
-        self._truth_composite_center = (
-            np.asarray(static_collision["center"], dtype=float)
-            if getattr(truth_target, "geometry", None) is not None
-            and static_collision.get("shape") == "composite"
-            else None
-        )
+        self._truth_center = np.asarray(static_collision["center"], dtype=float)
         self.encloser = encloser or NonlinearFlowEncloser()
-        self.nominal_encloser = nominal_encloser or ValidatedFlowEncloser(
-            self.encloser.config
-        )
+        self.nominal_encloser = ValidatedFlowEncloser(self.encloser.config)
         self.nominal_tube = NominalTubePropagator()
         self.archive = ExecutionJournal(certificate_sink)
         if completed_hold_sink is not None and not callable(completed_hold_sink):
             raise TypeError("completed_hold_sink must be callable or None")
         self.completed_hold_sink = completed_hold_sink
-        if not isinstance(retain_journal, bool):
-            raise TypeError("retain_journal must be boolean")
-        self.retain_journal = retain_journal
         self.last_assumption_violation = None
         self._active_outcome, self._active_staged, self._active_completion = (
             None,
@@ -214,7 +189,6 @@ class NonlinearDenseExecutor:
         self._physical_tube_witnesses = {}
         self._checking_performance, self.performance_regions = False, {}
         self.sensor_delivery = MissionSensorDelivery(
-            initial_packets,
             acquisition_audit=SensorAcquisitionAudit(
                 self.sensors,
                 clock_fingerprint=self.clock.fingerprint,
@@ -223,26 +197,13 @@ class NonlinearDenseExecutor:
                 sink=None if self.archive.sink is None else self._store_sensor_event,
             ),
         )
-        self.sensor_delivery.record_initial()
         self.blackout_holds = []
         self.blackout_observer, self.blackout_time = None, None
         if self.sensors.last_acquisition_s is None:
             self._sample()
         self._consume_ready()
-        if admission_runtime is not None:
-            self.install_runtime(admission_runtime)
 
     # Retain established execution attributes while their owners are explicit.
-    @property
-    def journal(self):
-        """Return the completed-hold journal entries of the archive."""
-        return self.archive.completed
-
-    @journal.setter
-    def journal(self, value):
-        """Replace the completed-hold journal entries of the archive."""
-        self.archive.completed = value
-
     @property
     def certificate_sink(self):
         """Return the archive sink that receives certificate and audit events."""
@@ -839,15 +800,14 @@ class NonlinearDenseExecutor:
             self.truth_relative_by_agent, q, h, decision, navigation_supports
         )
 
-    def _numeric_clearance(self, state, q, phase):
+    def _numeric_clearance(self, state, q):
         """Return the diagnostic clearance (m) of a truth state at anomaly `q`."""
         return sampled_clearance(
             state,
             q,
-            phase,
             target=self.truth_target,
-            safety=self.truth_safety,
-            composite_center=self._truth_composite_center,
+            center=self._truth_center,
+            chaser_body_radius=self.chaser_body_radius,
         )
 
     def _sample(self):
@@ -1205,7 +1165,6 @@ class NonlinearDenseExecutor:
         self,
         state,
         outcome,
-        phase,
         q,
         h,
         decision,
@@ -1261,19 +1220,6 @@ class NonlinearDenseExecutor:
                 raise ValueError(
                     "Membership navigation source differs from the executed hold endpoint"
                 )
-            membership_target = estimate.target_ephemeris_box
-            membership_target_record = membership_target.as_dict()
-            membership_navigation_id = fingerprint(
-                {
-                    "exact_event_q": str(estimate.exact_event_q),
-                    "physical_time_box": estimate.physical_time_box.as_dict(),
-                    "target_ephemeris_box": membership_target_record,
-                    "clock_fingerprint": estimate.clock_fingerprint,
-                    "model_fingerprint": estimate.model_fingerprint,
-                    "packet_history_id": estimate.packet_history_id,
-                    "sensor_fingerprints": estimate.sensor_fingerprints,
-                }
-            )
             endpoint_observations = self.observations()
         self.stages.enter("RUNTIME_COMMIT")
         committed = self.runtime.commit(decision, endpoint_observations, q=q + h)
@@ -1355,7 +1301,7 @@ class NonlinearDenseExecutor:
                     )
                 for index, value in enumerate(solutions[key].t):
                     clearance = self._numeric_clearance(
-                        solutions[key].y[:, index], float(value), phase
+                        solutions[key].y[:, index], float(value)
                     )
                     outcome.clearance[key] = min(
                         outcome.clearance[key], float(clearance)
@@ -1374,25 +1320,7 @@ class NonlinearDenseExecutor:
                                 tf.initial_state,
                                 tf.physical_time_initial,
                                 self.runtime.acceleration_disturbance,
-                                observation_id=fingerprint(
-                                    {
-                                        "observation": endpoint_observations[
-                                            key
-                                        ].fingerprint,
-                                        "input_support": navigation_supports[
-                                            key
-                                        ].fingerprint,
-                                        "actuation_prior": self.actuation_prior.fingerprint,
-                                        "agent_id": key,
-                                        "actuation_persistence": "fixed-affine-per-agent-v1",
-                                        "navigation": membership_navigation_id,
-                                        "target_endpoint_q": str(
-                                            estimate.exact_event_q
-                                        ),
-                                        "target_observed": membership_target_record,
-                                    }
-                                ),
-                                target_observed=membership_target,
+                                target_observed=estimate.target_ephemeris_box,
                                 agent_id=key,
                                 commanded_input=navigation_supports[key].command,
                                 actuation_prior=self.actuation_prior,
@@ -1535,7 +1463,7 @@ class NonlinearDenseExecutor:
         # Only an acknowledged completion belongs in the compact physical
         # ledger. A later outer-update failure must not discard this hold.
         self._active_completion = None
-        self.archive.record_completed(outcome, record, retain=self.retain_journal)
+        outcome.journal.append(record)
         self.stages.enter("COMPLETED_HOLD_RECORDING")
         if self.completed_hold_sink is not None:
             self.completed_hold_sink(record)
@@ -1548,11 +1476,9 @@ class NonlinearDenseExecutor:
         self,
         state,
         planning,
-        phase,
         *,
         planner=None,
         failed_attempt=None,
-        proof_blackout=False,
     ):
         """Advance one outer anomaly step and return its NonlinearExecutionStep.
 
@@ -1562,10 +1488,8 @@ class NonlinearDenseExecutor:
         Inputs:
         - state: controller state committed after each hold.
         - planning: performance planning result, or None.
-        - phase: phase label for clearance.
         - planner: planning context and residual sources for performance holds.
         - failed_attempt: prior failed PerformanceAttempt, if any.
-        - proof_blackout: force the blackout path, without performance holds.
         """
         if self.last_assumption_violation is not None:
             raise ValueError(
@@ -1581,10 +1505,8 @@ class NonlinearDenseExecutor:
             return self._advance(
                 state,
                 planning,
-                phase,
                 planner=planner,
                 failed_attempt=failed_attempt,
-                proof_blackout=proof_blackout,
             )
         except NonlinearExecutionFailure:
             raise
@@ -1595,11 +1517,9 @@ class NonlinearDenseExecutor:
         self,
         state,
         planning,
-        phase,
         *,
         planner=None,
         failed_attempt=None,
-        proof_blackout=False,
     ):
         """Run the holds that cover one outer anomaly step.
 
@@ -1638,10 +1558,7 @@ class NonlinearDenseExecutor:
         outer_end = q0 + exact(self.config.anom_step)
         lam = np.asarray(self.config.tube.sliding_gains, dtype=float)
         performance = (
-            planning is not None
-            and bool(planning.success)
-            and not proof_blackout
-            and not self.blackout_holds
+            planning is not None and bool(planning.success) and not self.blackout_holds
         )
         attempt = failed_attempt or PerformanceAttempt(
             "READY" if performance else "NO_READY_PLAN",
@@ -1707,7 +1624,7 @@ class NonlinearDenseExecutor:
             successor_preparation, successor_witnesses, tube_memberships = {}, {}, {}
             feedback_coefficients, feedback_evaluations = None, {}
             service_error = None
-            sensed = not proof_blackout and not self.blackout_holds
+            sensed = not self.blackout_holds
             self.current_target_flow, self.flow_cache = None, {}
             self.performance_regions = {} if planner is None else planner.regions
             if sensed:
@@ -1889,12 +1806,7 @@ class NonlinearDenseExecutor:
                     service_error = refused or service_error
             navigation_supports = self._navigation_actuation_supports(decision)
             flows = {}
-            blackout = (
-                proof_blackout
-                or bool(self.blackout_holds)
-                or tf is None
-                or not tf.proven
-            )
+            blackout = bool(self.blackout_holds) or tf is None or not tf.proven
             if not blackout:
                 try:
                     flows = {
@@ -2050,7 +1962,6 @@ class NonlinearDenseExecutor:
             self._complete_admitted_hold(
                 state,
                 outcome,
-                phase,
                 q,
                 h,
                 decision,

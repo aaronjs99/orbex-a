@@ -19,7 +19,7 @@ every export.
 | `mission-timeline.js` | Approach, contact and attached-flight samples on one clock. | none | `app.js`, `lifecycle-scene.js`, `lifecycle.js`, `scene.js` |
 | `recorder.js` | Records a scene as a captioned video that the browser downloads, and describes it: the frames drawn, the SHA-256 of the video, and the source digests that the page supplies. | none | `app.js`, `lifecycle.js` |
 | `scene.js` | 3D approach view: target, chasers, paths, tubes and cameras. | `mission-timeline.js`, `spacecraft.js`, `vendor/` | `app.js` |
-| `spacecraft.js` | Target models and the star background. | `vendor/` | `lifecycle-scene.js`, `lifecycle.js`, `scene.js` |
+| `spacecraft.js` | Target model and the star background. | `vendor/` | `lifecycle-scene.js`, `lifecycle.js`, `scene.js` |
 | `studio.css` | Styles of the Studio, attached-flight and theory pages. | none | `figures/publishing`, `index.html`, `lifecycle.html` |
 | `theory-figures.css` | Styles of the theory schematics. | none | `index.html` |
 | `theory-figures.js` | Theory schematics with illustrative dimensions. | `theory-tube.js` | `app.js` |

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { representativeSpacecraft, compositeSpacecraft } from './spacecraft.js';
+import { compositeSpacecraft } from './spacecraft.js';
 import { finiteContactRecord, lifecycleTimeline } from './mission-timeline.js';
 
 const rotation = value => new THREE.Matrix4().set(value[0][0], value[0][1], value[0][2], 0,
@@ -59,12 +59,9 @@ export class LifecycleScene {
     host.setCamera = mode => this.active ? this.setCamera(mode) : this.previousSetCamera?.call(host, mode);
     this.group = new THREE.Group(); this.group.visible = false; host.scene.add(this.group);
     this.target = new THREE.Group(); this.group.add(this.target);
-    if (data.target.shape === 'composite_spacecraft') {
-      this.target.add(compositeSpacecraft(data.target.geometry));
-      this.targetEnvelope = compositeSpacecraft(data.target.geometry, { envelope: true }); this.target.add(this.targetEnvelope);
-    }
-    else if (data.target.shape === 'cylinder') this.target.add(representativeSpacecraft(data.target.radius, data.target.height || 2 * data.target.half_length));
-    else throw new Error('Unsupported physical target geometry.');
+    if (data.target.shape !== 'composite_spacecraft') throw new Error('Unsupported physical target geometry.');
+    this.target.add(compositeSpacecraft(data.target.geometry));
+    this.targetEnvelope = compositeSpacecraft(data.target.geometry, { envelope: true }); this.target.add(this.targetEnvelope);
     this.buses = []; this.tips = {}; this.stems = {}; this.carriedArms = {}; this.paths = [];
     for (const [number, id] of this.ids.entries()) {
       const radius = data.body_radii_m?.[id] ?? data.body_radius_m;

@@ -96,12 +96,9 @@ model-error bound.
 ## 2. Moving reference and occupied target
 
 The body-to-LVLH rotation is $\mathcal R(q)$, a proper rotation matrix.
-For the prescribed-target profile it is a product of active rotations
-$R_x(\varphi)R_y(\vartheta)R_z(\psi)$ with prescribed Euler-angle functions of
-anomaly. Their derivatives are Euler rates per radian of anomaly, not body
-angular velocity in rad/s. The physical target instead propagates a quaternion
-and physical body spin, then derives proper rotation matrices and their anomaly
-derivatives including orbital-frame motion; no Euler chart is needed by geometry.
+The target model propagates a quaternion and physical body spin, then derives proper
+rotation matrices and their anomaly derivatives including orbital-frame motion; no
+Euler chart is needed by geometry.
 The body-fixed desired standoff point is $g_B$.
 The desired state is $x_g=[p_g^T,v_g^T]^T$; $a_g$ is its anomaly acceleration.
 
@@ -466,7 +463,6 @@ penalty supplies no terminal invariance theorem for the moving nonlinear task.
 | Held-feedback inclusion using equations (10)–(13) | Conditional continuous-ODE comparison with declared stage peaks, maximum hold, reserve and model bounds. |
 | Contractor preserves consistent parameters | Conditional on the declared continuous nonlinear plant, its held-input flow enclosure, measurement boxes and enclosure arithmetic. |
 | Nodewise tube/target exclusion and pair separation | Sufficient geometry constraints at checked nodes, subject to feasible numerical solution. |
-| Clearance margins of a cylinder target | `CylinderConstraint` in `models/geometry/constraints.py`. The radial and the axial margin are both lengths in m. Their maximum is a conservative margin. Outside the rim it is not the exact distance. A target made of components uses its own signed distance (`models/geometry/composite.py`). |
 | Release and staging routes clear the target and the standing chasers | Numerical check in `mission/approach/deployment/component.py` and `mission/rendezvous/routes.py`. Every route segment clears each enlarged component, and keeps the declared pair distance plus both reference-tube radii to the standing chasers. The transfer from the carrier is checked against the target only at its start and end. This checks the reference, not the flown path. |
 | Whole-tube standoff tolerance at accepted endpoints | Direct component-box bound, conditional on error containment; consecutive endpoints are explicitly counted. |
 | Terminal residuals of the optimizer | `solvers/tube/program.py` divides the squared box error by the squared physical tolerance, so the residual has no unit. A small residual shows numerical consistency; it is not an interval proof. |

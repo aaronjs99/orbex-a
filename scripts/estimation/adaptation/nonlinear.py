@@ -272,7 +272,6 @@ class NonlinearMissionAdaptation:
                 "candidate_count_before": len(self.candidates),
                 "candidate_count_after": len(result.retained_models),
                 "discarded_fingerprints": list(result.discarded_fingerprints),
-                "records": list(result.records),
             }
         )
         if not result.retained_models:

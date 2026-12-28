@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
-import { representativeSpacecraft, compositeSpacecraft, starField } from './spacecraft.js';
+import { compositeSpacecraft, starField } from './spacecraft.js';
 import { releaseContextVisible } from './mission-timeline.js';
 
 // A stationary release-location marker, not a propagated carrier or ejection model.
@@ -110,10 +110,8 @@ export class MissionScene {
         for (const vertex of vertices) targetBounds.expandByPoint(new THREE.Vector3(...vertex).applyMatrix3(matrix));
       }
     } else {
-      const { radius: hullRadius, height, half_length: halfLength } = data.collision_envelope ?? data.target;
-      const reach = Math.max(1, Math.hypot(hullRadius, height / 2 || halfLength) || 0);
-      targetBounds.expandByPoint(new THREE.Vector3(-reach, -reach, -reach));
-      targetBounds.expandByPoint(new THREE.Vector3(reach, reach, reach));
+      targetBounds.expandByPoint(new THREE.Vector3(-1, -1, -1));
+      targetBounds.expandByPoint(new THREE.Vector3(1, 1, 1));
     }
     this.targetBounds = targetBounds;
     bounds.union(targetBounds);
@@ -125,7 +123,7 @@ export class MissionScene {
     const grid = new THREE.GridHelper(Math.max(4, Math.ceil(this.extent * 2)), 20, '#2a4054', '#1b2b3b');
     this.grid = grid;
     grid.rotation.x = Math.PI / 2;
-    grid.position.z = -Math.max(1, (data.target.half_length || 0.3) * 2.5);
+    grid.position.z = -1;
     grid.material.transparent = true;
     grid.material.opacity = 0.65;
     this.model.add(grid);
@@ -143,22 +141,6 @@ export class MissionScene {
       this.envelope=compositeSpacecraft(data.target.geometry,{envelope:true});
       this.envelopeEdges=new THREE.Group();
       this.target.add(this.envelope,this.envelopeEdges);
-    }
-    if (data.target.shape === 'cylinder' && data.target.radius > 0 && data.rotations) {
-      const radius = data.target.radius;
-      const height = data.target.height || 2 * data.target.half_length;
-      const envelopeRadius = data.collision_envelope?.radius ?? radius;
-      const envelopeHeight = data.collision_envelope ? 2 * data.collision_envelope.half_length : height;
-      const cylinder = new THREE.Mesh(new THREE.CylinderGeometry(envelopeRadius, envelopeRadius, envelopeHeight, 64), new THREE.MeshStandardMaterial({ color: '#91a5b7', transparent: true, opacity: 0.06, depthWrite: false, roughness: 0.44, metalness: 0.58 }));
-      this.envelope = cylinder;
-      cylinder.rotation.x = Math.PI / 2;
-      this.target.add(cylinder);
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(cylinder.geometry, 25), new THREE.LineBasicMaterial({ color: '#d6e3ed', transparent: true, opacity: 0.38 }));
-      edges.rotation.copy(cylinder.rotation);
-      this.target.add(edges);
-      edges.material.opacity = 0.18;
-      this.envelopeEdges = edges;
-      this.target.add(representativeSpacecraft(radius, height));
     }
     this.vehicles = [];
     this.traces = [];

@@ -9,8 +9,8 @@ import copy
 from dataclasses import replace
 
 import numpy as np
-from orbexa.control.fallback.refuge import fingerprint
 from orbexa.control.tubes.sample_hold import SENSED_TUBE_MODEL_VERSION
+from orbexa.evidence.records.archive import hold_index
 from orbexa.evidence.records.results import ADTMPCMissionResult
 from orbexa.mission.records.arrays import MissionRecorder
 from orbexa.models.dynamics.reference_frame import exact
@@ -33,13 +33,12 @@ class NonlinearMissionRecorder:
         clock,
         study_options,
         case,
-        streamed_hold_index=False,
     ):
         """Create the recorder over truth, scenario and study declarations.
 
         Array recording uses a view of the scenario and state that carries the truth
         target and truth relative states; that view is not given to planning or
-        navigation. Raises TypeError when streamed_hold_index is not a bool.
+        navigation.
         """
         self.scenario, self.chasers = scenario, chasers
         self.truth_target, self.model_bounds, self.truth_model = (
@@ -48,9 +47,6 @@ class NonlinearMissionRecorder:
             truth_model,
         )
         self.clock, self.study_options, self.case = clock, study_options, case
-        if not isinstance(streamed_hold_index, bool):
-            raise TypeError("streamed_hold_index must be boolean")
-        self.streamed_hold_index = streamed_hold_index
         # This view is available only to the recorder. It is never passed to a
         # planner, navigator, feedback controller or admission provider.
         view = copy.copy(scenario)
@@ -157,29 +153,7 @@ class NonlinearMissionRecorder:
             and bool(decision.get("geometry"))
             and not decision["geometry"]["reasons"]
         )
-        if self.streamed_hold_index:
-            from orbexa.evidence.records.archive import hold_index
-
-            compact = hold_index(record)
-        else:
-            # Keep the existing compact/full archive projection unchanged.
-            compact = {
-                key: copy.deepcopy(value)
-                for key, value in record.items()
-                if key not in ("decision", "runtime_commit")
-            }
-            compact["decision"] = {
-                key: copy.deepcopy(value)
-                for key, value in decision.items()
-                if key != "geometry"
-            }
-            geometry = decision.get("geometry")
-            compact["geometry_id"] = None if geometry is None else fingerprint(geometry)
-            compact["runtime_commit_status"] = record["runtime_commit"]["status"]
-            compact["remaining_fuel"] = copy.deepcopy(
-                record["runtime_commit"]["remaining_fuel"]
-            )
-        self.hold_records.append(compact)
+        self.hold_records.append(hold_index(record))
         self._held_input_effort = effort
         self.all_certified &= certified
 
@@ -205,13 +179,8 @@ class NonlinearMissionRecorder:
         for record, saved in zip(
             hold_records, self.hold_records[self._complete_outer_holds :]
         ):
-            identity = (
-                saved["decision_identity"]
-                if self.streamed_hold_index
-                else saved["decision"]["identity"]
-            )
             if (
-                record["decision"]["identity"] != identity
+                record["decision"]["identity"] != saved["decision_identity"]
                 or record["exact_start"] != saved["exact_start"]
                 or record["exact_end"] != saved["exact_end"]
             ):
@@ -423,12 +392,12 @@ class NonlinearMissionRecorder:
         # are retained independently for every shared hold.
         safety = copy.copy(self.scenario.safety)
         safety.target = self.truth_target
-        pr, pd, tr, td, active = safety.safety_margins(
-            a.actual, a.q_history, a.sample_phases, a.radius_history
+        physical, tightened = safety.safety_margins(
+            a.actual, a.q_history, a.radius_history
         )
         spacing = safety.spacing_history(a.actual, a.q_history)
         target_safe = (
-            safety.active_target_margins_safe(active) and a.dense_min_clearance >= 0
+            safety.active_target_margins_safe(physical) and a.dense_min_clearance >= 0
         )
         pair_safe = (
             safety.pairwise_spacing_safe(spacing)
@@ -604,14 +573,9 @@ class NonlinearMissionRecorder:
             smid_records=[] if adaptation is None else adaptation.smid_records,
             tube_profiles=a.profiles,
             tube_radius_history=a.radius_history,
-            rendezvous_margins=pr,
-            docking_cylinder_margins=pd,
-            active_target_margins=active,
+            active_target_margins=physical,
+            tightened_target_margins=tightened,
             pairwise_spacing=spacing,
-            physical_rendezvous_margins=pr,
-            physical_docking_cylinder_margins=pd,
-            tightened_rendezvous_margins=tr,
-            tightened_docking_cylinder_margins=td,
             metadata=metadata,
             tube_diagnostics=a.diagnostics,
         )

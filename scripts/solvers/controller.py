@@ -47,7 +47,6 @@ class MPCController:
         self,
         solver_backend: str = "gekko",
         solver_config: dict[str, Any] | None = None,
-        proposal_provider=None,
     ):
         """
         Initialize the MPC Controller.
@@ -55,17 +54,12 @@ class MPCController:
         Args:
             solver_backend: Solver to use ("gekko", "casadi", "scipy")
             solver_config: Solver-specific configuration
-            proposal_provider: Optional source of initial guesses for the solver
         """
         self.solver_backend = solver_backend
         self.solver_config = solver_config or {}
 
         # Get solver instance
         self._solver = get_solver(solver_backend, solver_config)
-        if proposal_provider is not None:
-            from orbexa.solvers.proposal_seed import ProposalSeededSolver
-
-            self._solver = ProposalSeededSolver(self._solver, proposal_provider)
 
     def solve_step(
         self,

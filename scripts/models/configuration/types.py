@@ -135,9 +135,6 @@ class OrbitConfig:
     time_periapsis: float
     """Time of periapsis passage (s); missions require 0."""
 
-    initial_conditions: np.ndarray
-    """Physical LVLH state [x, y, z, dx/dq, dy/dq, dz/dq]."""
-
     target_drag: float = 0.0
     """Target quadratic drag constant alpha."""
 
@@ -148,14 +145,12 @@ class OrbitConfig:
     """Reference surface radius in meters; zero disables surface admissibility."""
 
     def __post_init__(self) -> None:
-        """Validate the orbit and store initial_conditions as a float vector.
+        """Validate the orbit.
 
-        Outputs: initial_conditions becomes a float array of 6 values. Raises
-        ValueError if mu or semi_major_axis is not finite and positive, eccentricity
-        is outside [0, 1), central_body_radius is negative or not finite, the
-        perigee radius does not exceed central_body_radius, a drag constant is
-        negative or not finite, time_periapsis is not finite, or initial_conditions
-        is not 6 finite values.
+        Raises ValueError if mu or semi_major_axis is not finite and positive,
+        eccentricity is outside [0, 1), central_body_radius is negative or not finite,
+        the perigee radius does not exceed central_body_radius, a drag constant is
+        negative or not finite, or time_periapsis is not finite.
         """
         if not (
             np.isfinite(self.mu)
@@ -176,9 +171,6 @@ class OrbitConfig:
             raise ValueError("Drag coefficients must be finite and nonnegative")
         if not np.isfinite(self.time_periapsis):
             raise ValueError("time_periapsis must be finite")
-        self.initial_conditions = _finite_vector(
-            self.initial_conditions, "orbit.initial_conditions", 6
-        )
 
     @property
     def mean_motion(self) -> float:
@@ -269,38 +261,22 @@ class TargetConfig:
     """Target spacecraft configuration."""
 
     initial_orientation: np.ndarray
-    initial_angular_velocity: np.ndarray
-    """Prescribed Euler angle derivatives per anomaly, not body rates in rad/s."""
     inertia: np.ndarray
     shape: str
-    center: np.ndarray
-    limits: dict[str, float]
-    tolerance: float
     docking_standoff: float
-    assignment_strategy: str
 
     def __post_init__(self) -> None:
-        """Validate the target and store its vectors, inertia and limits as floats.
+        """Validate the target and store its orientation and inertia as floats.
 
-        Outputs: initial_orientation, initial_angular_velocity and center become
-        float vectors of 3 values, inertia a float 3x3 array and limits a dict of
-        floats. Raises ValueError if a vector is not 3 finite values, inertia is not
-        finite, symmetric and positive definite, a limit is not a number, tolerance or
-        docking_standoff is negative or not finite, or, for a cylinder, radius or
-        half_length is not finite and positive.
+        Outputs: initial_orientation becomes a float vector of 3 values and inertia a
+        float 3x3 array. Raises ValueError if the orientation is not 3 finite values,
+        inertia is not finite, symmetric and positive definite, or docking_standoff is
+        negative or not finite.
         """
         self.initial_orientation = _finite_vector(
             self.initial_orientation, "target.initial_orientation", 3
         )
-        self.initial_angular_velocity = _finite_vector(
-            self.initial_angular_velocity, "target.initial_angular_velocity", 3
-        )
-        self.center = _finite_vector(self.center, "target.center", 3)
         self.inertia = _float_array(self.inertia, "target.inertia")
-        self.limits = {
-            key: _float(value, f"target.limits.{key}")
-            for key, value in (self.limits or {}).items()
-        }
         if (
             self.inertia.shape != (3, 3)
             or not np.all(np.isfinite(self.inertia))
@@ -310,59 +286,8 @@ class TargetConfig:
             raise ValueError(
                 "target.inertia must be finite, symmetric and positive definite"
             )
-        if any(
-            not np.isfinite(value) or value < 0
-            for value in (self.tolerance, self.docking_standoff)
-        ):
-            raise ValueError(
-                "Target tolerance and standoff must be finite and nonnegative"
-            )
-        if self.shape == "cylinder" and (
-            not np.isfinite(self.radius)
-            or not np.isfinite(self.half_length)
-            or self.radius <= 0
-            or self.half_length <= 0
-        ):
-            raise ValueError(
-                "Cylinder radius and half-length must be finite and positive"
-            )
-
-    @property
-    def radius(self) -> float:
-        """Return limits['target_radius'], else limits['r_T'], else 0.0."""
-        return float(self.limits.get("target_radius", self.limits.get("r_T", 0.0)))
-
-    @property
-    def height(self) -> float:
-        """Return the target height from the limits.
-
-        Uses target_height, else twice target_half_length, half_length or l_T (first
-        present), else 0.0.
-        """
-        if "target_height" in self.limits:
-            return float(self.limits["target_height"])
-        if "target_half_length" in self.limits:
-            return 2.0 * float(self.limits["target_half_length"])
-        if "half_length" in self.limits:
-            return 2.0 * float(self.limits["half_length"])
-        if "l_T" in self.limits:
-            return 2.0 * float(self.limits["l_T"])
-        return 0.0
-
-    @property
-    def half_length(self) -> float:
-        """Return the target half-length from the limits.
-
-        Uses target_half_length, else half_length, else l_T (first present), else
-        half of height.
-        """
-        if "target_half_length" in self.limits:
-            return float(self.limits["target_half_length"])
-        if "half_length" in self.limits:
-            return float(self.limits["half_length"])
-        if "l_T" in self.limits:
-            return float(self.limits["l_T"])
-        return self.height / 2.0
+        if not np.isfinite(self.docking_standoff) or self.docking_standoff < 0:
+            raise ValueError("Target standoff must be finite and nonnegative")
 
 
 @dataclass
@@ -421,12 +346,8 @@ class TubeMPCConfig:
 
 @dataclass
 class MissionPolicyConfig:
-    """Rendezvous, terminal activation and sampled safety policy."""
+    """Docking weights, terminal activation and sampled safety policy."""
 
-    rendezvous_standoff: float = 0.5
-    rendezvous_capture_radius: float = 3.5
-    rendezvous_position_tolerance: float = 0.15
-    rendezvous_velocity_tolerance: float = 5.0
     docking_position_weight_factor: float = 6.0
     docking_velocity_weight_factor: float = 1.5
     target_safety_tolerance: float = 1.0e-7
@@ -437,16 +358,11 @@ class MissionPolicyConfig:
     def __post_init__(self) -> None:
         """Validate the mission policy values.
 
-        Raises ValueError if a standoff, capture radius, tolerance, weight factor,
-        barrier buffer or terminal activation distance is not finite and positive,
-        target_safety_tolerance is negative or not finite, or
-        target_barrier_clearance_fraction is not in (0, 1].
+        Raises ValueError if a weight factor, the barrier buffer or the terminal
+        activation distance is not finite and positive, target_safety_tolerance is
+        negative or not finite, or target_barrier_clearance_fraction is not in (0, 1].
         """
         for name in (
-            "rendezvous_standoff",
-            "rendezvous_capture_radius",
-            "rendezvous_position_tolerance",
-            "rendezvous_velocity_tolerance",
             "docking_position_weight_factor",
             "docking_velocity_weight_factor",
             "target_barrier_buffer",

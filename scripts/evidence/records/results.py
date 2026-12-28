@@ -55,18 +55,9 @@ class ADTMPCMissionResult:
     smid_records: list[dict[str, Any]]
     tube_profiles: dict[str, list[dict[str, Any]]]
     tube_radius_history: list[float]
-    rendezvous_margins: dict[str, list[float]]
-    docking_cylinder_margins: dict[str, list[float]]
     active_target_margins: dict[str, list[float]]
     pairwise_spacing: list[dict[str, float]]
-    physical_rendezvous_margins: dict[str, list[float]] = field(default_factory=dict)
-    physical_docking_cylinder_margins: dict[str, list[float]] = field(
-        default_factory=dict
-    )
-    tightened_rendezvous_margins: dict[str, list[float]] = field(default_factory=dict)
-    tightened_docking_cylinder_margins: dict[str, list[float]] = field(
-        default_factory=dict
-    )
+    tightened_target_margins: dict[str, list[float]] = field(default_factory=dict)
     metadata: dict[str, Any] = field(default_factory=dict)
     tube_diagnostics: dict[str, Any] = field(default_factory=dict)
 
@@ -79,9 +70,9 @@ class ADTMPCMissionResult:
         """Build a result from a dictionary, defaulting omitted optional histories.
 
         Missing histories become empty lists or dictionaries; sample phases come from
-        metadata or default to "rendezvous"; active, physical and tightened margins
-        default to the recorded rendezvous or docking-cylinder margins. The input is
-        not modified. Raises TypeError if required fields are missing or unknown
+        metadata or default to "rendezvous". Records before 2026-12-28 hold copies of
+        the margins under other names; the copies are dropped. The input is not
+        modified. Raises TypeError if required fields are missing or unknown
         fields are present.
         """
         payload = copy.deepcopy(data)
@@ -107,8 +98,6 @@ class ADTMPCMissionResult:
             "initial_belief",
             "final_belief",
             "tube_profiles",
-            "rendezvous_margins",
-            "docking_cylinder_margins",
         ):
             payload.setdefault(name, {})
         if "sample_phase_history" not in payload:
@@ -116,22 +105,19 @@ class ADTMPCMissionResult:
                 "sample_phase_history",
                 ["rendezvous"] * len(payload.get("anom_history", [])),
             )
-        if "active_target_margins" not in payload:
-            payload["active_target_margins"] = payload.get("rendezvous_margins", {})
+        physical = payload.pop("rendezvous_margins", {})
+        payload.setdefault("active_target_margins", physical)
         payload.setdefault(
-            "physical_rendezvous_margins", payload.get("rendezvous_margins", {})
+            "tightened_target_margins",
+            payload.pop("tightened_rendezvous_margins", physical),
         )
-        payload.setdefault(
+        for name in (
+            "docking_cylinder_margins",
+            "physical_rendezvous_margins",
             "physical_docking_cylinder_margins",
-            payload.get("docking_cylinder_margins", {}),
-        )
-        payload.setdefault(
-            "tightened_rendezvous_margins", payload.get("rendezvous_margins", {})
-        )
-        payload.setdefault(
             "tightened_docking_cylinder_margins",
-            payload.get("docking_cylinder_margins", {}),
-        )
+        ):
+            payload.pop(name, None)
         return cls(**payload)
 
 

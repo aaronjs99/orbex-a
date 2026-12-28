@@ -20,7 +20,11 @@ python run.py --config my-orbit.yaml --spacecraft my-spacecraft.json --study my-
 The YAML loader refuses a setting that it does not know and names it. The study loader
 does the same for the fields in `options` and `cases`. A misspelled setting in these
 places cannot fall back to its default unnoticed. A side in
-`mpc.state_bounds` other than `lower` or `upper` is refused too.
+`mpc.state_bounds` other than `lower` or `upper` is refused too. An older YAML file must
+drop these settings, which had no effect on a mission: `seed`, `total_anom`,
+`num_update_steps`, `orbit.initial_conditions`, `target.initial_angular_velocity`,
+`target.center`, `target.limits`, `target.tolerance`, `target.assignment_strategy` and
+the four `mission.rendezvous_*` settings.
 
 A case can hold its own `options`. They are written over the options of the study for that
 case only. In a group such as `sensor` the members that the case does not name stay as
@@ -132,10 +136,7 @@ omitted. In the same group, `return_distance_m` (0.04 m) is the distance from th
 at which the fleet [returns to it](deployment.md#return-after-a-fallback),
 `rejoin_distance_m` (0.1 m) the distance at which its schedule can also change, and
 `fallback_tube_radius_m` (0.11 m) sets the room that a moving chaser leaves for the
-fallback tubes of its neighbors. The orbit/controller YAML keys `mission.rendezvous_standoff`,
-`mission.rendezvous_capture_radius`, `mission.rendezvous_position_tolerance` and
-`mission.rendezvous_velocity_tolerance` do not affect these missions. Only the
-generic `MissionReferencePolicy`, which no mission command uses, reads them.
+fallback tubes of its neighbors.
 
 The [fallback plan](fleet-fallback.md) brings every chaser to a stop when no new command
 is admitted. Close to the target, the planner first searches with its own stopping

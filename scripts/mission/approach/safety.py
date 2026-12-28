@@ -21,12 +21,10 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from orbexa.mission.approach.models import MissionPhase
-from orbexa.models.geometry.constraints import rendezvous_margin
 
 if TYPE_CHECKING:
     from orbexa.models.configuration.model import SimulationConfig
-    from orbexa.models.targets.prescribed import TargetGeometry
+    from orbexa.models.targets.contracts import TargetGeometry
 
 
 class MissionSafety:
@@ -73,31 +71,6 @@ class MissionSafety:
                 clipped[idx] = min(float(upper), clipped[idx])
         return clipped
 
-    def active_margin_for_state(
-        self, state: np.ndarray, anom: float, phase: MissionPhase
-    ) -> float:
-        """Return the target margin for a state at anomaly anom (rad).
-
-        The chaser body radius is included. Uses the composite geometry margin
-        when the target has geometry; otherwise the larger of the cylinder radial
-        and axial margins in docking, or the spherical rendezvous margin in any
-        other phase.
-        """
-        position = np.asarray(state[:3], dtype=float)
-        if getattr(self.target, "geometry", None) is not None:
-            return self.composite_margin(position, anom, self.chaser_body_radius)
-        if phase.operation == "docking":
-            cylinder = self.target.cylinder_constraint(
-                anom, tube_radius=self.chaser_body_radius
-            )
-            radial, axial = cylinder.margins(position)
-            return float(max(radial, axial))
-        return rendezvous_margin(
-            position,
-            target_radius=self.target.rendezvous_radius,
-            tube_radius=self.chaser_body_radius,
-        )
-
     def composite_margin(self, position, anomaly, expansion=0.0):
         """Numerical union distance in the declared moving target frame."""
         collision = self.target.collision_params("docking", anomaly)
@@ -125,95 +98,34 @@ class MissionSafety:
         self,
         actual: dict[str, list[list[float]]],
         anom_history: Sequence[float],
-        sample_phase_history: Sequence[str],
         tube_radius_history: Sequence[float],
-    ) -> tuple[
-        dict[str, list[float]],
-        dict[str, list[float]],
-        dict[str, list[float]],
-        dict[str, list[float]],
-        dict[str, list[float]],
-    ]:
+    ) -> tuple[dict[str, list[float]], dict[str, list[float]]]:
         """Compute physical safety margins separately from tube-tightened margins.
 
         Physical margins answer whether the actual chaser is outside the solid
         target.  Tightened margins include the dynamic tube radius and are a
         robust-planning diagnostic, so they can be negative while the physical
-        active margin remains safe.
+        margin remains safe.
+        Outputs: the physical and the tightened margins in m by chaser ID.
         """
-        physical_rendezvous = {}
-        physical_docking = {}
-        tightened_rendezvous = {}
-        tightened_docking = {}
-        active = {}
+        physical, tightened = {}, {}
         for chaser_id, states in actual.items():
-            physical_rv_values = []
-            physical_dock_values = []
-            tightened_rv_values = []
-            tightened_dock_values = []
-            active_values = []
+            physical[chaser_id], tightened[chaser_id] = [], []
             for idx, state in enumerate(states):
                 anom = anom_history[min(idx, len(anom_history) - 1)]
                 tube_radius = tube_radius_history[
                     min(idx, len(tube_radius_history) - 1)
                 ]
-                phase = sample_phase_history[min(idx, len(sample_phase_history) - 1)]
                 position = np.asarray(state[:3], dtype=float)
-                if getattr(self.target, "geometry", None) is not None:
-                    physical = self.composite_margin(
-                        position, anom, self.chaser_body_radius
-                    )
-                    tightened = self.composite_margin(
+                physical[chaser_id].append(
+                    self.composite_margin(position, anom, self.chaser_body_radius)
+                )
+                tightened[chaser_id].append(
+                    self.composite_margin(
                         position, anom, tube_radius + self.chaser_body_radius
                     )
-                    physical_rv_values.append(physical)
-                    physical_dock_values.append(physical)
-                    tightened_rv_values.append(tightened)
-                    tightened_dock_values.append(tightened)
-                    active_values.append(physical)
-                    continue
-                physical_rv_values.append(
-                    rendezvous_margin(
-                        position,
-                        target_radius=self.target.rendezvous_radius,
-                        tube_radius=self.chaser_body_radius,
-                    )
                 )
-                tightened_rv_values.append(
-                    rendezvous_margin(
-                        position,
-                        target_radius=self.target.rendezvous_radius,
-                        tube_radius=tube_radius + self.chaser_body_radius,
-                    )
-                )
-                physical_cylinder = self.target.cylinder_constraint(
-                    anom, tube_radius=self.chaser_body_radius
-                )
-                physical_radial, physical_axial = physical_cylinder.margins(position)
-                physical_dock_values.append(float(max(physical_radial, physical_axial)))
-                tightened_cylinder = self.target.cylinder_constraint(
-                    anom, tube_radius=tube_radius + self.chaser_body_radius
-                )
-                tightened_radial, tightened_axial = tightened_cylinder.margins(position)
-                tightened_dock_values.append(
-                    float(max(tightened_radial, tightened_axial))
-                )
-                if phase == "docking":
-                    active_values.append(float(max(physical_radial, physical_axial)))
-                else:
-                    active_values.append(physical_rv_values[-1])
-            physical_rendezvous[chaser_id] = physical_rv_values
-            physical_docking[chaser_id] = physical_dock_values
-            tightened_rendezvous[chaser_id] = tightened_rv_values
-            tightened_docking[chaser_id] = tightened_dock_values
-            active[chaser_id] = active_values
-        return (
-            physical_rendezvous,
-            physical_docking,
-            tightened_rendezvous,
-            tightened_docking,
-            active,
-        )
+        return physical, tightened
 
     def active_target_margins_safe(
         self, active_margins: dict[str, Sequence[float]]

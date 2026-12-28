@@ -48,7 +48,6 @@ class NonlinearTransitionObservation:
     acceleration_disturbance: IntervalBox = field(
         default_factory=lambda: IntervalBox.point((0, 0, 0))
     )
-    observation_id: str = ""
     target_observed: IntervalBox | None = None
     agent_id: str = ""
     commanded_input: tuple | None = None
@@ -58,11 +57,10 @@ class NonlinearTransitionObservation:
 
 @dataclass(frozen=True)
 class NonlinearMembershipResult:
-    """Retained models, discarded fingerprints, per-step records and overall status."""
+    """Retained models, discarded fingerprints and overall status."""
 
     retained_models: tuple
     discarded_fingerprints: tuple
-    records: tuple
     status: str
 
 
@@ -86,19 +84,19 @@ class NonlinearMembershipContractor:
             raise ValueError("Membership needs a finite positive candidate budget")
         self.encloser, self.max_boxes = encloser or NonlinearFlowEncloser(), max_boxes
 
-    def contract(self, candidate_models, transitions, observations=None, clock=None):
+    def contract(self, candidate_models, transitions, clock=None):
         """Test each candidate model against the transitions; retain or discard it.
 
         A candidate is discarded when a proven target endpoint is disjoint from
         target_observed, or a proven relative endpoint is disjoint from
-        relative_observed. Candidates at index max_boxes or later are retained as
-        UNRESOLVED_BUDGET; unproven flows leave the candidate retained.
+        relative_observed. Candidates at index max_boxes or later are retained
+        untested; unproven flows leave the candidate retained.
 
         Outputs:
             NonlinearMembershipResult with status INCONSISTENT when nothing is
-            retained, otherwise RETAINED. Raises ValueError if clock is None, the
-            candidates are empty or not NonlinearModelBounds, or observations is
-            given; TypeError if a transition is not a NonlinearTransitionObservation.
+            retained, otherwise RETAINED. Raises ValueError if clock is None or the
+            candidates are empty or not NonlinearModelBounds; TypeError if a
+            transition is not a NonlinearTransitionObservation.
         """
         if clock is None:
             raise ValueError("Supply the immutable commanded reference clock")
@@ -113,17 +111,10 @@ class NonlinearMembershipContractor:
             raise TypeError(
                 "Transitions must bind actual observation and control boxes"
             )
-        if observations is not None:
-            raise ValueError(
-                "Observation boxes belong in NonlinearTransitionObservation, never an unrelated side array"
-            )
-        retained, discarded, records = [], [], []
+        retained, discarded = [], []
         for index, model in enumerate(models):
             if index >= self.max_boxes:
                 retained.append(model)
-                records.append(
-                    {"candidate": model.fingerprint, "status": "UNRESOLVED_BUDGET"}
-                )
                 continue
             rejected = False
             for transition in transitions:
@@ -135,24 +126,11 @@ class NonlinearMembershipContractor:
                     clock,
                     transition.physical_time_initial,
                 )
-                record = {
-                    "candidate": model.fingerprint,
-                    "observation_id": transition.observation_id,
-                    "target_status": target.status.value,
-                    "target_fingerprint": target.fingerprint,
-                }
                 if not target.proven:
-                    record.update(status="UNRESOLVED_RETAINED", reason=target.reason)
-                    records.append(record)
                     continue
                 if transition.target_observed is not None and _disjoint(
                     target.endpoint, transition.target_observed
                 ):
-                    record.update(
-                        status="CERTIFIED_INCONSISTENT",
-                        reason="Complete target endpoint set disjoint from observation",
-                    )
-                    records.append(record)
                     rejected = True
                     break
                 request = HeldInputRequest(
@@ -163,23 +141,10 @@ class NonlinearMembershipContractor:
                     transition.acceleration_disturbance,
                 )
                 flow = self.encloser.enclose_relative(request, target, model, clock)
-                record.update(
-                    flow_status=flow.status.value, flow_fingerprint=flow.fingerprint
-                )
                 if flow.proven and _disjoint(
                     flow.endpoint, transition.relative_observed
                 ):
-                    record.update(
-                        status="CERTIFIED_INCONSISTENT",
-                        reason="Complete relative endpoint set disjoint from observation",
-                    )
                     rejected = True
-                else:
-                    record.update(
-                        status="CONSISTENT_OR_UNRESOLVED_RETAINED", reason=flow.reason
-                    )
-                records.append(record)
-                if rejected:
                     break
             (discarded if rejected else retained).append(
                 model.fingerprint if rejected else model
@@ -187,6 +152,5 @@ class NonlinearMembershipContractor:
         return NonlinearMembershipResult(
             tuple(retained),
             tuple(discarded),
-            tuple(records),
             "INCONSISTENT" if not retained else "RETAINED",
         )

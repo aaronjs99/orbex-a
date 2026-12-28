@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from orbexa.common.intervals import IntervalBox, _sqrt_upper
-from orbexa.common.serialization import fingerprint
 from orbexa.control.actuation import CommandDependentActuationPrior
 from orbexa.estimation.membership.nonlinear import (
     NonlinearMembershipContractor,
@@ -29,7 +28,6 @@ from orbexa.models.dynamics.relative import NonlinearModelBounds
 from orbexa.proofs.nonlinear import NonlinearFlowEncloser
 from orbexa.proofs.reachability import HeldInputRequest
 
-METHOD = "linked-affine-window-v1"
 PERSISTENCE = "fixed-affine-per-agent-v1"
 
 
@@ -54,17 +52,11 @@ class SharedAffineActuationCell:
     """
 
     parameters: IntervalBox
-    prior_fingerprint: str
 
     def __post_init__(self):
-        """Require twelve parameter coordinates and a nonempty prior fingerprint.
-
-        Raises ValueError otherwise.
-        """
-        if self.parameters.dimension != 12 or not self.prior_fingerprint:
-            raise ValueError(
-                "A shared affine cell needs twelve coordinates and its prior identity"
-            )
+        """Raise ValueError unless there are twelve parameter coordinates."""
+        if self.parameters.dimension != 12:
+            raise ValueError("A shared affine cell needs twelve coordinates")
 
     @classmethod
     def from_prior(cls, prior):
@@ -87,21 +79,7 @@ class SharedAffineActuationCell:
                 upper.append(center + radius)
         lower.extend((-prior.bias_abs,) * 3)
         upper.extend((prior.bias_abs,) * 3)
-        return cls(IntervalBox(tuple(lower), tuple(upper)), prior.fingerprint)
-
-    def as_dict(self):
-        """Return the parameters, prior fingerprint, coordinate layout, persistence."""
-        return {
-            "parameters": self.parameters.as_dict(),
-            "prior_fingerprint": self.prior_fingerprint,
-            "coordinates": "row-major 3x3 matrix, then three fixed biases",
-            "persistence": PERSISTENCE,
-        }
-
-    @property
-    def fingerprint(self):
-        """Return a fingerprint of as_dict()."""
-        return fingerprint(self.as_dict())
+        return cls(IntervalBox(tuple(lower), tuple(upper)))
 
     def applied_input(self, command, original_support, pointing_error=0):
         """Return a box enclosing M u + b over the cell, within original_support.
@@ -165,14 +143,8 @@ class SharedAffineActuationCell:
         )
         left_upper[index] = right_lower[index] = midpoint
         return (
-            type(self)(
-                IntervalBox(self.parameters.lower, tuple(left_upper)),
-                self.prior_fingerprint,
-            ),
-            type(self)(
-                IntervalBox(tuple(right_lower), self.parameters.upper),
-                self.prior_fingerprint,
-            ),
+            type(self)(IntervalBox(self.parameters.lower, tuple(left_upper))),
+            type(self)(IntervalBox(tuple(right_lower), self.parameters.upper)),
         )
 
 
@@ -304,7 +276,7 @@ class LinkedNonlinearMembershipContractor:
                 return False
         return True
 
-    def _target_sequence(self, model, transitions, clock, budget, records):
+    def _target_sequence(self, model, transitions, clock, budget):
         """Enclose the target flow of each transition of one agent, linking endpoints.
 
         Contiguous holds intersect the previous endpoint with the next initial box.
@@ -312,7 +284,7 @@ class LinkedNonlinearMembershipContractor:
         Outputs:
             (flows, False) with None for unproven holds; (None, True) when a
             linked or observed target box is proven disjoint; (None, False) when
-            the flow budget is exhausted. Appends to records.
+            the flow budget is exhausted.
         """
         result, endpoint, time_endpoint, previous_end = [], None, None, None
         for item in transitions:
@@ -323,26 +295,12 @@ class LinkedNonlinearMembershipContractor:
                 initial = intersect(endpoint, initial)
                 initial_time = intersect(time_endpoint, initial_time)
                 if initial is None or initial_time is None:
-                    records.append(
-                        {
-                            "status": "CERTIFIED_INCONSISTENT",
-                            "observation_id": item.observation_id,
-                            "reason": "Linked target/time endpoint and next initial observation are disjoint",
-                        }
-                    )
                     return None, True
             if not budget.take():
                 return None, False
             flow = self.encloser.enclose_target(
                 initial, item.start_q, item.width_q, model, clock, initial_time
             )
-            record = {
-                "observation_id": item.observation_id,
-                "target_status": flow.status.value,
-                "target_fingerprint": flow.fingerprint,
-                "linked_target_initial": initial.as_dict(),
-                "linked_time_initial": initial_time.as_dict(),
-            }
             endpoint = (
                 intersect(flow.endpoint, item.target_observed)
                 if (flow.proven and item.target_observed is not None)
@@ -351,30 +309,18 @@ class LinkedNonlinearMembershipContractor:
                 else None
             )
             if flow.proven and endpoint is None:
-                record.update(
-                    status="CERTIFIED_INCONSISTENT",
-                    reason="Complete linked target endpoint disjoint from observation",
-                )
-                records.append(record)
                 return None, True
-            record["status"] = (
-                "TARGET_LINK_RETAINED" if flow.proven else "UNRESOLVED_RETAINED"
-            )
-            records.append(record)
             time_endpoint = flow.physical_time_endpoint if flow.proven else None
             previous_end = item.start_q[0] + item.width_q[0]
             result.append(flow if flow.proven else None)
         return tuple(result), False
 
-    def _evaluate_cell(
-        self, cell, model, transitions, target_flows, clock, budget, records
-    ):
+    def _evaluate_cell(self, cell, model, transitions, target_flows, clock, budget):
         """Return True if the actuator cell is proven inconsistent with the history.
 
         Proof comes from a disjoint linked initial box, an empty applied-input
         support, or a proven relative endpoint disjoint from the observation.
         Returns False when none is proven, including when the flow budget runs out.
-        Appends one record per hold to records.
         """
         endpoint, previous_end = None, None
         for item, target in zip(transitions, target_flows):
@@ -382,14 +328,6 @@ class LinkedNonlinearMembershipContractor:
             if previous_end == item.start_q[0] and endpoint is not None:
                 initial = intersect(endpoint, initial)
                 if initial is None:
-                    records.append(
-                        {
-                            "nuisance_cell": cell.fingerprint,
-                            "observation_id": item.observation_id,
-                            "status": "CERTIFIED_INCONSISTENT",
-                            "reason": "Linked relative endpoint and next initial observation are disjoint",
-                        }
-                    )
                     return True
             command = tuple(map(exact, item.commanded_input))
             applied = cell.applied_input(
@@ -400,14 +338,6 @@ class LinkedNonlinearMembershipContractor:
                 ),
             )
             if applied is None:
-                records.append(
-                    {
-                        "nuisance_cell": cell.fingerprint,
-                        "observation_id": item.observation_id,
-                        "status": "CERTIFIED_INCONSISTENT",
-                        "reason": "Shared actuator cell cannot produce admitted held-input support",
-                    }
-                )
                 return True
             previous_end = item.start_q[0] + item.width_q[0]
             if target is None:
@@ -428,44 +358,27 @@ class LinkedNonlinearMembershipContractor:
                 if flow.proven
                 else None
             )
-            rejected = flow.proven and endpoint is None
-            records.append(
-                {
-                    "nuisance_cell": cell.fingerprint,
-                    "observation_id": item.observation_id,
-                    "flow_status": flow.status.value,
-                    "flow_fingerprint": flow.fingerprint,
-                    "status": "CERTIFIED_INCONSISTENT"
-                    if rejected
-                    else "CONSISTENT_OR_UNRESOLVED_RETAINED",
-                    "linked_initial": initial.as_dict(),
-                    "shared_input": applied.as_dict(),
-                    "reason": "Complete linked relative endpoint disjoint from observation"
-                    if rejected
-                    else flow.reason,
-                }
-            )
-            if rejected:
+            if flow.proven and endpoint is None:
                 return True
         return False
 
-    def contract(self, candidate_models, transitions, observations=None, clock=None):
+    def contract(self, candidate_models, transitions, clock=None):
         """Discard candidate models proven inconsistent under shared actuator cells.
 
-        Falls back to the independent contractor, prefixing a record, when the
-        transitions lack the fixed-affine declaration. Otherwise, per candidate and
-        agent, the target flows are enclosed and the actuator cell is bisected under
-        the cell and flow budgets. A candidate is discarded only when a target is
-        proven inconsistent or every cell is; unresolved ones and candidates beyond
-        max_boxes are retained. Surviving cells are stored per candidate, agent and
-        prior, and entries for discarded candidates are dropped.
+        Falls back to the independent contractor when the transitions lack the
+        fixed-affine declaration. Otherwise, per candidate and agent, the target flows
+        are enclosed and the actuator cell is bisected under the cell and flow budgets.
+        A candidate is discarded only when a target is proven inconsistent or every
+        cell is; unresolved ones and candidates beyond max_boxes are retained. Surviving
+        cells are stored per candidate, agent and prior, and entries for discarded
+        candidates are dropped.
 
         Outputs:
             NonlinearMembershipResult, status INCONSISTENT when nothing is
             retained. Raises ValueError if clock is None, candidates are empty or
             untyped, the fleet exceeds max_agents or names an agent outside the
             first declared fleet, or an agent's window mixes priors or overlaps;
-            TypeError if observations is given or a transition is untyped.
+            TypeError if a transition is untyped.
         """
         models, transitions = tuple(candidate_models), tuple(transitions)
         if (
@@ -476,29 +389,14 @@ class LinkedNonlinearMembershipContractor:
             raise ValueError(
                 "Supply typed candidate models and the immutable reference clock"
             )
-        if observations is not None or not all(
-            isinstance(t, NonlinearTransitionObservation) for t in transitions
-        ):
+        if not all(isinstance(t, NonlinearTransitionObservation) for t in transitions):
             raise TypeError(
                 "Observations must be bound to typed held-input transitions"
             )
         if not self._supported(transitions):
-            legacy = NonlinearMembershipContractor(
+            return NonlinearMembershipContractor(
                 self.encloser, self.max_boxes
             ).contract(models, transitions, clock=clock)
-            return NonlinearMembershipResult(
-                legacy.retained_models,
-                legacy.discarded_fingerprints,
-                (
-                    {
-                        "method": METHOD,
-                        "status": "INDEPENDENT_FALLBACK",
-                        "reason": "Missing exact clock, agent, command or explicit fixed affine declaration",
-                    },
-                )
-                + legacy.records,
-                legacy.status,
-            )
         grouped = {}
         for item in transitions:
             grouped.setdefault(item.agent_id, []).append(item)
@@ -514,19 +412,10 @@ class LinkedNonlinearMembershipContractor:
             raise ValueError(
                 "A persistent actuator hypothesis cannot silently change its observing fleet"
             )
-        retained, discarded, records = [], [], []
+        retained, discarded = [], []
         for index, model in enumerate(models):
-            candidate_record = {
-                "method": METHOD,
-                "candidate": model.fingerprint,
-                "agents": [],
-                "maximum_flow_evaluations": self.max_flow_evaluations_per_candidate,
-                "maximum_nuisance_cells_per_agent": self.max_nuisance_cells,
-            }
-            records.append(candidate_record)
             if index >= self.max_boxes:
                 retained.append(model)
-                candidate_record["status"] = "UNRESOLVED_BUDGET"
                 continue
             budget, rejected = (
                 _FlowBudget(self.max_flow_evaluations_per_candidate),
@@ -547,22 +436,13 @@ class LinkedNonlinearMembershipContractor:
                     key,
                     (SharedAffineActuationCell.from_prior(history[0].actuation_prior),),
                 )
-                entry = {
-                    "agent_id": agent,
-                    "observation_ids": [t.observation_id for t in history],
-                    "nuisance_cells_before": [cell.as_dict() for cell in cells],
-                    "records": [],
-                }
-                candidate_record["agents"].append(entry)
                 targets, target_rejected = self._target_sequence(
-                    model, history, clock, budget, entry["records"]
+                    model, history, clock, budget
                 )
                 if target_rejected:
                     rejected = True
-                    entry["status"] = "CERTIFIED_INCONSISTENT"
                     break
                 if targets is None:
-                    entry["status"] = "UNRESOLVED_BUDGET"
                     break
                 pending, survivors = deque(cells), []
                 while pending:
@@ -572,7 +452,7 @@ class LinkedNonlinearMembershipContractor:
                         pending.clear()
                         break
                     inconsistent = self._evaluate_cell(
-                        cell, model, history, targets, clock, budget, entry["records"]
+                        cell, model, history, targets, clock, budget
                     )
                     if inconsistent:
                         continue
@@ -586,24 +466,9 @@ class LinkedNonlinearMembershipContractor:
                     else:
                         survivors.append(cell)
                 self.surviving_cells[key] = tuple(survivors)
-                entry["nuisance_cells_after"] = [cell.as_dict() for cell in survivors]
-                entry["status"] = (
-                    "CONSISTENT_OR_UNRESOLVED_RETAINED"
-                    if survivors
-                    else "CERTIFIED_INCONSISTENT"
-                )
                 if not survivors:
                     rejected = True
                     break
-            candidate_record.update(
-                status="CERTIFIED_INCONSISTENT"
-                if rejected
-                else "CONSISTENT_OR_UNRESOLVED_RETAINED",
-                flow_evaluations=budget.used,
-                nuisance_cell_evaluations=budget.cell_evaluations,
-                budget_exhausted=budget.used >= budget.maximum
-                or budget.cell_evaluations >= budget.maximum,
-            )
             (discarded if rejected else retained).append(
                 model.fingerprint if rejected else model
             )
@@ -616,6 +481,5 @@ class LinkedNonlinearMembershipContractor:
         return NonlinearMembershipResult(
             tuple(retained),
             tuple(discarded),
-            tuple(records),
             "RETAINED" if retained else "INCONSISTENT",
         )

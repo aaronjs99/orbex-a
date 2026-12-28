@@ -8,17 +8,15 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import copy
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import combinations, zip_longest
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
-from orbexa.common.serialization import digest, fingerprint, plain
+from orbexa.common.serialization import digest, fingerprint
 from orbexa.control.fallback.refuge import fingerprint as exact_fingerprint
 from orbexa.evidence.records.archive import (
-    HOLD_INDEX_SCHEMA,
     NonlinearHoldArchive,
     hold_index,
     semantic_sha256,
@@ -26,7 +24,6 @@ from orbexa.evidence.records.archive import (
 from orbexa.mission.lifecycle.nonlinear.boundary import capture_truth_from_nonlinear
 from orbexa.mission.lifecycle.nonlinear.contracts import (
     _box,
-    _compact_hold,
     _identity,
     _pairs,
     _require,
@@ -41,7 +38,7 @@ class NonlinearJournalBinding:
 
     model: NonlinearModelBounds
     clock: ReferenceClockFrame
-    records: NonlinearHoldArchive | tuple[dict, ...]
+    records: NonlinearHoldArchive
     source_hash: str
     journal_hash: str
     actuator_id: str
@@ -58,16 +55,16 @@ class NonlinearJournalBinding:
         expected_actuator_id,
         expected_sensor_id,
     ):
-        """Bind a full hold journal to the approach that saved its compact form.
+        """Bind a full hold journal to the approach that saved its index.
 
         Checks that the journal is non-empty, has the same number of holds as the
-        approach's fleet_hold_records, and that each hold projects to the saved
-        compact record.
+        approach's fleet_hold_records, and that the index of each hold equals the
+        saved one.
 
         Inputs:
             approach: recorded approach result.
             model, clock: physical model and reference clock.
-            hold_records: NonlinearHoldArchive or sequence of full hold records.
+            hold_records: NonlinearHoldArchive of the full hold records.
             expected_actuator_id, expected_sensor_id: identities every hold must carry.
 
         Outputs:
@@ -76,38 +73,33 @@ class NonlinearJournalBinding:
             ``capture_truth_from_nonlinear`` also propagates.
         """
         capture_truth_from_nonlinear(approach, model=model, clock=clock)
-        records = (
-            hold_records
-            if isinstance(hold_records, NonlinearHoldArchive)
-            else tuple(copy.deepcopy(plain(record)) for record in hold_records)
+        _require(
+            len(hold_records) > 0, "complete full nonlinear hold records are required"
         )
-        _require(len(records) > 0, "complete full nonlinear hold records are required")
         saved = approach.metadata.get("fleet_hold_records", ())
         _require(
-            len(saved) == len(records),
+            len(saved) == len(hold_records),
             "full journal hold count differs from the saved approach",
         )
-        for row, value in zip_longest(records, saved):
-            projection = (
-                None
-                if row is None or value is None
-                else hold_index(row)
-                if value.get("schema") == HOLD_INDEX_SCHEMA
-                else _compact_hold(row)
-            )
+        for row, value in zip_longest(hold_records, saved):
             _require(
                 row is not None
                 and value is not None
-                and digest(projection) == digest(value),
+                and digest(hold_index(row)) == digest(value),
                 "full journal differs from the saved compact approach",
             )
         source_hash = semantic_sha256(vars(approach))
-        journal_hash = cls._journal_hash(records)
         actuator_id = _identity(expected_actuator_id, "actuator realization")
         sensor_id = _identity(expected_sensor_id, "sensor profile")
 
         return cls(
-            model, clock, records, source_hash, journal_hash, actuator_id, sensor_id
+            model,
+            clock,
+            hold_records,
+            source_hash,
+            hold_records.identity,
+            actuator_id,
+            sensor_id,
         )
 
     def timeline(self, approach):
@@ -120,7 +112,7 @@ class NonlinearJournalBinding:
         """
         _require(
             semantic_sha256(vars(approach)) == self.source_hash
-            and self._journal_hash(self.records) == self.journal_hash,
+            and self.records.identity == self.journal_hash,
             "bound approach or full journal changed",
         )
         metadata, ids = approach.metadata, tuple(approach.actual_trajectories)
@@ -150,15 +142,6 @@ class NonlinearJournalBinding:
             "saved actual fleet timeline is invalid",
         )
         return NonlinearJournalTimeline(ids, start, end, samples)
-
-    @staticmethod
-    def _journal_hash(records):
-        """Return the identity of an archive or the digest of the hold records."""
-        return (
-            records.identity
-            if isinstance(records, NonlinearHoldArchive)
-            else digest(records)
-        )
 
 
 @dataclass(frozen=True)

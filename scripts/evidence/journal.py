@@ -1,4 +1,4 @@
-"""journal.py: Durable publication and acknowledged completed-hold retention.
+"""journal.py: Durable publication of the events of each hold.
 
 Publication must return before the coordinator acknowledges a completed hold.
 Recorder callbacks happen afterward, preserving evidence if a callback fails.
@@ -10,17 +10,16 @@ from __future__ import annotations
 
 
 class ExecutionJournal:
-    """Pass archive events of a run to a sink and retain completed hold records."""
+    """Pass archive events of a run to a sink."""
 
     def __init__(self, sink=None):
-        """Store the optional event sink and start with no completed records.
+        """Store the optional event sink.
 
         Inputs:
             sink: callable taking one event dictionary, which can hold certificate
                 objects that ``canonical_json`` writes, or None to drop the events.
         """
         self.sink = sink
-        self.completed = []
 
     def publish(
         self,
@@ -62,15 +61,3 @@ class ExecutionJournal:
                 else successor_witnesses,
             }
         )
-
-    def record_completed(self, outcome, record, *, retain):
-        """Append a completed hold record to the outcome journal.
-
-        Inputs:
-            outcome: object whose ``journal`` list is appended to.
-            record: completed hold record.
-            retain: when true, also keep the record in ``self.completed``.
-        """
-        outcome.journal.append(record)
-        if retain:
-            self.completed.append(record)
