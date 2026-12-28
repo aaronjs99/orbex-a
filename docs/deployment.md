@@ -141,7 +141,7 @@ The straight return was compared with the turning one for the two-chaser satelli
 28 m apart after 150 s without sensors. It turns at 2.4 deg/s, and the acceleration limit is
 20,000 m/rad². The turning return would take 166 s, let the chasers drift to 44 m from each
 other first, and need 40,100 m/rad². The straight one takes 119 s, never exceeds the 28 m, and
-needs 9,400 m/rad². In [a flight](fleet-fallback.md#plans-made-ahead-of-the-motion) after such
+needs 9,400 m/rad². In a trial with [plans made ahead](fleet-fallback.md#plans-made-ahead-of-the-motion) after such
 an outage the straight return brought the spacing from 27 m back to 1.8 m in 93 s.
 
 The satellite run also shows a limit. From update 424, 24 m from the target, its renewals

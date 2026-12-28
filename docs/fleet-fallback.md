@@ -849,9 +849,10 @@ only the target sensor of one chaser. Without these rehearsals the flight was lo
 28.8 s in both. With them it reached the end in both, and the position error grew to 214 mm
 at most. The computing time of the second trial counted as zero.
 
-In a trial with the outage of 150 s the position error grew to 0.71 m. The spacing was 26 m
-when the sensors returned and reached 27 m. The satellite then closed to 1.8 m again, and
-the two chasers never came closer than 1.799 m.
+The mission with the outage of 150 s
+[completed](claims.md#the-same-satellite-without-any-sensor-for-150-s-after-the-release). The
+position error grew to 0.75 m, and the two chasers were 29 m apart when the sensors returned.
+They then closed to 1.8 m again.
 
 **Near the arrival.** The errors that a plan allows for are small near the target, and a
 rehearsal is long there. Two trials whose jobs always ran the optimizer first lost the
