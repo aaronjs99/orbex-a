@@ -681,19 +681,27 @@ The arms of one case differ far less than the table can show:
   plan. This holds for tubes that did not yet restart after each update. The largest sliding tube radius is 22.2 m/rad in every arm of `heldout-a`, 22.1 m/rad
   in `heldout-b` and 22.4 m/rad in `heldout-c`.
 
-## Robustness study, first missions
+## Robustness study
 
 Study `nonlinear-envisat-robustness-2026-12-25-v2`, inputs `config/envisat.yaml`,
 `config/spacecraft/envisat.json` and `config/robustness-study.json`. The study declares a
-reference case and eight cases with one change each, all with the adaptive arm and a dynamic
-bandwidth. Three cases completed on 2026-12-26 with commit `0ef8689`. Then the controller
-changed: each tube now [restarts from the navigation box](sensed-tube.md) after an update.
+reference case and eight cases, all with the adaptive arm and a dynamic bandwidth. Each of
+the eight changes one property of the reference case and has its own noise seed.
+
+The study began with commit `0ef8689`. Two cases had completed when the controller changed
+on 2026-12-26: each tube now [restarts from the navigation box](sensed-tube.md) after an
+update. A third case completed later that day. The change was tried on a saved state of
+`heldout-c`, not on a case of this study, but the first results of the reference case and
+the slow spin were known.
+
 The study began again from the reference case with commit `910df1e`, so that all nine cases
-fly with one controller. All nine have ended. Seven completed and two failed: the
-[camera case](#the-camera-that-lost-the-target) near the arrival and the
-[fast spin](#the-fast-spin-that-was-refused-at-the-lock) at the lock. The three missions with
-`0ef8689` and the cases `actuator-error`, `sensor-noise`, `low-drag`, `high-drag` and
-`fast-spin` with `910df1e` were continued from their own saved states after an interruption.
+fly once with one controller. All nine have ended. Seven completed and two failed: the
+[camera case](#the-camera-that-lost-the-target) near the arrival and the [fast
+spin](#the-fast-spin-that-was-refused-at-the-lock) at the lock. Both completed later, the
+first with measurements between the chasers and the second with a longer lock. The three
+missions with `0ef8689` and the cases `actuator-error`, `sensor-noise`, `low-drag`,
+`high-drag` and `fast-spin` with `910df1e` were continued from their own saved states after
+an interruption.
 
 | Case, commit | File | SHA-256 |
 |---|---|---|
@@ -741,13 +749,14 @@ The restart changed the tubes and almost nothing else: the two reference mission
 same arrival update, and their fuel, clearance and spacing differ by less than 0.1%. The
 faster spin cost eight more updates and nine more fallback updates.
 
-The next table has the completed cases of the restarted study. In `dropout` every measurement
-is lost with a probability of 5%. In `actuator-error` the thrusters have twice the gain and
-alignment error, and the stored plan allows for 1.5 times the acceleration error. In
-`sensor-noise` the range and bearing errors are 1.5 times as large. In `low-drag` and
-`high-drag` the target and the chasers have 0.4 and 1.6 times the drag of the reference case.
-The controller is not told, and both values lie inside its declared range. In `slow-spin` the
-target turns with 1.987°/s.
+The next table has the completed cases of the restarted study. In `dropout` every
+measurement is lost with a probability of 5%. In `actuator-error` the thrusters have twice
+the gain and alignment error, and the stored plan allows for 1.5 times the acceleration
+error. In `sensor-noise` the range and bearing errors are 1.5 times as large. The
+controller is given the larger bounds in these two cases, so they do not test errors beyond
+the declared ones. In `low-drag` and `high-drag` the target and the chasers have 0.4 and
+1.6 times the drag of the reference case. The controller is not told, and both values lie
+inside its declared range. In `slow-spin` the target turns with 1.987°/s.
 
 | Quantity, commit `910df1e` | `reference` | `dropout` | `actuator-error` | `sensor-noise` | `low-drag` | `high-drag` | `slow-spin` |
 |---|---|---|---|---|---|---|---|
@@ -798,16 +807,37 @@ pad of `chaser_2` can carry its load, so the lock did not start.
 | `heldout-a`, `heldout-b`, `heldout-c`, adaptive with dynamic bandwidth | 0.85, 0.74, 0.86 |
 
 A lock that is refused is now [tried with twice the duration](finite-contact.md). From the
-recorded contact of this mission, the lock is proved with 0.5 s and 0.65 of the capacity. With
+recorded contact of the failed mission, the lock is proved with 0.5 s and 0.65 of the capacity. With
 the recorded contact of the earlier mission the new code gives the same lock as before. The
 study metrics and `orbexa-results table` now report the load.
 
-A trial on 2026-12-27 continued the failed mission with this change from the saved state of
-update 861, and it **completed**. The lock of 0.25 s was refused again and the one of 0.5 s
-was proved. The rotation of the joined bodies stopped within 638 s, and the disposal
-burn led to the entry interface, 23,491 s after the release. In the attached flight a pad
-carried at most 0.80 of its capacity. This is a trial, because the first 861 updates
-were flown before the change.
+The case was then flown again as a complete mission. It **completed** on 2026-12-28 from
+commit `00a1399`, with the same inputs. Its controller is newer than that of the other cases,
+and the lock was changed because this case had failed, so this mission is not a held-out one.
+The run was continued four times from its own saved states: after the updates 302 and 413, and
+twice after the arrival.
+
+| File | SHA-256 |
+|---|---|
+| `study-metrics.json` | `dde21baec193c2b5c6f1a429f57b8b9de2ecec165e8e33023799279db4fca26e` |
+| `approach/mission_data.json` | `1eb830bd1cc6fb917af2d1a08775440270e852bb43410b7f4cf279832e1ca60a` |
+
+| Quantity | `fast-spin`, `910df1e`, failed | `fast-spin`, `00a1399` |
+|---|---|---|
+| Updates until arrival | 869 | 869 |
+| Updates that flew the stored plan | 6 | 3 |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.56 mm/s | 3.40 mm/s |
+| Smallest sampled clearance to the target | 0.201 m | 0.200 m |
+| Smallest sampled spacing | 1.480 m | 1.480 m |
+| Largest radius of a position tube | 14 mm | 14 mm |
+| Proved translation fuel per chaser | 0.38 to 0.50 kg | 0.38 to 0.50 kg |
+| Smallest fallback fuel left of 10 kg | 4.39 kg | 4.40 kg |
+| Lock of 0.25 s | refused | refused |
+| Largest proved pad load in the lock of 0.5 s, of its capacity | not tried | 0.65 |
+| Largest pad load while the spin stops, of its capacity | | 0.79 |
+| Time in which the spin stops | | 638 s |
+| Fuel used in disposal | | 615.3 kg of 795.0 kg |
+| Flight time from release to the end | 848 s | 23,491 s |
 
 ### The camera that lost the target
 
@@ -1077,7 +1107,7 @@ These are limits, and the paper should state them as findings.
   a retreat at once, the stored plan keeps every hold safe, but near the target the fleet
   moves away: from 8.8 m to 15.6 m in 60 updates. This is measured in two trials of one
   mission, not a proved limit, and it assumes that a plan takes no time
-  ([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
+  ([timing](mission-readiness.md#identification-and-timing)).
   Record: `rare-command-experiment-2026-12-24.json`, SHA-256
   `490e65b5c96ac589d19e449f0c8ee48af24d86227b69e5724a29e24d6afcad0e`. Plans that are made
   ahead of the motion remove this limit
@@ -1085,17 +1115,19 @@ These are limits, and the paper should state them as findings.
 
 ## Audit of the records
 
-On 2026-12-27 and 2026-12-28 the records of this page were checked against the repository and
-against each other. The [camera mission with peers](#the-camera-mission-with-measurements-between-the-chasers),
-the two drag cases, the two cases with another spin, the mission with
-[100 times the range errors](#a-mission-with-100-times-the-range-errors) and the six missions
-without any sensor were checked in the same way after they ended: Envisat
-[after the release](#a-mission-without-any-sensor-after-the-release) and
-[at the arrival](#an-arrival-without-any-sensor) and
-[before it](#an-arrival-in-the-second-attempt-after-a-loss-of-all-sensors), and the satellite
+On 2026-12-27 and 2026-12-28 the records of this page were checked against the repository
+and against each other. The [camera mission with
+peers](#the-camera-mission-with-measurements-between-the-chasers), the two drag cases, the
+two cases with another spin, the fast spin with the longer lock, the mission with [100
+times the range errors](#a-mission-with-100-times-the-range-errors) and the six missions
+without any sensor were checked in the same way after they ended: Envisat [after the
+release](#a-mission-without-any-sensor-after-the-release) and [at the
+arrival](#an-arrival-without-any-sensor) and [before
+it](#an-arrival-in-the-second-attempt-after-a-loss-of-all-sensors), and the satellite
 [after the release](#the-same-satellite-without-any-sensor-for-150-s-after-the-release) and
-near the arrival, [beside the target](#the-same-satellite-without-any-sensor-near-the-arrival)
-and [leaving first](#the-same-loss-of-all-sensors-when-the-fleet-leaves-first).
+near the arrival, [beside the
+target](#the-same-satellite-without-any-sensor-near-the-arrival) and [leaving
+first](#the-same-loss-of-all-sensors-when-the-fleet-leaves-first).
 
 - **Source.** The package files of each audited mission were compared with the history. They
   equal those of the commit that this page names.
@@ -1107,7 +1139,7 @@ and [leaving first](#the-same-loss-of-all-sensors-when-the-fleet-leaves-first).
   `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 151 hashes. A file or its archived copy was found for 143 of
+- **Hashes.** This page cites 153 hashes. A file or its archived copy was found for 145 of
   them. Two more belong to proof archives that were deleted, and the manifests that remain
   still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14, whose files no longer
@@ -1117,4 +1149,4 @@ and [leaving first](#the-same-loss-of-all-sensors-when-the-fleet-leaves-first).
 
 The development comparison v6 and the results in the [history](history.md) are not supported by
 a record that this page can name. The paper should not use them as evidence for the current
-mission. Robustness (L12) has a [partial record](#robustness-study-first-missions).
+mission.

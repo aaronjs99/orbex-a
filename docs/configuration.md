@@ -169,7 +169,7 @@ default. These also need an explanation:
 - `planning_period_updates` (1 by default): the optimizer plans in update 1 and then in
   every update after this many. The updates in between fly the stored fallback plan. It
   shows how a mission behaves when commands are rare
-  ([timing](mission-readiness.md#identification-and-timing-remain-measurable-obligations)).
+  ([timing](mission-readiness.md#identification-and-timing)).
 - `planning_ahead_updates` (0 by default): with a positive number, each plan starts this
   many updates after its observations, and the fleet flies the stored plan until then. A
   plan that was not ready in time is dropped, so the result depends on the speed of the
