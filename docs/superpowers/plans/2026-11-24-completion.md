@@ -115,8 +115,8 @@ This is not an item of the ledger.
   its engines ([record](../../claims.md#the-same-satellite-when-the-sensors-never-return)). The
   drift proof for one orbit now takes 5 to 10 s, so it can run while the fleet flies.
 - [ ] **Stopping in time with eight chasers.** With the Envisat fleet the search took too long,
-  and [two missions failed](../../claims.md#envisat-when-the-sensors-never-return), although safe
-  stops existed.
+  and [three missions failed](../../claims.md#envisat-when-the-sensors-never-return), although
+  safe stops existed.
 
 ## Risks
 

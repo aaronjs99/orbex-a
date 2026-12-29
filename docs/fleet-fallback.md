@@ -752,6 +752,15 @@ proof. A rule that looked only at the allowed error lost a retreat that the comp
 finds. In four saved states near the target the present rule gave the same result as the
 complete search, in 5 to 16 s of processor time instead of 39 to 283 s.
 
+**Each chaser rehearses its own part.** The blind flight of a chaser does not depend on the
+others, so the computer of each chaser can rehearse the part of this chaser. The proof of the
+fleet ends where the first part ends. The simulation computes the parts one after the other,
+measures each, and counts the longest one. The exchange of the results is not simulated. The
+rehearsal keeps the box of every chaser at every update. The navigation without measurements takes
+the same steps, so the boxes hold for the later flight on this plan and need no second rehearsal.
+In two continued flights of Envisat the boxes of the navigation had the same widths to 0.1% for up
+to 23 updates, and they lay inside the rehearsed boxes after a widening by 5%.
+
 A position that follows from
 [peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers)
 counts as measured. The rehearsal starts from boxes that are 5% wider than the
@@ -818,8 +827,8 @@ retreats only. At the end it is 40 to 60 m from the target, and the position err
 
 When plans are [made ahead of the motion](#planning-ahead-of-the-motion), there is no time
 for a rehearsal at the moment of the exchange. The job that makes the plan does it instead.
-For the chasers without measurements it first flies the stored plan in advance to the start
-of the new plan. The boxes at that point belong to the initial set of the new plan, and the
+For the chasers without measurements it takes the boxes at the start of the new plan from the
+rehearsal of the stored plan. They belong to the initial set of the new plan, and the
 new plan is then rehearsed to its end. The 5% are not needed, because every hold flies a
 stored plan. The time of the rehearsal belongs to the time of the job, so a plan that is not
 ready in time is dropped as always. A plan whose job began before a chaser lost its
@@ -873,8 +882,8 @@ time. With near retreats only, the same outage ended the flight after 87.5 s. Th
 the target it no longer needs this prediction, and beside the target only for the first minutes.
 One mission [did so](claims.md#the-same-satellite-when-the-sensors-never-return) 110 s after the
 failure. With the eight chasers of Envisat the search for a stop
-[was too slow](claims.md#envisat-when-the-sensors-never-return), and two missions failed about
-100 s after the failure of the sensors.
+[was too slow](claims.md#envisat-when-the-sensors-never-return), and three missions failed 68 to
+109 s after the failure of the sensors.
 
 ## Evidence boundary
 

@@ -54,11 +54,12 @@ class OutageRetreat:
             return None
         plan, boxes = runtime.active_fallback, estimate.relative_state_box_by_agent
         if last:
-            needed, end = q + self.update, self.rehearsal.known_end(plan, silent)
+            needed, flight = q + self.update, self.rehearsal.known(plan, silent)
         else:
-            needed, end = max(plan.certificate.end, q + 2 * self.update), None
-        if end is None:
-            end = self.rehearsal.proved_end(plan, q, boxes, silent)
+            needed, flight = max(plan.certificate.end, q + 2 * self.update), None
+        if flight is None:
+            flight = self.rehearsal.flight(plan, q, boxes, silent)
+        end = flight.end
         if end >= needed:
             return None
         record = {
@@ -85,6 +86,6 @@ class OutageRetreat:
             status="RETREAT_INSTALLED",
             plan_id=retreat.fingerprint,
             exact_end=str(retreat.certificate.end),
-            proved_until_q=str(self.rehearsal.known_end(retreat, silent)),
+            proved_until_q=str(self.rehearsal.known(retreat, silent).end),
             preparation=preparation,
         )
