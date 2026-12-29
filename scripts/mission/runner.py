@@ -438,6 +438,7 @@ class NonlinearMissionRunner:
                 fleet_coast_clearance(self.model, self.clock, design),
                 orbits=self.options.drift_end_orbits,
                 update=self.config.anom_step,
+                room=self.options.planning_ahead_updates,
             )
             if self.options.drift_end_orbits
             else None

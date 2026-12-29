@@ -116,7 +116,8 @@ proof counts only from the update at which this process has finished it. The sim
 run such a process. It computes each trial at once while the simulated clock stands still,
 measures its time, and lets the result wait for that long. In a flight the search would need a
 further processor of this speed. A proof that is ready only after its own stop is of no use and
-is dropped. An update that may come too early, judged by the longest trial so far, is not tried.
+is dropped. An update that may come too early, judged by the longest trial so far, is tried only
+if no later one is left.
 
 **The stop.** The fleet flies on until the update that was found, because the sensors may
 return. If no later one is known by then, the engines stop. The proof is valid only if its boxes
@@ -128,7 +129,10 @@ every plan that was [made ahead](fleet-fallback.md#planning-ahead-of-the-motion)
 might end without a safe stop, and the time between the end of its computation and its start is
 too short for a proof. This holds while no chaser is measured. If the flight leaves the
 rehearsal, for example because a hold needed wider bounds, the search starts again and new plans
-are allowed. If it never finds an update, the mission ends as without the option.
+are allowed. So that such a plan is still in time, the search leaves n updates before the end of
+the present plan, where n is `planning_ahead_updates`. If the plan ends too soon for that, it
+tries these updates too, but such a stop does not keep the fleet from a new plan. If the search
+never finds an update, the mission ends as without the option.
 
 **The arrival clock runs on.** A blind fleet can stay within 2 cm of its docking points. Then
 an arrival attempt begins although no plan can meet the arrival limits, and the last missed
