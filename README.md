@@ -16,7 +16,9 @@ what the recorded evidence shows and what it does not show. Complete simulated
 missions are recorded for the central study case and for two other spacecraft.
 Three of them kept every command and every flown plan of the approach in time: the central
 case if each spacecraft has a computer like the one used, the two others with one such
-computer for the whole fleet. All of this is simulation; no flight hardware was used.
+computer for the whole fleet. One of the two others, a small satellite, was also flown in
+22 random missions in which every property changed at once, and all of them completed. All
+of this is simulation; no flight hardware was used.
 
 [Nonlinear mission theory](docs/nonlinear-mission.md) connects the equations and
 assumptions. The commanded reference orbit frame has a fixed clock; it is not

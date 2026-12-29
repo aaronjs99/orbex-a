@@ -484,6 +484,106 @@ A proof from the saved state at the stop with `orbexa-passive-safety --orbits 5`
 contact with the target is excluded for the first 4.06 orbits, which are 6.8 hours, and contact
 between the chasers for all five.
 
+### Twenty-two random missions of the same satellite
+
+Study `nonlinear-observer-random-2026-12-29-v1` (`config/observer-random-study.json`) draws 22
+missions in which the orbit, the drag of all spacecraft, the spin, the sensor errors, the lost
+measurements and the thruster errors change at the same time. The study file states the rule of
+the draws. The rule, the cases and their number were fixed in commit `8c30dff` before the first
+flight, no case was exchanged, and every outcome counts. The missions flew on 2026-12-29 from
+that commit. They have the options of the
+[mission in time](#the-same-satellite-with-every-plan-and-command-in-time), and a fleet that
+misses its deadline may try again.
+
+**Result.** All 22 missions **completed**, each in its first attempt to arrive and with the
+descending crossing of 120 km proved for the whole state set. If less than 90% of the missions
+that the rule can draw completed, 22 in a row would have a probability of less than
+0.9²² = 0.098. At least 90% of them therefore complete, with a confidence of 90%. This is a result
+about simulated missions of this satellite. It says nothing about another spacecraft, about
+values outside the drawn ranges or about hardware.
+
+| Quantity | Range over the missions |
+|---|---|
+| Flight time of the approach | 692 to 716 s |
+| Smallest sampled clearance to the target | 0.293 to 0.296 m |
+| Smallest sampled spacing | 1.51 to 1.54 m |
+| Largest contact speed bound in the arrival (limit 10 mm/s) | 3.34 to 3.92 mm/s |
+| Plans that were flown, all ready in time | 59 to 60 |
+| Longest computing time of a flown plan, of 11.5 s | 5.5 to 11.3 s |
+| Largest proved pad load in the lock, of its capacity | 0.37 to 0.89 |
+| Largest pad load after the lock, of its capacity | 0.27 to 0.42 |
+| Detumbling, from the spin at the lock to a proved dwell | 528 to 587 s |
+| Burn of the disposal | 207 to 209 m/s in 2,585 to 4,255 s |
+| Fuel used in disposal, of 199 kg | 109.5 to 110.8 kg |
+| Perigee at the end of the record | 79.5 km |
+| Flight time from release to the end | 11,854 to 17,722 s |
+
+| Case | Eccentricity, 10⁻³ | Drag of the target and the chasers, 0.01 m²/kg | Spin, deg/s | Range error | Measurements lost | Thruster gain error | Arrival | Clearance | Spacing | Pad load in the lock | Late commands with one process |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 01 | 0.99 | 3.6 and 8.0 | 2.32 | 0.51 mm | 4.2% | 0.15% | 694.2 s | 0.294 m | 1.53 m | 0.53 | 1,805 |
+| 02 | 0.92 | 3.2 and 2.5 | 2.04 | 0.61 mm | 4.6% | 0.19% | 693.2 s | 0.296 m | 1.53 m | 0.40 | 573 |
+| 03 | 0.39 | 3.7 and 5.4 | 2.48 | 0.57 mm | 0.1% | 0.18% | 693.2 s | 0.296 m | 1.54 m | 0.88 | 846 |
+| 04 | 1.17 | 2.0 and 7.4 | 2.63 | 0.60 mm | 0.2% | 0.16% | 693.2 s | 0.296 m | 1.54 m | 0.86 | 2,903 |
+| 05 | 1.03 | 1.1 and 4.0 | 2.67 | 0.52 mm | 1.3% | 0.18% | 693.2 s | 0.295 m | 1.54 m | 0.78 | 19,451 |
+| 06 | 1.54 | 2.5 and 6.2 | 2.54 | 0.72 mm | 3.8% | 0.11% | 716.3 s | 0.295 m | 1.51 m | 0.79 | 20,744 |
+| 07 | 1.40 | 3.7 and 4.7 | 2.27 | 0.53 mm | 4.0% | 0.19% | 695.2 s | 0.294 m | 1.53 m | 0.81 | 20,001 |
+| 08 | 1.29 | 2.0 and 8.2 | 2.36 | 0.62 mm | 1.6% | 0.16% | 693.2 s | 0.296 m | 1.53 m | 0.57 | 20,213 |
+| 09 | 1.22 | 1.7 and 3.5 | 2.49 | 0.58 mm | 3.7% | 0.16% | 695.2 s | 0.294 m | 1.53 m | 0.89 | 5,578 |
+| 10 | 0.88 | 1.8 and 4.5 | 2.80 | 0.67 mm | 0.6% | 0.14% | 693.2 s | 0.296 m | 1.53 m | 0.74 | 0 |
+| 11 | 0.68 | 1.7 and 7.6 | 2.55 | 0.71 mm | 1.5% | 0.12% | 693.2 s | 0.296 m | 1.54 m | 0.40 | 0 |
+| 12 | 0.85 | 3.7 and 5.8 | 2.53 | 0.67 mm | 1.9% | 0.18% | 694.2 s | 0.295 m | 1.53 m | 0.61 | 249 |
+| 13 | 0.54 | 2.2 and 2.4 | 2.71 | 0.57 mm | 1.0% | 0.19% | 693.2 s | 0.295 m | 1.53 m | 0.68 | 0 |
+| 14 | 1.05 | 1.0 and 3.0 | 2.55 | 0.52 mm | 2.5% | 0.19% | 694.2 s | 0.294 m | 1.53 m | 0.37 | 0 |
+| 15 | 1.10 | 1.1 and 3.3 | 2.53 | 0.54 mm | 0.4% | 0.11% | 693.2 s | 0.295 m | 1.53 m | 0.60 | 1,380 |
+| 16 | 0.90 | 2.2 and 6.9 | 2.69 | 0.73 mm | 3.9% | 0.16% | 694.2 s | 0.293 m | 1.54 m | 0.54 | 4,928 |
+| 17 | 0.70 | 2.0 and 5.9 | 2.15 | 0.56 mm | 2.8% | 0.16% | 693.2 s | 0.295 m | 1.54 m | 0.62 | 11,779 |
+| 18 | 0.99 | 2.4 and 2.2 | 2.74 | 0.69 mm | 2.1% | 0.16% | 694.2 s | 0.295 m | 1.53 m | 0.68 | 19,249 |
+| 19 | 0.95 | 1.7 and 3.7 | 2.51 | 0.60 mm | 3.6% | 0.11% | 693.2 s | 0.295 m | 1.53 m | 0.80 | 3,657 |
+| 20 | 0.77 | 2.9 and 7.0 | 2.09 | 0.74 mm | 2.7% | 0.15% | 693.2 s | 0.295 m | 1.54 m | 0.55 | 12,915 |
+| 21 | 1.43 | 2.5 and 2.8 | 2.78 | 0.72 mm | 4.4% | 0.13% | 692.3 s | 0.296 m | 1.54 m | 0.62 | 1,590 |
+| 22 | 0.40 | 1.9 and 8.0 | 2.65 | 0.68 mm | 4.4% | 0.15% | 693.2 s | 0.295 m | 1.54 m | 0.85 | 5,289 |
+
+**These missions do not show operation in real time.** The computer ran up to four missions at the
+same time. If one process computes for the whole fleet, 153,150 of 720,832 commands would have
+been late, by up to 113 s. With a computer on each spacecraft 36,482 would have been late, by up to
+10.1 s. The clock of the simulation stands still during each computation, so the motion does not
+contain these delays. The [mission in
+time](#the-same-satellite-with-every-plan-and-command-in-time) had a higher priority than the other
+programs, and these missions did not.
+
+The simulation does drop a plan that is ready too late. This happened twice. In case 06 the plan
+begun at update 529 took 12.8 s of the 11.5 s that it had. The fleet flew its stored plan until the
+next one was ready, and arrived 21 to 24 s later than in the other cases. In case 07 the plan begun
+at update 721 took 13.0 s, but the fleet arrived without it.
+
+The proof archives of these missions were deleted for lack of disk space. The manifests that remain
+name their hashes.
+
+| Case | `study-metrics.json`, SHA-256 | `approach/mission_data.json`, SHA-256 |
+|---|---|---|
+| 01 | `50ca5b8e84abab8822e99e168b80988688315d924dd23b6070c4c30eedb15491` | `9661b4fb7041153e7e8088b50348f9728126ba0e1ff31a8764cfe8c45ba51d72` |
+| 02 | `3ae7319d10a2ab79720cab8a77a1ee689fa974954068bc225aaf6ac0e967b8f2` | `0d354e4f3e2eb5e83d676ce028683378d8cca19f14d6699ee1b0734aa1584714` |
+| 03 | `fae3a4ad40fad88ddd79cea5d4545966afb00d2e3cf80effefeb02b3bc78dcd7` | `212ac99aa3a88b4d60c5d494785609a50aa0c2e1cd1057d73397021dcc62ca85` |
+| 04 | `fe7bcdc9303436addec1c5ab373eb3d22565dd1202bacc6af10ad6e86d7ecfdb` | `274c8ef9f2ee6d4c84d7f32a26f36eef66a881d4797b3116a8ec175fde0cb65c` |
+| 05 | `934a382bf52113bd46aa9a2cbe04574e23e30ed629eb15030a16bf1ca55fa46f` | `1b59749c5fa91c0efe303278fece9e9388f75d8120972606e3dcb3240fec5758` |
+| 06 | `849eb00359031a160be112030a5cd6e9459e3533b2a26f185a7ffd516241e99f` | `a52effdb69b8fa128aee92ee564ef822127b02d2ab444d35d588be1d92e79b21` |
+| 07 | `8ad43cc20bad8e93c0d31d66f090dc8ecffa40e8e83cd50d3bf915289e5e1907` | `165423d67085fb4c628f8e0fd5de7517d5004e6a3cec690baa164adab0ad8d94` |
+| 08 | `691be62a64bd14e4689fa15761157a7c575b8c5cd41bee5be3ff7f925ee9c9e2` | `808d288e4fb9af691ae8ba385ef66b9c5b8bc806d9505a9bc6ee960f97db2f6d` |
+| 09 | `b4c118e02b45ed505f704f6079a91e3883c5674480cc255d9ae47a38873458df` | `c4030b0ef556509991f93e428cfae15c4b6233b906494383b4407eaab164c669` |
+| 10 | `796350882ef6c8603c515a506589b5f706e86527f86a3ee86453e4b9ecdc730c` | `664201cdf313e2b5c1f167c305561a54cbf0463083112176356423b17fe14fa8` |
+| 11 | `cc3c7719c887a3a8f3d318a8ceb0fa0d823aecac3dad0be17f9d5c86c8548735` | `2753b3b4e6d9e7f6827bea4a10be135b2f3fbaf4b9ce184145d3db3c615299ad` |
+| 12 | `a2d400d1a710d769de037a3aabb29d80afffe865d7a879c9287d34022140adac` | `010589fa878b663e56f2a10723a4c22d4ef0ec58e8811d9b95b8a13548d082c4` |
+| 13 | `7f273a10724f35e16dcd71d2f37c0315edb4b05421f5cbbab8b87b0a0f700a9c` | `54fc2ed989394dbd41e82e762ccd0b30afb34aff68874a01fd3af07f8bbedd1f` |
+| 14 | `d2c771fb00b83504cf83e0245510c0efa8f6166326dd6403499ec995812a870e` | `c1080ff0366d54ce0d1c8aee1723be5aa1b43bc8d91cc3cbb236760a71f71d38` |
+| 15 | `f7d0b7923b9c27429729f00f6cef72bb1c3b730fea84ba4b34588523d7c3d93b` | `15bc8cbc04f9d829c3a42a6c2e34c3e084db291b8d2bacb23fce18aa9c8faca0` |
+| 16 | `bfeceb7dbca616b28396d3a3199810946fb88c95c3ce1fedf342c9cdd86628e2` | `bef86b39b6218111c6ba2abe2be0e832de9a814af228131baa58d65a500a5113` |
+| 17 | `6d06294da5e44cf7a914b1cfad2dd733efc14a4c8dd9ab64b3518acca48f0e73` | `0085a9119598990810f568faa07acdac87ece16bc41c38500e8d25e4ebbce8a4` |
+| 18 | `e95cf665b935e76931eb21344f947f16f6352755fe0a43e45981adc9aab02d68` | `61641d72346da9851428e07ca9fe313a9c7d0eba8ba9b66c4b5a855667f44fda` |
+| 19 | `fbd430516700dba8903a8c9bed0297e636fe4c3c64f697d3c6ab1fb024b9d5f8` | `685b43291e94289e0b98d576ec2b50759b152e83cc281177db1b284ebe941e86` |
+| 20 | `fc5bcb09b556bb3c2b4354d09c22ed367b687fe81b52338166963df1c2d56bdc` | `4339ab4ed3c24fc3b35f09bcb3438ce5642898f145759f5ce9a92bedecb8afb0` |
+| 21 | `aed20ef15b1d8cc3235f65c50d78cce6ee836b2dabfc151afff96a9ed8c95f96` | `31a63732d6b736554ed7c813c93b354021d74433de905014c0de4eba465cfd25` |
+| 22 | `70664b9403682266d400a33e67c7073000087e064a569fb3dfbee00da1649b02` | `33097ebf3bd3f6d37c63d5a4d1ae0adf08ad3af1963ad890b8bd5b9f2011a3a4` |
+
 ## Mission of an upper stage
 
 A synthetic 2,810 kg spent upper stage with three chasers completed its mission on
@@ -1373,8 +1473,8 @@ exceptions are the lower and the upper case of study v14, whose files no longer 
   are all present, each with status `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 181 hashes. A file or its archived copy was found for 168 of
-  them. Seven more belong to proof archives that were deleted for lack of disk space, and the
+- **Hashes.** This page cites 230 hashes. A file or its archived copy was found for 216 of
+  them. Eight more belong to proof archives that were deleted for lack of disk space, and the
   manifests that remain still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14.
 
