@@ -36,6 +36,7 @@ from orbexa.mission.approach.physical.flight import BusAttitudeFlight
 from orbexa.mission.approach.planning import PlanningStep
 from orbexa.mission.approach.state import CoupledMissionState
 from orbexa.mission.arrival import ArrivalAttempts
+from orbexa.mission.drift_end import DriftEnd, DriftFlight, fleet_coast_clearance
 from orbexa.mission.execution.collection import UpdateCollections
 from orbexa.mission.execution.coordinator import (
     AffineActuatorRealization,
@@ -429,6 +430,18 @@ class NonlinearMissionRunner:
             self.safety.prepare_successor, rehearsal
         )
         self.outage = OutageRetreat(self.safety, rehearsal, self.config.anom_step)
+        self.drift_end = (
+            DriftEnd(
+                self.safety.forecaster,
+                rehearsal,
+                self.navigation,
+                fleet_coast_clearance(self.model, self.clock, design),
+                orbits=self.options.drift_end_orbits,
+                update=self.config.anom_step,
+            )
+            if self.options.drift_end_orbits
+            else None
+        )
         self.ahead = (
             AheadPlanner(
                 self.scenario,
@@ -507,6 +520,34 @@ class NonlinearMissionRunner:
                 "wall_s": time.perf_counter() - started,
             }
         )
+
+    def _admit_plan(self, plan, estimate):
+        """Raise ValueError if a new plan would give up a proved drift."""
+        with self.executor.stages.during("DRIFT_PROOF"):
+            self.drift_end.admit(self.executor.runtime, plan, estimate)
+
+    def _engines_stopped(self, estimate):
+        """Return whether the fleet stops its engines now, and record the event."""
+        with self.executor.stages.during("DRIFT_PROOF"):
+            drift = self.drift_end(self.executor.runtime, estimate)
+        if drift is None:
+            return False
+        self.failure_events.append(
+            {
+                "stage": "ENGINES_STOPPED",
+                "actual_exact_q": str(self.truth_target.current_q),
+                "reason": "No chaser is measured, and no later update was found after "
+                "which the fleet is proved to drift without contact",
+                "drift": drift.as_dict(),
+                "simulated_drift": DriftFlight(self.executor.point_truth)(
+                    self.truth_target.current_q,
+                    self.truth_target.inertial_state_at(self.truth_target.current_q),
+                    self.executor.truth_relative_by_agent,
+                    drift,
+                ),
+            }
+        )
+        return True
 
     def _finish_attempt_timing(self, status, used_fallback=None):
         """Include refused tails, execution proofs and durable checkpoints."""
@@ -1070,9 +1111,9 @@ class NonlinearMissionRunner:
 
         Each update navigates, selects the phase, prepares or reuses a fallback runtime,
         plans, executes and records. The loop stops on completion, an invalid update,
-        a refusal or the update budget; the result metadata gains timing, planning
-        schedule and arrival state. A runner restored from a snapshot continues at
-        ``loop.next_update``.
+        a refusal, stopped engines or the update budget; the result metadata gains
+        timing, planning schedule and arrival state. A runner restored from a snapshot
+        continues at ``loop.next_update``.
         Inputs: mission must be 'multi'; steps overrides the update budget.
         Raises ValueError for another mission or a budget below 1.
         """
@@ -1134,19 +1175,30 @@ class NonlinearMissionRunner:
             if self.executor.runtime is not None:
                 ahead, changes = self.ahead is not None, []
                 if ahead:
-                    changes.append(self.ahead.exchange(self.executor.runtime, estimate))
-                with self.executor.stages.during("PLANNING"):
+                    admit = None if self.drift_end is None else self._admit_plan
                     changes.append(
-                        self.outage(
-                            self.executor.runtime,
-                            estimate,
-                            certificate_sink=self.certificate_sink,
-                            last=ahead,
-                        )
+                        self.ahead.exchange(self.executor.runtime, estimate, admit)
                     )
+                stopped = self.drift_end is not None and self._engines_stopped(estimate)
+                if not stopped:
+                    with self.executor.stages.during("PLANNING"):
+                        changes.append(
+                            self.outage(
+                                self.executor.runtime,
+                                estimate,
+                                certificate_sink=self.certificate_sink,
+                                last=ahead,
+                            )
+                        )
                 self.recorder.install_records.extend(
                     change for change in changes if change is not None
                 )
+                if stopped:
+                    messages.append(
+                        "ENGINES_STOPPED: " + self.failure_events[-1]["reason"]
+                    )
+                    self._finish_attempt_timing("ENGINES_STOPPED")
+                    break
             try:
                 reused = False
                 if self.executor.runtime is not None:
@@ -1364,6 +1416,7 @@ class NonlinearMissionRunner:
                 }
             ),
             blind_rehearsals=self.blind_rehearsals,
+            drift_searches=None if self.drift_end is None else self.drift_end.searches,
             planning_schedule={
                 "method": (
                     "Jacobi-prior-fleet-preview-with-joint-admission"

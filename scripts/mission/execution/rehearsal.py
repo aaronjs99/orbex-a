@@ -180,12 +180,12 @@ class OutageRehearsal:
     The plan that the fleet flies and the plans rehearsed after it are remembered with
     their chasers and the end of the proof. The proof of a plan stays valid while the
     fleet flies the feedback of that plan, those chasers get no measurement and every
-    hold is proved.
+    hold is proved. ``epoch`` counts how often these proofs were dropped.
     """
 
     def __init__(self, executor):
         """Store the executor, which knows the navigation and the thruster errors."""
-        self.executor, self._proved = executor, []
+        self.executor, self._proved, self.epoch = executor, [], 0
 
     def silent(self, q):
         """Return the chasers without a measured position in the update before q (rad).
@@ -203,6 +203,7 @@ class OutageRehearsal:
     def forget(self):
         """Drop the remembered plans, because their proofs do not hold any more."""
         self._proved = []
+        self.epoch += 1
 
     def proved_end(self, plan, q, boxes, chasers):
         """Return the anomaly (rad) until which the fleet's plan is proved unmeasured.

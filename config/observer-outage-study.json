@@ -1,6 +1,6 @@
 {
   "schema": "orbexa.nonlinear-study.v1",
-  "study_id": "nonlinear-observer-outage-2026-12-27-v1",
+  "study_id": "nonlinear-observer-outage-2026-12-29-v2",
   "options": {
     "deployment": {
       "carrier_center_lvlh_m": [
@@ -165,7 +165,27 @@
           ]
         }
       }
+    },
+    {
+      "case_id": "no-return",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.023,
+      "chaser_sigma_m2_kg": 0.058,
+      "target_spin_deg_s": 2.4,
+      "seed": 1503341,
+      "options": {
+        "sensor": {
+          "dropout_bursts_s": [
+            [
+              674,
+              10000
+            ]
+          ]
+        },
+        "arrival_attempts": 6,
+        "drift_end_orbits": 1
+      }
     }
   ],
-  "description": "The mission of observer-ahead-study.json with a long loss of all sensors. In release-outage no chaser gets a measurement from 5 to 155 s after the release. In blind-arrival this lasts from 674 to 760 s; without the loss, the fleet arrives after 694 s. Plans are computed ahead of the motion, and the fleet flies its stored plan in every hold. The result depends on the speed of the computer. These are development cases."
+  "description": "The mission of observer-ahead-study.json with a long loss of all sensors. In release-outage no chaser gets a measurement from 5 to 155 s after the release. In blind-arrival this lasts from 674 to 760 s; without the loss, the fleet arrives after 694 s. In no-return the measurements never come back after 674 s, and the fleet stops its engines while its drift is proved clear for one orbit. Plans are computed ahead of the motion, and the fleet flies its stored plan in every hold. The result depends on the speed of the computer. These are development cases."
 }

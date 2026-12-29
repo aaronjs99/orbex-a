@@ -87,9 +87,10 @@ class AheadPlanner:
         """Add the time of a computation whose result only the next job uses (s)."""
         self._charged_s += wall_s
 
-    def exchange(self, runtime, estimate):
+    def exchange(self, runtime, estimate, admit=None):
         """Offer a finished plan to the runtime when its start is reached.
 
+        Inputs: ``admit(plan, estimate)`` may refuse a plan with a ValueError.
         Outputs: the record of the exchange, or None when no plan starts now. A late or
         refused plan is dropped and leaves the runtime unchanged. A job is dropped at
         once when a chaser loses its measurements that had them when the job began.
@@ -108,6 +109,8 @@ class AheadPlanner:
                 raise ValueError("A chaser lost its measurements after the job began")
             if not job.record["in_time"]:
                 raise ValueError("The plan was ready only after its start")
+            if admit is not None:
+                admit(job.plan, estimate)
             runtime.exchange(job.plan, self.safety.setting.observations(estimate))
         except ValueError as error:
             reason = str(error)

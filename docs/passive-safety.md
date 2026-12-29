@@ -92,6 +92,48 @@ from the assumed one, and the position by less than 1 mm. During the burn the ch
 22 cm away from the assumed path. The proof does not include these two differences of the
 position.
 
+## Stopping the engines in time
+
+A fleet that gets no measurements any more flies its stored plans. The errors grow, and at
+some point no new plan and no rotation of the target can be proved. With the study option
+`drift_end_orbits`, the fleet stops its engines before that if it finds a drift that is
+proved clear (`DriftEnd`, `scripts/mission/drift_end.py`). The option needs
+[plans made ahead](fleet-fallback.md#planning-ahead-of-the-motion).
+
+**The search.** As soon as no chaser has had a measured position for one update, the mission
+looks for a late update of the stored plan after which a drift stays clear for the declared
+number of orbits. It looks only at the part of the plan that is
+[proved without measurements](fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements)
+and in which the rotation of the target is proved. It tries the last update of this part
+first, halves the time until a drift is proved, and then goes back toward the end. Each trial
+flies the plan to that update in a rehearsal, predicts the target, and proves the drift from
+the boxes there. The boxes of the chasers get 5% wider first, because the thruster errors of
+the flight are not those of the rehearsal.
+
+**The stop.** The fleet flies on until the update that was found, because the sensors may
+return. There the mission looks for a later one. If there is none, the engines stop. The proof
+is valid only if its boxes contain the navigation boxes of that moment, and this is checked.
+Otherwise the drift is proved again from the present boxes. If that fails too, the fleet flies
+on and the search starts again.
+
+**No plan without a stop.** Once such an update is known, the fleet changes only to a new
+plan that has one too, and not an earlier one. So a proved drift is not given up for a plan
+that might end without one. This holds while no chaser is measured. If the flight leaves the
+rehearsal, for example because a hold needed wider bounds, the search starts again on the
+present plan. As long as no update is found, the mission looks again after a quarter
+of the time that it searched, and it ends as without the option if it never finds one.
+
+**The arrival clock runs on.** A blind fleet can stay within 2 cm of its docking points. Then
+an arrival attempt begins although no plan can meet the arrival limits, and the last missed
+deadline ends the mission before any stop. The case `no-return` therefore allows
+[further attempts](arrival-policy.md#further-attempts).
+
+The mission then ends with the event `ENGINES_STOPPED`. It holds the proof of the drift and,
+for every pair, the distances of a simulated drift from the true states. The simulated motion
+waits while the mission searches. The time is recorded as the stage `DRIFT_PROOF` and belongs
+to the recorded time of the update. In a flight the search would have to be ready before the
+fleet reaches the update that it finds.
+
 ## Results from the recorded missions
 
 All engines are taken to stop at the start of every 20th update, from the first to the
@@ -146,15 +188,16 @@ orbexa-passive-safety data/nonlinear/central/adaptive-dynamic/<run id> --every 2
 
 The command writes `engines-off.json`, with the proved distances and windows of every pair,
 and `engines_off.png`, which shows for each stop when contact is not excluded and the largest
-burn. A time without a proof is gray. One proof of an orbit takes about 15 s for two chasers
-and 25 s for eight, and a search for burns needs two to six proofs.
+burn. A time without a proof is gray. One proof of an orbit takes about 5 s for two chasers
+and 10 s for eight, and a search for burns needs two to six proofs.
 
 ## Limits
 
 - *Not excluded* does not mean that a contact happens. The sphere of Envisat has a radius of
   20.6 m, but most of it is empty.
-- The proof was computed after the flight. A fleet that wants to rely on it has to compute it
-  before it stops its engines.
+- The results of the two recorded missions were computed after the flights. With
+  `drift_end_orbits` a mission computes the proof before it stops the engines, but the
+  simulation waits for it.
 - Gravity, J2, the density formula and the drag intervals are the declared ones. The drag
   parameter of a spacecraft is constant during the drift. A leaking thruster is covered only
   up to the declared acceleration.

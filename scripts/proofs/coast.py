@@ -349,23 +349,28 @@ class CoastSensitivityProof:
     def _taylor(self, state, rows, terms):
         """Return the solution series of the state and derivative with ``terms`` terms.
 
-        Inputs: seven balls and seven rows of seven balls at the start of the step.
+        Inputs: seven balls and seven rows of balls at the start of the step. Every pass
+        over the motion proves one more term.
         """
         with self._series(terms):
             jets = start = self._jets(state, rows)
-            for _ in range(terms - 1):
+        for count in range(1, terms):
+            with self._series(count):
+                field = self._field(jets)[0]
+            with self._series(count + 1):
                 jets = tuple(
                     _Jet(
                         s.value + f.value.integral(),
                         tuple(a + b.integral() for a, b in zip(s.partials, f.partials)),
                     )
-                    for s, f in zip(start, self._field(jets)[0])
+                    for s, f in zip(start, field)
                 )
-            return jets
+        return jets
 
-    def _rough(self, state, step):
+    def _rough(self, state, start_rows, step):
         """Return balls for the state and derivative during a whole step, and the pushes.
 
+        Inputs: seven balls and seven rows of balls at the start, and the step (s).
         The candidate is accepted when the integral map sends it into its interior. A push
         bounds the rate at which the unmodelled acceleration moves one element.
         Raises ValueError when no candidate is accepted.
@@ -373,10 +378,11 @@ class CoastSensitivityProof:
         import flint
 
         span = step * flint.arb(0.5, 0.5)
-        initial = [*state, *(v for row in self._identity() for v in row)]
+        size = len(start_rows[0])
+        initial = [*state, *(v for row in start_rows for v in row)]
         wide = initial
         for _ in range(12):
-            rows = [wide[SIZE * (i + 1) : SIZE * (i + 2)] for i in range(SIZE)]
+            rows = [wide[SIZE + size * i :][:size] for i in range(SIZE)]
             with self._series(1):
                 jets, gains = self._field(self._jets(wide[:SIZE], rows))
             pushes = [
@@ -388,7 +394,7 @@ class CoastSensitivityProof:
             rate += [p[0] for jet in jets for p in jet.partials]
             image = [v + span * f for v, f in zip(initial, rate)]
             if all(w.contains_interior(v) for w, v in zip(wide, image)):
-                rows = [image[SIZE * (i + 1) : SIZE * (i + 2)] for i in range(SIZE)]
+                rows = [image[SIZE + size * i :][:size] for i in range(SIZE)]
                 return image[:SIZE], rows, pushes
             wide = [
                 v + flint.arb(0, (v.rad() / 20).upper()) + flint.arb(0, 1e-30)
@@ -396,15 +402,16 @@ class CoastSensitivityProof:
             ]
         raise ValueError("No enclosure of the coast was found for one step")
 
-    def _step(self, state, step):
+    def _step(self, state, rows, step):
         """Return the endpoint, its derivative and the disturbance effect of one step.
 
-        Inputs: ``state`` holds seven balls and ``step`` is a ball (s).
+        Inputs: ``state`` holds seven balls, ``rows`` the identity and ``step`` is a ball
+        (s). With empty rows only the endpoint is computed, which is much faster.
         Outputs: seven balls without disturbance, seven rows of derivatives, and seven
         upper bounds on the change that the disturbance causes.
         """
-        wide, wide_rows, pushes = self._rough(state, step)
-        near = self._taylor(state, self._identity(), self.order)
+        wide, wide_rows, pushes = self._rough(state, rows, step)
+        near = self._taylor(state, rows, self.order)
         far = self._taylor(wide, wide_rows, self.order + 1)
         power = step**self.order
 
@@ -521,11 +528,12 @@ class CoastSensitivityProof:
                 moved, derivative, [0] * SIZE, lambda basis: np.diag(scale)
             )
             samples = [self._output(states, float(times[0]))]
+            identity, no_rows = self._identity(), [()] * SIZE
             for first, last in pairwise(times):
                 step = flint.arb(float(last)) - flint.arb(float(first))
                 try:
-                    _, rows, change = self._step(states.box(), step)
-                    moved, _, _ = self._step(states.point(), step)
+                    _, rows, change = self._step(states.box(), identity, step)
+                    moved, _, _ = self._step(states.point(), no_rows, step)
                     states = states.image(
                         moved, flint.arb_mat(rows), change, self._follow(states, scale)
                     )
