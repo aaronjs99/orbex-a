@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import numpy as np
 from orbexa.proofs.clearance import TARGET, nearest_direction
-from scipy.optimize import linprog
 
 
 class _FleetPaths:
@@ -73,7 +72,8 @@ class LastBurn:
     absolute components. Only the next proof decides whether the burns are good enough. If
     they are not, the search starts again from its paths.
 
-    Inputs: ``error`` is the share of its length by which every component of a burn may be
+    Inputs: ``solve(cost, table, limits)`` returns the variables x >= 0 with the least cost
+    under ``table @ x <= limits``, or None. ``error`` is the share of its length by which every component of a burn may be
     wrong, as ``prove`` takes it. ``trust`` is the largest first change of a component
     (m/rad) in a program.
     """
@@ -86,8 +86,9 @@ class LastBurn:
     # the accuracy to which the linear programs must reach their goal.
     margin_m = 0.01
 
-    def __init__(self, error=0.0, trust=100.0):
-        """Store the error of a burn and the first trust region."""
+    def __init__(self, solve, error=0.0, trust=100.0):
+        """Store the linear solver, the error of a burn and the first trust region."""
+        self.solve = solve
         self.error, self.trust = float(error), float(trust)
 
     def __call__(self, chasers, prove, duration_s):
@@ -177,9 +178,8 @@ class LastBurn:
             burns, trust = following, 0.8 * trust
         return best
 
-    @staticmethod
-    def _program(rows, slack, burns, trust):
-        """Solve one linear program and return the next burns, or None.
+    def _program(self, rows, slack, burns, trust):
+        """Set up one linear program and return the next burns, or None.
 
         Inputs: the change of the ``slack`` (m) of every end with every component of the
         burns, and the trust region of a component (m/rad). The variables are the positive
@@ -204,7 +204,7 @@ class LastBurn:
             [slack - rows @ flat, np.zeros(count), trust + flat, trust - flat]
         )
         cost = np.concatenate([np.full(2 * size, 0.01 / size), [1.0, 100.0]])
-        result = linprog(cost, A_ub=table, b_ub=limits, method="highs")
-        if result.x is None:
+        parts = self.solve(cost, table, limits)
+        if parts is None:
             return None
-        return (result.x[:size] - result.x[size : 2 * size]).reshape(burns.shape)
+        return (parts[:size] - parts[size : 2 * size]).reshape(burns.shape)

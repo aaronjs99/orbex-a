@@ -4,7 +4,8 @@ Solver backends for the model predictive control (MPC) problem. GEKKO is the def
 and CasADi is the alternative. Both solve the coupled path and tube program of the
 mission with IPOPT, a nonlinear optimizer. SciPy takes only bounds and affine
 constraints. A backend refuses a problem that declares more than it implements. See
-[the solver guide](../../docs/nonlinear-solver.md).
+[the solver guide](../../docs/nonlinear-solver.md). `linear.py` is separate from MPC: it
+solves plain linear programs.
 
 ## File Structure
 
@@ -17,6 +18,7 @@ constraints. A backend refuses a problem that declares more than it implements. 
 | `constraints.py` | Reads the constraints that an MPC problem declares, for all backends. | `common/geometry`, `numpy` | `base`, `casadi_solver`, `gekko_solver`, `scipy_solver`, `solvers/tube` |
 | `controller.py` | Builds the MPC problem of one planning update and solves it with the chosen backend. | `common`, `control/mpc`, `numpy`, `registry` | `evidence`, `mission/approach` |
 | `gekko_solver.py` | GEKKO backend: solves a plain MPC problem and passes a problem with a tube to `tube/`. | `base`, `common`, `constraints`, `gekko`, `numpy`, `proposals`, `solvers/tube` | `registry` |
+| `linear.py` | Solves a linear program with HiGHS through SciPy, for example the search for the last burns of a fleet. | `scipy` | `studies` |
 | `proposals.py` | Affine maps of the state over each prediction interval; the backends use them as the dynamics of a problem without a tube. | `numpy` | `casadi_solver`, `gekko_solver`, `scipy_solver` |
 | `registry.py` | Backends by name: `gekko`, `scipy` and, when installed, `casadi`. | `base`, `casadi_solver`, `gekko_solver`, `scipy_solver` | `controller` |
 | `scipy_solver.py` | SciPy backend; it takes bounds and affine constraints only. | `base`, `common`, `constraints`, `numpy`, `proposals`, `scipy` | `registry` |

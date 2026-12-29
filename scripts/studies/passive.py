@@ -14,6 +14,7 @@ from orbexa.control.last_burn import LastBurn
 from orbexa.models.dynamics.reference_frame import ReferenceClockFrame, exact
 from orbexa.models.dynamics.relative import ExponentialAtmosphere, NonlinearModelBounds
 from orbexa.proofs.clearance import FleetCoastClearance
+from orbexa.solvers.linear import solve_linear_program
 
 
 def _declared(kind, record):
@@ -106,7 +107,8 @@ class RecordedPassiveSafety:
         if not last_burn:
             return record | prove(np.zeros((len(boxes), 3))).as_dict()
         try:
-            burns, fleet = LastBurn(self.burn_error)(list(boxes), prove, duration_s)
+            search = LastBurn(solve_linear_program, self.burn_error)
+            burns, fleet = search(list(boxes), prove, duration_s)
         except ValueError as error:
             if not proofs:
                 raise
