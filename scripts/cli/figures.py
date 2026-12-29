@@ -4,7 +4,7 @@
 the attached assembly were recorded, its lifecycle plots and replay data; with
 ``--animate`` also the lifecycle GIF and MP4.
 ``orbexa-figures comparison NAME ARM...`` renders a matched comparison of study
-arms.
+arms; with ``--case`` only of the named cases of the study.
 ``orbexa-figures cases NAME RUN...`` puts the main numbers of several runs beside their
 limits, for example the cases of a sweep.
 Outputs default to ``results/missions/...`` and ``results/comparisons/NAME``.
@@ -53,6 +53,12 @@ class FiguresCommand:
             command.add_argument("name", help="Folder name under results/comparisons/")
             command.add_argument("runs", type=Path, nargs="+")
             command.add_argument("--output-dir", type=Path)
+        comparison.add_argument(
+            "--case",
+            action="append",
+            dest="selected",
+            help="Compare only this case of the study; repeat for more cases",
+        )
         args = parser.parse_args(argv)
         layout = ProjectLayout.current()
         try:
@@ -65,7 +71,10 @@ class FiguresCommand:
                 output = (
                     args.output_dir or layout.results_root / "comparisons" / args.name
                 )
-                summary = getattr(self, args.command)(args.runs, output)
+                selected = {}
+                if args.command == "comparison":
+                    selected["cases"] = args.selected
+                summary = getattr(self, args.command)(args.runs, output, **selected)
         except (OSError, ValueError, KeyError) as error:
             parser.error(str(error))
         print(json.dumps(summary, indent=2, allow_nan=False))
@@ -100,14 +109,15 @@ class FiguresCommand:
         return {"output_dir": str(output), "artifacts": written, "skipped": skipped}
 
     @staticmethod
-    def comparison(arms, output: Path) -> dict:
+    def comparison(arms, output: Path, cases=None) -> dict:
         """Render the matched comparison of the given study arm directories.
 
+        Inputs: ``cases`` names the declared cases to compare; None compares all.
         Outputs: a summary with the output folder and written artifacts.
         """
         from orbexa.figures.data.comparison import MatchedNonlinearComparison
 
-        report = MatchedNonlinearComparison(arms, output)
+        report = MatchedNonlinearComparison(arms, output, cases=cases)
         written = [str(path) for path, _label in report.render()]
         return {"output_dir": str(output), "artifacts": written}
 

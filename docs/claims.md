@@ -700,6 +700,53 @@ The arms of one case differ far less than the table can show:
   plan. This holds for tubes that did not yet restart after each update. The largest sliding tube radius is 22.2 m/rad in every arm of `heldout-a`, 22.1 m/rad
   in `heldout-b` and 22.4 m/rad in `heldout-c`.
 
+### The four arms of the central case
+
+The case `central` of study `nonlinear-envisat-2026-12-25-v17` was flown with the same four
+arms, from commit `dd7deb0`. It is a development case. Unlike the held-out arms, these tubes
+[restart from each navigation box](sensed-tube.md#the-tube-restarts-from-each-navigation-box).
+All four missions completed on 2026-12-27 and 2026-12-28. Each was continued from its own
+saved states after an interruption: twice in the two fixed arms, once in the two dynamic
+ones.
+
+| Arm | File | SHA-256 |
+|---|---|---|
+| adaptive, dynamic | `study-metrics.json` | `b361d21a6ba02a805004217016b196c0007306b209105171fe1c7be823934e08` |
+| | `approach/mission_data.json` | `7ccd083b4828b0ff9d2e23ce555be93651351fd7cc99ab2c5f2e06f0ef9eb8b6` |
+| adaptive, fixed | `study-metrics.json` | `b4744b309c3b181795d84fb77c4344d0743ac8c0afb096fec771f568bf070797` |
+| | `approach/mission_data.json` | `a3a7f050d8a678020365fd339347cc8affa2858b0800a75f99f885ea3ca9ae28` |
+| frozen, dynamic | `study-metrics.json` | `c1d5dc19ef871d45d7e5b88e347e553fc135fb9af920688f1cb5c190686cbf94` |
+| | `approach/mission_data.json` | `b8807c9896d88b9feb7910abf87860c74ead3a8189d4b172b7745effd8f23f3b` |
+| frozen, fixed | `study-metrics.json` | `b9ca75cdc4e03155f640fa1c578530d2a59bbe0902dc3ebec7aacbd31c035516` |
+| | `approach/mission_data.json` | `a3c82a0c0deb27b54c6492f9f9154eb0041c73f2cabdc26f8d4b8a40b392b0a1` |
+
+| Quantity | All four arms |
+|---|---|
+| Updates until arrival | 869 |
+| Updates that flew the stored plan | 1 (the first) |
+| Smallest sampled clearance to the target | 0.197 m |
+| Smallest sampled spacing | 1.487 m |
+| Largest radius of a position tube | 19 mm |
+| Largest radius of a sliding tube | 9.7 m/rad |
+| Proved translation fuel per chaser | 0.34 to 0.43 kg |
+| Smallest fallback fuel left of 10 kg | 4.46 kg |
+| Fuel used in disposal | 614.9 kg of 795.6 kg |
+| Flight time from release to the end | 17,864 s |
+| Late updates | 869 of 869 |
+
+- **Adaptation.** The adaptive and the frozen arm flew the same approach to within 0.08 µm.
+  No drag candidate was excluded. The model error holds 0.7 to 1.4% of the bound that drives
+  the tubes in the median and 3.1% at most.
+- **Dynamic bandwidth.** Here the optimizer changed the bandwidth: from 1,000/rad at the
+  release down to 160/rad between 140 and 300 s and up to 1,194/rad from 460 s on. The
+  approach stayed within 1.1 mm of the one with the fixed bandwidth, and every number of the
+  table is the same to the digits shown. The bandwidth therefore matters little for this
+  mission even where the optimizer is free to choose it.
+
+`orbexa-figures comparison central RUN... --case central` checks that the four arms have the
+same source and inputs and draws them. Its report names the two declared cases of the study
+that were not flown with this version.
+
 ## Robustness study
 
 Study `nonlinear-envisat-robustness-2026-12-25-v2`, inputs `config/envisat.yaml`,
@@ -1146,35 +1193,26 @@ These are limits, and the paper should state them as findings.
 
 ## Audit of the records
 
-On 2026-12-27 and 2026-12-28 the records of this page were checked against the repository
-and against each other. The [camera mission with
-peers](#the-camera-mission-with-measurements-between-the-chasers), the two drag cases, the
-two cases with another spin, the fast spin with the longer lock, the mission with [100
-times the range errors](#a-mission-with-100-times-the-range-errors) and the six missions
-without any sensor were checked in the same way after they ended: Envisat [after the
-release](#a-mission-without-any-sensor-after-the-release) and [at the
-arrival](#an-arrival-without-any-sensor) and [before
-it](#an-arrival-in-the-second-attempt-after-a-loss-of-all-sensors), and the satellite
-[after the release](#the-same-satellite-without-any-sensor-for-150-s-after-the-release) and
-near the arrival, [beside the
-target](#the-same-satellite-without-any-sensor-near-the-arrival) and [leaving
-first](#the-same-loss-of-all-sensors-when-the-fleet-leaves-first).
+On 2026-12-27 and 2026-12-28 every mission that this page names with a record hash was
+checked against the repository and against its own files, the failed ones included. The only
+exceptions are the lower and the upper case of study v14, whose files no longer exist.
 
-- **Source.** The package files of each audited mission were compared with the history. They
-  equal those of the commit that this page names.
+- **Source.** The package files of each mission equal those of the commit that this page
+  names.
 - **Inputs.** The configuration, spacecraft and study files of each mission are versions that
   the history holds. The study of the
   [mission with a declared camera](#the-same-mission-with-a-declared-camera) is the only
   exception. That section states its one additional option.
-- **Grid.** The twelve arms of the held-out comparison are all present, each with status
-  `COMPLETED`, 869 updates and 27,808 holds.
+- **Files.** The files that remain of a finished mission have the hashes that were noted when
+  it ended.
+- **Grid.** The twelve arms of the held-out comparison and the four arms of the central case
+  are all present, each with status `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 153 hashes. A file or its archived copy was found for 145 of
-  them. Two more belong to proof archives that were deleted, and the manifests that remain
-  still name them. The other six belong to the
-  [lower and upper case](#approaches-of-the-other-cases) of study v14, whose files no longer
-  exist.
+- **Hashes.** This page cites 169 hashes. A file or its archived copy was found for 158 of
+  them. Five more belong to proof archives that were deleted for lack of disk space, and the
+  manifests that remain still name them. The other six belong to the
+  [lower and upper case](#approaches-of-the-other-cases) of study v14.
 
 ## Results without a record hash
 

@@ -167,12 +167,14 @@ class MatchedNonlinearComparison:
     and source are available; missing metrics are never inferred to be zero.
     """
 
-    def __init__(self, arm_directories, output_dir, *, dpi=180):
+    def __init__(self, arm_directories, output_dir, *, cases=None, dpi=180):
         """Resolve the arm directories and store the output directory and dpi.
 
         Inputs:
             arm_directories: retained arm directories, each supplied once.
             output_dir: directory that receives the verification report and plots.
+            cases: the declared cases to compare, all by default. The report names the
+                declared cases that are left out.
             dpi: integer figure resolution, at least 50.
 
         Outputs:
@@ -184,6 +186,7 @@ class MatchedNonlinearComparison:
         if not isinstance(dpi, int) or isinstance(dpi, bool) or dpi < 50:
             raise ValueError("dpi must be an integer of at least 50")
         self.output_dir, self.dpi = Path(output_dir), dpi
+        self.selected = None if cases is None else set(cases)
         self.records, self.report, self.artifacts = {}, None, []
         self.case_ids = ()
 
@@ -410,11 +413,16 @@ class MatchedNonlinearComparison:
             except (OSError, ValueError, TypeError, KeyError) as error:
                 errors.append({"directory": str(directory), "reason": str(error)})
         reference = loaded[0] if loaded else None
-        self.case_ids = (
+        declared = (
             ()
             if reference is None
             else tuple(row["case_id"] for row in reference["declaration"]["cases"])
         )
+        self.case_ids = tuple(
+            case for case in declared if self.selected is None or case in self.selected
+        )
+        if not (self.selected or set()) <= set(declared):
+            errors.append({"reason": "A selected case is not declared by the study"})
         expected = {(case, *arm) for case in self.case_ids for arm in ARMS}
         if reference is not None:
             source_inputs = lambda row: {
@@ -529,6 +537,9 @@ class MatchedNonlinearComparison:
             if reference is None
             else reference["declaration"]["study_id"],
             "cases": list(self.case_ids),
+            "declared_cases_not_compared": [
+                case for case in declared if case not in self.case_ids
+            ],
             "required_arms": [{"adaptation": a, "bandwidth": b} for a, b in ARMS],
             "expected_outcomes": len(expected),
             "retained_outcomes": len(records),

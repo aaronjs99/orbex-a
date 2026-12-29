@@ -36,8 +36,9 @@ they are:
  "options": {"sensor": {"dropout_probability": 0.05}}}
 ```
 
-`orbexa-figures comparison` accepts only cases without their own options. For a sweep of
-such cases use `orbexa-figures cases NAME RUN...`.
+`orbexa-figures comparison` accepts only cases without their own options, and it needs all
+four arms of every case. `--case CASE` limits it to the cases that were flown. For a sweep
+of cases with options use `orbexa-figures cases NAME RUN...`.
 
 The study's `options` replace the corresponding YAML values: the release state, the tube
 gains and bandwidth, the docking tolerances, the horizon steps and the terminal

@@ -79,14 +79,13 @@ are left.
 ## W8 Release-candidate studies (L10–L12)
 
 - [ ] Freeze the release-candidate source and tag `v3.0.0-rc1`.
-- [ ] Run the full matched factorial: adaptive/frozen × dynamic/tuned-fixed, for the central
-  case and each held-out case. Include every failure. Left: the central arms adaptive/fixed
-  and frozen/dynamic, which are running.
+- [x] Run the full matched factorial: adaptive/frozen × dynamic/tuned-fixed, for the
+  [central case](../../claims.md#the-four-arms-of-the-central-case) and [each held-out
+  case](../../claims.md#held-out-comparison-of-the-four-arms). Include every failure.
 - [x] Run the [robustness sweep](../../claims.md#robustness-study): spin, drag truth, noise,
   dropout, visibility and actuator error.
-- [ ] Audit: matching source and input hashes, the complete grid, and the archived journals.
-  Left: the central arms and every other mission that the
-  [audit of the records](../../claims.md#audit-of-the-records) does not cover yet.
+- [x] [Audit](../../claims.md#audit-of-the-records): matching source and input hashes, the
+  complete grid, and the archived journals.
 
 ## W9 Paper results package
 
