@@ -1,0 +1,158 @@
+{
+  "schema": "orbexa.nonlinear-study.v1",
+  "study_id": "nonlinear-observer-random-2026-12-29-v1",
+  "options": {
+    "deployment": {
+      "carrier_center_lvlh_m": [
+        0.0,
+        0.0,
+        300.0
+      ],
+      "carrier_transfer_duration_rad": 0.54,
+      "reference_acceleration_m_per_rad2": 20000.0
+    },
+    "near_refuge_extra_holds": [
+      1536,
+      2048
+    ],
+    "nominal_spin_deg_s": 2.4,
+    "initial_position_radius_m": 0.005,
+    "initial_velocity_radius_m_s": 0.005,
+    "lambda_per_rad": 150.0,
+    "initial_bandwidth_per_rad": 1000.0,
+    "bandwidth_bounds_per_rad": [
+      160.0,
+      1200.0
+    ],
+    "bandwidth_rate_per_rad2": 6000.0,
+    "precontact_position_tolerance_m": 0.04,
+    "precontact_velocity_tolerance_m_per_rad": 9.0,
+    "observation_position_floor_m": 0.0015,
+    "observation_velocity_floor_m_per_rad": 0.5,
+    "nominal_position_transfer_budget_m": 1e-09,
+    "nominal_velocity_transfer_budget_m_per_rad": 1e-08,
+    "sliding_peak_padding_m_per_rad": 1e-06,
+    "position_peak_padding_m": 1e-07,
+    "actuator_gain_error": 0.001,
+    "actuator_axis_error_rad": 0.001,
+    "actuator_bias_m_per_rad2": 0.2,
+    "fallback_actuator_error_m_per_rad2": 500.0,
+    "thrust_pointing": {
+      "attitude_error_rad": 0.0003,
+      "rate_error_rad_s": 1e-05,
+      "body_rate_rad_s": 0.05,
+      "angular_acceleration_rad_s2": 0.05
+    },
+    "maximum_updates": 1200,
+    "planning_workers": 8,
+    "initial_orbit_conditioning": "enabled",
+    "membership_policy": "linked-affine-window-v1",
+    "membership_window_holds": 8,
+    "membership_max_nuisance_cells": 2,
+    "membership_max_flow_evaluations_per_candidate": 256,
+    "rendezvous_horizon_steps": 16,
+    "docking_horizon_steps": 16,
+    "terminal_activation_distance_m": 0.02,
+    "initial_target_orientation_error": 0.02,
+    "target_rate_bound_rad_s": 0.08,
+    "target_acceleration_bound_rad_s2": 0.0005,
+    "controller_parameter_prior": {
+      "eccentricity": [
+        0.0003,
+        0.0017
+      ],
+      "alpha": [
+        8e-10,
+        4e-09
+      ],
+      "beta": [
+        1.8e-09,
+        9e-09
+      ]
+    },
+    "target_sigma_prior_m2_kg": [
+      0.008,
+      0.04
+    ],
+    "chaser_sigma_prior_m2_kg": [
+      0.018,
+      0.09
+    ],
+    "fallback_fuel_reserve_kg": 10.0,
+    "sensor": {
+      "range_noise_m": 0.0005,
+      "range_noise_relative": 2e-05,
+      "bearing_component_noise": 3e-05,
+      "range_bias_m": 0.0005,
+      "target_rotation_operator_error": 0.001,
+      "target_rate_error_rad_s": 0.0001,
+      "max_latency_s": 0.05,
+      "processing_delay_s": 0.25,
+      "dropout_probability": 0.0,
+      "acquisition_period_s": 0.05,
+      "randomness_policy": "physical-slot-keyed-v1",
+      "acquisition_epoch_s": 0.0,
+      "noise_time_quantum_s": 1e-09,
+      "minimum_range_m": 0.01,
+      "maximum_range_m": 1000.0,
+      "gnss_position_error_m": 1.0,
+      "gnss_velocity_error_m_s": 0.005,
+      "dropout_bursts_s": [],
+      "seed": 0,
+      "declaration": "Illustrative processed COM range/bearing and target-pose study products; no device qualification",
+      "scope": "Processed synthetic products; no raw image/point-cloud or feature-association claim"
+    },
+    "scope": "Prospective bounded synthetic model, sensor products and vehicle study; no flight qualification",
+    "near_feedback_subdivisions": 2,
+    "completion": {
+      "deorbit": {
+        "max_slew_rate_rad_s": 0.03,
+        "control_step_s": 2.0,
+        "max_burn_s": 21600.0,
+        "burn_window_half_angle_rad": 0.8,
+        "entry_interface_altitude_m": 120000.0,
+        "coast_sample_step_s": 30.0,
+        "target_perigee_altitude_m": 80000.0,
+        "max_coast_orbits": 2.0
+      },
+      "detumbling": {
+        "dwell_s": 30.0,
+        "max_duration_s": 1200.0,
+        "control_step_s": 1.0,
+        "rate_tolerance_rad_s": 2e-05
+      },
+      "contact": {
+        "max_duration_s": 60.0,
+        "lock_duration_s": 0.25,
+        "max_step_s": 0.005
+      }
+    },
+    "planning_ahead_updates": 12,
+    "arrival_attempts": 6
+  },
+  "cases": [
+    {"case_id": "random-01", "initial_eccentricity": 0.000989, "target_sigma_m2_kg": 0.03584, "chaser_sigma_m2_kg": 0.08045, "target_spin_deg_s": 2.317, "seed": 1260776777, "options": {"sensor": {"range_noise_m": 0.000505, "range_noise_relative": 2.02e-05, "bearing_component_noise": 3.03e-05, "range_bias_m": 0.000505, "dropout_probability": 0.042}, "actuator_gain_error": 0.00154, "actuator_axis_error_rad": 0.00154, "fallback_actuator_error_m_per_rad2": 635.0}},
+    {"case_id": "random-02", "initial_eccentricity": 0.000916, "target_sigma_m2_kg": 0.03211, "chaser_sigma_m2_kg": 0.02456, "target_spin_deg_s": 2.039, "seed": 1943402371, "options": {"sensor": {"range_noise_m": 0.00061, "range_noise_relative": 2.44e-05, "bearing_component_noise": 3.66e-05, "range_bias_m": 0.00061, "dropout_probability": 0.046}, "actuator_gain_error": 0.00186, "actuator_axis_error_rad": 0.00186, "fallback_actuator_error_m_per_rad2": 715.0}},
+    {"case_id": "random-03", "initial_eccentricity": 0.000392, "target_sigma_m2_kg": 0.0367, "chaser_sigma_m2_kg": 0.0537, "target_spin_deg_s": 2.484, "seed": 523906371, "options": {"sensor": {"range_noise_m": 0.000575, "range_noise_relative": 2.3e-05, "bearing_component_noise": 3.45e-05, "range_bias_m": 0.000575, "dropout_probability": 0.001}, "actuator_gain_error": 0.00178, "actuator_axis_error_rad": 0.00178, "fallback_actuator_error_m_per_rad2": 695.0}},
+    {"case_id": "random-04", "initial_eccentricity": 0.001167, "target_sigma_m2_kg": 0.02043, "chaser_sigma_m2_kg": 0.07389, "target_spin_deg_s": 2.63, "seed": 1860076456, "options": {"sensor": {"range_noise_m": 0.000595, "range_noise_relative": 2.38e-05, "bearing_component_noise": 3.57e-05, "range_bias_m": 0.000595, "dropout_probability": 0.002}, "actuator_gain_error": 0.00157, "actuator_axis_error_rad": 0.00157, "fallback_actuator_error_m_per_rad2": 642.5}},
+    {"case_id": "random-05", "initial_eccentricity": 0.001027, "target_sigma_m2_kg": 0.01122, "chaser_sigma_m2_kg": 0.0405, "target_spin_deg_s": 2.665, "seed": 1054327195, "options": {"sensor": {"range_noise_m": 0.00052, "range_noise_relative": 2.08e-05, "bearing_component_noise": 3.12e-05, "range_bias_m": 0.00052, "dropout_probability": 0.013}, "actuator_gain_error": 0.00179, "actuator_axis_error_rad": 0.00179, "fallback_actuator_error_m_per_rad2": 697.5}},
+    {"case_id": "random-06", "initial_eccentricity": 0.001542, "target_sigma_m2_kg": 0.02466, "chaser_sigma_m2_kg": 0.06243, "target_spin_deg_s": 2.538, "seed": 1942848667, "options": {"sensor": {"range_noise_m": 0.000725, "range_noise_relative": 2.9e-05, "bearing_component_noise": 4.35e-05, "range_bias_m": 0.000725, "dropout_probability": 0.038}, "actuator_gain_error": 0.00109, "actuator_axis_error_rad": 0.00109, "fallback_actuator_error_m_per_rad2": 522.5}},
+    {"case_id": "random-07", "initial_eccentricity": 0.001396, "target_sigma_m2_kg": 0.03691, "chaser_sigma_m2_kg": 0.04691, "target_spin_deg_s": 2.267, "seed": 541073950, "options": {"sensor": {"range_noise_m": 0.000525, "range_noise_relative": 2.1e-05, "bearing_component_noise": 3.15e-05, "range_bias_m": 0.000525, "dropout_probability": 0.04}, "actuator_gain_error": 0.00188, "actuator_axis_error_rad": 0.00188, "fallback_actuator_error_m_per_rad2": 720.0}},
+    {"case_id": "random-08", "initial_eccentricity": 0.00129, "target_sigma_m2_kg": 0.01953, "chaser_sigma_m2_kg": 0.08245, "target_spin_deg_s": 2.36, "seed": 55422810, "options": {"sensor": {"range_noise_m": 0.00062, "range_noise_relative": 2.48e-05, "bearing_component_noise": 3.72e-05, "range_bias_m": 0.00062, "dropout_probability": 0.016}, "actuator_gain_error": 0.00161, "actuator_axis_error_rad": 0.00161, "fallback_actuator_error_m_per_rad2": 652.5}},
+    {"case_id": "random-09", "initial_eccentricity": 0.00122, "target_sigma_m2_kg": 0.01702, "chaser_sigma_m2_kg": 0.03502, "target_spin_deg_s": 2.487, "seed": 1983317432, "options": {"sensor": {"range_noise_m": 0.00058, "range_noise_relative": 2.32e-05, "bearing_component_noise": 3.48e-05, "range_bias_m": 0.00058, "dropout_probability": 0.037}, "actuator_gain_error": 0.00163, "actuator_axis_error_rad": 0.00163, "fallback_actuator_error_m_per_rad2": 657.5}},
+    {"case_id": "random-10", "initial_eccentricity": 0.000876, "target_sigma_m2_kg": 0.01771, "chaser_sigma_m2_kg": 0.04501, "target_spin_deg_s": 2.8, "seed": 391677661, "options": {"sensor": {"range_noise_m": 0.00067, "range_noise_relative": 2.68e-05, "bearing_component_noise": 4.02e-05, "range_bias_m": 0.00067, "dropout_probability": 0.006}, "actuator_gain_error": 0.00136, "actuator_axis_error_rad": 0.00136, "fallback_actuator_error_m_per_rad2": 590.0}},
+    {"case_id": "random-11", "initial_eccentricity": 0.000682, "target_sigma_m2_kg": 0.0167, "chaser_sigma_m2_kg": 0.07648, "target_spin_deg_s": 2.551, "seed": 1636768385, "options": {"sensor": {"range_noise_m": 0.00071, "range_noise_relative": 2.84e-05, "bearing_component_noise": 4.26e-05, "range_bias_m": 0.00071, "dropout_probability": 0.015}, "actuator_gain_error": 0.00125, "actuator_axis_error_rad": 0.00125, "fallback_actuator_error_m_per_rad2": 562.5}},
+    {"case_id": "random-12", "initial_eccentricity": 0.000849, "target_sigma_m2_kg": 0.03694, "chaser_sigma_m2_kg": 0.05841, "target_spin_deg_s": 2.529, "seed": 1585794569, "options": {"sensor": {"range_noise_m": 0.000665, "range_noise_relative": 2.66e-05, "bearing_component_noise": 3.99e-05, "range_bias_m": 0.000665, "dropout_probability": 0.019}, "actuator_gain_error": 0.00184, "actuator_axis_error_rad": 0.00184, "fallback_actuator_error_m_per_rad2": 710.0}},
+    {"case_id": "random-13", "initial_eccentricity": 0.000537, "target_sigma_m2_kg": 0.02202, "chaser_sigma_m2_kg": 0.02443, "target_spin_deg_s": 2.705, "seed": 2075229256, "options": {"sensor": {"range_noise_m": 0.000575, "range_noise_relative": 2.3e-05, "bearing_component_noise": 3.45e-05, "range_bias_m": 0.000575, "dropout_probability": 0.01}, "actuator_gain_error": 0.00187, "actuator_axis_error_rad": 0.00187, "fallback_actuator_error_m_per_rad2": 717.5}},
+    {"case_id": "random-14", "initial_eccentricity": 0.001054, "target_sigma_m2_kg": 0.0104, "chaser_sigma_m2_kg": 0.02989, "target_spin_deg_s": 2.551, "seed": 1767644909, "options": {"sensor": {"range_noise_m": 0.000515, "range_noise_relative": 2.06e-05, "bearing_component_noise": 3.09e-05, "range_bias_m": 0.000515, "dropout_probability": 0.025}, "actuator_gain_error": 0.00195, "actuator_axis_error_rad": 0.00195, "fallback_actuator_error_m_per_rad2": 737.5}},
+    {"case_id": "random-15", "initial_eccentricity": 0.001104, "target_sigma_m2_kg": 0.01144, "chaser_sigma_m2_kg": 0.03261, "target_spin_deg_s": 2.533, "seed": 238369868, "options": {"sensor": {"range_noise_m": 0.000535, "range_noise_relative": 2.14e-05, "bearing_component_noise": 3.21e-05, "range_bias_m": 0.000535, "dropout_probability": 0.004}, "actuator_gain_error": 0.00113, "actuator_axis_error_rad": 0.00113, "fallback_actuator_error_m_per_rad2": 532.5}},
+    {"case_id": "random-16", "initial_eccentricity": 0.000899, "target_sigma_m2_kg": 0.02187, "chaser_sigma_m2_kg": 0.06896, "target_spin_deg_s": 2.691, "seed": 141864996, "options": {"sensor": {"range_noise_m": 0.00073, "range_noise_relative": 2.92e-05, "bearing_component_noise": 4.38e-05, "range_bias_m": 0.00073, "dropout_probability": 0.039}, "actuator_gain_error": 0.00157, "actuator_axis_error_rad": 0.00157, "fallback_actuator_error_m_per_rad2": 642.5}},
+    {"case_id": "random-17", "initial_eccentricity": 0.000704, "target_sigma_m2_kg": 0.01992, "chaser_sigma_m2_kg": 0.05918, "target_spin_deg_s": 2.149, "seed": 800704693, "options": {"sensor": {"range_noise_m": 0.000565, "range_noise_relative": 2.26e-05, "bearing_component_noise": 3.39e-05, "range_bias_m": 0.000565, "dropout_probability": 0.028}, "actuator_gain_error": 0.00161, "actuator_axis_error_rad": 0.00161, "fallback_actuator_error_m_per_rad2": 652.5}},
+    {"case_id": "random-18", "initial_eccentricity": 0.000992, "target_sigma_m2_kg": 0.0243, "chaser_sigma_m2_kg": 0.02238, "target_spin_deg_s": 2.74, "seed": 112319538, "options": {"sensor": {"range_noise_m": 0.000695, "range_noise_relative": 2.78e-05, "bearing_component_noise": 4.17e-05, "range_bias_m": 0.000695, "dropout_probability": 0.021}, "actuator_gain_error": 0.00162, "actuator_axis_error_rad": 0.00162, "fallback_actuator_error_m_per_rad2": 655.0}},
+    {"case_id": "random-19", "initial_eccentricity": 0.00095, "target_sigma_m2_kg": 0.01706, "chaser_sigma_m2_kg": 0.03702, "target_spin_deg_s": 2.512, "seed": 1512398294, "options": {"sensor": {"range_noise_m": 0.0006, "range_noise_relative": 2.4e-05, "bearing_component_noise": 3.6e-05, "range_bias_m": 0.0006, "dropout_probability": 0.036}, "actuator_gain_error": 0.00113, "actuator_axis_error_rad": 0.00113, "fallback_actuator_error_m_per_rad2": 532.5}},
+    {"case_id": "random-20", "initial_eccentricity": 0.000773, "target_sigma_m2_kg": 0.02889, "chaser_sigma_m2_kg": 0.07021, "target_spin_deg_s": 2.087, "seed": 10504826, "options": {"sensor": {"range_noise_m": 0.00074, "range_noise_relative": 2.96e-05, "bearing_component_noise": 4.44e-05, "range_bias_m": 0.00074, "dropout_probability": 0.027}, "actuator_gain_error": 0.00146, "actuator_axis_error_rad": 0.00146, "fallback_actuator_error_m_per_rad2": 615.0}},
+    {"case_id": "random-21", "initial_eccentricity": 0.001431, "target_sigma_m2_kg": 0.02452, "chaser_sigma_m2_kg": 0.02767, "target_spin_deg_s": 2.781, "seed": 332297525, "options": {"sensor": {"range_noise_m": 0.000715, "range_noise_relative": 2.86e-05, "bearing_component_noise": 4.29e-05, "range_bias_m": 0.000715, "dropout_probability": 0.044}, "actuator_gain_error": 0.00132, "actuator_axis_error_rad": 0.00132, "fallback_actuator_error_m_per_rad2": 580.0}},
+    {"case_id": "random-22", "initial_eccentricity": 0.000403, "target_sigma_m2_kg": 0.01871, "chaser_sigma_m2_kg": 0.07951, "target_spin_deg_s": 2.654, "seed": 1325651115, "options": {"sensor": {"range_noise_m": 0.000685, "range_noise_relative": 2.74e-05, "bearing_component_noise": 4.11e-05, "range_bias_m": 0.000685, "dropout_probability": 0.044}, "actuator_gain_error": 0.00147, "actuator_axis_error_rad": 0.00147, "fallback_actuator_error_m_per_rad2": 617.5}}
+  ],
+  "description": "Random study of the small satellite: 22 missions in which every property changes at the same time. If all of them complete, at least 90 percent of the missions that this rule can draw complete, with a confidence of 90 percent. The number was fixed before the first flight. The options are those of observer-ahead-study.json, except that a fleet that misses its arrival deadline may try again, up to six times in all. Every value is an independent uniform draw with numpy.random.default_rng(20261229), in the order of the cases and in this order in a case: eccentricity, drag of the target, drag of the chasers and spin of the target, each from the middle 90 percent of the declared prior interval; one factor from 1 to 1.5 for the range and bearing errors; the share of lost measurements from 0 to 5 percent; one factor from 1 to 2 for the gain and pointing errors of the thrusters, with 500 to 750 m/rad^2 for the input error that the fallback plans cover; and the noise seed. The controller is told the error bounds, but not the drag, the spin or the eccentricity. Drawn values are rounded. The cases were drawn once and not exchanged. Plans are computed ahead of the motion, so the result also depends on the speed of the computer. Every outcome counts, failures included."
+}
