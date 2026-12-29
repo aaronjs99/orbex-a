@@ -23,7 +23,6 @@ ALLOWED_ORIGINS = frozenset(
         "http://localhost:8881",
         "http://127.0.0.1:8881",
         "https://orbex-a.aaronjs.me",
-        "https://orbex-a-mission-studio.aaronjs99.chatgpt.site",
     )
 )
 
