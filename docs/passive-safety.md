@@ -113,12 +113,14 @@ the flight are not those of the rehearsal.
 **The stop.** The fleet flies on until the update that was found, because the sensors may
 return. There the mission looks for a later one. If there is none, the engines stop. The proof
 is valid only if its boxes contain the navigation boxes of that moment, and this is checked.
-Otherwise the drift is proved again from the present boxes.
+Otherwise the drift is proved again from the present boxes. If that fails too, the fleet flies
+on and the search starts again.
 
 **No plan without a stop.** Once such an update is known, the fleet changes only to a new
-plan that has one too. So a proved drift is not given up for a plan that might end without
-one. If the flight leaves the rehearsal, for example because a hold needed wider bounds, the
-search starts again. As long as no update is found, the mission looks again after a quarter
+plan that has one too, and not an earlier one. So a proved drift is not given up for a plan
+that might end without one. This holds while no chaser is measured. If the flight leaves the
+rehearsal, for example because a hold needed wider bounds, the search starts again on the
+present plan. As long as no update is found, the mission looks again after a quarter
 of the time that it searched, and it ends as without the option if it never finds one.
 
 The mission then ends with the event `ENGINES_STOPPED`. It holds the proof of the drift and,

@@ -164,8 +164,10 @@ class DriftEnd:
     looks for a later one, and if there is none, the engines stop. As long as it knows no
     such update, it looks again after a quarter of the time in which it looked.
 
-    Once such an update is known, the fleet changes only to a plan that has one too. If the
-    measurements never return, it therefore ends in a proved drift.
+    Once such an update is known, the fleet changes only to a plan that has one too, and not
+    an earlier one. If the measurements never return and the states stay in the forecast, it
+    therefore ends in a proved drift. If they do not and no drift is proved from the present
+    states either, the search goes on.
     """
 
     # Shares of the declared time that are proved one after the other. A drift past the
@@ -196,15 +198,11 @@ class DriftEnd:
         Inputs: the runtime with the stored plan, and the navigation estimate at its clock.
         ``searches`` gets a record of every search with the anomalies (rad) that it tried.
         """
-        q, plan = exact(estimate.exact_event_q), runtime.active_fallback
+        q = exact(estimate.exact_event_q)
         if not self._unmeasured(q, estimate):
             self._stops = []
             return None
-        stop = self._known(plan)
-        if stop is not None and q < stop.q:
-            return None
-        stop = self._search(plan, estimate, q, stop)
-        self._stops = [stop]
+        stop = self._current(runtime.active_fallback, estimate, q)
         return stop.drift if stop.q == q else None
 
     def admit(self, runtime, plan, estimate):
@@ -213,17 +211,16 @@ class DriftEnd:
         Inputs: the runtime with the present plan, the new plan that starts now, and the
         navigation estimate.
         """
-        q, present = exact(estimate.exact_event_q), self._known(runtime.active_fallback)
-        if (
-            present is None
-            or present.drift is None
-            or not self._unmeasured(q, estimate)
-        ):
+        q = exact(estimate.exact_event_q)
+        if not self._unmeasured(q, estimate):
+            return
+        present = self._current(runtime.active_fallback, estimate, q)
+        if present.drift is None:
             return
         stop = self._search(plan, estimate, q)
-        if stop.drift is None:
+        if stop.drift is None or stop.q < present.q:
             raise ValueError(
-                "No drift is proved on the new plan, but on the present one"
+                "A drift is proved after a later update of the present plan"
             )
         self._stops.append(stop)
 
@@ -232,12 +229,19 @@ class DriftEnd:
         silent = self.rehearsal.silent(q)
         return set(silent) == set(estimate.relative_state_box_by_agent)
 
-    def _known(self, plan):
-        """Return the DriftStop for the flight of a plan as rehearsed, or None."""
-        for stop in self._stops:
-            if stop.segment is plan.segments[-1] and stop.epoch == self.rehearsal.epoch:
-                return stop
-        return None
+    def _current(self, plan, estimate, q):
+        """Return the DriftStop of the plan that the fleet flies at anomaly q (rad).
+
+        The remembered one holds until its update, if the plan is flown as rehearsed.
+        """
+        segment, epoch, stop = plan.segments[-1], self.rehearsal.epoch, None
+        for known in self._stops:
+            if known.segment is segment and known.epoch == epoch:
+                stop = known
+        if stop is None or q >= stop.q:
+            stop = self._search(plan, estimate, q, stop)
+        self._stops = [stop]
+        return stop
 
     def _search(self, plan, estimate, q, present=None):
         """Return the DriftStop for a late update of a plan from anomaly q (rad).
