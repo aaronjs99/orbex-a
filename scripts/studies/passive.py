@@ -60,8 +60,8 @@ class RecordedPassiveSafety:
         """Return the record of engines that stop at the start of an update.
 
         Inputs: the index of the update and the number of orbits to prove. With
-        ``last_burn`` also the smallest burns that keep the fleet clear are searched. A
-        burn starts at the stop and uses the thrust that every direction allows.
+        ``last_burn`` also small burns that keep the fleet clear are searched. A burn
+        starts at the stop and uses the thrust that every direction allows.
         Outputs: ``FleetClearance.as_dict`` with the update and its time (s), and
         ``last_burn`` with the velocity changes (m/s) in the reference frame and the proof
         after them, or the reason why there is none. Raises ValueError when the navigation

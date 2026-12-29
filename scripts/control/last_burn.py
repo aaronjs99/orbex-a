@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
-from orbexa.proofs.clearance import TARGET, NearestDirections
+from orbexa.proofs.clearance import TARGET, nearest_directions
 from orbexa.proofs.turning_body import TurnedCorners
 
 
@@ -124,7 +124,6 @@ class _FleetPaths:
             self.signs,
         ) = map(np.concatenate, sets)
         self.corners = TurnedCorners(*map(np.concatenate, zip(*corners)))
-        self._directions = NearestDirections(self.spreads, self.corners.centers_m)
 
     @staticmethod
     def _set(bounds, times, index, number, sign):
@@ -191,9 +190,7 @@ class _FleetPaths:
         """Return the paths with the chosen sets."""
         few = object.__new__(_FleetPaths)
         for name, value in vars(self).items():
-            if name != "_directions":
-                setattr(few, name, value[chosen])
-        few._directions = NearestDirections(few.spreads, few.corners.centers_m)
+            setattr(few, name, value[chosen])
         return few
 
     def moved(self, change):
@@ -209,7 +206,7 @@ class _FleetPaths:
         reach of the body, and the spread in this direction.
         """
         centers = self.moved(change)
-        aims = self._directions(centers)
+        aims = nearest_directions(centers, self.spreads, self.corners.centers_m)
         along = np.einsum("na,nea->ne", aims, centers)
         along -= self.corners.support(aims)[:, None]
         spread = np.abs(np.einsum("na,neac->nec", aims, self.spreads)).sum(axis=2)
@@ -309,9 +306,8 @@ class LastBurn:
 
         The way past the body of the target is found first. It is then changed for the rest
         of the drift, after a small change that puts the fleet in order along the orbit. If
-        that leads to no burns, the whole drift counts at once. A part of the sets is
-        enough to try a start. Most starts lead to the same way past the body, and the
-        rest of the drift is tried once for each way.
+        that leads to no burns, or if another start led to the same way, the whole drift
+        counts at once. A part of the sets is enough to try a start.
         """
         few, known = paths.thinned(self.share), []
         near = few.before(self.near_s)
