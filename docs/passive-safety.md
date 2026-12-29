@@ -105,23 +105,30 @@ looks for a late update of the stored plan after which a drift stays clear for t
 number of orbits. It looks only at the part of the plan that is
 [proved without measurements](fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements)
 and in which the rotation of the target is proved. It tries the last update of this part
-first, halves the time until a drift is proved, and then goes back toward the end. Each trial
-flies the plan to that update in a rehearsal, predicts the target, and proves the drift from
-the boxes there. The boxes of the chasers get 5% wider first, because the thruster errors of
-the flight are not those of the rehearsal.
+first, and then always the middle of the longest time without a trial. Once a drift is proved,
+only later updates are tried. Each trial flies the plan to that update in a rehearsal, predicts
+the target, and proves the drift from the boxes there. The boxes of the chasers get 5% wider
+first, because the thruster errors of the flight are not those of the rehearsal.
+
+**The search does not hold up the flight.** It has a computer process of its own, next to those
+for the commands and for the plans, and works on one trial at a time while the fleet flies. A
+proof counts only from the update at which this process has finished it. The simulation computes
+each trial at once, measures its time, and lets the result wait for that long. A proof that is
+ready only after its own stop is of no use and is dropped. An update that may come too early,
+judged by the longest trial so far, is not tried.
 
 **The stop.** The fleet flies on until the update that was found, because the sensors may
-return. There the mission looks for a later one. If there is none, the engines stop. The proof
-is valid only if its boxes contain the navigation boxes of that moment, and this is checked.
-Otherwise the drift is proved again from the present boxes. If that fails too, the fleet flies
-on and the search starts again.
+return. If no later one is known by then, the engines stop. The proof is valid only if its boxes
+contain the navigation boxes of that moment, and this is checked. Otherwise the fleet flies on
+and the search starts again.
 
 **No plan without a stop.** Once such an update is known, the fleet changes only to a new
 plan that has one too, and not an earlier one. So a proved drift is not given up for a plan
-that might end without one. This holds while no chaser is measured. If the flight leaves the
-rehearsal, for example because a hold needed wider bounds, the search starts again on the
-present plan. As long as no update is found, the mission looks again after a quarter
-of the time that it searched, and it ends as without the option if it never finds one.
+that might end without one. A plan made ahead is ready some seconds before it starts, and the
+search tries it in this time. If no proof is ready at its start, the fleet stays on the present
+plan. This holds while no chaser is measured. If the flight leaves the rehearsal, for example
+because a hold needed wider bounds, the search starts again on the present plan. If it never
+finds an update, the mission ends as without the option.
 
 **The arrival clock runs on.** A blind fleet can stay within 2 cm of its docking points. Then
 an arrival attempt begins although no plan can meet the arrival limits, and the last missed
@@ -129,10 +136,9 @@ deadline ends the mission before any stop. The case `no-return` therefore allows
 [further attempts](arrival-policy.md#further-attempts).
 
 The mission then ends with the event `ENGINES_STOPPED`. It holds the proof of the drift and,
-for every pair, the distances of a simulated drift from the true states. The simulated motion
-waits while the mission searches. The time is recorded as the stage `DRIFT_PROOF` and belongs
-to the recorded time of the update. In a flight the search would have to be ready before the
-fleet reaches the update that it finds.
+for every pair, the distances of a simulated drift from the true states. `drift_trials` in the
+mission data lists every trial with its computing time, the update at which its result was
+ready, and whether it belonged to the next plan.
 
 **A mission that did this.** The case `no-return` of `config/observer-outage-study.json`
 loses all sensors 674 s after the release, 2.0 m from the center of the small satellite. The
@@ -201,9 +207,9 @@ and 10 s for eight, and a search for burns needs two to six proofs.
 
 - *Not excluded* does not mean that a contact happens. The sphere of Envisat has a radius of
   20.6 m, but most of it is empty.
-- The results of the two recorded missions were computed after the flights. With
-  `drift_end_orbits` a mission computes the proof before it stops the engines, but the
-  simulation waits for it.
+- The results of the two recorded missions above were computed after the flights. With
+  `drift_end_orbits` a mission computes the proof while it flies. Whether a proof is ready in
+  time then depends on the speed of the computer.
 - Gravity, J2, the density formula and the drag intervals are the declared ones. The drag
   parameter of a spacecraft is constant during the drift. A leaking thruster is covered only
   up to the declared acceleration.
