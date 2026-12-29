@@ -731,8 +731,9 @@ for, so it could not be used:
 the failure to 1 s before its end. After each of them, one last burn of every chaser of at most
 17 cm/s keeps all spacecraft clear of each other for a whole orbit. In the first 20 s after the
 failure, 0.05 cm/s are enough. The search tries the latest stop of the stored plan first. With
-eight chasers a trial took longer than the flight to that stop, so the search has to become
-faster or to begin with a stop that is easier to prove.
+eight chasers a trial took longer than the flight to that stop. The search has
+[become faster](passive-safety.md#stopping-the-engines-in-time) since these missions and tries
+several stops at once.
 
 ## Held-out comparison of the four arms
 

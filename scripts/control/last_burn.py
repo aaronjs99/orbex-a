@@ -12,7 +12,7 @@ from typing import NamedTuple
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
-from orbexa.proofs.clearance import TARGET, nearest_direction
+from orbexa.proofs.clearance import TARGET, NearestDirections
 from orbexa.proofs.turning_body import TurnedCorners
 
 
@@ -124,6 +124,7 @@ class _FleetPaths:
             self.signs,
         ) = map(np.concatenate, sets)
         self.corners = TurnedCorners(*map(np.concatenate, zip(*corners)))
+        self._directions = NearestDirections(self.spreads, self.corners.centers_m)
 
     @staticmethod
     def _set(bounds, times, index, number, sign):
@@ -190,7 +191,9 @@ class _FleetPaths:
         """Return the paths with the chosen sets."""
         few = object.__new__(_FleetPaths)
         for name, value in vars(self).items():
-            setattr(few, name, value[chosen])
+            if name != "_directions":
+                setattr(few, name, value[chosen])
+        few._directions = NearestDirections(few.spreads, few.corners.centers_m)
         return few
 
     def moved(self, change):
@@ -206,7 +209,7 @@ class _FleetPaths:
         reach of the body, and the spread in this direction.
         """
         centers = self.moved(change)
-        aims = nearest_direction(centers, self.spreads, self.corners.centers_m)
+        aims = self._directions(centers)
         along = np.einsum("na,nea->ne", aims, centers)
         along -= self.corners.support(aims)[:, None]
         spread = np.abs(np.einsum("na,neac->nec", aims, self.spreads)).sum(axis=2)
@@ -256,11 +259,12 @@ class LastBurn:
     # The room (m) beyond the needed distance, times the number of the attempt. It is also
     # the accuracy to which the linear programs must reach their goal.
     margin_m = 0.01
-    # A search compares its starts with this share of the sets beside the body. It ends when
-    # that many of them have led to burns.
-    share, enough = 0.25, 3
+    # A search tries its starts with this share of the sets beside the body.
+    share = 0.25
     # The time (s) after the stop in which the fleet leaves the target.
     near_s = 300.0
+    # Two ways past the body are the same if no component differs by more (m/rad).
+    same = 1.0
     # The sizes of the common pushes (m/rad) that start a search.
     pushes = 100.0, 200.0, 400.0
 
@@ -301,33 +305,40 @@ class LastBurn:
         raise ValueError("No last burn was found after which the drift is proved clear")
 
     def _search(self, paths, fleet, chasers, present, attempt):
-        """Return the smallest burns found from several starts, or None.
+        """Return the first burns found from several starts, or None.
 
         The way past the body of the target is found first. It is then changed for the rest
         of the drift, after a small change that puts the fleet in order along the orbit. If
         that leads to no burns, the whole drift counts at once. A part of the sets is
-        enough to compare the starts.
+        enough to try a start. Most starts lead to the same way past the body, and the
+        rest of the drift is tried once for each way.
         """
-        few = paths.thinned(self.share)
-        near, found = few.before(self.near_s), []
+        few, known = paths.thinned(self.share), []
+        near = few.before(self.near_s)
         if not len(near.needed):
             near = few
-        starts = [present, self._ranked(fleet, chasers, present, present)]
-        for start in starts + self._pushed(near, fleet, present, attempt):
-            burns = self._descend(near, present, start, attempt)
-            if burns is None:
+
+        def ways():
+            """Yield the burns from which the rest of the drift is tried."""
+            yield present
+            yield self._ranked(fleet, chasers, present, present)
+            yield from self._pushed(near, fleet, present, attempt)
+
+        for start in ways():
+            passing = self._descend(near, present, start, attempt)
+            if passing is None:
                 continue
-            for way in (self._ranked(fleet, chasers, present, burns), start):
-                burns = self._descend(few, present, way, attempt)
-                if burns is not None:
-                    found.append(burns)
-                    break
-            if len(found) == self.enough:
-                break
-        for burns in sorted(found, key=self._size):
-            burns = self._descend(paths, present, burns, attempt)
-            if burns is not None:
-                return burns
+            tries = [start]
+            if all(np.abs(passing - other).max() > self.same for other in known):
+                known.append(passing)
+                tries.insert(0, self._ranked(fleet, chasers, present, passing))
+            for burns in tries:
+                for sets in (few, paths):
+                    burns = self._descend(sets, present, burns, attempt)
+                    if burns is None:
+                        break
+                else:
+                    return burns
         return None
 
     @staticmethod

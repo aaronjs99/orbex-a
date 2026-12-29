@@ -36,53 +36,103 @@ def _windows(times_s, clear):
     return tuple(windows)
 
 
-def nearest_direction(centers, spreads, corners=None):
-    """Return the direction in which each set of admitted vectors is farthest from zero.
+class NearestDirections:
+    """Find the direction in which each set of admitted vectors is farthest from zero.
 
     Every set is the convex hull of two ends, and an end is a center plus the columns of
     its spread, each times a number between -1 and 1. With ``corners``, the set holds the
     differences between these vectors and the points of a convex body. The direction points
     to the element of the set that is nearest to zero, which Gilbert's algorithm
-    approximates. It is shorter than a unit vector by more than its rounding.
+    approximates. Any direction gives a valid bound, so the best one so far is returned.
 
-    Inputs: ``centers`` has the shape (sets, 2, 3), ``spreads`` (sets, 2, 3, columns) and
-    ``corners`` (sets, corners, 3).
+    The next call may move the centers. It starts from the elements that the last one
+    found, if they are nearer to zero than the line between the centers.
+
+    Inputs: ``spreads`` has the shape (sets, 2, 3, columns) and ``corners`` the shape
+    (sets, corners, 3).
     """
-    if corners is None:
-        corners = np.zeros((len(centers), 1, 3))
 
-    def closer(point, other):
-        """Return the point nearest to zero on the line from a point to another one."""
-        along = other - point
-        square = np.sum(along**2, axis=-1, keepdims=True)
-        share = -np.sum(point * along, axis=-1, keepdims=True)
-        share = np.clip(share / np.where(square > 0, square, 1.0), 0.0, 1.0)
-        return point + share * along
+    # The accuracy (m) of a bound, unless it needs more rounds.
+    accuracy_m, rounds = 1e-3, 40
 
-    middle = corners.mean(axis=1)
-    point = closer(centers[:, 0] - middle, centers[:, 1] - middle)
-    direction, left = point.copy(), np.arange(len(point))
-    for _ in range(40):
-        # A set is left out when its bound is within a tenth of a millimeter of the best.
-        reach = np.einsum("na,neac->nec", point, spreads)
-        ends = centers - np.einsum("neac,nec->nea", spreads, np.sign(reach))
-        rows = np.arange(len(left))
-        end = np.argmin(np.einsum("na,nea->ne", point, ends), axis=1)
-        corner = np.argmax(np.einsum("na,nca->nc", point, corners), axis=1)
-        other = ends[rows, end] - corners[rows, corner]
-        length = np.linalg.norm(point, axis=-1)
-        far = length**2 - np.sum(point * other, axis=-1) > 1e-4 * length
-        if not far.any():
-            break
-        left, centers, spreads, corners = (
-            part[far] for part in (left, centers, spreads, corners)
+    def __init__(self, spreads, corners=None):
+        """Store the shapes of the sets."""
+        if corners is None:
+            corners = np.zeros((len(spreads), 1, 3))
+        self.spreads, self.corners = spreads, corners
+        # An element is a point between the centers, given by its share of the way from the
+        # first one to the second one, plus an offset.
+        self._along = np.zeros(len(spreads))
+        self._offset = self._middle = -corners.mean(axis=1)
+
+    def __call__(self, centers):
+        """Return the directions (sets, 3) for centers (m) of the shape (sets, 2, 3).
+
+        A direction is shorter than a unit vector by more than its rounding. It is zero if
+        zero is the only element that was found.
+        """
+        along, offset = self._start(centers)
+        shapes = centers, self.spreads, self.corners
+        self._along, self._offset = along.copy(), offset.copy()
+        best, aims = np.full(len(centers), -np.inf), np.zeros((len(centers), 3))
+        left = np.arange(len(centers))
+        for _ in range(self.rounds):
+            point = shapes[0][:, 0] + offset
+            point += along[:, None] * (shapes[0][:, 1] - shapes[0][:, 0])
+            length = np.linalg.norm(point, axis=1)
+            useful = length > 1e-6
+            aim = point / np.where(useful, length, 1.0)[:, None]
+            bound, end, other = self._support(aim, *shapes)
+            better = useful & (bound > best[left])
+            best[left[better]], aims[left[better]] = bound[better], aim[better]
+            far = length - bound > self.accuracy_m
+            if not far.any():
+                break
+            step = shapes[0][np.arange(len(left)), end] + other - point
+            square = np.sum(step**2, axis=1)
+            size = -np.sum(point * step, axis=1) / np.where(square > 0, square, 1.0)
+            size = np.where(far, np.clip(size, 0.0, 1.0), 0.0)
+            along = along + size * (end - along)
+            offset = offset + size[:, None] * (other - offset)
+            self._along[left], self._offset[left] = along, offset
+            if far.mean() < 0.7:
+                left, along, offset = left[far], along[far], offset[far]
+                shapes = tuple(part[far] for part in shapes)
+        return (1 - 1e-12) * aims
+
+    def _start(self, centers):
+        """Return the elements that a search starts from, as shares and offsets (m)."""
+        first, step = centers[:, 0], centers[:, 1] - centers[:, 0]
+        square = np.sum(step**2, axis=1)
+        along = -np.sum((first + self._middle) * step, axis=1)
+        along = np.clip(along / np.where(square > 0, square, 1.0), 0.0, 1.0)
+        line = first + self._middle + along[:, None] * step
+        last = first + self._offset + self._along[:, None] * step
+        known = np.sum(last**2, axis=1) < np.sum(line**2, axis=1)
+        return (
+            np.where(known, self._along, along),
+            np.where(known[:, None], self._offset, self._middle),
         )
-        point = closer(point[far], other[far])
-        # A set that contains zero has no such direction, so the last useful one is kept.
-        useful = np.linalg.norm(point, axis=-1) > 1e-6
-        direction[left[useful]] = point[useful]
-    length = np.linalg.norm(direction, axis=-1, keepdims=True)
-    return (1 - 1e-12) * direction / np.where(length > 0, length, 1.0)
+
+    @staticmethod
+    def _support(aims, centers, spreads, corners):
+        """Return the least reach (m) of each set along a direction, and its element.
+
+        Outputs: the reach, the index of the end and the offset of the element from the
+        center of this end (m).
+        """
+        rows = np.arange(len(aims))
+        reach = np.einsum("na,neac->nec", aims, spreads)
+        ends = np.einsum("na,nea->ne", aims, centers) - np.abs(reach).sum(axis=2)
+        end = np.argmin(ends, axis=1)
+        body = np.einsum("na,nca->nc", aims, corners)
+        corner = np.argmax(body, axis=1)
+        offset = np.einsum("nac,nc->na", spreads[rows, end], np.sign(reach[rows, end]))
+        return (
+            ends[rows, end] - body[rows, corner],
+            end,
+            -offset - corners[rows, corner],
+        )
 
 
 @dataclass(frozen=True)
@@ -90,7 +140,7 @@ class AdmittedPaths:
     """Binary64 sets of the distance vector of two spacecraft, to look for better starts.
 
     For each interval and both of its ends: ``centers_m`` (intervals, 2, 3) and the
-    columns ``spreads_m`` (intervals, 2, 3, columns) as in ``nearest_direction``, and
+    columns ``spreads_m`` (intervals, 2, 3, columns) as in ``NearestDirections``, and
     ``velocity_rad`` (intervals, 2, 3, 3), by which a change of the start velocity (m/rad,
     in the reference frame) moves the center. ``bend_m`` is the distance by which the path
     can bend from the line between the ends. ``corners`` are the TurnedCorners of the body
@@ -228,6 +278,11 @@ class FleetCoastClearance:
     # J2 and drag move the perigee and the apogee. The proof is refused if an orbit leaves
     # the radius range of its start by more than this distance.
     orbit_margin_m = 30000.0
+    # The coast is proved for starts that are farther from the center by this much (m, m/s),
+    # because a search for burns asks for almost the same starts again and again.
+    room = 0.5, 0.05
+    # The Taylor order of the coast. One more takes a third longer and gains centimeters.
+    order = 6
 
     def __init__(
         self,
@@ -247,6 +302,7 @@ class FleetCoastClearance:
         self.disturbance_m_s2 = float(disturbance_m_s2)
         self.steps_s = tuple(map(float, steps_s))
         self.body = body
+        self._last = None
 
     @property
     def period_s(self):
@@ -275,7 +331,7 @@ class FleetCoastClearance:
                 for key, box in relative_boxes.items()
             )
             turn = self._to_inertial(q, ar)
-            start, widths = self._hull(ar.vector(target_box), turn, boxes.values())
+            low, high = self._hull(ar.vector(target_box), turn, boxes.values())
         sigma = {
             key: self.model.sigma_target if key == TARGET else self.model.sigma_chaser
             for key in boxes
@@ -284,10 +340,7 @@ class FleetCoastClearance:
             max(0.0, math.nextafter(float(min(v[0] for v in sigma.values())), 0)),
             math.nextafter(float(max(v[1] for v in sigma.values())), math.inf),
         )
-        model = replace(self.model, radius_domain_m=self._radii(start))
-        samples = CoastSensitivityProof(model, disturbance_m_s2=self.disturbance_m_s2)(
-            start, widths, drag, self._times(duration_s), partial=True
-        )
+        model, widths, samples = self._coast(low, high, drag, duration_s)
         times = tuple(sample.time_s for sample in samples)
         turning = None
         if pose is not None:
@@ -316,6 +369,34 @@ class FleetCoastClearance:
                 )
         return FleetClearance(times, tuple(pairs))
 
+    def _coast(self, low, high, drag, duration_s):
+        """Return the model, the half-widths of the start box and the coast samples.
+
+        The last coast is used again if its box of starts contains the new one.
+
+        Inputs: the bounds (m, m/s) of the inertial starts, the interval of the drag
+        parameters (m^2/kg) and the duration (s).
+        """
+
+        def reach(center):
+            """Return how far the starts are from a center, with room for the rounding."""
+            return np.maximum(high - center, center - low) + 1e-8
+
+        if self._last is not None:
+            (center, widths, *same), result = self._last
+            if np.all(reach(center) <= widths) and same == [drag, duration_s]:
+                return result
+        center = (low + high) / 2
+        widths = reach(center) + np.repeat(self.room, 3)
+        model = replace(self.model, radius_domain_m=self._radii(center))
+        proof = CoastSensitivityProof(
+            model, disturbance_m_s2=self.disturbance_m_s2, order=self.order
+        )
+        times = self._times(duration_s)
+        samples = proof(center, widths, drag, times, partial=True)
+        self._last = (center, widths, drag, duration_s), (model, widths, samples)
+        return self._last[1]
+
     def _times(self, duration_s):
         """Return the output times (s). Each interval is a fifth longer than the last."""
         step, longest = self.steps_s
@@ -341,15 +422,13 @@ class FleetCoastClearance:
 
     @staticmethod
     def _hull(target, turn, boxes):
-        """Return the centre and half-widths of a box around every spacecraft."""
+        """Return the lower and the upper bounds of a box around every spacecraft."""
         states = [
             [t + v[0] for t, v in zip(target, (turn * box).tolist())] for box in boxes
         ]
         low = [min(float(s[i].lower()) for s in states) for i in range(6)]
         high = [max(float(s[i].upper()) for s in states) for i in range(6)]
-        center = (np.array(low) + np.array(high)) / 2
-        reach = np.maximum(high - center, center - low)
-        return center, np.nextafter(reach * (1 + 1e-12) + 1e-9, np.inf)
+        return np.nextafter(low, -np.inf), np.nextafter(high, np.inf)
 
     def _radii(self, state):
         """Return the radius range (m) for the proof, inside that of the model.
@@ -546,7 +625,8 @@ class _DifferenceMaps:
         paths = AdmittedPaths(
             *(np.repeat(part, parts, axis=0) for part in sets), corners
         )
-        aims = nearest_direction(paths.centers_m, paths.spreads_m, corners.centers_m)
+        search = NearestDirections(paths.spreads_m, corners.centers_m)
+        aims = search(paths.centers_m)
         along = np.einsum("na,nea->ne", aims, paths.centers_m)
         along -= np.abs(np.einsum("na,neac->nec", aims, paths.spreads_m)).sum(axis=2)
         room = along.min(axis=1) - paths.bend_m - corners.support(aims)
@@ -568,7 +648,7 @@ class _DifferenceMaps:
             np.array([[a[k], b[k]] for a, b in pairwise(sets)]) for k in range(3)
         )
         bounds, bends = [], []
-        aims = nearest_direction(centers, spreads) if len(centers) else ()
+        aims = NearestDirections(spreads)(centers) if len(centers) else ()
         for index, (aim, factor) in enumerate(zip(aims, factors)):
             row = self.flint.arb_mat([[self.flint.arb(float(v)) for v in aim]])
             along = min(

@@ -89,26 +89,26 @@ class StopTrials:
         """Start without a trial for a plan in an epoch of the rehearsal."""
         self.segment, self.epoch, self.stops = plan.segments[-1], epoch, {}
 
-    def latest(self, q=None):
+    def latest(self, q):
         """Return the DriftStop with the latest stop, or None.
 
-        With an anomaly ``q`` (rad), only the proofs that are ready there count.
+        Only the proofs that are ready at the anomaly ``q`` (rad) count.
         """
         found = [
             stop
             for stop in self.stops.values()
-            if stop is not None and (q is None or stop.ready_q <= q)
+            if stop is not None and stop.ready_q <= q
         ]
         return max(found, key=lambda stop: stop.q, default=None)
 
-    def choose(self, first, last, update):
+    def choose(self, q, first, last, update):
         """Return the anomaly (rad) to try next, or None if nothing is left.
 
-        Inputs: the first and the last anomaly that may be tried and one update (rad).
-        Stops before a proved one are left out. The last update comes first, and then the
-        middle of the longest range without a trial.
+        Inputs: the present anomaly, the first and the last one that may be tried, and one
+        update (rad). Stops before a proved one are left out. The last update comes first,
+        and then the middle of the longest range without a trial.
         """
-        proved = self.latest()
+        proved = self.latest(q)
         if proved is not None:
             first = max(first, proved.q + update)
         if last < first:
@@ -133,10 +133,11 @@ class DriftEnd:
     fleet flies on until the latest one that is known, because its sensors may return, and
     there the engines stop.
 
-    The search has a process of its own and tries one update at a time, while the fleet
-    flies. A proof counts only from the update at which the process has finished it. The
-    class computes each trial at once and measures its time, so a mission with this
-    search depends on the speed of the computer. ``trials`` records all of them.
+    The search has one process on the computer of every chaser. Each process tries one
+    update at a time, while the fleet flies. A trial counts only from the update at which
+    its process has finished it, and a new plan ends the trials of the last one. The class
+    computes each trial at once and measures its time, so a mission with this search
+    depends on the speed of the computer. ``trials`` records all of them.
 
     Once a stop is known, the fleet stays on its plan, and the search goes on for a later
     one. If the measurements never return and the states stay in the forecast, the flight
@@ -163,19 +164,20 @@ class DriftEnd:
         self.navigation, self.proof, self.burn = navigation, proof, burn
         self.duration_s, self.update = float(orbits * proof.period_s), exact(update)
         self.room = room * self.update
-        # The time (s) for which the process is still busy, and its longest trial.
-        self._busy_s = self._longest_s = 0.0
+        # The time (s) for which each process is still busy, and for every trial the anomaly
+        # (rad) at which it was finished with its time (s).
+        self._busy_s, self._lengths = [], []
         self.trials, self._known = [], None
 
     def __call__(self, runtime, estimate):
         """Return the DriftStop if the engines stop now, or None.
 
         Inputs: the runtime with the stored plan and the navigation estimate at its clock.
-        Without a stop the process then works for the flight time of one update.
+        Without a stop the processes then work for the flight time of one update.
         """
         q, plan = exact(estimate.exact_event_q), runtime.active_fallback
         if not self._unmeasured(q, estimate):
-            self._known, self._busy_s = None, 0.0
+            self._known = None
             return None
         later = self._trials(plan).latest(q)
         stop = None if self._known is None else self._known.stops.get(q)
@@ -183,7 +185,11 @@ class DriftEnd:
             if stop.covers(estimate):
                 return stop
             self._known = None
-        self._known = self._trials(plan)
+        trials = self._trials(plan)
+        if trials is not self._known:
+            self._known = trials
+            self._busy_s = [0.0] * len(estimate.relative_state_box_by_agent)
+            self._lengths = [length for length in self._lengths if length[0] <= q]
         self._work(plan, estimate, q)
         return None
 
@@ -218,21 +224,27 @@ class DriftEnd:
         return StopTrials(plan, epoch)
 
     def _work(self, plan, estimate, q):
-        """Try stops until the process is busy for the update that starts at q (rad)."""
-        update_s = self.navigation.clock.elapsed_bounds(q, q + self.update).lower[0]
+        """Try stops until all processes are busy for the update that starts at q (rad)."""
+        update_s = float(
+            self.navigation.clock.elapsed_bounds(q, q + self.update).lower[0]
+        )
         end = plan.segments[-1].end
-        while self._busy_s < update_s:
+        longest_s = max(
+            (s for ready_q, s in self._lengths if ready_q <= q), default=0.0
+        )
+        while min(self._busy_s) < update_s:
+            process = self._busy_s.index(min(self._busy_s))
             started = time.perf_counter()
-            soon = self._reached(q, self._busy_s + self._longest_s, end)
+            soon = self._reached(q, self._busy_s[process] + longest_s, end)
             later = self._choose(plan, estimate, q, soon)
             if later is None:
-                self._busy_s = float(update_s)
+                self._busy_s = [max(busy, update_s) for busy in self._busy_s]
                 break
             stop = self._proved(plan, estimate, q, later)
             wall_s = time.perf_counter() - started
-            self._busy_s += wall_s
-            self._longest_s = max(self._longest_s, wall_s)
-            ready_q = self._reached(q, self._busy_s, end)
+            self._busy_s[process] += wall_s
+            ready_q = self._reached(q, self._busy_s[process], end)
+            self._lengths.append((ready_q, wall_s))
             self._known.stops[later] = (
                 DriftStop(later, ready_q, *stop)
                 if stop is not None and ready_q <= later
@@ -241,13 +253,14 @@ class DriftEnd:
             self.trials.append(
                 {
                     "exact_start": str(q),
+                    "process": process,
                     "tried_q": str(later),
                     "proved": stop is not None,
                     "ready_q": str(ready_q),
                     "wall_s": wall_s,
                 }
             )
-        self._busy_s -= float(update_s)
+        self._busy_s = [busy - update_s for busy in self._busy_s]
 
     def _reached(self, q, wall_s, end):
         """Return the first update (rad) after q that starts at least wall_s (s) later.
@@ -282,13 +295,13 @@ class DriftEnd:
             q + (anomaly - q) // self.update * self.update
             for anomaly in (min(limit, end - self.room), limit)
         )
-        known = self._known.latest()
-        later = self._known.choose(soon, roomy, self.update)
+        known = self._known.latest(q)
+        later = self._known.choose(q, soon, roomy, self.update)
         if later is None and (known is None or known.q > roomy):
-            later = self._known.choose(soon, last, self.update)
+            later = self._known.choose(q, soon, last, self.update)
             if later is None:
                 # Trials are not all equally long, so a proof may still be ready in time.
-                later = self._known.choose(q + self.update, last, self.update)
+                later = self._known.choose(q, q + self.update, last, self.update)
         return later
 
     def _proved(self, plan, estimate, q, later):
