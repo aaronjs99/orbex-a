@@ -94,7 +94,8 @@ case the sensors never return, and the fleet
 `observer-random-study.json` draws 22 missions of the small satellite in which the orbit, the
 spin, the drag, the sensor errors, the lost measurements and the thruster errors all change
 at once. Its description states the rule of the draws and what the number of missions can
-show. It was declared before the first of these missions flew.
+show. It was declared before the first of these missions flew, and
+[all 22 completed](../docs/claims.md#twenty-two-random-missions-of-the-same-satellite).
 `ahead-study.json` flies the central case with
 [plans computed ahead of the motion](../docs/fleet-fallback.md#planning-ahead-of-the-motion)
 and a slower deployment. In its second case the sensors fail near the arrival and never return;
