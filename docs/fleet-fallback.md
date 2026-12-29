@@ -347,9 +347,11 @@ mission in this mode therefore depends on the speed of the computer, and its rec
 holds the time of every job (`planning_schedule.ahead_jobs`). The time of a job includes
 the drag identification before it, because only the next plan uses its result. During an outage
 it counts only the longest part of [each rehearsal](#new-plans-during-an-outage), and
-`saved_wall_s` is the measured time of the other parts. The
-computing time of the holds does not delay them, but the record says which commands would
-have been late ([timing](mission-readiness.md#computing-time-of-every-command)).
+`saved_wall_s` is the measured time of the other parts of the rehearsals in the job. The
+stored plan is rehearsed before the job starts. Only the wait for its longest part counts, as
+a part of `charged_wall_s`. The computing time of the holds does not delay them, but the
+record says which commands would have been late
+([timing](mission-readiness.md#computing-time-of-every-command)).
 
 ### Limits of a path that a stored plan will follow
 

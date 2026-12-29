@@ -178,7 +178,8 @@ drift and the distances of a simulated drift (`scripts/mission/drift_flight.py`)
 starts from the true states, makes the burns with the simulated thrusters and turns the simulated
 target. `drift_trials` in the mission data lists every trial with its process, its start, its
 computing time and the update at which its result was ready. This update is `null` for a trial that
-was ended early. The engines do not start again, even if the sensors return during the drift.
+was ended early or that takes longer than the rest of its plan. The engines do not start again,
+even if the sensors return during the drift.
 
 **A mission that did this.** The case `no-return` of `config/observer-outage-study.json`
 loses all sensors 674 s after the release, 2.0 m from the center of the small satellite. The

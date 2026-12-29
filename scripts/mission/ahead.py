@@ -55,7 +55,9 @@ class AheadPlanner:
     ``records`` holds the time and the outcome of every job, so a mission in this mode
     depends on the speed of the computer. Every chaser rehearses its own part of a plan,
     so the ``wall_s`` of a job counts only the longest part of each rehearsal. Its
-    ``saved_wall_s`` is the measured time of the other parts.
+    ``saved_wall_s`` is the measured time of the other parts of the rehearsals in the job.
+    The stored plan is rehearsed before the job, and only the wait for its longest part
+    counts, as a part of ``charged_wall_s``.
 
     For a chaser that gets no measurements a job starts from the box to which the stored
     plan leads without them, and the new plan must last without them. The fleet does not
