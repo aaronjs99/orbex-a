@@ -669,6 +669,71 @@ chasers that were planned too close for the tubes of the next stored plan. The
 [readiness guide](mission-readiness.md#one-computer-on-each-spacecraft) describes the
 consequences and the corrections.
 
+### Envisat when the sensors never return
+
+The case `no-return` of the study `nonlinear-envisat-ahead-2026-12-29-v3` flew twice on
+2026-12-29, and **both missions failed**. All sensors fail 970 s after the release and stay
+off. The fleet should then stop its engines in a
+[drift that is proved clear](passive-safety.md#stopping-the-engines-in-time), as the
+[small satellite](#the-same-satellite-when-the-sensors-never-return) did. No such stop was ready
+in time. Both missions ended when the feedback had no proved hold left, with the message
+`EXECUTION_REFUSED`. Nothing had touched the target until then. The inputs are
+`config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/ahead-study.json`.
+
+The first mission flew from commit `8d78327`. Its search knew the target only as a sphere, and
+the fleet was still inside this sphere. The second flew from commit `3177ad1`, whose search also
+proves drifts [beside the turning body](passive-safety.md#which-distance-is-proved).
+
+| File | First mission, SHA-256 |
+|---|---|
+| `study-manifest.json` | `ec7656bc94b7234a18a41c3a55243c82451d4e28ba02a6b5560b7478127d301b` |
+| `source-manifest.json` | `fefb7e106e2e282ef858caa8fbffcbcef7951e000637414f7e60da6252215c40` |
+| `study-metrics.json` | `f9d84c2aff28b0f28f0c0ca2f49148fa434cb750c6d30b4fdc9bb2b5e0b212bd` |
+| `nonlinear-certificates.jsonl.zst` | `0bd82cabf95ca3e3efa28d5bafd37bf7ee8da73c9cd4d4a27f0826ca9f0375f2` |
+| `approach/mission_data.json` | `206bf128593a16a024364829fd287a95cdec3bbb13f0a20bb5994a0292d78b75` |
+
+| File | Second mission, SHA-256 |
+|---|---|
+| `study-manifest.json` | `7615cf922eb35f1ebde6956a7db259964ba50e41522eb8ebd3fdff2138755a73` |
+| `source-manifest.json` | `80eaaf034cfd6a65b5b71e33a04e55af3e109db9c83be13a0b7316a8a0dd9728` |
+| `study-metrics.json` | `4d085fc770db6bdeb770868f1e84778b6d24f01f20f4bb2582b280636304bc31` |
+| `nonlinear-certificates.jsonl.zst` | `bdbf3c9f48ae7906071466b9e14757360811bfd19e1ba6bd6635a5c2e5057c01` |
+| `approach/mission_data.json` | `306ecd9d63ebdc8e4ee2879166a8d89b5f24e49b46aae49a217027546dcf326d` |
+
+| Quantity | First mission | Second mission |
+|---|---|---|
+| End, after the release | 1,078.6 s | 1,069.4 s |
+| Distance of the chasers to the center of the target when the sensors failed | 3.3 to 4.1 m | 6.2 to 6.9 m |
+| The same distance at the end | 8.3 to 12.8 m | 12.1 to 14.2 m |
+| Largest proved position error on any axis when the sensors failed | 0.8 mm | 1.0 mm |
+| The same error at the end | 303 mm | 217 mm |
+| Plans made ahead after the failure, and how many of them were flown | 13, of which 2 | 15, of which none |
+| Trials of the search for a safe stop | 25, none proved a drift | 3, all proved a drift, none in time |
+| Computing time of the trials | 98 s, 0.9 to 26.2 s for one | 104 s, 17.6 to 51.9 s for one |
+| Smallest sampled clearance to the target | 0.202 m | 0.365 m |
+| Smallest sampled spacing | 1.495 m | 1.495 m |
+
+The two missions differ before the failure too, because a plan is flown only if it was computed
+in time. In the second one no plan could be proved at update 981, so the fleet flew a stored
+retreat just before the sensors failed.
+
+These are the three trials of the second mission. Each proof was ready after the stop that it was
+for, so it could not be used:
+
+| Search began | Stop that was tried | Proof ready |
+|---|---|---|
+| 971.3 s | 998.2 s | 1,023.2 s |
+| 1,022.3 s | 1,039.6 s | 1,040.8 s |
+| 1,040.5 s | 1,058.8 s | 1,074.9 s, after the end of the mission |
+
+**A safe stop existed at every checked moment.** The proof of `orbexa-passive-safety
+--last-burn` was repeated afterwards for a stop at each of 13 moments of the second mission, from
+the failure to 1 s before its end. After each of them, one last burn of every chaser of at most
+17 cm/s keeps all spacecraft clear of each other for a whole orbit. In the first 20 s after the
+failure, 0.05 cm/s are enough. The search tries the latest stop of the stored plan first. With
+eight chasers a trial took longer than the flight to that stop, so the search has to become
+faster or to begin with a stop that is easier to prove.
+
 ## Held-out comparison of the four arms
 
 Study `nonlinear-envisat-heldout-2026-12-25-v2`, commit `0ef8689`, inputs
@@ -1266,8 +1331,8 @@ exceptions are the lower and the upper case of study v14, whose files no longer 
   are all present, each with status `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 171 hashes. A file or its archived copy was found for 160 of
-  them. Five more belong to proof archives that were deleted for lack of disk space, and the
+- **Hashes.** This page cites 181 hashes. A file or its archived copy was found for 168 of
+  them. Seven more belong to proof archives that were deleted for lack of disk space, and the
   manifests that remain still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14.
 

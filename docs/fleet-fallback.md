@@ -872,7 +872,9 @@ time. With near retreats only, the same outage ended the flight after 87.5 s. Th
 [stop its engines in time](passive-safety.md#stopping-the-engines-in-time) and drift. Far from
 the target it no longer needs this prediction, and beside the target only for the first minutes.
 One mission [did so](claims.md#the-same-satellite-when-the-sensors-never-return) 110 s after the
-failure.
+failure. With the eight chasers of Envisat the search for a stop
+[was too slow](claims.md#envisat-when-the-sensors-never-return), and two missions failed about
+100 s after the failure of the sensors.
 
 ## Evidence boundary
 

@@ -177,6 +177,13 @@ fleet [stopped its engines after 801.0 s](claims.md#the-same-satellite-when-the-
 later ones, all in time. One orbit was proved in the flight and 4.06 orbits afterwards from the
 same state.
 
+**Two missions that did not.** The eight chasers of Envisat lost all sensors 970 s after the
+release, and [both missions failed](claims.md#envisat-when-the-sensors-never-return). In the first
+one the search did not know the body of the target yet and proved nothing. In the second one it
+proved three stops, and each proof was ready too late, once by 1.2 s. A trial took 18 to 52 s. Proofs
+made afterwards from the same mission show a safe stop at each of 13 moments between the failure
+and the end, with a last burn of at most 17 cm/s.
+
 ## Results from the recorded missions
 
 All engines are taken to stop at the start of every 20th update, from the first to the
@@ -237,7 +244,8 @@ burns about 10 s for two chasers and half a minute to a minute for eight.
   not modeled.
 - The results of the two recorded missions above were computed after the flights. With
   `drift_end_orbits` a mission computes the proof while it flies. Whether a proof is ready in
-  time then depends on the speed of the computer.
+  time then depends on the speed of the computer. For the eight chasers of Envisat it was
+  [not ready in time](claims.md#envisat-when-the-sensors-never-return).
 - Gravity, J2, the density formula and the drag intervals are the declared ones. The drag
   parameter of a spacecraft is constant during the drift. A leaking thruster is covered only
   up to the declared acceleration.
