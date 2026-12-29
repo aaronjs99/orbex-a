@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
-from itertools import combinations
+from itertools import combinations, pairwise
 
 import numpy as np
 from orbexa.common.intervals import _ARB_LOCK, _Arithmetic
@@ -33,18 +33,70 @@ def _windows(times_s, clear):
     return tuple(windows)
 
 
+def nearest_direction(centers, spreads):
+    """Return the direction in which each set of admitted vectors is farthest from zero.
+
+    Every set is the convex hull of two ends, and an end is a center plus the columns of
+    its spread, each times a number between -1 and 1. The direction points to the element
+    of the set that is nearest to zero, which Gilbert's algorithm approximates. It is
+    shorter than a unit vector by more than its rounding.
+
+    Inputs: ``centers`` has the shape (sets, 2, 3) and ``spreads`` (sets, 2, 3, columns).
+    """
+
+    def closer(point, other):
+        """Return the point nearest to zero on the line from a point to another one."""
+        along = other - point
+        square = np.sum(along**2, axis=-1, keepdims=True)
+        share = -np.sum(point * along, axis=-1, keepdims=True)
+        share = np.clip(share / np.where(square > 0, square, 1.0), 0.0, 1.0)
+        return point + share * along
+
+    point = closer(centers[:, 0], centers[:, 1])
+    direction = point
+    for _ in range(40):
+        reach = np.einsum("na,neac->nec", point, spreads)
+        ends = centers - np.einsum("neac,nec->nea", spreads, np.sign(reach))
+        end = np.argmin(np.einsum("na,nea->ne", point, ends), axis=1)
+        point = closer(point, ends[np.arange(len(ends)), end])
+        # A set that contains zero has no such direction, so the last useful one is kept.
+        useful = np.linalg.norm(point, axis=-1, keepdims=True) > 1e-6
+        direction = np.where(useful, point, direction)
+    length = np.linalg.norm(direction, axis=-1, keepdims=True)
+    return (1 - 1e-12) * direction / np.where(length > 0, length, 1.0)
+
+
+@dataclass(frozen=True)
+class AdmittedPaths:
+    """Binary64 sets of the distance vector of two spacecraft, to look for better starts.
+
+    For each interval and both of its ends: ``centers_m`` (intervals, 2, 3) and the
+    columns ``spreads_m`` (intervals, 2, 3, columns) as in ``nearest_direction``, and
+    ``velocity_rad`` (intervals, 2, 3, 3), by which a change of the start velocity (m/rad,
+    in the reference frame) moves the center. ``bend_m`` is the distance by which the path
+    can bend from the line between the ends. These numbers are not proved.
+    """
+
+    centers_m: np.ndarray
+    spreads_m: np.ndarray
+    velocity_rad: np.ndarray
+    bend_m: np.ndarray
+
+
 @dataclass(frozen=True)
 class PairClearance:
     """Proved distance between the centres of two spacecraft without thrust.
 
     ``proved_m`` holds one lower bound (m) for each interval between two output times, and
-    ``required_m`` is the distance that the two need.
+    ``required_m`` is the distance that the two need. ``paths`` are the sets behind the
+    bounds.
     """
 
     first: str
     second: str
     required_m: float
     proved_m: tuple
+    paths: AdmittedPaths
 
     @property
     def clear(self) -> tuple:
@@ -77,7 +129,7 @@ class FleetClearance:
                 {
                     "spacecraft": (pair.first, pair.second),
                     "required_m": pair.required_m,
-                    "smallest_proved_m": min(pair.proved_m),
+                    "smallest_proved_m": max(0.0, min(pair.proved_m)),
                     "clear_windows_s": _windows(self.times_s, pair.clear),
                 }
                 for pair in self.pairs
@@ -126,7 +178,8 @@ class FleetCoastClearance:
         Inputs: ``target_box`` holds the target's inertial position (m) and velocity (m/s)
         at ``q`` (rad), ``relative_boxes`` the position (m) and its derivative (m/rad) of
         every chaser in the reference frame. The proof may end before ``duration_s`` (s).
-        Raises ValueError when not even the first step can be proved.
+        Raises ValueError when not even the first step can be proved, or when the air
+        anywhere on the proved coast is too dense for the bound between two output times.
         """
         import flint
 
@@ -157,7 +210,7 @@ class FleetCoastClearance:
             bend = _Bend(model, samples, self.disturbance_m_s2)
             pairs = []
             for first, second in combinations(boxes, 2):
-                bounds = maps.distances(
+                bounds, paths = maps.distances(
                     boxes[second] - boxes[first],
                     ar.interval(sigma[second]) - ar.interval(sigma[first]),
                     bend,
@@ -165,7 +218,7 @@ class FleetCoastClearance:
                 required = (
                     self.target_distance_m if first == TARGET else self.peer_distance_m
                 )
-                pairs.append(PairClearance(first, second, required, bounds))
+                pairs.append(PairClearance(first, second, required, bounds, paths))
         return FleetClearance(times, tuple(pairs))
 
     def _times(self, duration_s):
@@ -222,7 +275,7 @@ class FleetCoastClearance:
 
 
 class _Bend:
-    """Bound on how far the distance vector of two spacecraft bows from its chord.
+    """Bound on how far the distance vector of two spacecraft bends from a straight path.
 
     With central gravity ``mu/r^3`` and ``c = 3 J2 mu R^2 / 2``, the gravity gradient is at
     most ``2 mu/r^3 + 68 c/r^5``: the three terms of the J2 acceleration have gradients of
@@ -270,25 +323,26 @@ class _Bend:
         self.rest = self.guard * (drag + 2 * disturbance_m_s2)
         self.most = self.guard * 2 * pull + self.rest
 
-    def __call__(self, step, distance):
-        """Return how far the distance vector can bow from its chord in one step (m).
+    def __call__(self, factor, distance):
+        """Return how far the distance vector can bend from a straight path (m).
 
-        Inputs: the length of the step (s) and the larger distance at its ends (m).
-        Raises ValueError when the spacecraft are too far apart or the step is too long.
+        Inputs: the largest distance on the path (m), and the ``factor`` (s^2) by which
+        a relative acceleration moves the vector away from it. That is ``h^2/8`` for the
+        chord of a step h, and ``t^2/2`` for a path that keeps the first velocity until t.
+        Raises ValueError when the spacecraft are too far apart or the path is too long.
         """
-        eighth = step**2 / 8
         # The distance that the accelerations of both allow at most, without a gradient.
-        widest = distance + eighth * self.most
+        widest = distance + factor * self.most
         # The straight line between two spacecraft dips below both of them.
         low = self.low * (1 - (widest / self.low) ** 2 / 4)
         if low <= self.low / 2:
             raise ValueError("The spacecraft are too far apart")
         gradient = 2 * self.mu / low**3 + 68 * self.flattening / low**5
-        share = self.guard * gradient * eighth
+        share = self.guard * gradient * factor
         if share >= 0.5:
             raise ValueError("The step is too long for the distance bound")
-        between = (distance + self.rest * eighth) / (1 - share)
-        return self.guard**2 * eighth * (gradient * between + self.rest)
+        between = (distance + self.rest * factor) / (1 - share)
+        return self.guard**2 * factor * (gradient * between + self.rest)
 
 
 class _DifferenceMaps:
@@ -297,6 +351,10 @@ class _DifferenceMaps:
     Inputs: the coast samples, the matrix from relative to inertial states, and the
     half-widths of the start box.
     """
+
+    # Until this time after the start (s), the first velocity alone also gives a bound.
+    # It is the better one at first, because the maps start from a box around the fleet.
+    straight_s = 300.0
 
     def __init__(self, samples, turn, widths, flint):
         """Prepare the matrices of every output time."""
@@ -310,6 +368,9 @@ class _DifferenceMaps:
         units = [1 / arb(float(v)) for v in widths]
         self.start = matrix(
             [[v * u for v in row] for row, u in zip(turn.tolist(), units)]
+        )
+        self.place, self.place_rate = (
+            matrix(turn.tolist()[first : first + 3]) for first in (0, 3)
         )
         self.drag_unit = 1 / arb(float(samples[0].frame[6, 6]))
         self.times = [sample.time_s for sample in samples]
@@ -325,40 +386,83 @@ class _DifferenceMaps:
         ]
 
     def distances(self, relative, sigma, bend):
-        """Return a lower bound on the distance (m) in every interval.
+        """Return a lower bound on the distance (m) in every interval, and the sets.
 
         Inputs: ``relative`` is the difference of the two states in the reference frame,
-        ``sigma`` that of the drag parameters (m^2/kg), both as balls.
+        ``sigma`` that of the drag parameters (m^2/kg), both as balls. Each bound is the
+        better one of two: from the maps, and from the first velocity of the spacecraft.
         """
-
-        def unit(vector):
-            """Return the direction of a vector, or zero for a zero vector."""
-            return vector / (np.linalg.norm(vector) or 1.0)
-
         matrix = self.flint.arb_mat
         push = matrix([[sigma * self.drag_unit]])
         start = matrix([*(self.start * relative).tolist(), push.tolist()[0]])
-        rests = [s * start + f for s, f in zip(self.spreads, self.forced)]
-        parts = list(zip(self.states, self.drags, self.bases, rests))
-        vectors = [
-            (a * relative + b * push + c * rest).tolist() for a, b, c, rest in parts
-        ]
-        middle = [np.array([float(row[0].mid()) for row in v]) for v in vectors]
-        outer = [
-            np.linalg.norm([float(abs(row[0]).upper()) for row in v]) for v in vectors
-        ]
-        result = []
-        for index, step in enumerate(np.diff(self.times)):
-            aim = (1 - 1e-12) * unit(unit(middle[index]) + unit(middle[index + 1]))
-            row = matrix([[self.flint.arb(float(v)) for v in aim]])
-            along = min(
-                float(
-                    ((row * a) * relative + (row * b) * push + (row * c) * rest)[
-                        0, 0
-                    ].lower()
+        times = np.array(self.times)
+        mapped = self._bounds(
+            [
+                ((state, relative), (drag, push), (basis, spread * start + forced))
+                for state, drag, basis, spread, forced in zip(
+                    self.states, self.drags, self.bases, self.spreads, self.forced
                 )
-                for a, b, c, rest in parts[index : index + 2]
+            ],
+            np.diff(times) ** 2 / 8,
+            bend,
+            since_start=False,
+        )
+        early = int(np.sum(times <= self.straight_s))
+        straight = self._bounds(
+            [
+                ((self.place + self.place_rate * self.flint.arb(t), relative),)
+                for t in self.times[:early]
+            ],
+            times[1:early] ** 2 / 2,
+            bend,
+            since_start=True,
+        )
+        for index, bound in enumerate(straight[0]):
+            if bound > mapped[0][index]:
+                for all_mapped, all_straight in zip(mapped, straight):
+                    all_mapped[index] = all_straight[index]
+        bounds, *paths = mapped
+        return tuple(bounds), AdmittedPaths(*map(np.array, paths))
+
+    def _bounds(self, places, factors, bend, *, since_start):
+        """Return the bounds (m) of a description of the path and its ``AdmittedPaths``.
+
+        Inputs: ``places`` holds for each output time the pairs of a matrix and a vector
+        whose products add up to the position. ``factors`` are those of ``_Bend``. The
+        path bends during the interval, or ``since_start``: then the largest distance
+        since the first output time counts.
+        Outputs: lists with an entry for each interval.
+        """
+        sets = [self._set(terms) for terms in places]
+        centers, spreads, velocity = (
+            np.array([[a[k], b[k]] for a, b in pairwise(sets)]) for k in range(3)
+        )
+        bounds, bends = [], []
+        aims = nearest_direction(centers, spreads) if len(centers) else ()
+        for index, (aim, factor) in enumerate(zip(aims, factors)):
+            row = self.flint.arb_mat([[self.flint.arb(float(v)) for v in aim]])
+            along = min(
+                float(sum(((row * m) * v)[0, 0] for m, v in terms).lower())
+                for terms in places[index : index + 2]
             )
-            bow = bend(step, bend.guard * max(outer[index : index + 2]))
-            result.append(max(0.0, math.nextafter(along - bow, -math.inf)))
-        return tuple(result)
+            first = 0 if since_start else index
+            farthest = max(end[3] for end in sets[first : index + 2])
+            bends.append(bend(factor, bend.guard * farthest))
+            bounds.append(math.nextafter(along - bends[-1], -math.inf))
+        return bounds, list(centers), list(spreads), list(velocity), bends
+
+    def _set(self, terms):
+        """Return the center, the spread, the velocity map and the largest length (m)."""
+        columns = [
+            np.array([[float(v.mid()) for v in row] for row in m.tolist()])
+            for m, _ in terms
+        ]
+        vectors = [[row[0] for row in v.tolist()] for _, v in terms]
+        center = sum(m @ [float(v.mid()) for v in u] for m, u in zip(columns, vectors))
+        spread = np.zeros((3, 14))
+        parts = [m * [float(v.rad()) for v in u] for m, u in zip(columns, vectors)]
+        parts = np.hstack(parts)
+        spread[:, : parts.shape[1]] = parts
+        whole = sum((m * v for m, v in terms), self.flint.arb_mat(3, 1)).tolist()
+        length = np.linalg.norm([float(abs(row[0]).upper()) for row in whole])
+        return center, spread, columns[0][:, 3:], length

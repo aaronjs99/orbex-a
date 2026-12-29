@@ -1,9 +1,10 @@
 # Drifting without engines
 
 What happens if all engines of the fleet stop, and nobody can steer any more? This guide
-describes a proof that the spacecraft then stay clear of each other for whole orbits, and
-what it shows for the recorded missions. The code is `scripts/proofs/clearance.py`
-(`FleetCoastClearance`) and `scripts/studies/passive.py`. The command is
+describes a proof that the spacecraft then stay clear of each other for whole orbits, a
+search for a small last burn that makes it possible, and what both show for the recorded
+missions. The code is `scripts/proofs/clearance.py` (`FleetCoastClearance`),
+`scripts/control/last_burn.py` (`LastBurn`) and `scripts/studies/passive.py`. The command is
 `orbexa-passive-safety`.
 
 A [stored fallback plan](fleet-fallback.md) needs thrust, fuel and a prediction of the
@@ -48,9 +49,48 @@ derivative is bounded by the gravity gradient times the distance, the drag of bo
 spacecraft and twice the unmodelled acceleration. The intervals grow from 5 s to 60 s,
 because the spacecraft pass each other closely only near the start.
 
+**From sets to a distance.** All admitted chords of an interval form a convex set of
+vectors. The proof chooses one direction and bounds how far every vector of the set reaches
+along it. This is a valid bound on the distance for every direction. The best one points to
+the element of the set that is nearest to zero, and Gilbert's algorithm finds it.
+
+**The first five minutes** have a second bound. The path of the vector also stays close to
+the straight line with its first velocity, and after the time $t$ it is at most $t^2/2$ times
+the largest second derivative away from it. This derivative counts from the stop on, so it
+belongs to the largest distance since then. The bound uses only the start box of the two
+spacecraft and not the maps of the whole fleet, so it is the better one shortly after the
+stop. Each interval takes the better of the two.
+
 **The result** is a lower bound on the distance of every pair for every interval, and the
 time windows in which all pairs are clear. If a step cannot be proved, the proof ends there
 and the record states until when it holds.
+
+## A small last burn
+
+Along the orbit, a small velocity change moves a spacecraft a long way: 1 cm/s shifts it by
+about 180 m in every orbit. If a drift is not clear, one short burn of each chaser at the
+stop may be enough to make it clear. `LastBurn` looks for the smallest such burns.
+
+The admitted distance vectors move almost linearly with the burns. For fixed directions of
+the bounds, the needed distances are therefore linear constraints on the burns, and a linear
+program finds the smallest burns that keep them. The directions are then chosen again, and
+the program is repeated until the burns do not change. The search starts from the present
+burns and from burns that let the chasers drift apart along the orbit in their present order.
+Every pair must stay clear from the first time on at which it is proved clear without a burn.
+A chaser that stops beside the target may thus leave it first.
+
+The programs use ordinary floating-point numbers and prove nothing. The burns that they find
+go through the complete proof above, with every velocity box moved by the burn. If the proof
+fails, the search goes on from its paths with a larger reserve, for six proofs at most. What
+is recorded is always the last proof.
+
+*What the proof assumes about a burn.* It changes the velocity at once, and each component
+is wrong by at most 0.5% of the length of the burn (`--burn-error`). A real burn takes some
+seconds: the largest one below, 43 cm/s, takes 4 s at the thrust limit. If the time of the stop
+is the middle of this burn, the velocity at its end differs by less than 0.001% of the burn
+from the assumed one, and the position by less than 1 mm. During the burn the chaser is up to
+22 cm away from the assumed path. The proof does not include these two differences of the
+position.
 
 ## Results from the recorded missions
 
@@ -61,44 +101,53 @@ boxes of two missions. No drift was flown.
 **[Envisat, central mission](claims.md#record-of-the-central-mission), eight chasers, 43
 stops.**
 
-| Stop, after the release | When contact with the target is not excluded |
-|---|---|
-| 19 to 96 s | never; the chasers stay at least 28 m from the center of the target |
-| 115 to 404 s | for 1 to 2 minutes, when the fleet passes the target; 8 minutes after the first of these stops, 20 s after the last |
-| 423 to 827 s | from the stop until the fleet has left the sphere of Envisat: 2 to 11 minutes, and 19 to 31 minutes for the stops at 500 to 538 s |
+| Stop, after the release | When contact with the target is not excluded | Largest last burn that ends this |
+|---|---|---|
+| 19 to 96 s | never; the chasers stay at least 28 m from the center of the target | none needed |
+| 115 to 404 s | for 1 to 2 minutes, when the fleet passes the target; 8 minutes after the first of these stops, 18 s after the last | 0.1 cm/s at 115 s, 11 cm/s at 250 s, 43 cm/s at 404 s |
+| 423 to 827 s | from the stop until the fleet has left the sphere of Envisat: 2 to 11 minutes, and 19 to 31 minutes for the stops at 500 to 538 s | none can end this |
 
-After that the fleet is proved clear until the end of the orbit, with six exceptions. After
+After that the fleet is proved clear until the end of the orbit, with four exceptions. After
 the stops at 404 and 423 s it comes near the target again after half an orbit, for 2 to 3
-minutes. After those at 442, 615, 635 and 654 s the last 1 to 12 minutes are not proved. Two
-chasers are proved clear of each other except in the first 11 s after two stops and the last
-2 minutes after one.
+minutes. After those at 635 and 654 s the last 12 minutes and the last minute are not proved.
+Burns of 43, 35, 0.1 and 0.03 cm/s remove these too. Two chasers are always proved clear of
+each other.
+
+**So after each of the 43 stops, one burn of at most 43 cm/s is enough:** every pair of
+spacecraft is then proved clear for the whole orbit, or from the time on at which it has left
+the sphere of the target. From 442 s on almost no burn is needed. The needed burn grows while
+the fleet closes in, because less and less time is left to miss the target.
 
 **[Small satellite that lost all sensors near the
 arrival](claims.md#the-same-loss-of-all-sensors-when-the-fleet-leaves-first), two chasers, 48
-stops.** All sensors are out from 674 to 760 s, and the fleet leaves the target on stored
-plans.
+stops.** The same holds here with burns of at most 12 cm/s. Without a burn, the time in which
+contact is not excluded lasts at most 5 minutes after a stop.
 
-| Stop | Result for five orbits, 8.4 hours |
-|---|---|
-| 692 and 712 s | proved clear from 11 s after the stop |
-| 731 s | proved clear |
-| 750 and 760 s | proved clear of the target; the two chasers may meet after 27 minutes and after 5.3 hours |
+All sensors are out from 674 to 760 s, and the fleet leaves the target on stored plans. For
+stops in this time five orbits were proved, which are 8.4 hours.
+
+| Stop | Without a burn | Burn for five clear orbits |
+|---|---|---|
+| 692 and 712 s | proved clear from 11 s after the stop | none needed |
+| 731 s | proved clear | none needed |
+| 750 and 760 s | proved clear of the target; the two chasers may meet after 3.7 hours and after 5.3 hours | 0.3 cm/s and 0.2 cm/s |
 
 A fleet that leaves the target first can therefore stop its engines about a minute after it
 has lost all sensors. It then needs no further plan, no fuel and no prediction of the
-target's rotation for many hours. The two later stops show what is missing: the retreats do
-not yet choose velocities that also keep the chasers apart for hours.
+target's rotation for many hours.
 
-The approach itself is not safe in this sense. From 115 s on the fleet flies toward the
-target, so a drift passes it. Until it has moved away, only a stored plan keeps it safe.
+The approach itself is not safe without a burn. From 115 s on the fleet flies toward the
+target, so a drift passes it. Until it has moved away, only a stored plan or a last burn keeps
+it safe.
 
 ```bash
-orbexa-passive-safety data/nonlinear/central/adaptive-dynamic/<run id> --every 20 --orbits 1
+orbexa-passive-safety data/nonlinear/central/adaptive-dynamic/<run id> --every 20 --orbits 1 --last-burn
 ```
 
 The command writes `engines-off.json`, with the proved distances and windows of every pair,
-and `engines_off.png`, which shows for each stop when contact is not excluded. One stop takes
-about 15 s for two chasers and 25 s for eight.
+and `engines_off.png`, which shows for each stop when contact is not excluded and the largest
+burn. A time without a proof is gray. One proof of an orbit takes about 15 s for two chasers
+and 25 s for eight, and a search for burns needs two to six proofs.
 
 ## Limits
 
@@ -110,6 +159,9 @@ about 15 s for two chasers and 25 s for eight.
   parameter of a spacecraft is constant during the drift. A leaking thruster is covered only
   up to the declared acceleration.
 - The error of the start grows with time. The drift after the stop at 731 s is proved clear
-  for 7 orbits, and after 9 orbits nothing is proved any more.
+  for 7.1 orbits, and after 8.9 orbits nothing is proved any more.
+- One box at the start contains the states of the whole fleet. A larger burn makes it wider and
+  the proof weaker, so over many orbits a larger burn is not always the better one. In a trial
+  over five orbits, from states beside the target, the search found no burns.
 - The first state of an approach cannot be used: the position of the target is known only to
   5 km before the first measurement.

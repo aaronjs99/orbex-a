@@ -39,7 +39,7 @@ physical-speed gates.
 | Navigation | Bounded range/bearing, pose/rate and own-GNSS products with bias, acquisition time, latency and dropout | `estimation` |
 | Adaptation | Initial osculating eccentricity inference and nonlinear set-membership parameter exclusion | `estimation` |
 | Drag identifiability | Certified bound on when no estimator can separate drag candidates from an arc, and a certificate of when a coast identifies drag (`orbexa-identifiability`) | `estimation`, `cli` |
-| Drift without engines | Certified time windows in which no two spacecraft can touch when all engines stop (`orbexa-passive-safety`) | `proofs`, `studies` |
+| Drift without engines | Certified time windows in which no two spacecraft can touch when all engines stop, and the smallest last burns that keep them clear (`orbexa-passive-safety`) | `proofs`, `control`, `studies` |
 | Sensor visibility | Target-occlusion and field-of-view gating of range/bearing samples, with outage records | `estimation` |
 | Fleet equity | Equal-burden release layout and effort and fuel-sharing measures | `mission`, `common` |
 | Motion admission | Independent interval flows, every spacecraft component and peer, finite backup and fuel reservation | `control`, `mission` |
@@ -152,7 +152,8 @@ beside their limits. `orbexa-identifiability` writes the drag
 distinguishability bound for a study to `results/identifiability/`, with the
 method in [drag identifiability](docs/drag-identifiability.md). `orbexa-passive-safety`
 proves for a recorded run how long the fleet stays clear if all its engines stop, and writes
-to `results/passive-safety/` ([method](docs/passive-safety.md)). `orbexa-results list`
+to `results/passive-safety/` ([method](docs/passive-safety.md)). With `--last-burn` it also
+finds a small last burn that keeps the fleet clear. `orbexa-results list`
 indexes every study run below `data/` in `results/index.jsonl`. Runs started in the Studio
 are in `data/live-jobs/`; they are not listed and are deleted by hand. `show` prints one run with its
 host, solver versions and deadline misses. `table` prints the main numbers of several runs
