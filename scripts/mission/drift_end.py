@@ -201,9 +201,10 @@ class DriftEnd:
     search depends on the speed of the computer. ``trials`` records all of them.
 
     Once a stop is known, the fleet changes only to a plan with a proved stop that is not
-    earlier. The process therefore tries the next plan as soon as that plan is computed. If
-    the measurements never return and the states stay in the forecast, the flight ends in a
-    proved drift. If they do not stay there, the search starts again.
+    earlier. The process therefore tries the next plan as soon as that plan is computed, if
+    the fleet will reach its start. If the measurements never return and the states stay in
+    the forecast, the flight ends in a proved drift. If they do not stay there, the search
+    starts again.
     """
 
     # Shares of the declared time that are proved one after the other. A drift past the
@@ -261,8 +262,10 @@ class DriftEnd:
         if not self._unmeasured(q, estimate):
             return
         present = self._trials(runtime.active_fallback).latest(q)
+        if present is None or (present.q == q and not present.covers(estimate)):
+            return
         stop = self._trials(plan).latest(q)
-        if present is not None and (stop is None or stop.q < present.q):
+        if stop is None or stop.q < present.q:
             raise ValueError(
                 "A drift is proved after a later update of the present plan"
             )
@@ -322,9 +325,9 @@ class DriftEnd:
     def _choose(self, plan, estimate, q, soon, job):
         """Return the StopTrials, the anomaly (rad) and the flight to try, or None.
 
-        The next plan comes first if the present one has a proved stop and a proof can be
-        ready before the next plan starts. The search covers the part of a plan that is
-        proved without measurements and in which the rotation of the target is proved.
+        The next plan comes first if it starts before the proved stop of the present one and
+        a proof can be ready by then. The search covers the part of a plan that is proved
+        without measurements and in which the rotation of the target is proved.
 
         Inputs: the present plan, the estimate at q (rad), the update ``soon`` (rad) at
         which the next proof may be ready, and the AheadJob of the next plan or None.
@@ -332,7 +335,7 @@ class DriftEnd:
         """
         present = self._plans[0]
         proved = present.latest()
-        if proved and job and job.ready_q <= q and soon <= job.start_q:
+        if proved and job and job.ready_q <= q and soon <= job.start_q <= proved.q:
             following = self._plans[1]
             last = self._last(q, Fraction(job.record["proved_until_q"]))
             first = max(proved.q, job.start_q + self.update)

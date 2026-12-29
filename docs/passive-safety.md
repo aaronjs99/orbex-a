@@ -112,9 +112,11 @@ first, because the thruster errors of the flight are not those of the rehearsal.
 
 **The search does not hold up the flight.** It has a computer process of its own, next to those
 for the commands and for the plans, and works on one trial at a time while the fleet flies. A
-proof counts only from the update at which this process has finished it. The simulation computes
-each trial at once, measures its time, and lets the result wait for that long. A proof that is
-ready only after its own stop is of no use and is dropped. An update that may come too early,
+proof counts only from the update at which this process has finished it. The simulation does not
+run such a process. It computes each trial at once while the simulated clock stands still,
+measures its time, and lets the result wait for that long. In a flight the search would need a
+further processor of this speed. A proof that is ready only after its own stop is of no use and
+is dropped. An update that may come too early,
 judged by the longest trial so far, is not tried.
 
 **The stop.** The fleet flies on until the update that was found, because the sensors may
@@ -125,8 +127,8 @@ and the search starts again.
 **No plan without a stop.** Once such an update is known, the fleet changes only to a new
 plan that has one too, and not an earlier one. So a proved drift is not given up for a plan
 that might end without one. A plan made ahead is ready some seconds before it starts, and the
-search tries it in this time. If no proof is ready at its start, the fleet stays on the present
-plan. This holds while no chaser is measured. If the flight leaves the rehearsal, for example
+search tries it in this time if the known stop lies after that start. If no proof is ready at
+its start, the fleet stays on the present plan. This holds while no chaser is measured. If the flight leaves the rehearsal, for example
 because a hold needed wider bounds, the search starts again on the present plan. If it never
 finds an update, the mission ends as without the option.
 

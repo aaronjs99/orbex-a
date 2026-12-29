@@ -234,18 +234,17 @@ class OutageRehearsal:
         anomaly (rad) at which it ends. The first one starts from the present
         observations. Raises ValueError when a plan is not proved that long.
         """
-        present = self.executor.observations()
-        boxes = {key: present[key].state_enclosure for key in chasers}
-        q = present[chasers[0]].q
+        present, start = self.executor.observations(), None
+        observations = {key: present[key] for key in chasers}
         for plan, end in flights:
-            observations, _, stop = self._flight(plan).fly(
-                self._observations(plan, q, boxes), end
-            )
+            if start is not None:
+                boxes = {key: x.state_enclosure for key, x in observations.items()}
+                observations = self._observations(plan, start, boxes)
+            observations, _, stop = self._flight(plan).fly(observations, end)
             if stop is not None:
                 raise ValueError(f"The stored plan ends without measurements: {stop}")
-            boxes = {key: value.state_enclosure for key, value in observations.items()}
-            q = end
-        return boxes
+            start = end
+        return {key: value.state_enclosure for key, value in observations.items()}
 
     @staticmethod
     def _observations(plan, q, boxes):
