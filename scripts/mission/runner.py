@@ -434,6 +434,7 @@ class NonlinearMissionRunner:
             DriftEnd(
                 self.safety.forecaster,
                 rehearsal,
+                self.navigation,
                 fleet_coast_clearance(self.model, self.clock, design),
                 orbits=self.options.drift_end_orbits,
                 update=self.config.anom_step,
@@ -520,6 +521,11 @@ class NonlinearMissionRunner:
             }
         )
 
+    def _admit_plan(self, plan, estimate):
+        """Raise ValueError if a new plan would give up a proved drift."""
+        with self.executor.stages.during("DRIFT_PROOF"):
+            self.drift_end.admit(self.executor.runtime, plan, estimate)
+
     def _engines_stopped(self, estimate):
         """Return whether the fleet stops its engines now, and record the event."""
         with self.executor.stages.during("DRIFT_PROOF"):
@@ -530,8 +536,8 @@ class NonlinearMissionRunner:
             {
                 "stage": "ENGINES_STOPPED",
                 "actual_exact_q": str(self.truth_target.current_q),
-                "reason": "No chaser is measured, and this is the last update that was "
-                "found after which the fleet is proved to drift without contact",
+                "reason": "No chaser is measured, and no later update was found after "
+                "which the fleet is proved to drift without contact",
                 "drift": drift.as_dict(),
                 "simulated_drift": DriftFlight(self.executor.point_truth)(
                     self.truth_target.current_q,
@@ -1105,9 +1111,9 @@ class NonlinearMissionRunner:
 
         Each update navigates, selects the phase, prepares or reuses a fallback runtime,
         plans, executes and records. The loop stops on completion, an invalid update,
-        a refusal or the update budget; the result metadata gains timing, planning
-        schedule and arrival state. A runner restored from a snapshot continues at
-        ``loop.next_update``.
+        a refusal, stopped engines or the update budget; the result metadata gains
+        timing, planning schedule and arrival state. A runner restored from a snapshot
+        continues at ``loop.next_update``.
         Inputs: mission must be 'multi'; steps overrides the update budget.
         Raises ValueError for another mission or a budget below 1.
         """
@@ -1169,20 +1175,25 @@ class NonlinearMissionRunner:
             if self.executor.runtime is not None:
                 ahead, changes = self.ahead is not None, []
                 if ahead:
-                    changes.append(self.ahead.exchange(self.executor.runtime, estimate))
-                with self.executor.stages.during("PLANNING"):
+                    admit = None if self.drift_end is None else self._admit_plan
                     changes.append(
-                        self.outage(
-                            self.executor.runtime,
-                            estimate,
-                            certificate_sink=self.certificate_sink,
-                            last=ahead,
-                        )
+                        self.ahead.exchange(self.executor.runtime, estimate, admit)
                     )
+                stopped = self.drift_end is not None and self._engines_stopped(estimate)
+                if not stopped:
+                    with self.executor.stages.during("PLANNING"):
+                        changes.append(
+                            self.outage(
+                                self.executor.runtime,
+                                estimate,
+                                certificate_sink=self.certificate_sink,
+                                last=ahead,
+                            )
+                        )
                 self.recorder.install_records.extend(
                     change for change in changes if change is not None
                 )
-                if self.drift_end is not None and self._engines_stopped(estimate):
+                if stopped:
                     messages.append(
                         "ENGINES_STOPPED: " + self.failure_events[-1]["reason"]
                     )

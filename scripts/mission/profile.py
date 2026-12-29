@@ -94,7 +94,7 @@ class NonlinearStudyOptions:
     # Rehearse a loss of all sensors after every so many updates; zero never does.
     blind_rehearsal_updates: int = 0
     # A fleet that stays without measurements stops its engines while its drift is proved
-    # clear for this many orbits; zero never stops them.
+    # clear for this many orbits; zero never stops them. It needs plans ahead.
     drift_end_orbits: float = 0.0
     initial_target_orientation_error: float = 0.02
     target_rate_bound_rad_s: float = 0.08
@@ -210,8 +210,11 @@ class NonlinearStudyOptions:
             isinstance(self.drift_end_orbits, bool)
             or not isinstance(self.drift_end_orbits, (int, float))
             or not 0 <= self.drift_end_orbits < float("inf")
+            or (self.drift_end_orbits and not self.planning_ahead_updates)
         ):
-            raise ValueError("drift_end_orbits must be nonnegative and finite")
+            raise ValueError(
+                "drift_end_orbits must be nonnegative and finite and needs planning_ahead_updates"
+            )
         for name in ("rendezvous_horizon_steps", "docking_horizon_steps"):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 2:
