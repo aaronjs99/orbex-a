@@ -73,12 +73,13 @@ approach, W3 the contact and lock, W4 the attached flight to entry, W5 the onlin
 execution, W6 the sensor visibility and W7 the identification of drag. WS holds the
 repository standards. These workstreams are closed. The
 [ledger](../../mission-readiness.md#obligation-ledger) names the evidence of each
-obligation, and [claims and records](../../claims.md) holds the missions. W8, W9 and W10
-are left.
+obligation, and [claims and records](../../claims.md) holds the missions. W8 is the
+release-candidate studies, W9 the paper results and W10 the release. One item of W10 is left.
 
 ## W8 Release-candidate studies (L10–L12)
 
-- [ ] Freeze the release-candidate source and tag `v3.0.0-rc1`.
+- [x] No release candidate was tagged. The studies flew before the release, and each record
+  names the commit that it flew. Version `3.0.0` followed directly.
 - [x] Run the full matched factorial: adaptive/frozen × dynamic/tuned-fixed, for the
   [central case](../../claims.md#the-four-arms-of-the-central-case) and [each held-out
   case](../../claims.md#held-out-comparison-of-the-four-arms). Include every failure.
@@ -94,10 +95,11 @@ are left.
 
 ## W10 Release
 
-- [ ] Bump the version to `3.0.0` together with the tag.
-- [ ] Publish the final Studio recording of the closed mission and export the selected evidence
-  from `./results/` as a release bundle (optionally deposit it on Zenodo).
-- [ ] Tag `v3.0.0`. After that, the repository accepts maintenance fixes only.
+- [x] Bump the version to `3.0.0` together with the tag.
+- [x] The release holds no bundle of run records. The owner keeps them outside the repository,
+  and [claims and records](../../claims.md) lists their hashes.
+- [ ] Publish the final Studio recording of the closed mission on the website.
+- [x] Tag `v3.0.0`. After that, the repository accepts maintenance fixes only.
 
 ## Open follow-up
 
