@@ -146,9 +146,10 @@ ready. The engines do not start again, even if the sensors return during the dri
 
 **A mission that did this.** The case `no-return` of `config/observer-outage-study.json`
 loses all sensors 674 s after the release, 2.0 m from the center of the small satellite. The
-fleet [stopped its engines after 783.7 s](claims.md#the-same-satellite-when-the-sensors-never-return),
-5.7 m from the center, and drifted. One orbit was proved in the flight and 4.9 orbits
-afterwards from the same state.
+fleet [stopped its engines after 801.0 s](claims.md#the-same-satellite-when-the-sensors-never-return),
+6.9 m from the center, and drifted. The search had first proved a stop at 784 s, then three
+later ones, all in time. One orbit was proved in the flight and 4.06 orbits afterwards from the
+same state.
 
 ## Results from the recorded missions
 
