@@ -39,7 +39,7 @@ physical-speed gates.
 | Navigation | Bounded range/bearing, pose/rate and own-GNSS products with bias, acquisition time, latency and dropout | `estimation` |
 | Adaptation | Initial osculating eccentricity inference and nonlinear set-membership parameter exclusion | `estimation` |
 | Drag identifiability | Certified bound on when no estimator can separate drag candidates from an arc, and a certificate of when a coast identifies drag (`orbexa-identifiability`) | `estimation`, `cli` |
-| Drift without engines | Certified time windows in which no two spacecraft can touch when all engines stop, and the smallest last burns that keep them clear (`orbexa-passive-safety`) | `proofs`, `control`, `studies` |
+| Drift without engines | Certified time windows in which no two spacecraft can touch when all engines stop, and small last burns that keep them clear (`orbexa-passive-safety`) | `proofs`, `control`, `studies` |
 | Sensor visibility | Target-occlusion and field-of-view gating of range/bearing samples, with outage records | `estimation` |
 | Fleet equity | Equal-burden release layout and effort and fuel-sharing measures | `mission`, `common` |
 | Motion admission | Independent interval flows, every spacecraft component and peer, finite backup and fuel reservation | `control`, `mission` |

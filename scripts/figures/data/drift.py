@@ -137,7 +137,7 @@ class DriftFigure:
         axis.set_ylim(bottom=0)
         axis.set_ylabel("Velocity change (cm/s)")
         axis.set_title(
-            "Largest last burn after which every pair stays clear once it is clear",
+            "Largest last burn after which every pair stays clear",
             loc="left",
         )
         axis.grid(axis="y")

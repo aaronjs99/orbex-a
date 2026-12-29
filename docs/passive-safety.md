@@ -92,7 +92,7 @@ time on at which it is proved clear without a burn.
 The admitted distance vectors move almost linearly with the burns. For fixed directions of
 the bounds, the needed distances are therefore linear constraints on the burns, and a linear
 program finds the smallest burns that keep them. The directions are then chosen again, and
-the program is repeated until the burns do not change. In every interval the program uses the
+the program is repeated until the burns hardly change. In every interval the program uses the
 one of the two proofs that has more room at the present burns.
 
 *The way past the body.* Beside a large target the smallest change of a drift that hits it often
@@ -166,9 +166,9 @@ deadline ends the mission before any stop. The case `no-return` therefore allows
 The mission then ends with the event `ENGINES_STOPPED`. It holds the last burns, the proof of the
 drift and the distances of a simulated drift (`scripts/mission/drift_flight.py`). This simulation
 starts from the true states, makes the burns with the simulated thrusters and turns the simulated
-target. `drift_trials` in the
-mission data lists every trial with its computing time and the update at which its result was
-ready. The engines do not start again, even if the sensors return during the drift.
+target. `drift_trials` in the mission data lists every trial with its computing time and the
+update at which its result was ready. The engines do not start again, even if the sensors return
+during the drift.
 
 **A mission that did this.** The case `no-return` of `config/observer-outage-study.json`
 loses all sensors 674 s after the release, 2.0 m from the center of the small satellite. The
@@ -186,44 +186,38 @@ boxes of two missions that kept their engines on.
 **[Envisat, central mission](claims.md#record-of-the-central-mission), eight chasers, 43
 stops.**
 
-| Stop, after the release | When contact with the target is not excluded | Largest last burn that ends this |
+| Stop, after the release | Time in which contact with the target is not excluded | Largest last burn that ends this |
 |---|---|---|
-| 19 to 96 s | never; the chasers stay at least 28 m from the center of the target | none needed |
-| 115 to 404 s | for 1 to 2 minutes, when the fleet passes the target; 8 minutes after the first of these stops, 18 s after the last | 0.1 cm/s at 115 s, 11 cm/s at 250 s, 43 cm/s at 404 s |
-| 423 to 827 s | from the stop until the fleet has left the sphere of Envisat: 2 to 11 minutes, and 19 to 31 minutes for the stops at 500 to 538 s | none can end this |
+| 19 to 96 s | none; the chasers stay at least 28 m from the center of the target | none needed |
+| 115 to 481 s | 0.3 to 4 minutes, when the fleet passes the target; it begins 8 minutes after the first of these stops and 40 s after those at 423 to 461 s | 0.1 to 12 cm/s |
+| 500 to 538 s | 15 to 27 minutes, while the fleet drifts slowly near the target | 4 to 16 cm/s |
+| 558 to 827 s | 6 to 11 minutes; 20 minutes after the stop at 635 s | 5 to 20 cm/s; 30 cm/s for the stop at 692 s |
 
-After that the fleet is proved clear until the end of the orbit, with four exceptions. After
-the stops at 404 and 423 s it comes near the target again after half an orbit, for 2 to 3
-minutes. After those at 635 and 654 s the last 12 minutes and the last minute are not proved.
-Burns of 43, 35, 0.1 and 0.03 cm/s remove these too. Two chasers are always proved clear of
-each other.
+Two chasers are always proved clear of each other, with and without the burns.
 
-**So after each of the 43 stops, one burn of at most 43 cm/s is enough:** every pair of
-spacecraft is then proved clear for the whole orbit, or from the time on at which it has left
-the sphere of the target. From 442 s on almost no burn is needed. The needed burn grows while
-the fleet closes in, because less and less time is left to miss the target.
+**So after each of the 43 stops, one burn of at most 31 cm/s is enough:** from the stop on, no
+two spacecraft can touch for the whole orbit. This holds also in the last minutes of the
+approach, when the eight chasers fly beside the body of Envisat, deep inside the sphere around it.
 
 **[Small satellite that lost all sensors near the
 arrival](claims.md#the-same-loss-of-all-sensors-when-the-fleet-leaves-first), two chasers, 48
-stops.** The same holds here with burns of at most 12 cm/s. Without a burn, the time in which
-contact is not excluded lasts at most 5 minutes after a stop.
+stops.** After 24 of the stops no burn is needed. After the others 7.7 cm/s are enough, and
+without a burn the time in which contact is not excluded lasts at most 4 minutes.
 
 All sensors are out from 674 to 760 s, and the fleet leaves the target on stored plans. For
 stops in this time five orbits were proved, which are 8.4 hours.
 
 | Stop | Without a burn | Burn for five clear orbits |
 |---|---|---|
-| 692 and 712 s | proved clear from 11 s after the stop | none needed |
-| 731 s | proved clear | none needed |
+| 673 s | contact with the target is not excluded for one minute | 3.2 cm/s |
+| 692, 712 and 731 s | proved clear | none needed |
 | 750 and 760 s | proved clear of the target; the two chasers may meet after 3.7 hours and after 5.3 hours | 0.3 cm/s and 0.2 cm/s |
 
-A fleet that leaves the target first can therefore stop its engines about a minute after it
-has lost all sensors. It then needs no further plan, no fuel and no prediction of the
-target's rotation for many hours.
+At each of these moments the fleet can therefore stop its engines. It then needs no further
+plan, no fuel and no prediction of the target's rotation for many hours.
 
-The approach itself is not safe without a burn. From 115 s on the fleet flies toward the
-target, so a drift passes it. Until it has moved away, only a stored plan or a last burn keeps
-it safe.
+The approach itself is not safe without a burn. From 115 s on the fleet of Envisat flies toward
+the target, so a drift passes it. Only a stored plan or a last burn keeps it safe.
 
 ```bash
 orbexa-passive-safety data/nonlinear/central/adaptive-dynamic/<run id> --every 20 --orbits 1 --last-burn
@@ -231,13 +225,16 @@ orbexa-passive-safety data/nonlinear/central/adaptive-dynamic/<run id> --every 2
 
 The command writes `engines-off.json`, with the proved distances and windows of every pair,
 and `engines_off.png`, which shows for each stop when contact is not excluded and the largest
-burn. A time without a proof is gray. One proof of an orbit takes about 5 s for two chasers
-and 10 s for eight, and a search for burns needs two to six proofs.
+burn. A time without a proof is gray. One proof of an orbit takes about 5 s, and a search for
+burns about 10 s for two chasers and half a minute to a minute for eight.
 
 ## Limits
 
-- *Not excluded* does not mean that a contact happens. The sphere of Envisat has a radius of
-  20.6 m, but most of it is empty.
+- *Not excluded* does not mean that a contact happens. The bounds are worst cases.
+- The search finds small burns, but it does not prove that no smaller ones exist. Its result
+  depends on the start that leads past the body first.
+- The jets of a last burn beside the target may hit it. The force on the target and the heat are
+  not modeled.
 - The results of the two recorded missions above were computed after the flights. With
   `drift_end_orbits` a mission computes the proof while it flies. Whether a proof is ready in
   time then depends on the speed of the computer.
@@ -247,7 +244,6 @@ and 10 s for eight, and a search for burns needs two to six proofs.
 - The error of the start grows with time. The drift after the stop at 731 s is proved clear
   for 7.1 orbits, and after 8.9 orbits nothing is proved any more.
 - One box at the start contains the states of the whole fleet. A larger burn makes it wider and
-  the proof weaker, so over many orbits a larger burn is not always the better one. In a trial
-  over five orbits, from states beside the target, the search found no burns.
+  the proof weaker, so over many orbits a larger burn is not always the better one.
 - The first state of an approach cannot be used: the position of the target is known only to
   5 km before the first measurement.

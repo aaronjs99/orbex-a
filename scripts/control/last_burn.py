@@ -383,7 +383,8 @@ class LastBurn:
         """Return burns with one common push of the whole fleet, the best ones first.
 
         The pushes go away from the target, across, and between these directions. They
-        lead past the body where the small changes of a program end in front of it.
+        lead past the body where the small changes of a program end in front of it. A share
+        of the given sets beside the body is enough to rank them.
         """
         body = next((pair.body for pair in fleet.pairs if pair.body is not None), None)
         if body is None:
