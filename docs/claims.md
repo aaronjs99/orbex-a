@@ -429,16 +429,18 @@ therefore not a flight in real time.
 
 The case `no-return` of the study `nonlinear-observer-outage-2026-12-29-v2` ended on
 2026-12-29 as declared: the fleet **stopped its engines in a drift that is proved clear**. It
-flew the package files of commit `3b2a3b8` in one piece. All sensors fail 674 s after the
+flew the package files of commit `08bf294` in one piece. All sensors fail 674 s after the
 release, at the end of the approach, and stay off. The mission did not capture the satellite,
-so its status is `FAILED` with the message `ENGINES_STOPPED`. The study file declared the case
-before this flight, but after trials of the last updates, one of which ended at a missed
-arrival deadline.
+so its status is `FAILED` with the message `ENGINES_STOPPED`.
+
+This was not the first flight of the case. Earlier flights used earlier versions of the
+[search for a safe stop](passive-safety.md#stopping-the-engines-in-time). In the first of them
+the simulated clock stood still during each search, and the engines stopped at 783.7 s.
 
 | File | SHA-256 |
 |---|---|
-| `study-metrics.json` | `6e6adccfe62cb33ed8000b2b220620c3a95e5d27caa7b2fd8e2f7f9c62c27f8f` |
-| `approach/mission_data.json` | `4f75b18a3f26f2f03be884090681860b804e00996637e151f38b99f026053e45` |
+| `study-metrics.json` | `771d215f4655f1db91a19fc6f5ed9203444b22d40a660cb2d0e5cf90dd7047ab` |
+| `approach/mission_data.json` | `c40a2c101782a91216d9c5bc6a706f32cbcdb3007bddd0fe3c2ff970a57421d7` |
 
 | Time after the release | Largest proved position error on any axis | Distance of the chasers to the center of the target |
 |---|---|---|
@@ -447,29 +449,35 @@ arrival deadline.
 | 738 s, the first missed deadline | 27 mm | 2.0 m |
 | 753 s, the second missed deadline | 38 mm | 2.4 m |
 | 769 s | 61 mm | 4.4 m |
-| 783.7 s, the engines stop | 86 mm | 5.7 and 5.8 m |
+| 801.0 s, the engines stop | 118 mm | 6.9 m |
 
 | Quantity | Value |
 |---|---|
-| Plans made ahead without measurements and flown, all ready in time | 7 |
-| Late commands of 37,824 | 0 |
+| Plans made ahead without measurements and flown, all ready in time | 6 |
+| Plans dropped because a safe stop was already known | 2 |
+| Late commands of 38,400 | 0 |
 | Smallest sampled clearance to the target before the stop | 0.284 m |
 | Smallest sampled spacing before the stop | 1.537 m |
 | Time for which the drift is proved clear | 6,052 s, one orbit, as declared |
-| Smallest proved distance to the center of the target in this time (needed: 5.51 m) | 5.56 m |
-| Smallest proved distance of the two chasers (needed: 1.10 m) | 1.56 m |
-| The same two distances in the simulated drift | 5.68 m and 1.87 m |
-| Computing time of the 27 searches for a drift | 156 s, at most 9.7 s for one |
+| Smallest proved distance to the center of the target in this time (needed: 5.51 m) | 6.76 m |
+| Smallest proved distance of the two chasers (needed: 1.10 m) | 4.07 m |
+| The same two distances in the simulated drift | 6.89 m and 4.37 m |
+| Trials of the search for a safe stop | 46, of which 4 proved a drift |
+| Computing time of the trials | 113 s, at most 6.5 s for one |
 
-In the first 86 s without measurements the searches found no drift that is clear from its
-start, because the fleet was still beside the target. The plans kept it there for 75 s, then
-the stored retreat led it away. At 761 s the mission found the stop, 23 s before the fleet
-reached it, and this search took 6 s. The simulated motion waited during every search, so this
-is not a flight in real time.
+In the first 85 s without measurements no trial proved a drift, because the fleet was still
+beside the target. The plans kept it there for 74 s, then the stored retreat led it away.
+At 766 s the search had proved a stop at 784 s. While the fleet flew on, it proved later ones
+at 795, 799 and 801 s, each at least 4 s before its time.
+
+The search has a computer process of its own in this record. Each trial counts from the update
+at which that process would have finished it. The simulation itself computed the trials while
+its clock stood still, so this shows that the measured computing times fit, not that the
+processes ran side by side.
 
 A proof from the saved state at the stop with `orbexa-passive-safety --orbits 5` lasts longer:
-contact with the target is excluded for 4.9 orbits, which are 8.3 hours, and contact between
-the chasers for all five.
+contact with the target is excluded for the first 4.06 orbits, which are 6.8 hours, and contact
+between the chasers for all five.
 
 ## Mission of an upper stage
 

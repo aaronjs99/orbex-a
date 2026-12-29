@@ -438,6 +438,7 @@ class NonlinearMissionRunner:
                 fleet_coast_clearance(self.model, self.clock, design),
                 orbits=self.options.drift_end_orbits,
                 update=self.config.anom_step,
+                room=self.options.planning_ahead_updates,
             )
             if self.options.drift_end_orbits
             else None
@@ -521,11 +522,6 @@ class NonlinearMissionRunner:
             }
         )
 
-    def _admit_plan(self, plan, estimate):
-        """Raise ValueError if a new plan would give up a proved drift."""
-        with self.executor.stages.during("DRIFT_PROOF"):
-            self.drift_end.admit(self.executor.runtime, plan, estimate)
-
     def _engines_stopped(self, estimate):
         """Return whether the fleet stops its engines now, and record the event."""
         with self.executor.stages.during("DRIFT_PROOF"):
@@ -536,7 +532,7 @@ class NonlinearMissionRunner:
             {
                 "stage": "ENGINES_STOPPED",
                 "actual_exact_q": str(self.truth_target.current_q),
-                "reason": "No chaser is measured, and no later update was found after "
+                "reason": "No chaser is measured, and no later update is known after "
                 "which the fleet is proved to drift without contact",
                 "drift": drift.as_dict(),
                 "simulated_drift": DriftFlight(self.executor.point_truth)(
@@ -1175,7 +1171,7 @@ class NonlinearMissionRunner:
             if self.executor.runtime is not None:
                 ahead, changes = self.ahead is not None, []
                 if ahead:
-                    admit = None if self.drift_end is None else self._admit_plan
+                    admit = None if self.drift_end is None else self.drift_end.admit
                     changes.append(
                         self.ahead.exchange(self.executor.runtime, estimate, admit)
                     )
@@ -1416,7 +1412,7 @@ class NonlinearMissionRunner:
                 }
             ),
             blind_rehearsals=self.blind_rehearsals,
-            drift_searches=None if self.drift_end is None else self.drift_end.searches,
+            drift_trials=None if self.drift_end is None else self.drift_end.trials,
             planning_schedule={
                 "method": (
                     "Jacobi-prior-fleet-preview-with-joint-admission"

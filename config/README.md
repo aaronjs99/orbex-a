@@ -113,7 +113,7 @@ same with the small satellite and the upper stage, which take less computing.
 | `visibility-study.json` | The camera case of the robustness study with measurements between the chasers. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `range-study.json` | Two development cases with 100 and 1000 times the range errors and measurements between the chasers. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `outage-study.json` | Three cases that lose every sensor, one after the release and two near the arrival. | `studies/request.py` validates it for a run | `run.py` with `--study` |
-| `ahead-study.json` | The central case with plans that start 14 updates after their observations. | `studies/request.py` validates it for a run | `run.py` with `--study` |
+| `ahead-study.json` | The central case with plans that start 14 updates after their observations, and the same mission with sensors that fail 970 s after the release and never return. | `studies/request.py` validates it for a run | `run.py` with `--study` |
 | `nonlinear-study.json` | The prospective study profile: explicit options and the independently selected truth and noise cases. | `studies/request.py` validates it for a run | `run.py`, `orbexa-run-nonlinear`, `orbexa-identifiability` |
 | `spacecraft/` | The complete target geometry JSON files: components, attachment patches, mass and inertia. | `models/geometry` | `run.py`, `serve.py`, `mission/lifecycle/configuration` |
 

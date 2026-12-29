@@ -492,14 +492,16 @@ class NonlinearMissionPlots:
                     linewidth=1,
                     label=label,
                 )
-        self._fleet_range(axes[2], fleet("component_ratio"))
+        ratios = fleet("component_ratio")
+        self._fleet_range(axes[2], ratios)
         axes[0].set_ylabel("Position (mm)")
         axes[1].set_ylabel("Velocity (mm/s)")
         axes[2].set_ylabel("Error, share of its own bound")
         axes[2].axhline(
             1, color="#BA4D53", linestyle="--", linewidth=1, label="Bound reached"
         )
-        axes[2].set_ylim(0, 1.25)
+        reached = ratios[np.isfinite(ratios)]
+        axes[2].set_ylim(0, max(1.25, 1.05 * reached.max(initial=0)))
         self._axes(axes)
         self._save(
             figure,
@@ -641,8 +643,8 @@ class NonlinearMissionPlots:
         nonlinear_physical_set_widths.png.
 
         Outputs:
-            Raises ValueError if the history length differs from the saved nodes, an
-            interval is reversed or a first interval has no width.
+            Raises ValueError if the history length differs from the saved nodes or an
+            interval is reversed.
         """
         history = _get(self.result, "feasible_set_history", [])
         if len(history) != len(self.q):
@@ -661,8 +663,6 @@ class NonlinearMissionPlots:
         if any(np.any(value[:, 1] < value[:, 0]) for value in bands.values()):
             raise ValueError("Saved feasible-set interval endpoints are reversed")
         widths = {key: value[:, 1] - value[:, 0] for key, value in bands.items()}
-        if any(value[0] <= 0 for value in widths.values()):
-            raise ValueError("A parameter range has no width at the start")
         figure, axes = artifact_subplots(3, 1, figsize=(10.8, 7.5), sharex=True)
         self._decorate(figure, "What the approach learned about the orbit and the drag")
         for axis, key, label, unit in zip(
@@ -672,13 +672,16 @@ class NonlinearMissionPlots:
             ("", " m²/kg", " m²/kg"),
         ):
             width = widths[key]
-            share = 100 * width / width[0]
+            known = width[0] == 0
+            share = width if known else 100 * width / width[0]
             axis.step(self.time, share, where="post", color="#0072B2")
             axis.set_ylim(0, 110)
             axis.set_ylabel(label + "\n(% of the first range)")
             first = width[0] if key == "eccentricity" else width[0] / coefficient
             axis.set_title(
-                f"First range {first:.3g}{unit}, {100 - share[-1]:.3g}% narrower at the end",
+                "Known from the start"
+                if known
+                else f"First range {first:.3g}{unit}, {100 - share[-1]:.3g}% narrower at the end",
                 fontsize=9,
                 loc="right",
             )

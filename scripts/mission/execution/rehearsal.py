@@ -251,18 +251,9 @@ class OutageRehearsal:
         """
         observations = {}
         for key, controller in plan.segment_at(q).controllers:
-            if key not in chasers:
-                continue
-            lower, upper = boxes[key].lower, boxes[key].upper
-            margin = [reserve * (b - a) / 2 for a, b in zip(lower, upper)]
-            observations[key] = _observed(
-                controller.certificate.spec.context,
-                q,
-                IntervalBox(
-                    tuple(a - m for a, m in zip(lower, margin)),
-                    tuple(b + m for b, m in zip(upper, margin)),
-                ),
-            )
+            if key in chasers:
+                context, box = controller.certificate.spec.context, boxes[key]
+                observations[key] = _observed(context, q, box.widened(reserve))
         flight = self._flight(plan)(observations)
         end = Fraction(flight["exact_end"])
         self._proved.append((plan.segments[-1], set(chasers), end))
