@@ -405,6 +405,7 @@ class _DifferenceMaps:
             ],
             np.diff(times) ** 2 / 8,
             bend,
+            since_start=False,
         )
         early = int(np.sum(times <= self.straight_s))
         straight = self._bounds(
@@ -414,6 +415,7 @@ class _DifferenceMaps:
             ],
             times[1:early] ** 2 / 2,
             bend,
+            since_start=True,
         )
         for index, bound in enumerate(straight[0]):
             if bound > mapped[0][index]:
@@ -422,11 +424,13 @@ class _DifferenceMaps:
         bounds, *paths = mapped
         return tuple(bounds), AdmittedPaths(*map(np.array, paths))
 
-    def _bounds(self, places, factors, bend):
+    def _bounds(self, places, factors, bend, *, since_start):
         """Return the bounds (m) of a description of the path and its ``AdmittedPaths``.
 
         Inputs: ``places`` holds for each output time the pairs of a matrix and a vector
-        whose products add up to the position. ``factors`` are those of ``_Bend``.
+        whose products add up to the position. ``factors`` are those of ``_Bend``. The
+        path bends during the interval, or ``since_start``: then the largest distance
+        since the first output time counts.
         Outputs: lists with an entry for each interval.
         """
         sets = [self._set(terms) for terms in places]
@@ -441,7 +445,8 @@ class _DifferenceMaps:
                 float(sum(((row * m) * v)[0, 0] for m, v in terms).lower())
                 for terms in places[index : index + 2]
             )
-            farthest = max(end[3] for end in sets[index : index + 2])
+            first = 0 if since_start else index
+            farthest = max(end[3] for end in sets[first : index + 2])
             bends.append(bend(factor, bend.guard * farthest))
             bounds.append(math.nextafter(along - bends[-1], -math.inf))
         return bounds, list(centers), list(spreads), list(velocity), bends

@@ -17,7 +17,8 @@ from orbexa.proofs.clearance import TARGET
 class DriftFigure:
     """One column per stop of the engines, coloured where two spacecraft may touch.
 
-    A second plot shows the largest last burn if the record contains such burns.
+    The part of a drift that has no proof is gray. A second plot shows the largest last
+    burn if the record contains such burns.
     """
 
     filename = "engines_off.png"
@@ -29,6 +30,7 @@ class DriftFigure:
         Raises ValueError when the record has fewer than two proved stops.
         """
         self.output_dir, self.dpi = Path(output_dir), dpi
+        self.asked_s = record["asked_s"]
         self.stops = [stop for stop in record["stops"] if "refused" not in stop]
         if len(self.stops) < 2:
             raise ValueError("The record needs at least two proved stops")
@@ -76,6 +78,17 @@ class DriftFigure:
 
     def _gaps(self, axis, times, width):
         """Draw the times (min) in which contact is not excluded without a burn."""
+        ends = np.array([stop["proved_s"] for stop in self.stops])
+        short = ends < self.asked_s
+        if short.any():
+            axis.bar(
+                times[short],
+                (self.asked_s - ends[short]) / 60,
+                2 * width,
+                ends[short] / 60,
+                color="0.8",
+                label="no proof",
+            )
         for kind, name in enumerate(self.kinds):
             spans = [
                 (time + (kind - 0.5) * width, start / 60, (end - start) / 60)
@@ -85,14 +98,14 @@ class DriftFigure:
             if spans:
                 x, bottom, height = zip(*spans)
                 axis.bar(x, height, width, bottom, color=chaser_color(kind), label=name)
-        axis.set_ylim(0, max(stop["proved_s"] for stop in self.stops) / 60)
+        axis.set_ylim(0, self.asked_s / 60)
         axis.set_ylabel("Time after the stop (min)")
         axis.set_title("Times in which contact is not excluded", loc="left")
         axis.grid(axis="y")
         axis.set_axisbelow(True)
         if axis.get_legend_handles_labels()[0]:
             axis.legend(
-                frameon=False, loc="lower right", bbox_to_anchor=(1, 1), ncols=2
+                frameon=False, loc="lower right", bbox_to_anchor=(1, 1), ncols=3
             )
 
     @staticmethod

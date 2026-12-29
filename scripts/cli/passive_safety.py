@@ -112,6 +112,7 @@ class PassiveSafetyCommand:
             "disturbance_m_s2": args.disturbance_m_s2,
             "burn_error": args.burn_error if args.last_burn else None,
             "orbit_s": study.period_s,
+            "asked_s": args.orbits * study.period_s,
             "stops": stops,
         }
 

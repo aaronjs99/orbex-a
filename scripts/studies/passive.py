@@ -38,7 +38,12 @@ class RecordedPassiveSafety:
     """
 
     def __init__(self, metadata, design, *, disturbance_m_s2=1e-8, burn_error=0.005):
-        """Rebuild the declared plant and the reference clock of the approach."""
+        """Rebuild the declared plant and the reference clock of the approach.
+
+        Raises ValueError unless ``burn_error`` lies between 0 and 1.
+        """
+        if not 0 <= burn_error < 1:
+            raise ValueError("The error of a last burn must be a share of its length")
         plant = metadata["nonlinear_physical_bounds"]
         atmosphere = _declared(ExponentialAtmosphere, plant["atmosphere"])
         model = _declared(NonlinearModelBounds, plant | {"atmosphere": atmosphere})
@@ -77,7 +82,7 @@ class RecordedPassiveSafety:
         if state["status"] != "VALID":
             raise ValueError("The navigation has no valid state at this update")
         boxes = state["relative_state_boxes"]
-        proofs = []
+        duration_s, proofs = orbits * self.period_s, []
 
         def prove(burns):
             """Return the FleetClearance after a change of the velocities (m/rad)."""
@@ -92,7 +97,7 @@ class RecordedPassiveSafety:
                     exact(state["exact_q"]),
                     IntervalBox(tuple(target["lower"]), tuple(target["upper"])),
                     chasers,
-                    orbits * self.period_s,
+                    duration_s,
                 )
             )
             return proofs[-1]
@@ -101,7 +106,7 @@ class RecordedPassiveSafety:
         if not last_burn:
             return record | prove(np.zeros((len(boxes), 3))).as_dict()
         try:
-            burns, fleet = LastBurn()(list(boxes), prove)
+            burns, fleet = LastBurn(self.burn_error)(list(boxes), prove, duration_s)
         except ValueError as error:
             if not proofs:
                 raise
