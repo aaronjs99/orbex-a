@@ -134,11 +134,17 @@ waits while the mission searches. The time is recorded as the stage `DRIFT_PROOF
 to the recorded time of the update. In a flight the search would have to be ready before the
 fleet reaches the update that it finds.
 
+**A mission that did this.** The case `no-return` of `config/observer-outage-study.json`
+loses all sensors 674 s after the release, 2.0 m from the center of the small satellite. The
+fleet [stopped its engines after 783.7 s](claims.md#the-same-satellite-when-the-sensors-never-return),
+5.7 m from the center, and drifted. One orbit was proved in the flight and 4.9 orbits
+afterwards from the same state.
+
 ## Results from the recorded missions
 
 All engines are taken to stop at the start of every 20th update, from the first to the
 arrival, and one orbit of 101 minutes is proved. This is computed from the saved navigation
-boxes of two missions. No drift was flown.
+boxes of two missions that kept their engines on.
 
 **[Envisat, central mission](claims.md#record-of-the-central-mission), eight chasers, 43
 stops.**

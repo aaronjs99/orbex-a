@@ -127,8 +127,9 @@ runs were resumed from their own saved states.
 ## Results of simulated flight
 
 `orbexa-figures mission RUN` writes the figures into `plots/` and `lifecycle/`.
-All figures were rendered from the record of study v17 on 2026-12-25. The command needed
-3.5 GB of memory.
+On 2026-12-29 it drew the central mission of this table and ten more of the completed
+missions below, each from its own record. The command needed 3.5 GB of memory for the central
+mission. A run without recorded command times has no `nonlinear_command_timing.png`.
 
 | ID | Result | File and field | Figure |
 |---|---|---|---|
@@ -423,6 +424,52 @@ was ready. The runner then proved a retreat from the present boxes while the sim
 stood still. With one process 42,053 of 56,000 commands were late, by up to 284 s. With a
 computer on each spacecraft 39,230 would have been late, by up to 44 s. This mission is
 therefore not a flight in real time.
+
+### The same satellite when the sensors never return
+
+The case `no-return` of the study `nonlinear-observer-outage-2026-12-29-v2` ended on
+2026-12-29 as declared: the fleet **stopped its engines in a drift that is proved clear**. It
+flew the package files of commit `3b2a3b8` in one piece. All sensors fail 674 s after the
+release, at the end of the approach, and stay off. The mission did not capture the satellite,
+so its status is `FAILED` with the message `ENGINES_STOPPED`. The study file declared the case
+before this flight, but after trials of the last updates, one of which ended at a missed
+arrival deadline.
+
+| File | SHA-256 |
+|---|---|
+| `study-metrics.json` | `6e6adccfe62cb33ed8000b2b220620c3a95e5d27caa7b2fd8e2f7f9c62c27f8f` |
+| `approach/mission_data.json` | `4f75b18a3f26f2f03be884090681860b804e00996637e151f38b99f026053e45` |
+
+| Time after the release | Largest proved position error on any axis | Distance of the chasers to the center of the target |
+|---|---|---|
+| 674 s, the last update with measurements | 0.6 mm | 2.0 m |
+| 702 s | 7 mm | 2.0 m |
+| 738 s, the first missed deadline | 27 mm | 2.0 m |
+| 753 s, the second missed deadline | 38 mm | 2.4 m |
+| 769 s | 61 mm | 4.4 m |
+| 783.7 s, the engines stop | 86 mm | 5.7 and 5.8 m |
+
+| Quantity | Value |
+|---|---|
+| Plans made ahead without measurements and flown, all ready in time | 7 |
+| Late commands of 37,824 | 0 |
+| Smallest sampled clearance to the target before the stop | 0.284 m |
+| Smallest sampled spacing before the stop | 1.537 m |
+| Time for which the drift is proved clear | 6,052 s, one orbit, as declared |
+| Smallest proved distance to the center of the target in this time (needed: 5.51 m) | 5.56 m |
+| Smallest proved distance of the two chasers (needed: 1.10 m) | 1.56 m |
+| The same two distances in the simulated drift | 5.68 m and 1.87 m |
+| Computing time of the 27 searches for a drift | 156 s, at most 9.7 s for one |
+
+In the first 86 s without measurements the searches found no drift that is clear from its
+start, because the fleet was still beside the target. The plans kept it there for 75 s, then
+the stored retreat led it away. At 761 s the mission found the stop, 23 s before the fleet
+reached it, and this search took 6 s. The simulated motion waited during every search, so this
+is not a flight in real time.
+
+A proof from the saved state at the stop with `orbexa-passive-safety --orbits 5` lasts longer:
+contact with the target is excluded for 4.9 orbits, which are 8.3 hours, and contact between
+the chasers for all five.
 
 ## Mission of an upper stage
 
@@ -1160,8 +1207,8 @@ These are limits, and the paper should state them as findings.
   approach if the thruster bias may drift every 0.24 s. One admissible record fits the whole
   drag prior for 977.9 s at 2.1 m or more, and the approach lasts 836.6 s and stays beyond
   2.19 m. `orbexa-identifiability` computes this from the declared inputs; no flight record
-  is needed. `nonlinear_physical_set_widths.png` shows that the drag ranges of the mission did not
-  shrink.
+  is needed. `nonlinear_physical_set_widths.png` shows that the drag ranges of the central
+  mission got only 0.000005% narrower.
 - **L9, drag after capture.** On the last two disposal coasts, every admissible satellite
   navigation record is proved to leave at most 26% and 31% of the drag prior.
   `orbexa-identifiability --mission-record completion/lifecycle_data.json` computes this from the
@@ -1172,13 +1219,15 @@ These are limits, and the paper should state them as findings.
   57 s after the sensors failed, no two spacecraft can touch for five orbits. In the
   [central mission](#record-of-the-central-mission) contact is excluded for a whole orbit after a
   stop in the first 96 s. After a later stop it is not excluded while the fleet passes or leaves
-  the target, for 31 minutes at most.
+  the target, for 31 minutes at most. One mission
+  [flew this](#the-same-satellite-when-the-sensors-never-return): it stopped its engines by
+  itself and drifted.
 - **A last burn before the drift.** If every chaser may make one last burn at the stop, 43 cm/s
   are enough after each of the 43 stops that were checked in the central mission, and 12 cm/s after
   each of the 48 of the satellite mission. Every pair of spacecraft is then proved clear for the
   rest of one orbit from the time on at which it has left the sphere of the target. For both items
   `orbexa-passive-safety --last-burn` reads `approach/mission_data.json` and draws
-  `engines_off.png` ([method and all results](passive-safety.md)). No drift was flown.
+  `engines_off.png` ([method and all results](passive-safety.md)). None of these drifts was flown.
 - **L7, planning without delay time.** In the central mission of the
   [first record](#record-of-the-central-mission) every update took longer than the time that
   it covers. If a new plan comes only every 12.5 s, about the time of one update, and begins
@@ -1193,7 +1242,7 @@ These are limits, and the paper should state them as findings.
 
 ## Audit of the records
 
-On 2026-12-27 and 2026-12-28 every mission that this page names with a record hash was
+From 2026-12-27 to 2026-12-29 every mission that this page names with a record hash was
 checked against the repository and against its own files, the failed ones included. The only
 exceptions are the lower and the upper case of study v14, whose files no longer exist.
 
@@ -1209,7 +1258,7 @@ exceptions are the lower and the upper case of study v14, whose files no longer 
   are all present, each with status `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
-- **Hashes.** This page cites 169 hashes. A file or its archived copy was found for 158 of
+- **Hashes.** This page cites 171 hashes. A file or its archived copy was found for 160 of
   them. Five more belong to proof archives that were deleted for lack of disk space, and the
   manifests that remain still name them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14.
