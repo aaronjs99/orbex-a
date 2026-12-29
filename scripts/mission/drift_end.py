@@ -187,11 +187,16 @@ class DriftEnd:
             self._end_trials(q)
             if covered:
                 return stop
+            self.rehearsal.forget()
         trials = self._trials(plan)
         if trials is not self._known:
             self._end_trials(q)
             self._known = trials
-            self._busy_s = [0.0] * len(estimate.relative_state_box_by_agent)
+            boxes = estimate.relative_state_box_by_agent
+            flight = self.rehearsal.known(plan, boxes)
+            if flight is None:
+                flight = self.rehearsal.flight(plan, q, boxes, tuple(boxes))
+            self._busy_s = [self.rehearsal.wait_s(flight, q)] * len(boxes)
         self._work(plan, estimate, q)
         return None
 
@@ -242,12 +247,7 @@ class DriftEnd:
         update_s = float(
             self.navigation.clock.elapsed_bounds(q, q + self.update).lower[0]
         )
-        boxes = estimate.relative_state_box_by_agent
-        flight = self.rehearsal.known(plan, boxes)
-        if flight is None:
-            flight = self.rehearsal.flight(plan, q, boxes, tuple(boxes))
-        if flight.start == q:
-            self._busy_s = [busy + flight.wall_s for busy in self._busy_s]
+        flight = self.rehearsal.known(plan, estimate.relative_state_box_by_agent)
         end = plan.segments[-1].end
         longest_s = max(
             (trial["wall_s"] for trial in self.trials if self._finished(trial, q)),

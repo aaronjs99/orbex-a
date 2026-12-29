@@ -937,7 +937,8 @@ class NonlinearMissionPlots:
             },
             "plans_made_ahead": len(jobs),
             "plans_flown": sum(job["entered"] for job in jobs),
-            "semantics": "Wall time on the computer that simulated the mission, not on a flight computer",
+            "semantics": "Wall time on the computer that simulated the mission, not on a flight computer. "
+            "A plan made ahead counts only the longest part of each rehearsal, as if every chaser had its own computer",
         }
         self._save(
             figure,

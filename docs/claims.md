@@ -743,12 +743,25 @@ failure, 0.05 cm/s are enough. The search tries the latest stop of the stored pl
 eight chasers a trial took longer than the flight to that stop.
 
 **The third mission lost its time before the search.** Every process first waited until one
-rehearsal of the stored plan had flown all eight chasers to its end. This took 25 s, so the
-first trials began 26 s after the failure. Each trial then flew the plan to its own stop again.
+rehearsal of the stored plan had flown all eight chasers to its end. This took 25.5 s, so the
+first trials began 26.8 s after the failure. Each trial then flew the plan to its own stop again.
 The stored plan ended 20 s after the first trial began, and the nearest miss was a proof that
-was ready 2.9 s after its stop. The plans that were made ahead contained the same rehearsals,
-and every one that was proved was late. Since this mission every chaser [rehearses only its own
-part](fleet-fallback.md#new-plans-during-an-outage), and the trials use the result.
+was ready 2.9 s after its stop. All but the first of the plans that were made ahead contained
+such rehearsals, and every one that was proved was late. Since this mission every chaser
+[rehearses only its own part](fleet-fallback.md#new-plans-during-an-outage), and the trials use
+the result.
+
+These were the first 13 of the 30 trials. The other 17 belong to retreats that the fleet flew
+afterwards. They did not wait for a rehearsal, but each retreat was proved for less than 10 s,
+and one trial took 10 to 33 s.
+
+**The second and the third mission did not fly in real time.** When no plan made ahead was ready
+at the end of the stored one, the runner [proved a retreat from the present
+boxes](fleet-fallback.md#plans-made-ahead-of-the-motion) while the simulated clock stood still.
+In the second mission this happened once, at update 1052, for 15 s. In the third one it happened
+five times, from update 1057 to update 1075, for 13 to 32 s each. The records of both missions do
+not count this time as feedback. For these updates they list no late command with a computer on
+each spacecraft, which is wrong. Later missions count it.
 
 ## Held-out comparison of the four arms
 

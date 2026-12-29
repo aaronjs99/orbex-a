@@ -201,9 +201,10 @@ class OutageRehearsal:
     the part that the caller needs.
 
     The flight of a chaser does not depend on the others, so each chaser can rehearse its
-    own part on its own computer. This class computes the parts one after the other. A
-    rehearsal counts with the time of its longest part, and ``saved_s`` is the sum of the
-    time (s) of all other parts.
+    own part on its own computer. This class computes the parts one after the other. The
+    ``wall_s`` of a flight is the time of its longest part, and ``saved_s`` is the sum of
+    the time (s) of all other parts. A caller that measures a whole computation subtracts
+    the increase of ``saved_s`` to count the longest parts only.
 
     The plan that the fleet flies and the plans rehearsed after it are remembered as
     RehearsedFlight. Without measurements the boxes of the navigation follow the same
@@ -216,15 +217,30 @@ class OutageRehearsal:
     def __init__(self, executor):
         """Store the executor, which knows the navigation and the thruster errors."""
         self.executor, self._flights, self.epoch = executor, [], 0
-        self.saved_s = 0.0
+        self.saved_s, self._newest = 0.0, {}
 
     def silent(self, q):
         """Return the chasers without a measured position in the update before q (rad).
 
-        The proofs of the remembered plans end for every other chaser.
+        The proofs of the remembered plans end for every other chaser. A position from
+        before that update can arrive late. Its chaser still counts as unmeasured, but its
+        box has left the rehearsal, so all remembered plans are dropped.
         """
         update = exact(self.executor.config.anom_step)
-        chasers = self.executor.navigation.unmeasured_since(q - update)
+        navigation = self.executor.navigation
+        chasers = navigation.unmeasured_since(q - update)
+        rehearsed = set().union(*(flight.chasers for flight in self._flights))
+        newest = {
+            key: fixes[-1]
+            for key, fixes in navigation.position_observations.items()
+            if fixes
+        }
+        if any(
+            newest.get(key) != self._newest.get(key)
+            for key in rehearsed.intersection(chasers)
+        ):
+            self.forget()
+        self._newest = newest
         self._flights = [
             replace(flight, chasers=flight.chasers.intersection(chasers))
             for flight in self._flights
@@ -244,7 +260,10 @@ class OutageRehearsal:
         the end of its proof, and every other one is forgotten.
         """
         flight = self.known(plan, chasers)
-        if flight is None or flight.end <= q:
+        if flight is not None and flight.end <= q:
+            self.forget()
+            flight = None
+        if flight is None:
             flight = self._rehearse(plan, q, boxes, chasers)
         self._flights = [replace(flight, chasers=frozenset(chasers))]
         return flight
@@ -258,6 +277,14 @@ class OutageRehearsal:
                 return flight
         return None
 
+    def wait_s(self, flight, q):
+        """Return how long (s) a use of a flight at the anomaly q (rad) has to wait.
+
+        The rehearsal began at the start of the flight and goes on while the fleet flies.
+        """
+        elapsed = self.executor.navigation.clock.elapsed_bounds(flight.start, q)
+        return max(0.0, flight.wall_s - float(elapsed.lower[0]))
+
     def forecast(self, plan, q, chasers):
         """Return the boxes of some chasers at the update q (rad) of a remembered plan.
 
@@ -266,7 +293,9 @@ class OutageRehearsal:
         flight = self.known(plan, chasers)
         if q > flight.end:
             raise ValueError(
-                f"The stored plan ends without measurements: {flight.stop}"
+                "The stored plan ends before the start of the new one"
+                if flight.stop is None
+                else f"The stored plan ends without measurements: {flight.stop}"
             )
         return {key: flight.boxes[q][key] for key in chasers}
 

@@ -345,7 +345,9 @@ The simulation computes the job while the simulated clock stands still, and comp
 measured wall time with the proved lower bound of the flight time until the start. A
 mission in this mode therefore depends on the speed of the computer, and its record
 holds the time of every job (`planning_schedule.ahead_jobs`). The time of a job includes
-the drag identification before it, because only the next plan uses its result. The
+the drag identification before it, because only the next plan uses its result. During an outage
+it counts only the longest part of [each rehearsal](#new-plans-during-an-outage), and
+`saved_wall_s` is the measured time of the other parts. The
 computing time of the holds does not delay them, but the record says which commands would
 have been late ([timing](mission-readiness.md#computing-time-of-every-command)).
 
@@ -754,12 +756,16 @@ complete search, in 5 to 16 s of processor time instead of 39 to 283 s.
 
 **Each chaser rehearses its own part.** The blind flight of a chaser does not depend on the
 others, so the computer of each chaser can rehearse the part of this chaser. The proof of the
-fleet ends where the first part ends. The simulation computes the parts one after the other,
-measures each, and counts the longest one. The exchange of the results is not simulated. The
-rehearsal keeps the box of every chaser at every update. The navigation without measurements takes
-the same steps, so the boxes hold for the later flight on this plan and need no second rehearsal.
-In two continued flights of Envisat the boxes of the navigation had the same widths to 0.1% for up
-to 23 updates, and they lay inside the rehearsed boxes after a widening by 5%.
+fleet ends where the first part ends. The simulation computes the parts one after the other and
+measures each. The [plans made ahead](#plans-made-ahead-of-the-motion) and the [search for a safe
+stop](passive-safety.md) count the longest part. The recorded times of the updates contain all
+parts. The exchange of the results is not simulated.
+
+The rehearsal keeps the box of every chaser at every update. The navigation without measurements
+takes the same steps, so the boxes hold for the later flight on this plan and need no second
+rehearsal. In two continued flights of Envisat the boxes of the navigation had the same widths to
+0.1% for up to 23 updates, and they lay inside the rehearsed boxes after a widening by 5%. A
+measurement that arrives late ends this, and the plan is then rehearsed again.
 
 A position that follows from
 [peers](nonlinear-navigation.md#a-chaser-that-loses-the-target-is-located-by-its-peers)
@@ -847,8 +853,8 @@ be left for the retreat. After such a late job the planner therefore waits until
 2n + m updates are left, and proves the retreat then.
 
 If the proof of the stored plan ends and no retreat was ready in time, the runner proves one
-from the present boxes, as in the default mode. The fleet would need this plan at once, so a
-mission that uses it was not flown in real time.
+from the present boxes, as in the default mode. The fleet would need this plan at once, so its
+time counts as feedback, and a mission that uses it was not flown in real time.
 
 `config/observer-outage-study.json` declares three long outages of the two-chaser satellite
 with such plans: from 5 to 155 s after the release, from 674 to 760 s near the arrival, and
