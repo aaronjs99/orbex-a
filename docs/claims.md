@@ -429,7 +429,7 @@ therefore not a flight in real time.
 
 The case `no-return` of the study `nonlinear-observer-outage-2026-12-29-v2` ended on
 2026-12-29 as declared: the fleet **stopped its engines in a drift that is proved clear**. It
-flew the package files of commit `08bf294` in one piece. All sensors fail 674 s after the
+flew the package files of commit `8d78327` in one piece. All sensors fail 674 s after the
 release, at the end of the approach, and stay off. The mission did not capture the satellite,
 so its status is `FAILED` with the message `ENGINES_STOPPED`.
 
