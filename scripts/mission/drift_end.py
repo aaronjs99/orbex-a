@@ -319,7 +319,10 @@ class DriftEnd:
         If none up to the anomaly end (rad) does, this is the first update after the end.
         """
         later, elapsed = q + self.update, self.navigation.clock.elapsed_bounds
-        while later <= end and elapsed(q, later).lower[0] < wall_s:
+        while later <= end:
+            wall_s -= elapsed(later - self.update, later).lower[0]
+            if wall_s <= 0:
+                break
             later += self.update
         return later
 
