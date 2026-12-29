@@ -146,12 +146,18 @@ class AheadPlanner:
         includes the charged time. A job that only waits lasts one update, is not
         recorded, and its unused time pays for the charged time.
         """
-        started, reference = time.perf_counter(), self.scenario.reference
         q, step = exact(estimate.exact_event_q), exact(self.scenario.config.anom_step)
-        count = reference.horizon_steps_for_phase(phase)
         active, silent = runtime.active_fallback, self.rehearsal.silent(q)
         boxes, end = estimate.relative_state_box_by_agent, active.certificate.end
-        proved = self.rehearsal.proved_end(active, q, boxes, silent) if silent else end
+        proved = end
+        if silent:
+            flight = self.rehearsal.flight(active, q, boxes, silent)
+            proved = flight.end
+            if flight.start == q:
+                self._charged_s += flight.wall_s
+        started, saved_s = time.perf_counter(), self.rehearsal.saved_s
+        reference = self.scenario.reference
+        count = reference.horizon_steps_for_phase(phase)
         left, updates, urgent = (proved - q) // step, self.updates, None
         retreat = self._retreat_updates
         if proved < end:
@@ -237,6 +243,7 @@ class AheadPlanner:
             except (ValueError, ArithmeticError) as error:
                 record["renewal_reason"] = str(error)
         record["wall_s"] = self._charged_s + time.perf_counter() - started
+        record["wall_s"] -= self.rehearsal.saved_s - saved_s
         self._charged_s = 0.0
         used = record["wall_s"] / record["available_s"]
         record["in_time"] = used <= 1
@@ -308,6 +315,6 @@ class AheadPlanner:
         )
         record["preparation"] = preparation
         if record["rehearsed"]:
-            end = self.rehearsal.known_end(plan, record["rehearsed"])
-            record["proved_until_q"] = str(end)
+            flight = self.rehearsal.known(plan, record["rehearsed"])
+            record["proved_until_q"] = str(flight.end)
         return plan

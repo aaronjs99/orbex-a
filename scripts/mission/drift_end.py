@@ -134,12 +134,12 @@ class DriftEnd:
     there the engines stop.
 
     The search has one process on the computer of every chaser. Each process tries one
-    update at a time, while the fleet flies. All of them first need the end of the plan as
-    it is proved without measurements. A trial counts only from the update at which its
-    process has finished it, and a new plan ends the trials of the last one. The class
-    computes each trial at once and measures its time, so a mission with this search
-    depends on the speed of the computer. ``trials`` records all of them. One that was
-    ended early has the ``ready_q`` None.
+    update at a time, while the fleet flies. Before the first trial every chaser rehearses
+    its own part of the plan, and all processes wait for the longest part. A trial counts
+    only from the update at which its process has finished it, and a new plan ends the
+    trials of the last one. The class computes each trial at once and measures its time,
+    so a mission with this search depends on the speed of the computer. ``trials`` records
+    all of them. One that was ended early has the ``ready_q`` None.
 
     Once a stop is known, the fleet stays on its plan, and the search goes on for a later
     one. If the measurements never return and the states stay in the forecast, the flight
@@ -208,7 +208,7 @@ class DriftEnd:
         stop = self._trials(plan).latest(q)
         if stop is None or stop.q == q:
             return
-        if self.rehearsal.known_end(plan, boxes) - stop.q >= self.room:
+        if self.rehearsal.known(plan, boxes).end - stop.q >= self.room:
             raise ValueError(
                 "A drift is proved after a later update of the present plan"
             )
@@ -243,11 +243,11 @@ class DriftEnd:
             self.navigation.clock.elapsed_bounds(q, q + self.update).lower[0]
         )
         boxes = estimate.relative_state_box_by_agent
-        if self.rehearsal.known_end(plan, boxes) is None:
-            started = time.perf_counter()
-            self.rehearsal.proved_end(plan, q, boxes, tuple(boxes))
-            wall_s = time.perf_counter() - started
-            self._busy_s = [busy + wall_s for busy in self._busy_s]
+        flight = self.rehearsal.known(plan, boxes)
+        if flight is None:
+            flight = self.rehearsal.flight(plan, q, boxes, tuple(boxes))
+        if flight.start == q:
+            self._busy_s = [busy + flight.wall_s for busy in self._busy_s]
         end = plan.segments[-1].end
         longest_s = max(
             (trial["wall_s"] for trial in self.trials if self._finished(trial, q)),
@@ -258,7 +258,7 @@ class DriftEnd:
             process = self._busy_s.index(start_s)
             started = time.perf_counter()
             soon = self._reached(q, start_s + longest_s, end)
-            later = self._choose(plan, estimate, q, soon)
+            later = self._choose(flight.end, q, soon)
             if later is None:
                 self._busy_s = [max(busy, update_s) for busy in self._busy_s]
                 break
@@ -297,17 +297,16 @@ class DriftEnd:
             later += self.update
         return later
 
-    def _choose(self, plan, estimate, q, soon):
+    def _choose(self, end, q, soon):
         """Return the next update (rad) of a plan to try as a stop, or None.
 
         The search covers the part of the plan that is proved without measurements and in
         which the rotation of the target is proved, if it is known. The updates that leave
         the room come first. The others follow if no drift is proved after one of those.
 
-        Inputs: the plan, the estimate at anomaly q (rad) and the update ``soon`` (rad) at
-        which the next proof may be ready.
+        Inputs: the anomaly (rad) until which the plan is proved without measurements, the
+        present one and the update ``soon`` (rad) at which the next proof may be ready.
         """
-        end = self.rehearsal.known_end(plan, estimate.relative_state_box_by_agent)
         rotation = self.navigation.attitude_flow
         limit = end if rotation is None else min(end, rotation.segments[-1].anomaly[1])
         roomy, last = (

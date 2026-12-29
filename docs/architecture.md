@@ -150,7 +150,7 @@ files.
 | `mission/safety/{path,routes,turning,tracking,braking,proximity}.py` | Proposals: planned path, near retreats that turn with the target, far retreats, tracking laws and the radius that selects between them. A proposal has no authority until the complete plan is proved |
 | `mission/safety/{construction,search,planner,reuse,witness}.py` | Window-by-window proof of a route, search for the first proved one, preparation and reuse of a plan, and its archived witness |
 | `mission/execution/blackout.py` | Finite causal observation propagation while the installed backup executes |
-| `mission/execution/rehearsal.py` | `BlindRehearsal`: how long the installed backup is proved if all sensors fail now. `OutageRehearsal`: accepts a new backup only if it is proved long enough without measurements for every chaser that gets none |
+| `mission/execution/rehearsal.py` | `BlindRehearsal`: how long the installed backup is proved if all sensors fail now. `OutageRehearsal`: accepts a new backup only if it is proved long enough without measurements for every chaser that gets none; `RehearsedFlight` keeps the boxes of that flight |
 | `mission/outage.py` | `OutageRetreat`: checks the installed backup when measurements stop and changes to a retreat with a longer proof if it would end early |
 | `mission/drift_end.py`, `mission/drift_flight.py` | `DriftEnd`: a fleet without measurements stops its engines at an update from which its drift is proved clear; `DriftFlight` simulates the last burns and the drift |
 | `control/actuation.py`, `control/pointing.py`, `control/tubes/sensed.py` | Declared actuator support/realization, thrust direction bound of a turning bus, exact sensed sliding-tube algebra, stage checks, feedback evaluation and physical tube witnesses |

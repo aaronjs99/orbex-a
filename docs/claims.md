@@ -671,18 +671,19 @@ consequences and the corrections.
 
 ### Envisat when the sensors never return
 
-The case `no-return` of the study `nonlinear-envisat-ahead-2026-12-29-v3` flew twice on
-2026-12-29, and **both missions failed**. All sensors fail 970 s after the release and stay
+The case `no-return` of the study `nonlinear-envisat-ahead-2026-12-29-v3` flew three times on
+2026-12-29, and **all three missions failed**. All sensors fail 970 s after the release and stay
 off. The fleet should then stop its engines in a
 [drift that is proved clear](passive-safety.md#stopping-the-engines-in-time), as the
 [small satellite](#the-same-satellite-when-the-sensors-never-return) did. No such stop was ready
-in time. Both missions ended when the feedback had no proved hold left, with the message
+in time. Each mission ended when the feedback had no proved hold left, with the message
 `EXECUTION_REFUSED`. Nothing had touched the target until then. The inputs are
 `config/envisat.yaml`, `config/spacecraft/envisat.json` and `config/ahead-study.json`.
 
 The first mission flew from commit `8d78327`. Its search knew the target only as a sphere, and
 the fleet was still inside this sphere. The second flew from commit `3177ad1`, whose search also
-proves drifts [beside the turning body](passive-safety.md#which-distance-is-proved).
+proves drifts [beside the turning body](passive-safety.md#which-distance-is-proved). The third
+flew from commit `f46c844`. Its proofs are faster, and it tries several stops at once.
 
 | File | First mission, SHA-256 |
 |---|---|
@@ -700,20 +701,28 @@ proves drifts [beside the turning body](passive-safety.md#which-distance-is-prov
 | `nonlinear-certificates.jsonl.zst` | `bdbf3c9f48ae7906071466b9e14757360811bfd19e1ba6bd6635a5c2e5057c01` |
 | `approach/mission_data.json` | `306ecd9d63ebdc8e4ee2879166a8d89b5f24e49b46aae49a217027546dcf326d` |
 
-| Quantity | First mission | Second mission |
-|---|---|---|
-| End, after the release | 1,078.6 s | 1,069.4 s |
-| Distance of the chasers to the center of the target when the sensors failed | 3.3 to 4.1 m | 6.2 to 6.9 m |
-| The same distance at the end | 8.3 to 12.8 m | 12.1 to 14.2 m |
-| Largest proved position error on any axis when the sensors failed | 0.8 mm | 1.0 mm |
-| The same error at the end | 303 mm | 217 mm |
-| Plans made ahead after the failure, and how many of them were flown | 13, of which 2 | 15, of which none |
-| Trials of the search for a safe stop | 25, none proved a drift | 3, all proved a drift, none in time |
-| Computing time of the trials | 98 s, 0.9 to 26.2 s for one | 104 s, 17.6 to 51.9 s for one |
-| Smallest sampled clearance to the target | 0.202 m | 0.365 m |
-| Smallest sampled spacing | 1.495 m | 1.495 m |
+| File | Third mission, SHA-256 |
+|---|---|
+| `study-manifest.json` | `7abb3e650ce49fdf472491a27ed89fe3f5da4c573b4476b2929d538b682dd34e` |
+| `source-manifest.json` | `b1e29c63617c22fde721a708d65a69da2d67acdf036e5c3fe0294b7c27fb6b23` |
+| `study-metrics.json` | `b424a7ff0dd4428f56cbd3ab4ff2b56303ec718bd42804d9b049e3c3636b4b3c` |
+| `nonlinear-certificates.jsonl.zst` | `d610438a1b8af3e883fa43d657e02fe7e240ff75b02ea6db9bed39c47a92d4dd` |
+| `approach/mission_data.json` | `39631cc56f4b3ec32ba37c7ff94e082fb0e5138f1c21961e507cbd7ec96c8324` |
 
-The two missions differ before the failure too, because a plan is flown only if it was computed
+| Quantity | First mission | Second mission | Third mission |
+|---|---|---|---|
+| End, after the release | 1,078.6 s | 1,069.4 s | 1,037.8 s |
+| Distance of the chasers to the center of the target when the sensors failed | 3.3 to 4.1 m | 6.2 to 6.9 m | 4.9 to 6.9 m |
+| The same distance at the end | 8.3 to 12.8 m | 12.1 to 14.2 m | 5.7 to 7.1 m |
+| Largest proved position error on any axis when the sensors failed | 0.8 mm | 1.0 mm | 0.8 mm |
+| The same error at the end | 303 mm | 217 mm | 127 mm |
+| Plans made ahead after the failure, and how many of them were flown | 13, of which 2 | 15, of which none | 12, of which none |
+| Trials of the search for a safe stop | 25, none proved a drift | 3, all proved a drift, none in time | 30, all proved a drift, none in time |
+| Computing time of the trials | 98 s, 0.9 to 26.2 s for one | 104 s, 17.6 to 51.9 s for one | 552 s, 4.6 to 33.3 s for one |
+| Smallest sampled clearance to the target | 0.202 m | 0.365 m | 0.198 m |
+| Smallest sampled spacing | 1.495 m | 1.495 m | 1.495 m |
+
+The missions differ before the failure too, because a plan is flown only if it was computed
 in time. In the second one no plan could be proved at update 981, so the fleet flew a stored
 retreat just before the sensors failed.
 
@@ -731,9 +740,15 @@ for, so it could not be used:
 the failure to 1 s before its end. After each of them, one last burn of every chaser of at most
 17 cm/s keeps all spacecraft clear of each other for a whole orbit. In the first 20 s after the
 failure, 0.05 cm/s are enough. The search tries the latest stop of the stored plan first. With
-eight chasers a trial took longer than the flight to that stop. The search has
-[become faster](passive-safety.md#stopping-the-engines-in-time) since these missions and tries
-several stops at once.
+eight chasers a trial took longer than the flight to that stop.
+
+**The third mission lost its time before the search.** Every process first waited until one
+rehearsal of the stored plan had flown all eight chasers to its end. This took 25 s, so the
+first trials began 26 s after the failure. Each trial then flew the plan to its own stop again.
+The stored plan ended 20 s after the first trial began, and the nearest miss was a proof that
+was ready 2.9 s after its stop. The plans that were made ahead contained the same rehearsals,
+and every one that was proved was late. Since this mission every chaser [rehearses only its own
+part](fleet-fallback.md#new-plans-during-an-outage), and the trials use the result.
 
 ## Held-out comparison of the four arms
 

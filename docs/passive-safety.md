@@ -128,29 +128,30 @@ some point no new plan and no rotation of the target can be proved. With the stu
 proved clear (`DriftEnd`, `scripts/mission/drift_end.py`). The option needs
 [plans made ahead](fleet-fallback.md#planning-ahead-of-the-motion).
 
-**The search.** As soon as no chaser has had a measured position for one update, the mission
-looks for a late update of the stored plan after which a drift stays clear for the declared
-number of orbits. It looks only at the part of the plan that is
-[proved without measurements](fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements)
-and in which the rotation of the target is proved. It tries the last update of this part
-first, and then always the middle of the longest time without a trial. Once a drift is proved,
-only later updates are tried. Each trial flies the plan to that update in a rehearsal, predicts
-the target, and proves the drift from the boxes there. The boxes of the chasers get 5% wider
-first, because the thruster errors of the flight are not those of the rehearsal. If the drift is
-not clear, the trial also looks for a [last burn](#a-small-last-burn) of each chaser.
+**The search.** As soon as no chaser has had a measured position for one update, the mission looks
+for a late update of the stored plan after which a drift stays clear for the declared number of
+orbits. It looks only at the part of the plan that is [proved without
+measurements](fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements) and in which
+the rotation of the target is proved. It tries the last update of this part first, and then always
+the middle of the longest time without a trial. Once a drift is proved, only later updates are
+tried. One [rehearsal](fleet-fallback.md#new-plans-during-an-outage) of the plan gives the boxes
+of the chasers at every update. Each trial predicts the target at its update and proves the drift
+from the boxes there. The boxes of the chasers get 5% wider first, because the thruster errors of
+the flight are not those of the rehearsal. If the drift is not clear, the trial also looks for a
+[last burn](#a-small-last-burn) of each chaser.
 
 **The search does not hold up the flight.** It has one process on the computer of every chaser,
 next to those for the commands and for the plans. Each process tries one update at a time while
 the fleet flies. A trial takes 5 s if no burn is needed, but some take 25 s, so it helps to try
-several updates at once. Before the first trial, all processes wait until the end of the proved
-part of the plan is known. A result counts only from the update at which its process has finished
-it, for the flight and for the choice of the next trial. When the fleet gets a new plan, the running
-trials end, because they belong to the old one. The simulation does not run such processes. It
-computes each trial at once while the simulated clock stands still, measures its time, and lets
-the result wait for that long. In a flight the search would need a further processor of this speed
-on each chaser. The exchange of the results is not simulated. A proof that is ready only after its
-own stop is of no use and is dropped. An update that may come too early, judged by the longest
-trial so far, is tried only if no later one is left.
+several updates at once. Before the first trial every chaser rehearses its own part of the plan,
+and all processes wait for the longest part. A result counts only from the update at which its
+process has finished it, for the flight and for the choice of the next trial. When the fleet gets
+a new plan, the running trials end, because they belong to the old one. The simulation does not
+run such processes. It computes each trial at once while the simulated clock stands still,
+measures its time, and lets the result wait for that long. In a flight the search would need a
+further processor of this speed on each chaser. The exchange of the results is not simulated. A
+proof that is ready only after its own stop is of no use and is dropped. An update that may come
+too early, judged by the longest trial so far, is tried only if no later one is left.
 
 **The stop.** The fleet flies on until the update that was found, because the sensors may
 return. If no later one is known by then, the engines stop. The proof is valid only if its boxes
@@ -186,14 +187,16 @@ fleet [stopped its engines after 801.0 s](claims.md#the-same-satellite-when-the-
 later ones, all in time. One orbit was proved in the flight and 4.06 orbits afterwards from the
 same state.
 
-**Two missions that did not.** The eight chasers of Envisat lost all sensors 970 s after the
-release, and [both missions failed](claims.md#envisat-when-the-sensors-never-return). In the first
-one the search did not know the body of the target yet and proved nothing. In the second one it
-proved three stops, and each proof was ready too late, once by 1.2 s. A trial took 18 to 52 s, and
-only one ran at a time. Proofs made afterwards from the same mission show a safe stop at each of 13
-moments between the failure and the end, with a last burn of at most 17 cm/s. The search has since
-become faster: for the same 13 moments one trial takes 6 to 24 s of processor time instead of 8 to
-116 s. No mission has flown with this search yet.
+**Three missions that did not.** The eight chasers of Envisat lost all sensors 970 s after the
+release, and [all three missions failed](claims.md#envisat-when-the-sensors-never-return). In the
+first one the search did not know the body of the target yet and proved nothing. In the second one
+it proved three stops, and each proof was ready too late, once by 1.2 s. A trial took 18 to 52 s,
+and only one ran at a time. Proofs made afterwards from the same mission show a safe stop at each
+of 13 moments between the failure and the end, with a last burn of at most 17 cm/s. The third
+mission flew with faster proofs, which take 6 to 24 s of processor time for these 13 moments
+instead of 8 to 116 s, and with a process on every chaser. It proved 30 stops, all too late,
+because every process first waited 25 s for a rehearsal of the whole fleet. Now each chaser
+rehearses only its own part, and once for all trials. No mission has flown with this change yet.
 
 ## Results from the recorded missions
 
