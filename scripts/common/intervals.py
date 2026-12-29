@@ -181,6 +181,14 @@ class IntervalBox:
             or any(map(_less, self.upper, other.upper))
         )
 
+    def widened(self, share) -> IntervalBox:
+        """Return the box whose half-widths are larger by the exact fraction ``share``."""
+        margin = [share * (b - a) / 2 for a, b in zip(self.lower, self.upper)]
+        return IntervalBox(
+            tuple(a - m for a, m in zip(self.lower, margin)),
+            tuple(b + m for b, m in zip(self.upper, margin)),
+        )
+
     def hull(self, other: IntervalBox) -> IntervalBox:
         """Return the smallest box containing this box and ``other``.
 

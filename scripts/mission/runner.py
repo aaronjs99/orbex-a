@@ -529,14 +529,14 @@ class NonlinearMissionRunner:
     def _engines_stopped(self, estimate):
         """Return whether the fleet stops its engines now, and record the event."""
         with self.executor.stages.during("DRIFT_PROOF"):
-            drift = self.drift_end(self.executor.runtime, estimate)
+            drift = self.drift_end(self.executor.runtime, estimate, self.ahead.job)
         if drift is None:
             return False
         self.failure_events.append(
             {
                 "stage": "ENGINES_STOPPED",
                 "actual_exact_q": str(self.truth_target.current_q),
-                "reason": "No chaser is measured, and no later update was found after "
+                "reason": "No chaser is measured, and no later update is known after "
                 "which the fleet is proved to drift without contact",
                 "drift": drift.as_dict(),
                 "simulated_drift": DriftFlight(self.executor.point_truth)(
@@ -1416,7 +1416,7 @@ class NonlinearMissionRunner:
                 }
             ),
             blind_rehearsals=self.blind_rehearsals,
-            drift_searches=None if self.drift_end is None else self.drift_end.searches,
+            drift_trials=None if self.drift_end is None else self.drift_end.trials,
             planning_schedule={
                 "method": (
                     "Jacobi-prior-fleet-preview-with-joint-admission"

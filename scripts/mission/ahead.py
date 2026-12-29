@@ -26,12 +26,14 @@ class AheadJob:
 
     ``state`` is the forecast fleet state at ``start_q`` (rad), where the plan begins.
     ``plan`` is None when the optimizer or the proof refused, and ``record`` then holds
-    the reason. The job occupies the computer until ``end_q``: the start of the plan, or
-    the update after an earlier refusal. ``planning`` and ``context`` are the optimizer's
-    outcome and the record of its forecasts.
+    the reason. The computation is finished at the update ``ready_q``. The job occupies the
+    computer until ``end_q``: the start of the plan, or the update after an earlier
+    refusal. ``planning`` and ``context`` are the optimizer's outcome and the record of its
+    forecasts.
     """
 
     start_q: Fraction
+    ready_q: Fraction
     end_q: Fraction
     state: CoupledMissionState
     plan: FleetFallbackPlan | None
@@ -167,7 +169,8 @@ class AheadPlanner:
             self._charged_s += time.perf_counter() - started - self._flight_s(q, step)
             self._charged_s = max(0.0, self._charged_s)
             waiting = {"rehearsed": silent}
-            self.job = AheadJob(q + step, q + step, state, None, waiting, planning)
+            after = q + step
+            self.job = AheadJob(after, after, after, state, None, waiting, planning)
             return self.job
         start_q = q + updates * step
         record = {
@@ -185,7 +188,7 @@ class AheadPlanner:
                 estimate,
                 self.safety.forecaster.target(estimate, start_q - q),
                 runtime.acceleration_disturbance,
-                self.rehearsal.forecast(active, start_q, silent) if silent else {},
+                self.rehearsal.forecast([(active, start_q)], silent) if silent else {},
             )
             self._prove_rotation(estimate, start_q - q + self.updates * step)
             if urgent is not None:
@@ -245,11 +248,11 @@ class AheadPlanner:
             needed = math.ceil(1.25 * used * updates)
             self._retreat_updates = max(self.updates, needed)
         self.records.append(record)
-        free = plan is None and used < 1
-        busy = math.ceil(used * updates) if free else updates
+        ready_q = q + math.ceil(used * updates) * step
         self.job = AheadJob(
             start_q,
-            q + busy * step,
+            ready_q,
+            ready_q if plan is None and used < 1 else start_q,
             state if expected is None else expected,
             plan,
             record,
