@@ -18,8 +18,9 @@ from orbexa.studies.table import RunTable
 class Panel:
     """One quantity of every run.
 
-    ``label`` is its row in ``RunTable``. With ``share_of``, another row, the panel shows
-    the quotient of the two, and nothing when the run lacks one of them.
+    ``label`` is its row in ``RunTable``. With ``others``, further rows, the panel shows the
+    largest of all. With ``share_of``, another row, it shows the quotient of the two. It
+    shows nothing when the run lacks one of these rows.
     """
 
     label: str
@@ -27,6 +28,7 @@ class Panel:
     limit: float | None = None
     limit_name: str = ""
     share_of: str = ""
+    others: tuple[str, ...] = ()
 
     def value(self, numbers):
         """Return the value of one run and its text, or None and an empty text.
@@ -34,6 +36,9 @@ class Panel:
         Inputs: ``numbers`` is what ``RunTable.numbers`` returns.
         """
         value, form, _ = numbers[self.label]
+        if self.others:
+            values = [value, *(numbers[label][0] for label in self.others)]
+            value = None if None in values else max(values)
         if self.share_of:
             whole, form = numbers[self.share_of][0], ".2f"
             value = value / whole if value is not None and whole else None
@@ -90,10 +95,14 @@ class CaseFigure:
                 "Largest fuel bound of a chaser, approach (kg)",
             ),
             Panel(
-                "Largest pad load in detumbling, of its capacity",
+                "Proved pad load in the lock, of its capacity",
                 "Largest pad load, of its capacity",
                 1.0,
                 "capacity",
+                others=(
+                    "Largest pad load in detumbling, of its capacity",
+                    "Largest pad load in disposal, of its capacity",
+                ),
             ),
             Panel(
                 "Fuel used in disposal",
@@ -151,7 +160,7 @@ class CaseFigure:
 
     @staticmethod
     def _text(axis, text, x, y, color):
-        """Write ``text`` to the right of the point (x, y)."""
+        """Write ``text`` to the right of the point (x, y), over any line there."""
         axis.annotate(
             text,
             (x, y),
@@ -160,4 +169,5 @@ class CaseFigure:
             va="center",
             color=color,
             fontsize=9,
+            bbox={"facecolor": "white", "edgecolor": "none", "pad": 1},
         )

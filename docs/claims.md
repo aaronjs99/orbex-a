@@ -40,7 +40,8 @@ problem.
 | Largest bus angular acceleration, with a declared limit of 0.05 rad/s² | 0.022 rad/s² | 0.022 rad/s² |
 | Proved translation fuel per chaser | 0.34 to 0.43 kg | 0.32 to 0.41 kg |
 | Fuel used in disposal | 614.9 kg of 795.6 kg | 617 kg of 796 kg |
-| Largest pad load | 0.78 of the declared capacity | 0.79 of the declared capacity |
+| Largest proved pad load in the lock, of its capacity | 0.94 | 0.93 |
+| Largest pad load after the lock, of its capacity | 0.78 | 0.79 |
 | Median time of an update | 8.3 s | 11.5 s |
 | Flight time from release to the end | 17,864 s | 17,856 s |
 
@@ -169,7 +170,8 @@ Its inputs are `config/observer.yaml`, `config/spacecraft/observer.json` and
 | Detumbling, from 0.042 rad/s to a proved dwell below 2e-5 rad/s | 559 s |
 | Burn | 87.8 N requested, 3,932 s, 207 m/s |
 | Fuel used in disposal | 114.1 kg of 199.4 kg |
-| Largest pad load | 0.74 of the declared capacity |
+| Largest proved pad load in the lock, of its capacity | 0.76 |
+| Largest pad load after the lock, of its capacity | 0.74 |
 | Flight time from release to the end | 17,652 s |
 
 The descending crossing of 120 km is proved for the whole state set. The burn ended at a
@@ -207,7 +209,8 @@ holds settings without effect that were removed later.
 | Largest bus angular acceleration, with a declared limit of 0.05 rad/s² | 0.022 rad/s² |
 | Burn | 75.8 N requested, 4,274 s, 210 m/s |
 | Fuel used in disposal | 111.1 kg of 199.4 kg |
-| Largest pad load | 0.49 of the declared capacity |
+| Largest proved pad load in the lock, of its capacity | 0.76 |
+| Largest pad load after the lock, of its capacity | 0.49 |
 | Flight time from release to the end | 17,627 s |
 
 The descending crossing of 120 km is proved for the whole state set. The burn ended at a
@@ -219,7 +222,8 @@ current version ends the burn on the perigee predicted at entry.
 `a14169d`, in one run without a resumption. The approach is the same to the digits of the
 table above: 684 updates, one of them with the stored plan, a clearance of 0.296 m and a
 spacing of 1.525 m. The burn of 75.8 N took 4,239 s for 208 m/s and 110.2 kg of fuel. The
-largest pad load was 0.74 of the declared capacity, and the mission ended after 17,651 s.
+largest pad load was 0.76 of the declared capacity in the lock and 0.74 after it, and the
+mission ended after 17,651 s.
 The perigee at the end is 79.5 km, below the target of 80 km, so this mission reports the
 perigee as achieved.
 
@@ -272,7 +276,8 @@ at least 0.25 s old
 | Burn | 71.6 N requested, 4,507 s, 209 m/s |
 | Largest turning rate in the disposal, with a declared limit of 0.03 rad/s | 0.0293 rad/s |
 | Fuel used in disposal | 110.6 kg of 199.4 kg |
-| Largest pad load | 0.24 of the declared capacity |
+| Largest proved pad load in the lock, of its capacity | 0.91 |
+| Largest pad load after the lock, of its capacity | 0.24 |
 | Flight time from release to the end | 17,724 s |
 
 The descending crossing of 120 km is proved for the whole state set, and the perigee at the
@@ -510,7 +515,8 @@ simulated thrust turned with the simulated buses, and CasADi solved the planning
 | Detumbling, from 0.042 rad/s to a proved dwell below 2e-5 rad/s | 853 s |
 | Burns | 61.8 N requested, seven arcs, 10,424 s in total, 209 m/s |
 | Fuel used in disposal | 226.9 kg of 299.0 kg |
-| Largest pad load | 0.22 of the declared capacity |
+| Largest proved pad load in the lock, of its capacity | 0.66 |
+| Largest pad load after the lock, of its capacity | 0.22 |
 | Flight time from release to the end | 40,820 s |
 
 The descending crossing of 120 km is proved for the whole state set. The perigee at the
@@ -553,7 +559,8 @@ resumption. Its inputs are `config/stage.yaml`, `config/spacecraft/stage.json` a
 | Detumbling, from 0.042 rad/s to a proved dwell below 2e-5 rad/s | 853 s |
 | Burns | 74.7 N requested, 8,629 s in total, 209 m/s |
 | Fuel used in disposal | 227.4 kg of 299.0 kg |
-| Largest pad load | 0.25 of the declared capacity |
+| Largest proved pad load in the lock, of its capacity | 0.50 |
+| Largest pad load after the lock, of its capacity | 0.25 |
 | Flight time from release to the end | 35,071 s |
 
 The descending crossing of 120 km is proved for the whole state set, and the perigee at the
@@ -606,7 +613,8 @@ and `config/ahead-study.json`. It is the third mission of this study. Two earlie
 | Detumbling, from 0.042 rad/s to a proved dwell below 1e-5 rad/s | 612 s |
 | Burn | 441.3 N requested, 4,104 s, 209 m/s |
 | Fuel used in disposal | 613.6 kg of 794.9 kg |
-| Largest pad load | 0.82 of the declared capacity |
+| Largest proved pad load in the lock, of its capacity | 0.69 |
+| Largest pad load after the lock, of its capacity | 0.82 |
 | Flight time from release to the end | 17,731 s |
 
 The descending crossing of 120 km is proved for the whole state set, and the perigee at the
