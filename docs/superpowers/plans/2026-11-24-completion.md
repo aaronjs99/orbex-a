@@ -107,9 +107,12 @@ This is not an item of the ledger.
 - [x] **Drifting with the engines off as the last resort.** A [proof over whole
   orbits](../../passive-safety.md) shows for a recorded state how long the fleet stays clear
   if all its engines stop.
-- [ ] **Choosing the drift.** Retreats that also keep the chasers apart for hours, and an
-  approach whose drift does not pass through the target. Both need the drift proof while the
-  fleet plans, and it takes 15 to 25 s for one orbit.
+- [x] **Choosing the drift.** After every checked stop of two recorded missions, one
+  [small last burn](../../passive-safety.md#a-small-last-burn) keeps the drift clear of the
+  target and the chasers clear of each other.
+- [ ] **Stopping in time.** The mission itself decides when a fleet without measurements stops
+  its engines. That needs the drift proof while the fleet flies, and it takes 15 to 25 s for one
+  orbit.
 
 ## Risks
 

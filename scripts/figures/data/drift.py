@@ -89,15 +89,25 @@ class DriftFigure:
                 color="0.8",
                 label="no proof",
             )
-        for kind, name in enumerate(self.kinds):
-            spans = [
-                (time + (kind - 0.5) * width, start / 60, (end - start) / 60)
+        spans = {
+            kind: [
+                (time, start / 60, (end - start) / 60)
                 for time, stop in zip(times, self.stops)
                 for start, end in self.gaps(stop, kind)
             ]
-            if spans:
-                x, bottom, height = zip(*spans)
-                axis.bar(x, height, width, bottom, color=chaser_color(kind), label=name)
+            for kind in range(len(self.kinds))
+        }
+        drawn = [kind for kind, found in spans.items() if found]
+        for place, kind in enumerate(drawn):
+            x, bottom, height = map(np.array, zip(*spans[kind]))
+            axis.bar(
+                x + (place - (len(drawn) - 1) / 2) * width,
+                height,
+                width,
+                bottom,
+                color=chaser_color(kind),
+                label=self.kinds[kind],
+            )
         axis.set_ylim(0, self.asked_s / 60)
         axis.set_ylabel("Time after the stop (min)")
         axis.set_title("Times in which contact is not excluded", loc="left")
