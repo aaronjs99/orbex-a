@@ -1,9 +1,10 @@
 # Drifting without engines
 
 What happens if all engines of the fleet stop, and nobody can steer any more? This guide
-describes a proof that the spacecraft then stay clear of each other for whole orbits, and
-what it shows for the recorded missions. The code is `scripts/proofs/clearance.py`
-(`FleetCoastClearance`) and `scripts/studies/passive.py`. The command is
+describes a proof that the spacecraft then stay clear of each other for whole orbits, a
+search for a small last burn that makes it possible, and what both show for the recorded
+missions. The code is `scripts/proofs/clearance.py` (`FleetCoastClearance`),
+`scripts/control/last_burn.py` (`LastBurn`) and `scripts/studies/passive.py`. The command is
 `orbexa-passive-safety`.
 
 A [stored fallback plan](fleet-fallback.md) needs thrust, fuel and a prediction of the
@@ -48,9 +49,48 @@ derivative is bounded by the gravity gradient times the distance, the drag of bo
 spacecraft and twice the unmodelled acceleration. The intervals grow from 5 s to 60 s,
 because the spacecraft pass each other closely only near the start.
 
+**From sets to a distance.** All admitted chords of an interval form a convex set of
+vectors. The proof chooses one direction and bounds how far every vector of the set reaches
+along it. This is a valid bound on the distance for every direction. The best one points to
+the element of the set that is nearest to zero, and Gilbert's algorithm finds it.
+
+**The first five minutes** have a second bound. The path of the vector also stays close to
+the straight line with its first velocity, and after the time $t$ it is at most $t^2/2$ times
+the largest second derivative away from it. This derivative counts from the stop on, so it
+belongs to the largest distance since then. The bound uses only the start box of the two
+spacecraft and not the maps of the whole fleet, so it is the better one shortly after the
+stop. Each interval takes the better of the two.
+
 **The result** is a lower bound on the distance of every pair for every interval, and the
 time windows in which all pairs are clear. If a step cannot be proved, the proof ends there
 and the record states until when it holds.
+
+## A small last burn
+
+Along the orbit, a small velocity change moves a spacecraft a long way: 1 cm/s shifts it by
+about 180 m in every orbit. If a drift is not clear, one short burn of each chaser at the
+stop may be enough to make it clear. `LastBurn` looks for the smallest such burns.
+
+The admitted distance vectors move almost linearly with the burns. For fixed directions of
+the bounds, the needed distances are therefore linear constraints on the burns, and a linear
+program finds the smallest burns that keep them. The directions are then chosen again, and
+the program is repeated until the burns do not change. The search starts from the present
+burns and from burns that let the chasers drift apart along the orbit in their present order.
+Every pair must stay clear from the first time on at which it is proved clear without a burn.
+A chaser that stops beside the target may thus leave it first.
+
+The programs use ordinary floating-point numbers and prove nothing. The burns that they find
+go through the complete proof above, with every velocity box moved by the burn. If the proof
+fails, the search goes on from its paths with a larger reserve, for six proofs at most. What
+is recorded is always the last proof.
+
+*What the proof assumes about a burn.* It changes the velocity at once, and each component
+is wrong by at most 0.5% of the length of the burn (`--burn-error`). A real burn takes some
+seconds: 11 cm/s last one second at the thrust limit. A burn of up to 4 s around the time of
+the stop ends with the same velocity to less than 0.001% of the burn. Its position at the
+end differs by at most 0.2 mm for 11 cm/s, and for less than 2 s before and after the stop
+the chaser is up to 5.5 cm away from the assumed path. The proof does not include these two
+differences.
 
 ## Results from the recorded missions
 
