@@ -9,7 +9,7 @@
 - Generated plots, simulation outputs, caches, and local data should stay out of commits. Clean ignored artifacts periodically and only with explicit intent.
 - Figures are generated results. Write them into `results/<topic>/` from recorded data. Do not track figure images, paper PDFs or other generated media.
 - Keep `scripts/` as the `orbexa` package and `run.py`/`serve.py` outside it, matching the owner's ROS 2 package layout.
-- Follow the layer order in `docs/superpowers/specs/2026-11-24-restructure-design.md`. Imports only go downward. Package `__init__` files hold no eager re-exports, so callers import from the defining module.
+- Follow the layer order in `docs/architecture.md`. Imports only go downward. Package `__init__` files hold no eager re-exports, so callers import from the defining module.
 
 ## Code Standards
 
