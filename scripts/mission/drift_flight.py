@@ -64,7 +64,8 @@ class DriftFlight:
                 "least_excess_m": float((smallest - pair.proved_m).min()),
             }
             if pair.body is not None:
-                row |= self._beside(pair.body, paths[TARGET], paths[pair.second], q)
+                ends = paths[TARGET], paths[pair.second]
+                row |= self._beside(pair.body, *ends, q, fleet.times_s[-1])
             result.append(row)
         return result
 
@@ -112,13 +113,14 @@ class DriftFlight:
 
         return places
 
-    def _beside(self, body, target, chaser, q):
+    def _beside(self, body, target, chaser, q, end_s):
         """Return the smallest room (m) beside the target and its least excess (m).
 
-        Inputs: the BodyClearance, the paths of the target and of the chaser, and the
-        anomaly (rad) of the stop.
+        Inputs: the BodyClearance, the paths of the target and of the chaser, the anomaly
+        (rad) of the stop and the end of the drift (s).
         """
-        times = np.linspace(*body.windows_s.T, self.window_samples + 1, axis=1)
+        windows = body.windows_s[body.windows_s[:, 0] < end_s].clip(max=end_s)
+        times = np.linspace(*windows.T, self.window_samples + 1, axis=1)
         places = chaser(times) - target(times)
         turns = self._attitude(q, target, times[-1, -1])(times.ravel())[:4].T
         turns = Rotation.from_quat(turns)
@@ -127,7 +129,9 @@ class DriftFlight:
         gap = np.reshape(gap, times.shape).min(axis=1)
         return {
             "smallest_room_beside_target_m": float(gap.min() - body.required_m),
-            "least_excess_beside_target_m": float((gap - body.proved_m).min()),
+            "least_excess_beside_target_m": float(
+                (gap - body.proved_m[: len(gap)]).min()
+            ),
         }
 
     def _attitude(self, q, place, end_s):

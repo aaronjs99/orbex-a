@@ -45,12 +45,12 @@ class RecordedPassiveSafety:
         Raises ValueError unless ``burn_error`` lies between 0 and 1.
         """
         limits = [min(-row["lower"], row["upper"]) for row in metadata["input_bounds"]]
-        self.burn = ShortBurn(min(limits), burn_error)
         plant = metadata["nonlinear_physical_bounds"]
         atmosphere = _declared(ExponentialAtmosphere, plant["atmosphere"])
         model = _declared(NonlinearModelBounds, plant | {"atmosphere": atmosphere})
         clock = _declared(ReferenceClockFrame, metadata["reference_clock"])
         self.clock, self.history = clock, metadata["navigation_history"]
+        self.burn = ShortBurn(min(limits), burn_error, float(clock.eccentricity))
         self.proof = fleet_coast_clearance(
             model, clock, design, disturbance_m_s2=disturbance_m_s2
         )
