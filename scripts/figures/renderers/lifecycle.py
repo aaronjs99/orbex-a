@@ -14,6 +14,7 @@ from orbexa.common.io.data import convert_numpy_to_list
 from orbexa.common.serialization import fingerprint
 from orbexa.evidence.records.lifecycle import assembly_history
 from orbexa.figures.renderers.contact import FiniteContactReplay
+from orbexa.figures.style import _STYLE
 
 
 class LifecycleDataset:
@@ -295,93 +296,86 @@ class LifecycleRenderer:
         )
         t = np.asarray(data["elapsed_s"]) / 60
         self.skipped_artifacts = {}
-        with (
-            plt.rc_context(
-                {
-                    "font.family": "DejaVu Sans",
-                    "font.size": 10,
-                    "axes.spines.top": False,
-                    "axes.spines.right": False,
-                }
-            ),
-            plt.style.context("dark_background"),
-        ):
+        with plt.rc_context(_STYLE):
             figure, axes = plt.subplots(2, 2, figsize=(13, 8), constrained_layout=True)
             axes[0, 0].semilogy(
-                t, np.maximum(data["angular_speed_rad_s"], 1e-14), color="#5bd4bd"
+                t, np.maximum(data["angular_speed_rad_s"], 1e-14), color="#0072B2"
             )
             axes[0, 0].set(
-                ylabel="Body angular speed (rad/s)",
-                title="External-thruster detumbling and pointing",
+                ylabel="Angular speed (rad/s)",
+                title="Rotation of the joined body",
             )
-            axes[0, 1].plot(t, data["fuel_kg"], color="#f5b567")
+            axes[0, 1].plot(t, data["fuel_kg"], color="#0072B2")
             axes[0, 1].set(
-                ylabel="Remaining modeled propellant (kg)",
-                title="Propellant accounting",
+                ylabel="Fuel of all chasers (kg)",
+                title="Fuel left",
             )
             axes[1, 0].plot(
                 t,
                 np.asarray(data["altitude_m"]) / 1000,
-                label="Actual altitude",
-                color="#74b9ff",
+                label="Altitude",
+                color="#0072B2",
             )
             axes[1, 0].plot(
                 t,
                 np.asarray(data["perigee_altitude_m"]) / 1000,
-                label="Osculating perigee",
-                color="#f5b567",
+                label="Perigee of the present orbit",
+                color="#D55E00",
             )
             axes[1, 0].axhline(
                 data["entry_interface_altitude_m"] / 1000,
-                color="#aaa",
+                color="#687580",
                 ls=":",
                 label="Entry interface",
             )
             axes[1, 0].axhline(
                 data["target_perigee_altitude_m"] / 1000,
-                color="#5bd4bd",
+                color="#D55E00",
                 ls=":",
-                label="Perigee target",
+                label="Perigee to reach",
             )
-            axes[1, 0].set(
-                ylabel="Altitude (km)", title="Orbital lowering and descending handoff"
-            )
-            axes[1, 0].legend(fontsize=8)
+            axes[1, 0].set(ylabel="Altitude (km)", title="Lowering of the orbit")
+            axes[1, 0].legend(fontsize=8, loc="center left")
             p = np.asarray(data["positions_eci_m"]) / 1e6
             ax = axes[1, 1]
             ax.add_patch(
-                plt.Circle((0, 0), data["earth_radius_m"] / 1e6, color="#123d68")
+                plt.Circle((0, 0), data["earth_radius_m"] / 1e6, color="#DEE4E8")
             )
-            ax.plot(p[:, 0], p[:, 1], color="#74b9ff", lw=1.6)
-            ax.scatter(p[0, 0], p[0, 1], color="#5bd4bd", label="Attachment", s=25)
+            ax.plot(p[:, 0], p[:, 1], color="#0072B2", lw=1.2)
             ax.scatter(
-                p[-1, 0], p[-1, 1], color="#f5b567", label="Final recorded state", s=25
+                p[0, 0], p[0, 1], color="#22303A", label="Attachment", s=30, zorder=3
+            )
+            ax.scatter(
+                p[-1, 0],
+                p[-1, 1],
+                color="#D55E00",
+                label="End of the record",
+                s=30,
+                zorder=3,
             )
             ax.set(
                 xlabel="ECI X (1000 km)",
                 ylabel="ECI Y (1000 km)",
-                title="Recorded orbital projection",
+                title="Path around the Earth",
                 aspect="equal",
             )
             ax.legend(fontsize=8)
             for axis in axes.flat:
-                axis.grid(alpha=0.13)
+                axis.grid(alpha=0.6)
             for axis in (axes[0, 0], axes[0, 1], axes[1, 0]):
                 axis.set_xlabel("Time after attachment (min)")
             prefix = (
                 "Synthetic physics fixture"
                 if data["synthetic"]
-                else "Recorded ADTMPC approach → physical lifecycle"
+                else "From the capture to the entry"
             )
             outcome = (
-                "Entry interface handoff"
+                "entry interface reached"
                 if data["outcome"]["success"]
-                else "Incomplete physical lifecycle"
+                else "not complete"
             )
-            figure.suptitle("ORBEX-A | " + prefix + " | " + outcome, fontsize=15)
-            figure.savefig(
-                self.output_dir / "mission-lifecycle.png", dpi=180, facecolor="#080d14"
-            )
+            figure.suptitle(prefix + " — " + outcome, fontsize=13)
+            figure.savefig(self.output_dir / "mission-lifecycle.png", dpi=180)
             plt.close(figure)
         artifacts = {
             "data": self.output_dir / "replay-data.json",

@@ -201,7 +201,7 @@ class NonlinearMissionPlots:
             Writes the PNG at ``dpi`` and appends (path, label) to ``artifacts``.
         """
         try:
-            figure.tight_layout(rect=(0, 0.035, 1, 0.95))
+            figure.tight_layout(rect=(0, 0.035, 1, 1))
             path = self.output_dir / filename
             figure.savefig(path, dpi=self.dpi)
         finally:
@@ -216,25 +216,50 @@ class NonlinearMissionPlots:
         figure.suptitle(
             title
             + " — "
-            + ("approach complete" if complete else "recorded approach prefix"),
+            + ("approach complete" if complete else "approach not complete"),
             fontsize=13,
         )
         figure.text(
             0.02,
             0.008,
-            "Saved simulated records; unavailable series are refused. No flight or new safety certificate.",
+            "From the saved records of a simulated mission.",
             fontsize=7,
             color="#687580",
         )
 
     @staticmethod
-    def _axes(axes, xlabel="Elapsed simulated physical time (s)"):
-        """Grid every axes, set its x label and add a legend where labelled."""
+    def _axes(axes, xlabel="Time after the release (s)"):
+        """Grid every axes, label the last row and add a legend where one is missing."""
         for axis in np.asarray(axes, dtype=object).flat:
             axis.grid(True, alpha=0.6)
-            axis.set_xlabel(xlabel)
-            if axis.get_legend_handles_labels()[0]:
-                axis.legend(fontsize=7, ncol=4)
+            if axis.get_subplotspec().is_last_row():
+                axis.set_xlabel(xlabel)
+            if axis.get_legend_handles_labels()[0] and axis.get_legend() is None:
+                axis.legend(fontsize=8, ncol=4)
+
+    def _fleet_range(self, axis, values):
+        """Plot the largest value of the fleet above the range between all chasers.
+
+        Inputs: ``values`` has one row per chaser and one column per saved node; NaN marks
+        a missing value.
+        """
+        smallest, largest = (f.reduce(values, axis=0) for f in (np.fmin, np.fmax))
+        axis.fill_between(
+            self.time,
+            smallest,
+            largest,
+            color="#0072B2",
+            alpha=0.25,
+            linewidth=0,
+            label="From the smallest to the largest",
+        )
+        axis.plot(
+            self.time,
+            largest,
+            color="#0072B2",
+            linewidth=1,
+            label="Largest of the fleet",
+        )
 
     def render(self):
         """Write every available figure and the plot manifest.
@@ -413,9 +438,10 @@ class NonlinearMissionPlots:
         return rows
 
     def _navigation(self):
-        """Plot navigation error and its saved bound against time, and their ratio.
+        """Plot the largest navigation error and bound of the fleet, and their ratio.
 
-        Uses ``navigation_series``; nodes without a VALID record are gaps. Saves
+        The ratio is formed for every chaser with its own bound. Uses
+        ``navigation_series``; nodes without a VALID record are gaps. Saves
         nonlinear_navigation.png.
         """
         rows = self.navigation_series()
@@ -425,47 +451,13 @@ class NonlinearMissionPlots:
         def matched(values):
             """Return a NaN array over nodes with ``values`` at matched nodes."""
             result = np.full(len(self.q), np.nan)
-            result[indices] = values
+            result[indices] = [np.nan if v is None else v for v in values]
             return result
 
         figure, axes = artifact_subplots(3, 1, figsize=(10.8, 10), sharex=True)
-        self._decorate(figure, "Navigation error and its own declared box")
+        self._decorate(figure, "Navigation error and its proved bound")
         for number, key in enumerate(self.ids):
-            color = chaser_color(number)
-            data = [row["agents"][key] for row in rows]
-            for axis, name in zip(axes[:2], ("position", "velocity")):
-                unit = "m" if name == "position" else "m_s"
-                axis.plot(
-                    time,
-                    matched([1000 * item[name + "_error_" + unit] for item in data]),
-                    color=color,
-                    label=key,
-                    marker=".",
-                    markersize=3,
-                )
-                axis.plot(
-                    time,
-                    matched([1000 * item[name + "_bound_" + unit] for item in data]),
-                    color=color,
-                    linestyle="--",
-                    alpha=0.75,
-                )
-            axes[2].plot(
-                time,
-                matched(
-                    [
-                        np.nan
-                        if item["component_ratio"] is None
-                        else item["component_ratio"]
-                        for item in data
-                    ]
-                ),
-                color=color,
-                label=key,
-                marker=".",
-                markersize=3,
-            )
-            if any(item["zero_width_violation"] for item in data):
+            if any(row["agents"][key]["zero_width_violation"] for row in rows):
                 axes[2].text(
                     0.01,
                     0.96 - 0.05 * number,
@@ -474,19 +466,45 @@ class NonlinearMissionPlots:
                     color="#BA4D53",
                     fontsize=8,
                 )
-        axes[0].set_ylabel("Position norm (mm)")
-        axes[1].set_ylabel("Physical velocity norm (mm/s)")
-        axes[2].set_ylabel("Max component |error| / own radius")
-        axes[2].axhline(1, color="#BA4D53", linestyle="--", linewidth=1)
-        axes[0].set_title(
-            "Solid: recorded error; dashed: own box bound image. Missing/non-VALID nodes are gaps.",
-            fontsize=10,
+
+        def fleet(name):
+            """Return the values of a quantity, one row per chaser."""
+            return np.array(
+                [
+                    matched([row["agents"][key][name] for row in rows])
+                    for key in self.ids
+                ],
+                dtype=float,
+            )
+
+        for axis, name, unit in (
+            (axes[0], "position", "m"),
+            (axes[1], "velocity", "m_s"),
+        ):
+            for part, color, label in (
+                ("bound", "#D55E00", "Largest proved bound of the fleet"),
+                ("error", "#0072B2", "Largest error of the fleet"),
+            ):
+                axis.plot(
+                    time,
+                    1000 * np.max(fleet(f"{name}_{part}_{unit}"), axis=0),
+                    color=color,
+                    linewidth=1,
+                    label=label,
+                )
+        self._fleet_range(axes[2], fleet("component_ratio"))
+        axes[0].set_ylabel("Position (mm)")
+        axes[1].set_ylabel("Velocity (mm/s)")
+        axes[2].set_ylabel("Error, share of its own bound")
+        axes[2].axhline(
+            1, color="#BA4D53", linestyle="--", linewidth=1, label="Bound reached"
         )
+        axes[2].set_ylim(0, 1.25)
         self._axes(axes)
         self._save(
             figure,
             "nonlinear_navigation.png",
-            "Matched navigation errors against saved position/physical velocity bounds and componentwise coverage.",
+            "Largest navigation error and largest proved bound of the fleet, and every error as a share of its own bound.",
         )
 
     def _navigation_allowance(self):
@@ -559,7 +577,7 @@ class NonlinearMissionPlots:
         )
 
     def _tubes(self):
-        """Plot saved position and sliding tube radii and bandwidth per chaser.
+        """Plot the saved position and sliding tube radii and the bandwidth of the fleet.
 
         Reads tube_diagnostics omega, phi and bandwidth. Saves
         nonlinear_tubes_bandwidth.png.
@@ -585,24 +603,21 @@ class NonlinearMissionPlots:
         ):
             raise ValueError("Saved tube radii and bandwidths must be nonnegative")
         figure, axes = artifact_subplots(3, 1, figsize=(10.8, 9), sharex=True)
-        self._decorate(figure, "Dynamic tube and bandwidth records")
-        for number, key in enumerate(self.ids):
-            for axis, name in zip(axes, ("omega", "phi", "bandwidth")):
-                values = data[key][name]
-                axis.plot(
-                    self.time,
-                    np.max(values, axis=1)
-                    if name == "bandwidth"
-                    else np.linalg.norm(values, axis=1),
-                    color=chaser_color(number),
-                    label=key,
-                )
+        self._decorate(figure, "Radii of the tubes and the bandwidth of the feedback")
+        for axis, name in zip(axes, ("omega", "phi", "bandwidth")):
+            values = np.array([data[key][name] for key in self.ids])
+            self._fleet_range(
+                axis,
+                values.max(axis=2)
+                if name == "bandwidth"
+                else np.linalg.norm(values, axis=2),
+            )
         for axis, label in zip(
             axes,
             (
                 "Position radius ‖Ω‖ (m)",
                 "Sliding radius ‖Φ‖ (m/rad)",
-                "Largest component bandwidth (1/rad)",
+                "Bandwidth (1/rad)",
             ),
         ):
             axis.set_ylabel(label)
@@ -615,19 +630,19 @@ class NonlinearMissionPlots:
         self._save(
             figure,
             "nonlinear_tubes_bandwidth.png",
-            "Recorded per-agent position/sliding tube radii and largest component bandwidth.",
+            "Largest position and sliding tube radius of the fleet, and its largest component bandwidth.",
         )
 
     def _widths(self):
-        """Plot recorded eccentricity, alpha and beta feasible-set marginal widths.
+        """Plot the widths of the eccentricity, alpha and beta ranges as shares of the first.
 
         Reads feasible_set_history and the physical adaptation prior; alpha and
         beta widths are divided by the reference density coefficient. Saves
         nonlinear_physical_set_widths.png.
 
         Outputs:
-            Raises ValueError if the history length differs from the saved nodes or
-            an interval is reversed.
+            Raises ValueError if the history length differs from the saved nodes, an
+            interval is reversed or a first interval has no width.
         """
         history = _get(self.result, "feasible_set_history", [])
         if len(history) != len(self.q):
@@ -645,25 +660,28 @@ class NonlinearMissionPlots:
         }
         if any(np.any(value[:, 1] < value[:, 0]) for value in bands.values()):
             raise ValueError("Saved feasible-set interval endpoints are reversed")
-        figure, axes = artifact_subplots(3, 1, figsize=(10.8, 8.5), sharex=True)
-        self._decorate(figure, "Recorded physical marginal widths")
-        for axis, key, label in zip(
+        widths = {key: value[:, 1] - value[:, 0] for key, value in bands.items()}
+        if any(value[0] <= 0 for value in widths.values()):
+            raise ValueError("A parameter range has no width at the start")
+        figure, axes = artifact_subplots(3, 1, figsize=(10.8, 7.5), sharex=True)
+        self._decorate(figure, "What the approach learned about the orbit and the drag")
+        for axis, key, label, unit in zip(
             axes,
             keys,
-            (
-                "Initial osculating\neccentricity width",
-                "Reference-mapped target\nCdA/m width (m²/kg)",
-                "Reference-mapped chaser\nCdA/m width (m²/kg)",
-            ),
+            ("Eccentricity", "Drag of the target", "Drag of a chaser"),
+            ("", " m²/kg", " m²/kg"),
         ):
-            width = bands[key][:, 1] - bands[key][:, 0]
-            axis.step(
-                self.time,
-                width if key == "eccentricity" else width / coefficient,
-                where="post",
-                color="#0072B2",
+            width = widths[key]
+            share = 100 * width / width[0]
+            axis.step(self.time, share, where="post", color="#0072B2")
+            axis.set_ylim(0, 110)
+            axis.set_ylabel(label + "\n(% of the first range)")
+            first = width[0] if key == "eccentricity" else width[0] / coefficient
+            axis.set_title(
+                f"First range {first:.3g}{unit}, {100 - share[-1]:.3g}% narrower at the end",
+                fontsize=9,
+                loc="right",
             )
-            axis.set_ylabel(label, fontsize=9)
         self.alignment["physical_set_widths"] = {
             "nodes": len(self.q),
             "coefficient_per_sigma": coefficient,
@@ -673,11 +691,11 @@ class NonlinearMissionPlots:
         self._save(
             figure,
             "nonlinear_physical_set_widths.png",
-            "Initial eccentricity and reference-density mapped CdA/m marginal widths; no candidate-set volume claim.",
+            "Width of the ranges kept for the initial eccentricity and for CdA/m at the reference density, as shares of the first width.",
         )
 
     def _execution(self):
-        """Plot held command sources against reference anomaly and update timing.
+        """Plot the source of every command and the computing time of every update.
 
         Reads fleet_hold_records and update_wall_timing. Saves
         nonlinear_execution_timeline.png.
@@ -713,28 +731,32 @@ class NonlinearMissionPlots:
             else:
                 segments.append((start, end, source))
             previous = end
-        figure, axes = artifact_subplots(2, 1, figsize=(11, 7.5))
-        self._decorate(figure, "Actual held command sources and offline update timing")
-        colors = {
-            "PERFORMANCE": "#0072B2",
-            "FALLBACK_TRACK": "#D55E00",
-            "FALLBACK_HOLD": "#D99B00",
+        figure, axes = artifact_subplots(
+            2, 1, figsize=(11, 6.5), sharex=True, height_ratios=(1, 2.5)
+        )
+        self._decorate(figure, "Source of the commands and computing time")
+        names = {
+            "PERFORMANCE": ("New plan", "#0072B2"),
+            "FALLBACK_TRACK": ("Stored plan", "#D55E00"),
+            "FALLBACK_HOLD": ("End of a stored plan", "#D99B00"),
         }
+        first, step = segments[0][0], Fraction(self.metadata["anom_step"])
         sources = tuple(dict.fromkeys(segment[2] for segment in segments))
         for index, source in enumerate(sources):
             values = [
-                (float(start), float(end - start))
+                (float((start - first) / step), float((end - start) / step))
                 for start, end, value in segments
                 if value == source
             ]
+            color = names.get(source, (source, "#687580"))[1]
             axes[0].broken_barh(
-                values, (index - 0.35, 0.7), facecolors=colors.get(source, "#687580")
+                values, (index - 0.35, 0.7), facecolors=color, edgecolors=color
             )
-        axes[0].set_yticks(range(len(sources)), sources)
-        axes[0].set_xlabel(
-            "Commanded reference anomaly q (rad); exact contiguous hold endpoints"
+        axes[0].set_yticks(
+            range(len(sources)), [names.get(key, (key,))[0] for key in sources]
         )
-        axes[0].set_xlim(float(segments[0][0]), float(segments[-1][1]))
+        axes[0].set_ylim(-0.6, len(sources) - 0.4)
+        axes[0].set_axisbelow(True)
         timing = self.metadata.get("update_wall_timing", [])
         full = bool(timing) and all("full_attempt_wall_s" in row for row in timing)
         if timing:
@@ -756,31 +778,25 @@ class NonlinearMissionPlots:
             axes[1].plot(
                 updates,
                 wall,
-                marker=".",
+                linewidth=1,
                 color="#0072B2",
-                label="Full attempt including qualification"
-                if full
-                else "Planner/proof only (historical timing scope)",
+                label="Computing time" if full else "Computing time of plan and proof",
             )
             axes[1].plot(
                 updates,
                 duration,
                 linestyle="--",
                 color="#D55E00",
-                label="Scheduled physical outer period"
-                if full
-                else "Recorded simulated outer duration",
+                label="Flight time",
             )
-            axes[1].set(
-                xlabel="Attempted outer update index",
-                ylabel="Offline wall time / physical duration (s)",
-            )
+            axes[1].set(xlabel="Update", ylabel="One update (s)")
+            axes[1].set_ylim(bottom=0)
             axes[1].legend(fontsize=8)
         else:
             axes[1].text(
                 0.5,
                 0.5,
-                "No update wall-timing records; no deadline count inferred",
+                "No computing time was recorded",
                 ha="center",
                 transform=axes[1].transAxes,
             )
@@ -810,7 +826,7 @@ class NonlinearMissionPlots:
         self._save(
             figure,
             "nonlinear_execution_timeline.png",
-            "Exact completed hold command sources and explicitly scoped offline planning/update timing.",
+            "Source of the commands of every hold, and the computing time of every update beside its flight time.",
         )
 
     def _command_timing(self):
@@ -1031,7 +1047,7 @@ class NonlinearMissionPlots:
         work = np.sum(ledger[:, 12:16], axis=1) - np.sum(ledger[:, 16:19], axis=1)
         figure, axes = artifact_subplots(4, 2, figsize=(13, 14), sharex=True)
         figure.suptitle(
-            "Actual saved finite contact — "
+            "Pads, forces and balances during the contact — "
             + ("latched" if _get(capture, "success") else "not latched"),
             fontsize=14,
         )
@@ -1043,66 +1059,69 @@ class NonlinearMissionPlots:
                 (axes[1, 0], 1000 * np.linalg.norm(row["extension"], axis=1)),
                 (axes[1, 1], row["activation"]),
             ):
-                axis.plot(elapsed, values, color=color, label=key)
+                axis.plot(
+                    elapsed,
+                    values,
+                    color=color,
+                    label=key if axis is axes[0, 0] else None,
+                )
         for axis, label in (
-            (axes[0, 0], "Signed pad gap (mm)"),
-            (axes[0, 1], "Pad force norm (N)"),
-            (axes[1, 0], "Finite tip extension norm (mm)"),
-            (axes[1, 1], "Adhesive bond activation"),
+            (axes[0, 0], "Gap of the pad (mm)"),
+            (axes[0, 1], "Force on the pad (N)"),
+            (axes[1, 0], "Extension of the tip (mm)"),
+            (axes[1, 1], "Activation of the bond"),
         ):
             axis.set_ylabel(label)
         axes[0, 0].axhline(0, color="#687580", linewidth=0.8, linestyle="--")
         axes[1, 1].set_ylim(-0.02, 1.05)
-        axes[2, 0].plot(elapsed, change, label="Δ(kinetic + elastic)", color="#0072B2")
+        axes[2, 0].plot(
+            elapsed, change, label="Kinetic and elastic energy", color="#0072B2"
+        )
         axes[2, 0].plot(
             elapsed,
             work,
-            label="External + flux + positioner + engage − dissipation",
+            label="Work and fuel flow less the losses",
             color="#D55E00",
             linestyle="--",
         )
-        axes[2, 0].set_ylabel("Contact-frame energy change (J)")
-        axes[2, 1].plot(
-            elapsed, change - work, color="#0072B2", label="Energy balance residual"
-        )
+        axes[2, 0].set_ylabel("Energy change (J)")
+        axes[2, 1].plot(elapsed, change - work, color="#0072B2")
         axes[2, 1].axhline(0, color="#687580", linewidth=0.8)
-        axes[2, 1].set_ylabel("Energy balance residual (J)")
+        axes[2, 1].set_ylabel("Error of the energy balance (J)")
         for axis, start, label in (
-            (axes[3, 0], 0, "Cumulative linear impulse norm (kg m/s)"),
-            (axes[3, 1], 6, "Cumulative angular impulse norm (kg m²/s)"),
+            (axes[3, 0], 0, "Linear impulse (kg m/s)"),
+            (axes[3, 1], 6, "Angular impulse (kg m²/s)"),
         ):
             axis.plot(
                 elapsed,
                 np.linalg.norm(ledger[:, start : start + 3], axis=1),
-                label="External wrench integral",
+                label="Forces from outside",
                 color="#0072B2",
             )
             axis.plot(
                 elapsed,
                 np.linalg.norm(ledger[:, start + 3 : start + 6], axis=1),
-                label="Fuel flux integral",
+                label="Fuel that leaves",
                 color="#D55E00",
                 linestyle="--",
             )
-            axis.set_ylabel(label, fontsize=9)
+            axis.set_ylabel(label)
         for axis, field in (
             (axes[3, 0], "linear_momentum_balance_residual_kg_m_s"),
             (axes[3, 1], "angular_momentum_balance_residual_kg_m2_s"),
         ):
-            axis.text(
-                0.02,
-                0.96,
-                "Recorded final balance residual: "
-                + format(float(audit[field]), ".3g"),
-                transform=axis.transAxes,
-                va="top",
-                fontsize=8,
+            axis.set_title(
+                f"Error of the balance at the end: {float(audit[field]):.2g}",
+                fontsize=9,
+                loc="right",
             )
-        self._axes(axes, "Elapsed finite-contact physical time (s)")
+        for axis in (axes[2, 0], *axes[3]):
+            axis.legend(fontsize=8)
+        self._axes(axes, "Time after the start of the contact phase (s)")
         figure.text(
             0.02,
             0.009,
-            "Original translating nonrotating contact frame and fuel/work ledgers. Representative simulated pad model; no hardware/flight qualification.",
+            "From the saved records of a simulated mission. The axes of the balances follow the center of the target and do not rotate.",
             fontsize=8,
         )
         self.alignment["finite_contact"] = {

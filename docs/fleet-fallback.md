@@ -867,7 +867,9 @@ the target first, the flight ended 274 s after the failure, because the angular 
 in this prediction exceeded its declared bound. All seven retreats until then were ready in
 time. With near retreats only, the same outage ended the flight after 87.5 s. A fleet that is
 far enough from the target no longer needs this prediction: it can
-[stop its engines in time](passive-safety.md#stopping-the-engines-in-time) and drift.
+[stop its engines in time](passive-safety.md#stopping-the-engines-in-time) and drift. One
+mission [did so](claims.md#the-same-satellite-when-the-sensors-never-return) 110 s after the
+failure.
 
 ## Evidence boundary
 

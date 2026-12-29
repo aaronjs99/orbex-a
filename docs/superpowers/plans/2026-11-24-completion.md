@@ -89,7 +89,7 @@ are left.
 
 ## W9 Paper results package
 
-- [ ] Generate every figure and table from saved evidence through `NonlinearMissionPlots` and
+- [x] Generate every figure and table from saved evidence through `NonlinearMissionPlots` and
   `LifecycleRenderer`. Keep the scripts in the package. Keep the outputs out of the commit.
 
 ## W10 Release
@@ -109,9 +109,9 @@ This is not an item of the ledger.
 - [x] **Choosing the drift.** After every checked stop of two recorded missions, one
   [small last burn](../../passive-safety.md#a-small-last-burn) keeps the drift clear of the
   target and the chasers clear of each other.
-- [ ] **Stopping in time.** The mission itself decides when a fleet without measurements stops
-  its engines. That needs the drift proof while the fleet flies, and it takes 15 to 25 s for one
-  orbit.
+- [x] **Stopping in time.** The mission itself decides when a fleet without measurements stops
+  its engines ([record](../../claims.md#the-same-satellite-when-the-sensors-never-return)). The
+  drift proof for one orbit now takes 5 to 10 s, so it can run while the fleet flies.
 
 ## Risks
 

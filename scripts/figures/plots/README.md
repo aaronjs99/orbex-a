@@ -3,6 +3,11 @@
 Static figures of one recorded mission, written as PNG files. A hold is the interval in
 which every chaser keeps one command.
 
+Curves of eight chasers hide each other. The navigation and tube figures therefore draw the
+largest value of the fleet, and the range between all chasers where it is wide enough to see.
+Every navigation error is still compared with the bound of its own chaser. The contact figure
+draws each chaser.
+
 ## File Structure
 
 | File | Relevance | Dependencies | Used by |
