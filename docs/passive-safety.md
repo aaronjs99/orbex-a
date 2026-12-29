@@ -123,6 +123,11 @@ rehearsal, for example because a hold needed wider bounds, the search starts aga
 present plan. As long as no update is found, the mission looks again after a quarter
 of the time that it searched, and it ends as without the option if it never finds one.
 
+**The arrival clock runs on.** A blind fleet can stay within 2 cm of its docking points. Then
+an arrival attempt begins although no plan can meet the arrival limits, and the last missed
+deadline ends the mission before any stop. The case `no-return` therefore allows
+[further attempts](arrival-policy.md#further-attempts).
+
 The mission then ends with the event `ENGINES_STOPPED`. It holds the proof of the drift and,
 for every pair, the distances of a simulated drift from the true states. The simulated motion
 waits while the mission searches. The time is recorded as the stage `DRIFT_PROOF` and belongs
@@ -183,8 +188,8 @@ orbexa-passive-safety data/nonlinear/central/adaptive-dynamic/<run id> --every 2
 
 The command writes `engines-off.json`, with the proved distances and windows of every pair,
 and `engines_off.png`, which shows for each stop when contact is not excluded and the largest
-burn. A time without a proof is gray. One proof of an orbit takes about 15 s for two chasers
-and 25 s for eight, and a search for burns needs two to six proofs.
+burn. A time without a proof is gray. One proof of an orbit takes about 5 s for two chasers
+and 10 s for eight, and a search for burns needs two to six proofs.
 
 ## Limits
 

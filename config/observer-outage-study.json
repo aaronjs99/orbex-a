@@ -182,6 +182,7 @@
             ]
           ]
         },
+        "arrival_attempts": 6,
         "drift_end_orbits": 1
       }
     }
