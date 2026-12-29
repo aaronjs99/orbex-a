@@ -91,13 +91,11 @@ class _FleetPaths:
                 sign[chasers.index(pair.first)] = -1.0
             far, beside = self._chosen(pair, start)
             times = np.array(pair.times_s)[far]
-            sets.append((times, *self._set(pair.paths, far, pair.required_m, sign)))
+            sets.append(self._set(times, pair.paths, far, pair.required_m, sign))
             if len(beside):
                 body = pair.body
                 times = np.repeat(body.windows_s[:, 0], body.parts)[beside]
-                sets.append(
-                    (times, *self._set(body.paths, beside, body.required_m, sign))
-                )
+                sets.append(self._set(times, body.paths, beside, body.required_m, sign))
         *sets, corners = zip(*sets)
         (
             self.starts,
@@ -106,6 +104,7 @@ class _FleetPaths:
             self.slopes,
             self.needed,
             self.signs,
+            self.beside,
         ) = map(np.concatenate, sets)
         self.corners = TurnedCorners(*map(np.concatenate, zip(*corners)))
 
@@ -129,8 +128,8 @@ class _FleetPaths:
         return far, [parts * w + part for w in sorted(windows) for part in range(parts)]
 
     @staticmethod
-    def _set(paths, index, required_m, sign):
-        """Return the arrays of the chosen sets of ``AdmittedPaths``."""
+    def _set(times, paths, index, required_m, sign):
+        """Return the arrays of the chosen sets of ``AdmittedPaths`` from their starts."""
         index = np.array(index, dtype=int)
         if paths.corners is None:
             point = np.zeros((len(index), 8, 3))
@@ -144,6 +143,7 @@ class _FleetPaths:
                 chosen.angles,
             )
         return (
+            times,
             paths.centers_m[index],
             # The sets beside the body have fewer columns.
             np.pad(
@@ -153,17 +153,19 @@ class _FleetPaths:
             paths.velocity_rad[index],
             paths.bend_m[index] + required_m,
             np.tile(sign, (len(index), 1)),
+            np.full(len(index), paths.corners is not None),
             corners,
         )
 
     def thinned(self, share):
-        """Return the paths with a share of the sets.
+        """Return the paths with a share of the sets beside the body.
 
         The multiples of the golden ratio spread the chosen sets evenly over the windows and
-        over the parts of the body.
+        over the parts of the body. The other sets are few, and none can stand for another.
         """
         ratio = (math.sqrt(5) - 1) / 2
-        return self._where(ratio * np.arange(len(self.needed)) % 1 < share)
+        chosen = ratio * np.arange(len(self.needed)) % 1 < share
+        return self._where(chosen | ~self.beside)
 
     def before(self, time_s):
         """Return the paths with the sets that begin before a time (s) only."""
@@ -211,21 +213,22 @@ class LastBurn:
     """
 
     proofs, programs = 6, 40
-    # The largest change of a component (m/rad) in the first program.
-    trust = 100.0
+    # The largest change of a component (m/rad) in the first program, and in the first one
+    # of a search that starts from burns that are almost good enough.
+    trust, close = 100.0, 25.0
     # The share of the uncertainty that is added to it, because the motion is not quite
     # linear in the burns. It doubles with every attempt.
     reserve = 0.03
     # The room (m) beyond the needed distance, times the number of the attempt. It is also
     # the accuracy to which the linear programs must reach their goal.
     margin_m = 0.01
-    # A search compares its starts with this share of the sets. It ends when that many of
-    # them have led to burns.
+    # A search compares its starts with this share of the sets beside the body. It ends when
+    # that many of them have led to burns.
     share, enough = 0.25, 3
     # The time (s) after the stop in which the fleet leaves the target.
     near_s = 300.0
-    # The sizes of the common pushes (m/rad) and the number of them that start a search.
-    pushes, tried = (100.0, 200.0, 400.0), 5
+    # The sizes of the common pushes (m/rad) that start a search.
+    pushes = 100.0, 200.0, 400.0
     # Programs in a row that may miss the largest violation by a tenth or more.
     patience = 8
 
@@ -256,7 +259,7 @@ class LastBurn:
             paths = _FleetPaths(fleet, chasers, first)
             following = None
             if attempt > 1:
-                following = self._descend(paths, burns, burns, attempt)
+                following = self._descend(paths, burns, burns, attempt, self.close)
             if following is None:
                 following = self._search(paths, fleet, chasers, burns, attempt)
             if following is None:
@@ -268,28 +271,29 @@ class LastBurn:
     def _search(self, paths, fleet, chasers, present, attempt):
         """Return the smallest burns found from several starts, or None.
 
-        The way past the body of the target is found first, and then changed a little for
-        the rest of the drift. Only if no start leads to burns so, the whole drift counts at
-        once. A part of the sets is enough to compare the starts.
+        The way past the body of the target is found first. It is then changed for the rest
+        of the drift, after a small change that puts the fleet in order along the orbit. If
+        that leads to no burns, the whole drift counts at once. A part of the sets is
+        enough to compare the starts.
         """
         few = paths.thinned(self.share)
-        near = few.before(self.near_s)
-        starts = [present, self._ranked(fleet, chasers, present)]
-        starts += self._pushed(near, fleet, present, attempt)
-        for parts in ((near, few), (few,)):
-            found = []
-            for burns in starts:
-                for part in parts:
-                    if burns is not None:
-                        burns = self._descend(part, present, burns, attempt)
+        near, found = few.before(self.near_s), []
+        starts = [present, self._ranked(fleet, chasers, present, present)]
+        for start in starts + self._pushed(near, fleet, present, attempt):
+            burns = self._descend(near, present, start, attempt)
+            if burns is None:
+                continue
+            for way in (self._ranked(fleet, chasers, present, burns), start):
+                burns = self._descend(few, present, way, attempt)
                 if burns is not None:
                     found.append(burns)
-                if len(found) == self.enough:
                     break
-            for burns in sorted(found, key=self._size):
-                burns = self._descend(paths, present, burns, attempt)
-                if burns is not None:
-                    return burns
+            if len(found) == self.enough:
+                break
+        for burns in sorted(found, key=self._size):
+            burns = self._descend(paths, present, burns, attempt, self.close)
+            if burns is not None:
+                return burns
         return None
 
     @staticmethod
@@ -315,19 +319,23 @@ class LastBurn:
         return np.abs(burns).sum(axis=1).max()
 
     @staticmethod
-    def _ranked(fleet, chasers, present):
+    def _ranked(fleet, chasers, present, burns):
         """Return burns after which the spacecraft drift apart along the orbit.
 
-        They keep the order that they have at the end of the drift with the ``present``
-        burns. Each one gets the room that it needs there from its neighbor on the side of
-        the target.
+        They differ from the given ``burns`` along one direction and keep the order that the
+        spacecraft have at the end of the drift with those. Each one gets the room that it
+        needs there from its neighbor on the side of the target. The FleetClearance belongs
+        to the ``present`` burns.
         """
         pairs = {frozenset((p.first, p.second)): p for p in fleet.pairs}
         ends = {c: pairs[frozenset((TARGET, c))].paths for c in chasers}
         left, gain, right = np.linalg.svd(ends[chasers[0]].velocity_rad[-1, 1])
         along = left[:, 0]
-        place = {c: along @ path.centers_m[-1, 1] for c, path in ends.items()}
-        burns = present.copy()
+        place = {
+            c: along @ (path.centers_m[-1, 1] + path.velocity_rad[-1, 1] @ change)
+            for (c, path), change in zip(ends.items(), burns - present)
+        }
+        burns = burns.copy()
         for side in (1, -1):
             inner, reached = TARGET, 0.0
             for chaser in sorted(chasers, key=lambda c: side * place[c]):
@@ -343,7 +351,7 @@ class LastBurn:
         return burns
 
     def _pushed(self, paths, fleet, present, attempt):
-        """Return the best burns with one common push of the whole fleet.
+        """Return burns with one common push of the whole fleet, the best ones first.
 
         The pushes go away from the target, across, and between these directions. They
         lead past the body where the small changes of a program end in front of it.
@@ -364,7 +372,7 @@ class LastBurn:
         pushes = [present + size * aim for size in self.pushes for aim in aims]
         few = paths.thinned(self.share)
         worst = [self._slack(few, present, push, attempt)[1].min() for push in pushes]
-        return [pushes[index] for index in np.argsort(worst)[::-1][: self.tried]]
+        return [pushes[index] for index in np.argsort(worst)[::-1]]
 
     def _slack(self, paths, present, burns, attempt):
         """Return how the room of every set changes with the burns, and the room (m).
@@ -385,12 +393,13 @@ class LastBurn:
         faster = np.abs(speed) - np.abs(slow)
         return rows, slack - np.einsum("necb,cb->ne", np.abs(rows), faster)
 
-    def _descend(self, paths, present, burns, attempt):
+    def _descend(self, paths, present, burns, attempt, trust=trust):
         """Return the smallest burns found from a start, or None.
 
-        Inputs: the paths, the burns that belong to them and the start of the search.
+        Inputs: the paths, the burns that belong to them, the start of the search, the
+        number of the attempt and the largest change of a component (m/rad) at first.
         """
-        best, trust = None, self.trust
+        best = None
         least, waited = -np.inf, 0
         for _ in range(self.programs):
             rows, slack = self._slack(paths, present, burns, attempt)
