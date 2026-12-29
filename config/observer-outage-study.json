@@ -182,9 +182,9 @@
             ]
           ]
         },
-        "drift_end_orbits": 5
+        "drift_end_orbits": 1
       }
     }
   ],
-  "description": "The mission of observer-ahead-study.json with a long loss of all sensors. In release-outage no chaser gets a measurement from 5 to 155 s after the release. In blind-arrival this lasts from 674 to 760 s; without the loss, the fleet arrives after 694 s. In no-return the measurements never come back after 674 s, and the fleet stops its engines while its drift is proved clear for five orbits. Plans are computed ahead of the motion, and the fleet flies its stored plan in every hold. The result depends on the speed of the computer. These are development cases."
+  "description": "The mission of observer-ahead-study.json with a long loss of all sensors. In release-outage no chaser gets a measurement from 5 to 155 s after the release. In blind-arrival this lasts from 674 to 760 s; without the loss, the fleet arrives after 694 s. In no-return the measurements never come back after 674 s, and the fleet stops its engines while its drift is proved clear for one orbit. Plans are computed ahead of the motion, and the fleet flies its stored plan in every hold. The result depends on the speed of the computer. These are development cases."
 }

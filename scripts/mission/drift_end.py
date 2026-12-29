@@ -113,15 +113,24 @@ class DriftFlight:
 
 
 class DriftEnd:
-    """Stop all engines before the last proved drift of an unmeasured fleet is gone.
+    """Stop all engines of an unmeasured fleet at an update with a proved drift.
 
     A stored plan ends after some minutes, and without measurements the next one may not
     exist. A drift needs no plan. While no chaser has a measured position, this class looks
-    for the last update on the stored plan after which a drift is proved to stay clear for
-    the declared time. The fleet flies on until then, because its sensors may return, and
-    looks again. If no later update has a proved drift but the present state has one, the
-    engines stop now. If neither has one, the fleet looks again after a quarter of the plan.
+    in every new stored plan for a late update after which a drift is proved to stay clear
+    for the declared time. The proof starts from the forecast of the states at that update,
+    so it is ready before the fleet gets there. The fleet flies on, because its sensors may
+    return or a new plan may come. If neither has happened when it reaches the update, the
+    engines stop. Without such an update the class looks again after a quarter of the part
+    of the plan that is proved without measurements.
     """
+
+    # Shares of the declared time that are proved one after the other. A drift past the
+    # target fails at the first one already.
+    shares = (0.04, 0.2, 1.0)
+    # The search ends when the found update is at most this share of the proved part of the
+    # plan away from a later one without a proved drift.
+    accuracy = 1 / 8
 
     def __init__(self, forecaster, rehearsal, proof, *, orbits, update):
         """Store the parts.
@@ -132,8 +141,12 @@ class DriftEnd:
         """
         self.forecaster, self.rehearsal, self.proof = forecaster, rehearsal, proof
         self.duration_s, self.update = float(orbits * proof.period_s), exact(update)
-        self._flight = self._until = None
         self.searches = []
+        self._forget()
+
+    def _forget(self):
+        """Drop the last search. Its proof holds only while its plan is flown."""
+        self._segment = self._epoch = self._until = self._drift = None
 
     def __call__(self, runtime, estimate):
         """Return the FleetClearance of the drift if the engines must stop now, or None.
@@ -141,51 +154,73 @@ class DriftEnd:
         Inputs: the runtime with the stored plan, and the navigation estimate at its clock.
         ``searches`` gets a record of every search with the anomalies (rad) that it tried.
         """
-        q, boxes = exact(estimate.exact_event_q), estimate.relative_state_box_by_agent
-        plan, silent = runtime.active_fallback, self.rehearsal.silent(q)
-        if set(silent) != set(boxes):
-            self._flight = None
+        q, plan = exact(estimate.exact_event_q), runtime.active_fallback
+        silent = self.rehearsal.silent(q)
+        if set(silent) != set(estimate.relative_state_box_by_agent):
+            self._forget()
             return None
         # The forecast holds while the fleet flies this plan as rehearsed.
+        same = (
+            self._segment is plan.segments[-1] and self._epoch == self.rehearsal.epoch
+        )
+        if same and q < self._until:
+            return None
+        if not same or self._drift is None or q > self._until:
+            self._search(plan, estimate, q, silent)
+        return self._drift if q == self._until else None
+
+    def _search(self, plan, estimate, q, silent):
+        """Look for a late update of the plan with a proved drift, and store it.
+
+        The search halves the time from the end of the part of the plan that is proved
+        without measurements, until a drift is proved. It then goes back toward the end.
+        """
+        started, tried = time.perf_counter(), []
         end = self.rehearsal.known_end(plan, silent)
         if end is None:
+            boxes = estimate.relative_state_box_by_agent
             end = self.rehearsal.proved_end(plan, q, boxes, silent)
-        flight = (plan.segments[-1], self.rehearsal.epoch)
-        if self._flight == flight and q < self._until:
-            return None
-        started, tried = time.perf_counter(), []
-        search = {"exact_start": str(q), "tried_q": tried, "proved_q": None}
-        self.searches.append(search)
-        self._flight, updates = flight, max(0, (end - q) // self.update)
-        self._until = q + max(1, updates // 4) * self.update
+        self._segment, self._epoch = plan.segments[-1], self.rehearsal.epoch
+        last = at = max(0, (end - q) // self.update)
+        good, bad, self._drift = 0, last + 1, None
         while True:
-            later = q + updates * self.update
+            later = q + at * self.update
             tried.append(str(later))
-            drift = self._drift(plan, estimate, later, silent)
-            if self._clear(drift):
-                search["proved_q"], self._until = str(later), later
+            drift = self._proved(plan, estimate, later, silent)
+            if drift is None:
+                bad = at
+            else:
+                good, self._drift = at, drift
+            if bad == 0 or bad - good <= max(1, self.accuracy * last) and self._drift:
                 break
-            if not updates:
-                break
-            updates //= 2
-        search["wall_s"] = time.perf_counter() - started
-        return drift if self._until == q else None
+            at = (good + bad) // 2
+        self._until = q + (good if self._drift else max(1, last // 4)) * self.update
+        self.searches.append(
+            {
+                "exact_start": str(q),
+                "tried_q": tried,
+                "proved_q": str(self._until) if self._drift else None,
+                "wall_s": time.perf_counter() - started,
+            }
+        )
 
-    def _drift(self, plan, estimate, later, silent):
-        """Return the clearance of a drift from an anomaly (rad), or None without one."""
+    def _proved(self, plan, estimate, later, silent):
+        """Return the proof of a drift from an anomaly (rad), or None without one."""
         width = later - exact(estimate.exact_event_q)
         boxes, target = (
             estimate.relative_state_box_by_agent,
             estimate.target_ephemeris_box,
         )
+        drift = None
         try:
             if width:
                 boxes = self.rehearsal.forecast(plan, later, silent)
                 target = self.forecaster.target(estimate, width).endpoint
-            return self.proof(later, target, boxes, self.duration_s)
+            for share in self.shares:
+                duration_s = share * self.duration_s
+                drift = self.proof(later, target, boxes, duration_s)
+                if drift.windows_s != ((0.0, duration_s),):
+                    return None
         except (ValueError, ArithmeticError):
             return None
-
-    def _clear(self, fleet):
-        """Return whether a drift is proved clear for the whole declared time."""
-        return fleet is not None and fleet.windows_s == ((0.0, self.duration_s),)
+        return drift
