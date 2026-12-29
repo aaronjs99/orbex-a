@@ -336,9 +336,10 @@ class DriftEnd:
         known = self._known.latest()
         later = self._known.choose(soon, roomy, self.update)
         if later is None and (known is None or known.q > roomy):
-            # One slow trial must not end the search: the last update can always be tried.
-            first = max(q + self.update, min(soon, last))
-            later = self._known.choose(first, last, self.update)
+            later = self._known.choose(soon, last, self.update)
+            if later is None:
+                # Trials are not all equally long, so a proof may still be ready in time.
+                later = self._known.choose(q + self.update, last, self.update)
         return later
 
     def _proved(self, plan, estimate, q, later):
