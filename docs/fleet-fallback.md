@@ -838,9 +838,9 @@ If the proof of the stored plan ends and no retreat was ready in time, the runne
 from the present boxes, as in the default mode. The fleet would need this plan at once, so a
 mission that uses it was not flown in real time.
 
-`config/observer-outage-study.json` declares two long outages of the two-chaser satellite
-with such plans as complete missions: from 5 to 155 s after the release, and from 674 to
-760 s near the arrival. The [claims](claims.md) record the missions that were flown with a
+`config/observer-outage-study.json` declares three long outages of the two-chaser satellite
+with such plans: from 5 to 155 s after the release, from 674 to 760 s near the arrival, and
+from 674 s without an end. The [claims](claims.md) record the missions that were flown with a
 loss of all sensors.
 
 **After the release.** Two trials of 76.9 s were flown with and without the rehearsals for
@@ -866,8 +866,8 @@ rotation, and its uncertainty grows without measurements. In a trial in which th
 the target first, the flight ended 274 s after the failure, because the angular acceleration
 in this prediction exceeded its declared bound. All seven retreats until then were ready in
 time. With near retreats only, the same outage ended the flight after 87.5 s. A fleet that is
-far enough from the target no longer needs this prediction: it can stop its engines and
-[drift](passive-safety.md).
+far enough from the target no longer needs this prediction: it can
+[stop its engines in time](passive-safety.md#stopping-the-engines-in-time) and drift.
 
 ## Evidence boundary
 
