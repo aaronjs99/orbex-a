@@ -285,7 +285,9 @@ stayed at that bound, and the dynamic bandwidth acted like a fixed one.
 Since each tube
 [restarts from the navigation box](sensed-tube.md#the-tube-restarts-from-each-navigation-box),
 the tubes are not in this steady state. The bandwidth then stays below the bound, with a
-median of about 1,000/rad in the reference case.
+median of about 1,000/rad in the reference case. In the
+[central case](claims.md#the-four-arms-of-the-central-case) it falls to 160/rad between 140
+and 300 s, and the approach still stays within 1.1 mm of the one with a fixed bandwidth.
 
 ### Held feedback and sensing change the forcing
 
