@@ -521,15 +521,10 @@ class NonlinearMissionRunner:
             }
         )
 
-    def _admit_plan(self, plan, estimate):
-        """Raise ValueError if a new plan would give up a proved drift."""
-        with self.executor.stages.during("DRIFT_PROOF"):
-            self.drift_end.admit(self.executor.runtime, plan, estimate)
-
     def _engines_stopped(self, estimate):
         """Return whether the fleet stops its engines now, and record the event."""
         with self.executor.stages.during("DRIFT_PROOF"):
-            drift = self.drift_end(self.executor.runtime, estimate, self.ahead.job)
+            drift = self.drift_end(self.executor.runtime, estimate)
         if drift is None:
             return False
         self.failure_events.append(
@@ -1175,7 +1170,7 @@ class NonlinearMissionRunner:
             if self.executor.runtime is not None:
                 ahead, changes = self.ahead is not None, []
                 if ahead:
-                    admit = None if self.drift_end is None else self._admit_plan
+                    admit = None if self.drift_end is None else self.drift_end.admit
                     changes.append(
                         self.ahead.exchange(self.executor.runtime, estimate, admit)
                     )

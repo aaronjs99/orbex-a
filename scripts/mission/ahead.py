@@ -26,14 +26,12 @@ class AheadJob:
 
     ``state`` is the forecast fleet state at ``start_q`` (rad), where the plan begins.
     ``plan`` is None when the optimizer or the proof refused, and ``record`` then holds
-    the reason. The computation is finished at the update ``ready_q``. The job occupies the
-    computer until ``end_q``: the start of the plan, or the update after an earlier
-    refusal. ``planning`` and ``context`` are the optimizer's outcome and the record of its
-    forecasts.
+    the reason. The job occupies the computer until ``end_q``: the start of the plan, or
+    the update after an earlier refusal. ``planning`` and ``context`` are the optimizer's
+    outcome and the record of its forecasts.
     """
 
     start_q: Fraction
-    ready_q: Fraction
     end_q: Fraction
     state: CoupledMissionState
     plan: FleetFallbackPlan | None
@@ -92,7 +90,7 @@ class AheadPlanner:
     def exchange(self, runtime, estimate, admit=None):
         """Offer a finished plan to the runtime when its start is reached.
 
-        Inputs: ``admit(plan, estimate)`` may refuse a plan with a ValueError.
+        Inputs: ``admit(runtime, estimate)`` may refuse it with a ValueError.
         Outputs: the record of the exchange, or None when no plan starts now. A late or
         refused plan is dropped and leaves the runtime unchanged. A job is dropped at
         once when a chaser loses its measurements that had them when the job began.
@@ -112,7 +110,7 @@ class AheadPlanner:
             if not job.record["in_time"]:
                 raise ValueError("The plan was ready only after its start")
             if admit is not None:
-                admit(job.plan, estimate)
+                admit(runtime, estimate)
             runtime.exchange(job.plan, self.safety.setting.observations(estimate))
         except ValueError as error:
             reason = str(error)
@@ -169,8 +167,7 @@ class AheadPlanner:
             self._charged_s += time.perf_counter() - started - self._flight_s(q, step)
             self._charged_s = max(0.0, self._charged_s)
             waiting = {"rehearsed": silent}
-            after = q + step
-            self.job = AheadJob(after, after, after, state, None, waiting, planning)
+            self.job = AheadJob(q + step, q + step, state, None, waiting, planning)
             return self.job
         start_q = q + updates * step
         record = {
@@ -188,7 +185,7 @@ class AheadPlanner:
                 estimate,
                 self.safety.forecaster.target(estimate, start_q - q),
                 runtime.acceleration_disturbance,
-                self.rehearsal.forecast([(active, start_q)], silent) if silent else {},
+                self.rehearsal.forecast(active, start_q, silent) if silent else {},
             )
             self._prove_rotation(estimate, start_q - q + self.updates * step)
             if urgent is not None:
@@ -248,11 +245,11 @@ class AheadPlanner:
             needed = math.ceil(1.25 * used * updates)
             self._retreat_updates = max(self.updates, needed)
         self.records.append(record)
-        ready_q = q + math.ceil(used * updates) * step
+        free = plan is None and used < 1
+        busy = math.ceil(used * updates) if free else updates
         self.job = AheadJob(
             start_q,
-            ready_q,
-            ready_q if plan is None and used < 1 else start_q,
+            q + busy * step,
             state if expected is None else expected,
             plan,
             record,

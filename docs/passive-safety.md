@@ -116,21 +116,19 @@ proof counts only from the update at which this process has finished it. The sim
 run such a process. It computes each trial at once while the simulated clock stands still,
 measures its time, and lets the result wait for that long. In a flight the search would need a
 further processor of this speed. A proof that is ready only after its own stop is of no use and
-is dropped. An update that may come too early,
-judged by the longest trial so far, is not tried.
+is dropped. An update that may come too early, judged by the longest trial so far, is not tried.
 
 **The stop.** The fleet flies on until the update that was found, because the sensors may
 return. If no later one is known by then, the engines stop. The proof is valid only if its boxes
 contain the navigation boxes of that moment, and this is checked. Otherwise the fleet flies on
 and the search starts again.
 
-**No plan without a stop.** Once such an update is known, the fleet changes only to a new
-plan that has one too, and not an earlier one. So a proved drift is not given up for a plan
-that might end without one. A plan made ahead is ready some seconds before it starts, and the
-search tries it in this time if the known stop lies after that start. If no proof is ready at
-its start, the fleet stays on the present plan. This holds while no chaser is measured. If the flight leaves the rehearsal, for example
-because a hold needed wider bounds, the search starts again on the present plan. If it never
-finds an update, the mission ends as without the option.
+**No new plan after that.** Once such an update is known, the fleet stays on its plan and drops
+every plan that was [made ahead](fleet-fallback.md#planning-ahead-of-the-motion). A new plan
+might end without a safe stop, and the time between the end of its computation and its start is
+too short for a proof. This holds while no chaser is measured. If the flight leaves the
+rehearsal, for example because a hold needed wider bounds, the search starts again and new plans
+are allowed. If it never finds an update, the mission ends as without the option.
 
 **The arrival clock runs on.** A blind fleet can stay within 2 cm of its docking points. Then
 an arrival attempt begins although no plan can meet the arrival limits, and the last missed
@@ -139,8 +137,8 @@ deadline ends the mission before any stop. The case `no-return` therefore allows
 
 The mission then ends with the event `ENGINES_STOPPED`. It holds the proof of the drift and,
 for every pair, the distances of a simulated drift from the true states. `drift_trials` in the
-mission data lists every trial with its computing time, the update at which its result was
-ready, and whether it belonged to the next plan.
+mission data lists every trial with its computing time and the update at which its result was
+ready. The engines do not start again, even if the sensors return during the drift.
 
 **A mission that did this.** The case `no-return` of `config/observer-outage-study.json`
 loses all sensors 674 s after the release, 2.0 m from the center of the small satellite. The

@@ -200,11 +200,9 @@ class DriftEnd:
     class computes each trial at once and measures its time, so a mission with this
     search depends on the speed of the computer. ``trials`` records all of them.
 
-    Once a stop is known, the fleet changes only to a plan with a proved stop that is not
-    earlier. The process therefore tries the next plan as soon as that plan is computed, if
-    the fleet will reach its start. If the measurements never return and the states stay in
-    the forecast, the flight ends in a proved drift. If they do not stay there, the search
-    starts again.
+    Once a stop is known, the fleet stays on its plan, and the search goes on for a later
+    one. If the measurements never return and the states stay in the forecast, the flight
+    ends in a proved drift. If they do not stay there, the search starts again.
     """
 
     # Shares of the declared time that are proved one after the other. A drift past the
@@ -226,49 +224,38 @@ class DriftEnd:
         self.duration_s, self.update = float(orbits * proof.period_s), exact(update)
         # The time (s) for which the process is still busy, and its longest trial.
         self._busy_s = self._longest_s = 0.0
-        self.trials, self._plans = [], []
+        self.trials, self._known = [], None
 
-    def __call__(self, runtime, estimate, job=None):
+    def __call__(self, runtime, estimate):
         """Return the FleetClearance of the drift if the engines stop now, or None.
 
-        Inputs: the runtime with the stored plan, the navigation estimate at its clock,
-        and the AheadJob with the next plan. Without a stop the process then works for the
-        flight time of one update.
+        Inputs: the runtime with the stored plan and the navigation estimate at its clock.
+        Without a stop the process then works for the flight time of one update.
         """
-        q = exact(estimate.exact_event_q)
+        q, plan = exact(estimate.exact_event_q), runtime.active_fallback
         if not self._unmeasured(q, estimate):
-            self._plans, self._busy_s = [], 0.0
+            self._known, self._busy_s = None, 0.0
             return None
-        plan = runtime.active_fallback
         stop = self._trials(plan).latest(q)
         if stop is not None and stop.q <= q:
             if stop.covers(estimate):
                 return stop.drift
-            self._plans = []
-        following = None if job is None or job.plan is None else job
-        self._plans = [self._trials(plan)] + (
-            [] if following is None else [self._trials(following.plan)]
-        )
-        self._work(plan, estimate, q, following)
+            self._known = None
+        self._known = self._trials(plan)
+        self._work(plan, estimate, q)
         return None
 
-    def admit(self, runtime, plan, estimate):
-        """Raise ValueError if a change to a plan would give up a proved drift.
+    def admit(self, runtime, estimate):
+        """Raise ValueError if a change of the plan now would give up a proved drift.
 
-        Inputs: the runtime with the present plan, the new plan that starts now, and the
-        navigation estimate.
+        Inputs: the runtime with the present plan and the navigation estimate.
         """
         q = exact(estimate.exact_event_q)
         if not self._unmeasured(q, estimate):
             return
-        present = self._trials(runtime.active_fallback).latest(q)
-        if present is None or (present.q == q and not present.covers(estimate)):
-            return
-        stop = self._trials(plan).latest(q)
-        if stop is None or stop.q < present.q:
-            raise ValueError(
-                "A drift is proved after a later update of the present plan"
-            )
+        stop = self._trials(runtime.active_fallback).latest(q)
+        if stop is not None and (stop.q > q or stop.covers(estimate)):
+            raise ValueError("A drift is proved after an update of the present plan")
 
     def _unmeasured(self, q, estimate):
         """Return whether no chaser had a measured position in the update before q (rad)."""
@@ -277,35 +264,28 @@ class DriftEnd:
 
     def _trials(self, plan):
         """Return the StopTrials of a plan as it is rehearsed now, empty for a new one."""
-        epoch = self.rehearsal.epoch
-        for known in self._plans:
-            if known.segment is plan.segments[-1] and known.epoch == epoch:
-                return known
+        known, epoch = self._known, self.rehearsal.epoch
+        if known and known.segment is plan.segments[-1] and known.epoch == epoch:
+            return known
         return StopTrials(plan, epoch)
 
-    def _work(self, plan, estimate, q, job):
-        """Try stops until the process is busy for the update that starts at q (rad).
-
-        Inputs: the present plan, the estimate at q and the AheadJob of the next plan or
-        None.
-        """
+    def _work(self, plan, estimate, q):
+        """Try stops until the process is busy for the update that starts at q (rad)."""
         update_s = self.navigation.clock.elapsed_bounds(q, q + self.update).lower[0]
         while self._busy_s < update_s:
             started = time.perf_counter()
             after = math.ceil((self._busy_s + self._longest_s) / update_s)
-            choice = self._choose(
-                plan, estimate, q, q + max(1, after) * self.update, job
-            )
-            if choice is None:
+            soon = q + max(1, after) * self.update
+            later = self._known.choose(soon, self._last(plan, estimate, q), self.update)
+            if later is None:
                 self._busy_s = float(update_s)
                 break
-            trials, later, flights = choice
-            proved = self._proved(flights, estimate, q, later)
+            proved = self._proved(plan, estimate, q, later)
             wall_s = time.perf_counter() - started
             self._busy_s += wall_s
             self._longest_s = max(self._longest_s, wall_s)
             ready_q = q + math.ceil(self._busy_s / update_s) * self.update
-            trials.stops[later] = (
+            self._known.stops[later] = (
                 DriftStop(later, ready_q, *proved)
                 if proved is not None and ready_q <= later
                 else None
@@ -313,7 +293,6 @@ class DriftEnd:
             self.trials.append(
                 {
                     "exact_start": str(q),
-                    "next_plan": flights[-1][0] is not plan,
                     "tried_q": str(later),
                     "proved": proved is not None,
                     "ready_q": str(ready_q),
@@ -322,52 +301,32 @@ class DriftEnd:
             )
         self._busy_s -= float(update_s)
 
-    def _choose(self, plan, estimate, q, soon, job):
-        """Return the StopTrials, the anomaly (rad) and the flight to try, or None.
+    def _last(self, plan, estimate, q):
+        """Return the last update (rad) after q (rad) at which a drift can start.
 
-        The next plan comes first if it starts before the proved stop of the present one and
-        a proof can be ready by then. The search covers the part of a plan that is proved
-        without measurements and in which the rotation of the target is proved.
-
-        Inputs: the present plan, the estimate at q (rad), the update ``soon`` (rad) at
-        which the next proof may be ready, and the AheadJob of the next plan or None.
-        Outputs: the flight is a list of plans, each with the anomaly at which it ends.
+        Up to it the plan is proved without measurements, and so is the rotation of the
+        target.
         """
-        present = self._plans[0]
-        proved = present.latest()
-        if proved and job and job.ready_q <= q and soon <= job.start_q <= proved.q:
-            following = self._plans[1]
-            last = self._last(q, Fraction(job.record["proved_until_q"]))
-            first = max(proved.q, job.start_q + self.update)
-            later = following.choose(first, last, self.update)
-            if later is not None:
-                return following, later, [(plan, job.start_q), (job.plan, later)]
         boxes = estimate.relative_state_box_by_agent
         end = self.rehearsal.known_end(plan, boxes)
         if end is None:
             end = self.rehearsal.proved_end(plan, q, boxes, tuple(boxes))
-        later = present.choose(soon, self._last(q, end), self.update)
-        return None if later is None else (present, later, [(plan, later)])
-
-    def _last(self, q, end):
-        """Return the last update (rad) from q up to the end of a plan's proof (rad)."""
         rotation = self.navigation.attitude_flow
         if rotation is not None:
             end = min(end, rotation.segments[-1].anomaly[1])
         return q + (end - q) // self.update * self.update
 
-    def _proved(self, flights, estimate, q, later):
+    def _proved(self, plan, estimate, q, later):
         """Return the boxes, the target box and the FleetClearance of a stop, or None.
 
-        Inputs: the flight as ``_choose`` returns it, the estimate at anomaly q (rad) and
-        the anomaly of the stop. None means that no drift is proved.
+        Inputs: the plan, the estimate at anomaly q (rad) and the anomaly of the stop. None
+        means that no drift is proved.
         """
+        chasers = tuple(estimate.relative_state_box_by_agent)
         try:
             boxes = {
                 key: box.widened(self.reserve)
-                for key, box in self.rehearsal.forecast(
-                    flights, tuple(estimate.relative_state_box_by_agent)
-                ).items()
+                for key, box in self.rehearsal.forecast(plan, later, chasers).items()
             }
             target = self.forecaster.target(estimate, later - q).endpoint
             for share in self.shares:

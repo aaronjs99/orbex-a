@@ -227,33 +227,19 @@ class OutageRehearsal:
                 return end
         return None
 
-    def forecast(self, flights, chasers):
-        """Return the boxes of some chasers after they flew stored plans unmeasured.
+    def forecast(self, plan, q, chasers):
+        """Return the boxes of some chasers at q if they fly the plan unmeasured.
 
-        Inputs: ``flights`` lists the plans in the order of the flight, each with the
-        anomaly (rad) at which it ends. The first one starts from the present
-        observations. Raises ValueError when a plan is not proved that long.
+        The flight starts from the present observations. Raises ValueError when the plan
+        is not proved until q.
         """
-        present, start = self.executor.observations(), None
-        observations = {key: present[key] for key in chasers}
-        for plan, end in flights:
-            if start is not None:
-                boxes = {key: x.state_enclosure for key, x in observations.items()}
-                observations = self._observations(plan, start, boxes)
-            observations, _, stop = self._flight(plan).fly(observations, end)
-            if stop is not None:
-                raise ValueError(f"The stored plan ends without measurements: {stop}")
-            start = end
+        present = self.executor.observations()
+        observations, _, stop = self._flight(plan).fly(
+            {key: present[key] for key in chasers}, q
+        )
+        if stop is not None:
+            raise ValueError(f"The stored plan ends without measurements: {stop}")
         return {key: value.state_enclosure for key, value in observations.items()}
-
-    @staticmethod
-    def _observations(plan, q, boxes):
-        """Return the observations of state boxes for the feedback of a plan at q (rad)."""
-        return {
-            key: _observed(controller.certificate.spec.context, q, boxes[key])
-            for key, controller in plan.segment_at(q).controllers
-            if key in boxes
-        }
 
     def require(self, plan, q, boxes, chasers, *, reserve=0, enough=None):
         """Raise PlanRefusal unless some chasers can fly the plan long enough unmeasured.
@@ -263,8 +249,12 @@ class OutageRehearsal:
         if that is given. The refusal names the end of the last proved hold and the
         chaser that stopped there. The plan is remembered in both cases.
         """
-        boxes = {key: boxes[key].widened(reserve) for key in chasers}
-        flight = self._flight(plan)(self._observations(plan, q, boxes))
+        observations = {}
+        for key, controller in plan.segment_at(q).controllers:
+            if key in chasers:
+                context, box = controller.certificate.spec.context, boxes[key]
+                observations[key] = _observed(context, q, box.widened(reserve))
+        flight = self._flight(plan)(observations)
         end = Fraction(flight["exact_end"])
         self._proved.append((plan.segments[-1], set(chasers), end))
         if flight["reason"] is not None and (enough is None or end < enough):
