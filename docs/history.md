@@ -19,6 +19,7 @@ design decisions. They are not evidence for the current mission; that evidence i
 | 2026-12-26 | Held-out comparison of the four arms completed. Each tube restarts from the navigation box after an update. The terminal limits of a plan use the tube at the start of the plan and may be exceeded at a cost ([arrival policy](arrival-policy.md)). First missions with every command and every flown plan of the approach in time. |
 | 2026-12-27 | Missions with measurements between the chasers, with 100 times the range errors and with a loss of all sensors. The option that learned the navigation error was removed ([below](#learned-navigation-error)). |
 | 2026-12-28 | Review of the whole code and of the guides: faults corrected, unused code and development diaries removed. |
+| 2026-12-29 | Version 3.0.0. An engine stop beside the turning body of the target can be proved. The small satellite stopped its engines in flight; Envisat with eight chasers [did not](claims.md#envisat-when-the-sensors-never-return). |
 
 ## Failed mission of 18 October 2026
 

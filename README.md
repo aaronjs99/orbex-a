@@ -16,7 +16,7 @@ what the recorded evidence shows and what it does not show. Complete simulated
 missions are recorded for the central study case and for two other spacecraft.
 Three of them kept every command and every flown plan of the approach in time: the central
 case if each spacecraft has a computer like the one used, the two others with one such
-computer for the whole fleet. Operation on flight hardware remains unverified.
+computer for the whole fleet. All of this is simulation; no flight hardware was used.
 
 [Nonlinear mission theory](docs/nonlinear-mission.md) connects the equations and
 assumptions. The commanded reference orbit frame has a fixed clock; it is not
@@ -200,7 +200,7 @@ atmospheric demise and regulatory approval are outside this simulation. The
 | `package.xml`, `resource/` | ROS 2 `ament_python` package manifest and resource marker. | none | `colcon`, `setup.py` |
 | `INSTALL.md` | Installation, extras, ROS 2 build and figure commands. | none | readers |
 | `AGENTS.md` | Standing rules for code, documentation and workflow. | none | maintainers |
-| `CITATION.cff` | Machine-readable citation: the software (version 2.3.0) and the IEEE Aerospace Conference paper. | none | readers |
+| `CITATION.cff` | Machine-readable citation: the software (version 3.0.0) and the IEEE Aerospace Conference paper. | none | readers |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md` | Project license and the notice for adapted third-party ideas. | none | readers |
 
 ## License
