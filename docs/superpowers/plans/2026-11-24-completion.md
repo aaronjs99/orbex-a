@@ -114,9 +114,10 @@ This is not an item of the ledger.
 - [x] **Stopping in time.** The mission itself decides when a fleet without measurements stops
   its engines ([record](../../claims.md#the-same-satellite-when-the-sensors-never-return)). The
   drift proof for one orbit now takes 5 to 10 s, so it can run while the fleet flies.
-- [ ] **Stopping in time with eight chasers.** With the Envisat fleet the search took too long,
-  and [three missions failed](../../claims.md#envisat-when-the-sensors-never-return), although
-  safe stops existed.
+- [x] **Stopping in time with eight chasers.** With the Envisat fleet the search took too long at
+  first, and three missions failed, although safe stops existed. In the
+  [fourth mission](../../claims.md#envisat-when-the-sensors-never-return) the fleet stopped 14.7 s
+  after the sensors failed.
 
 ## Risks
 

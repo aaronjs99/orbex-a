@@ -165,8 +165,9 @@ too short for a proof. This holds while no chaser is measured. If the flight lea
 rehearsal, for example because a hold needed wider bounds, the search starts again and new plans
 are allowed. So that such a plan is still in time, the search first leaves out the last n updates
 of the present plan, where n is `planning_ahead_updates`. It tries them when it has found no
-drift before them, but a stop there does not keep the fleet from a new plan. If the search never
-finds an update, the mission ends as without the option.
+drift before them, but a stop there does not keep the fleet from a new plan. If a new plan begins
+exactly at a proved stop, the engines stop there, because no stop of the new plan is known yet. If
+the search never finds an update, the mission ends as without the option.
 
 **The arrival clock runs on.** A blind fleet can stay within 2 cm of its docking points. Then
 an arrival attempt begins although no plan can meet the arrival limits, and the last missed
@@ -188,17 +189,25 @@ fleet [stopped its engines after 801.0 s](claims.md#the-same-satellite-when-the-
 later ones, all in time. One orbit was proved in the flight and 4.06 orbits afterwards from the
 same state.
 
-**Three missions that did not.** The eight chasers of Envisat lost all sensors 970 s after the
-release, and [all three missions failed](claims.md#envisat-when-the-sensors-never-return). In the
-first one the search did not know the body of the target yet and proved nothing. In the second one
-it proved three stops, and each proof was ready too late, once by 1.2 s. A trial took 18 to 52 s,
-and only one ran at a time. Proofs made afterwards from the same mission show a safe stop at each
-of 13 moments between the failure and the end, with a last burn of at most 17 cm/s. The third
-mission flew with faster proofs, which take 6 to 24 s of processor time for these 13 moments
-instead of 8 to 116 s, and with a process on every chaser. It proved 30 stops, all too late. For
-the first 13 every process had waited 25.5 s for a rehearsal of the whole fleet. The other 17
-belong to retreats that were proved for less than 10 s. Now each chaser rehearses only its own
-part, and once for all trials. No mission has flown with this change yet.
+**The same with eight chasers.** The fleet of Envisat lost all sensors 970 s after the release, 3.9
+to 6.5 m from the center of the target. It
+[stopped its engines 14.7 s later](claims.md#envisat-when-the-sensors-never-return), beside the
+turning body, and one chaser made a last burn of 0.05 cm/s. Three of the nine stops that the search
+tried were proved in time. One orbit was proved in the flight and two orbits afterwards.
+
+Three earlier missions of this case failed, because the search was too slow or proved nothing:
+
+- In the first one the search did not know the body of the target yet and proved nothing.
+- In the second one it proved three stops, and each proof was ready too late, once by 1.2 s. A
+  trial took 18 to 52 s, and only one ran at a time. Proofs made afterwards show a safe stop at
+  each of 13 moments between the failure and the end, with a last burn of at most 17 cm/s.
+- The third one flew with faster proofs, which take 6 to 24 s of processor time for these 13
+  moments instead of 8 to 116 s, and with a process on every chaser. It proved 30 stops, all too
+  late. For the first 13 every process had waited 25.5 s for a rehearsal of the whole fleet. The
+  other 17 belong to retreats that were proved for less than 10 s.
+
+In the fourth mission each chaser rehearsed only its own part of the plan, once for all trials.
+This took 1.3 s.
 
 ## Results from the recorded missions
 
@@ -260,8 +269,8 @@ burns about 10 s for two chasers and half a minute to a minute for eight.
   not modeled.
 - The results of the two recorded missions above were computed after the flights. With
   `drift_end_orbits` a mission computes the proof while it flies. Whether a proof is ready in
-  time then depends on the speed of the computer. For the eight chasers of Envisat it was
-  [not ready in time](claims.md#envisat-when-the-sensors-never-return).
+  time then depends on the speed of the computer. One flight per version of the search does not
+  show how often it is in time.
 - Gravity, J2, the density formula and the drag intervals are the declared ones. The drag
   parameter of a spacecraft is constant during the drift. A leaking thruster is covered only
   up to the declared acceleration.

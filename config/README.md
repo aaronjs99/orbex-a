@@ -98,8 +98,9 @@ show. It was declared before the first of these missions flew, and
 [all 22 completed](../docs/claims.md#twenty-two-random-missions-of-the-same-satellite).
 `ahead-study.json` flies the central case with
 [plans computed ahead of the motion](../docs/fleet-fallback.md#planning-ahead-of-the-motion)
-and a slower deployment. In its second case the sensors fail near the arrival and never return;
-[all three missions of it failed](../docs/claims.md#envisat-when-the-sensors-never-return).
+and a slower deployment. In its second case the sensors fail near the arrival and never return.
+Three missions of it failed; in the fourth the fleet
+[stopped its engines in time](../docs/claims.md#envisat-when-the-sensors-never-return).
 `observer-ahead-study.json` and `stage-ahead-study.json` do the
 same with the small satellite and the upper stage, which take less computing.
 
