@@ -50,7 +50,7 @@ class PassiveSafetyCommand:
         parser.add_argument(
             "--last-burn",
             action="store_true",
-            help="Also find the smallest burns after which the drift stays clear",
+            help="Also look for small burns after which the drift stays clear",
         )
         parser.add_argument(
             "--burn-error",

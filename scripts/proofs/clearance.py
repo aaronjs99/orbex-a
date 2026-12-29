@@ -42,85 +42,69 @@ class NearestDirections:
     Every set is the convex hull of two ends, and an end is a center plus the columns of
     its spread, each times a number between -1 and 1. With ``corners``, the set holds the
     differences between these vectors and the points of a convex body. The direction points
-    to the element of the set that is nearest to zero, which Gilbert's algorithm
-    approximates. Any direction gives a valid bound, so the best one so far is returned.
+    to the element of the set that is nearest to zero.
 
-    The next call may move the centers. It starts from the elements that the last one
-    found, if they are nearer to zero than the line between the centers.
+    The GJK algorithm finds this element. Each round adds the element that reaches least
+    along the present direction to at most three others, and goes on from the point of
+    their simplex that is nearest to zero. Any direction gives a valid bound, so the best
+    one so far is returned.
 
-    Inputs: ``spreads`` has the shape (sets, 2, 3, columns) and ``corners`` the shape
-    (sets, corners, 3).
+    No direction keeps a set around zero away from it. The one that leads from the middle
+    of the body to the path is returned then. It is nearly the same for all windows, so a
+    search for burns moves the whole path to one side.
     """
 
-    # The accuracy (m) of a bound, unless it needs more rounds.
+    # The accuracy (m) of a bound, unless it needs more rounds. The recorded missions
+    # needed up to 12.
     accuracy_m, rounds = 1e-3, 40
+    # The faces of a simplex with its new element, by the numbers of the other elements.
+    faces = tuple(list(f) for size in (1, 2, 3) for f in combinations(range(3), size))
 
-    def __init__(self, spreads, corners=None):
-        """Store the shapes of the sets."""
-        if corners is None:
-            corners = np.zeros((len(spreads), 1, 3))
-        self.spreads, self.corners = spreads, corners
-        # An element is a point between the centers, given by its share of the way from the
-        # first one to the second one, plus an offset.
-        self._along = np.zeros(len(spreads))
-        self._offset = self._middle = -corners.mean(axis=1)
+    def __call__(self, centers, spreads, corners=None):
+        """Return the directions (sets, 3), shorter than unit vectors by the rounding.
 
-    def __call__(self, centers):
-        """Return the directions (sets, 3) for centers (m) of the shape (sets, 2, 3).
-
-        A direction is shorter than a unit vector by more than its rounding. It is zero if
-        zero is the only element that was found.
+        Inputs: ``centers`` (m) of the shape (sets, 2, 3), ``spreads`` (m) of the shape
+        (sets, 2, 3, columns) and ``corners`` (m) of the shape (sets, corners, 3).
         """
-        along, offset = self._start(centers)
-        shapes = centers, self.spreads, self.corners
-        self._along, self._offset = along.copy(), offset.copy()
-        best, aims = np.full(len(centers), -np.inf), np.zeros((len(centers), 3))
-        left = np.arange(len(centers))
+        if corners is None:
+            corners = np.zeros((len(centers), 1, 3))
+        point = self._between(centers - corners.mean(axis=1)[:, None])
+        others = np.repeat(point[:, None], 3, axis=1)
+        aims, best = self._unit(point), np.zeros(len(centers))
+        rows, sets = np.arange(len(centers)), (centers, spreads, corners)
         for _ in range(self.rounds):
-            point = shapes[0][:, 0] + offset
-            point += along[:, None] * (shapes[0][:, 1] - shapes[0][:, 0])
-            length = np.linalg.norm(point, axis=1)
-            useful = length > 1e-6
-            aim = point / np.where(useful, length, 1.0)[:, None]
-            bound, end, other = self._support(aim, *shapes)
-            better = useful & (bound > best[left])
-            best[left[better]], aims[left[better]] = bound[better], aim[better]
-            far = length - bound > self.accuracy_m
+            aim, length = self._unit(point), np.linalg.norm(point, axis=1)
+            bound, element = self._support(aim, *sets)
+            better = bound > best[rows]
+            best[rows[better]], aims[rows[better]] = bound[better], aim[better]
+            far = np.minimum(length, length - bound) > self.accuracy_m
             if not far.any():
                 break
-            step = shapes[0][np.arange(len(left)), end] + other - point
-            square = np.sum(step**2, axis=1)
-            size = -np.sum(point * step, axis=1) / np.where(square > 0, square, 1.0)
-            size = np.where(far, np.clip(size, 0.0, 1.0), 0.0)
-            along = along + size * (end - along)
-            offset = offset + size[:, None] * (other - offset)
-            self._along[left], self._offset[left] = along, offset
-            if far.mean() < 0.7:
-                left, along, offset = left[far], along[far], offset[far]
-                shapes = tuple(part[far] for part in shapes)
+            rows, sets = rows[far], tuple(part[far] for part in sets)
+            element, others = element[far], others[far]
+            shares = self._shares(element, others)
+            simplex = np.concatenate([element[:, None], others], axis=1)
+            point = np.einsum("ni,nia->na", shares, simplex)
+            order = np.argsort(-shares, axis=1)[:, :3]
+            others = np.take_along_axis(simplex, order[..., None], axis=1)
         return (1 - 1e-12) * aims
 
-    def _start(self, centers):
-        """Return the elements that a search starts from, as shares and offsets (m)."""
+    @staticmethod
+    def _unit(points):
+        """Return the unit vectors to points (m), and shorter vectors within 1 um."""
+        return points / np.maximum(np.linalg.norm(points, axis=1), 1e-6)[:, None]
+
+    @staticmethod
+    def _between(centers):
+        """Return the point nearest to zero on the line between two centers (m)."""
         first, step = centers[:, 0], centers[:, 1] - centers[:, 0]
         square = np.sum(step**2, axis=1)
-        along = -np.sum((first + self._middle) * step, axis=1)
-        along = np.clip(along / np.where(square > 0, square, 1.0), 0.0, 1.0)
-        line = first + self._middle + along[:, None] * step
-        last = first + self._offset + self._along[:, None] * step
-        known = np.sum(last**2, axis=1) < np.sum(line**2, axis=1)
-        return (
-            np.where(known, self._along, along),
-            np.where(known[:, None], self._offset, self._middle),
-        )
+        share = -np.sum(first * step, axis=1) / np.where(square > 0, square, 1.0)
+        return first + np.clip(share, 0.0, 1.0)[:, None] * step
 
     @staticmethod
     def _support(aims, centers, spreads, corners):
-        """Return the least reach (m) of each set along a direction, and its element.
-
-        Outputs: the reach, the index of the end and the offset of the element from the
-        center of this end (m).
-        """
+        """Return the least reach (m) of each set along a direction, and its element (m)."""
         rows = np.arange(len(aims))
         reach = np.einsum("na,neac->nec", aims, spreads)
         ends = np.einsum("na,nea->ne", aims, centers) - np.abs(reach).sum(axis=2)
@@ -130,9 +114,37 @@ class NearestDirections:
         offset = np.einsum("nac,nc->na", spreads[rows, end], np.sign(reach[rows, end]))
         return (
             ends[rows, end] - body[rows, corner],
-            end,
-            -offset - corners[rows, corner],
+            centers[rows, end] - offset - corners[rows, corner],
         )
+
+    def _shares(self, element, others):
+        """Return the shares of a new element and three others in the nearest point.
+
+        This is the point nearest to zero on the faces of their simplex that have the new
+        element. If the simplex reaches zero, all four have a share. Inputs: ``element``
+        (sets, 3) and ``others`` (sets, 3, 3) in m.
+        """
+        sides = others - element[:, None]
+        table = np.einsum("nia,nja->nij", sides, sides)
+        goal = -np.einsum("nia,na->ni", sides, element)
+        # The others may be equal or lie on a line.
+        ridge = 1e-13 * np.trace(table, axis1=1, axis2=2) + np.finfo(float).tiny
+        table += ridge[:, None, None] * np.eye(3)
+        least, shares = np.sum(element**2, axis=1), np.zeros((len(element), 3))
+        for face in self.faces:
+            part = np.linalg.solve(table[:, face][:, :, face], goal[:, face, None])
+            part = part[..., 0]
+            point = element + np.einsum("ni,nia->na", part, sides[:, face])
+            square = np.sum(point**2, axis=1)
+            good = (part >= 0).all(axis=1) & (part.sum(axis=1) <= 1) & (square < least)
+            if len(face) == 3:
+                good &= square < self.accuracy_m**2
+            least[good], shares[good] = square[good], 0.0
+            shares[np.ix_(good, face)] = part[good]
+        return np.column_stack([1 - shares.sum(axis=1), shares])
+
+
+nearest_directions = NearestDirections()
 
 
 @dataclass(frozen=True)
@@ -625,8 +637,7 @@ class _DifferenceMaps:
         paths = AdmittedPaths(
             *(np.repeat(part, parts, axis=0) for part in sets), corners
         )
-        search = NearestDirections(paths.spreads_m, corners.centers_m)
-        aims = search(paths.centers_m)
+        aims = nearest_directions(paths.centers_m, paths.spreads_m, corners.centers_m)
         along = np.einsum("na,nea->ne", aims, paths.centers_m)
         along -= np.abs(np.einsum("na,neac->nec", aims, paths.spreads_m)).sum(axis=2)
         room = along.min(axis=1) - paths.bend_m - corners.support(aims)
@@ -648,7 +659,7 @@ class _DifferenceMaps:
             np.array([[a[k], b[k]] for a, b in pairwise(sets)]) for k in range(3)
         )
         bounds, bends = [], []
-        aims = NearestDirections(spreads)(centers) if len(centers) else ()
+        aims = nearest_directions(centers, spreads) if len(centers) else ()
         for index, (aim, factor) in enumerate(zip(aims, factors)):
             row = self.flint.arb_mat([[self.flint.arb(float(v)) for v in aim]])
             along = min(

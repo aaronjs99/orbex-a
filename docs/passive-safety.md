@@ -60,7 +60,7 @@ because the spacecraft pass each other closely only near the start.
 **From sets to a distance.** All admitted chords of an interval form a convex set of
 vectors. The proof chooses one direction and bounds how far every vector of the set reaches
 along it. This is a valid bound on the distance for every direction. The best one points to
-the element of the set that is nearest to zero, and Gilbert's algorithm finds it.
+the element of the set that is nearest to zero, and the GJK algorithm finds it to 1 mm.
 
 **The first five minutes** have a second bound. The path of the vector also stays close to
 the straight line with its first velocity, and after the time $t$ it is at most $t^2/2$ times
@@ -74,7 +74,7 @@ target is proved from the attitude and the spin that the navigation had bounded 
 for up to five minutes. This time is cut into windows of 0.1 to 1 s. In each window every convex
 part of the body lies in the hull of its corners, which are known up to a small turn. A direction
 separates the part from the chaser if the whole line reaches farther along it than all corners,
-by more than the radius of the chaser. Gilbert's algorithm finds this direction too. If the
+by more than the radius of the chaser. The GJK algorithm finds this direction too. If the
 rotation cannot be proved, only the spheres count.
 
 **The result** is a lower bound on the distance of every pair for every interval, and the
@@ -103,8 +103,9 @@ ends in front of the body, although there is a way around it. The search therefo
 starts: no burn, a drift in the present order along the orbit, and 51 common pushes of the whole
 fleet, away from the target and to its sides. From each start the first five minutes are solved
 first, and then the whole drift. The first burns that satisfy the constraints of the whole drift
-are used. Most starts lead to the same way past the body, and the rest of the drift is solved only
-once for each way.
+are used. Most starts lead to the same way past the body. For a new way, the search first puts the
+fleet in order along the orbit and solves the whole drift from there. If that fails, or if the way
+is known, it solves the whole drift from the start itself.
 
 *The proof decides.* The programs use ordinary floating-point numbers and prove nothing. The burns
 that they find go through the complete proof above. If it fails, the search goes on from its paths
@@ -141,8 +142,9 @@ not clear, the trial also looks for a [last burn](#a-small-last-burn) of each ch
 **The search does not hold up the flight.** It has one process on the computer of every chaser,
 next to those for the commands and for the plans. Each process tries one update at a time while
 the fleet flies. A trial takes 5 s if no burn is needed, but some take 25 s, so it helps to try
-several updates at once. A result counts only from the update at which its process has finished it,
-for the flight and for the choice of the next trial. When the fleet gets a new plan, the running
+several updates at once. Before the first trial, all processes wait until the end of the proved
+part of the plan is known. A result counts only from the update at which its process has finished
+it, for the flight and for the choice of the next trial. When the fleet gets a new plan, the running
 trials end, because they belong to the old one. The simulation does not run such processes. It
 computes each trial at once while the simulated clock stands still, measures its time, and lets
 the result wait for that long. In a flight the search would need a further processor of this speed
@@ -173,9 +175,9 @@ deadline ends the mission before any stop. The case `no-return` therefore allows
 The mission then ends with the event `ENGINES_STOPPED`. It holds the last burns, the proof of the
 drift and the distances of a simulated drift (`scripts/mission/drift_flight.py`). This simulation
 starts from the true states, makes the burns with the simulated thrusters and turns the simulated
-target. `drift_trials` in the mission data lists every trial with its process, its computing time
-and the update at which its result was ready. The engines do not start again, even if the sensors return
-during the drift.
+target. `drift_trials` in the mission data lists every trial with its process, its start, its
+computing time and the update at which its result was ready. This update is `null` for a trial that
+was ended early. The engines do not start again, even if the sensors return during the drift.
 
 **A mission that did this.** The case `no-return` of `config/observer-outage-study.json`
 loses all sensors 674 s after the release, 2.0 m from the center of the small satellite. The
@@ -190,7 +192,7 @@ one the search did not know the body of the target yet and proved nothing. In th
 proved three stops, and each proof was ready too late, once by 1.2 s. A trial took 18 to 52 s, and
 only one ran at a time. Proofs made afterwards from the same mission show a safe stop at each of 13
 moments between the failure and the end, with a last burn of at most 17 cm/s. The search has since
-become faster: for the same 13 moments one trial takes 5 to 24 s of processor time instead of 8 to
+become faster: for the same 13 moments one trial takes 6 to 24 s of processor time instead of 8 to
 116 s. No mission has flown with this search yet.
 
 ## Results from the recorded missions
