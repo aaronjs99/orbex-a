@@ -284,10 +284,10 @@ class DriftEnd:
     def _work(self, plan, estimate, q):
         """Try stops until the process is busy for the update that starts at q (rad)."""
         update_s = self.navigation.clock.elapsed_bounds(q, q + self.update).lower[0]
+        end = plan.segments[-1].end
         while self._busy_s < update_s:
             started = time.perf_counter()
-            after = math.ceil((self._busy_s + self._longest_s) / update_s)
-            soon = q + max(1, after) * self.update
+            soon = self._reached(q, self._busy_s + self._longest_s, end)
             later = self._choose(plan, estimate, q, soon)
             if later is None:
                 self._busy_s = float(update_s)
@@ -296,7 +296,7 @@ class DriftEnd:
             wall_s = time.perf_counter() - started
             self._busy_s += wall_s
             self._longest_s = max(self._longest_s, wall_s)
-            ready_q = q + math.ceil(self._busy_s / update_s) * self.update
+            ready_q = self._reached(q, self._busy_s, end)
             self._known.stops[later] = (
                 DriftStop(later, ready_q, *proved)
                 if proved is not None and ready_q <= later
@@ -312,6 +312,16 @@ class DriftEnd:
                 }
             )
         self._busy_s -= float(update_s)
+
+    def _reached(self, q, wall_s, end):
+        """Return the first update (rad) after q that starts at least wall_s (s) later.
+
+        If none up to the anomaly end (rad) does, this is the first update after the end.
+        """
+        later, elapsed = q + self.update, self.navigation.clock.elapsed_bounds
+        while later <= end and elapsed(q, later).lower[0] < wall_s:
+            later += self.update
+        return later
 
     def _choose(self, plan, estimate, q, soon):
         """Return the next update (rad) of a plan to try as a stop, or None.
