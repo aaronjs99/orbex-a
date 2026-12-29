@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import pairwise, product
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
@@ -22,9 +22,12 @@ class ShortBurn:
     ``acceleration`` (m/rad^2) is its least strength. Every component of the velocity change
     is wrong by at most the share ``error`` of its length.
 
-    A burn u of the duration T moves a chaser by ``u t^2 / (2 T)`` until t <= T, and by
-    ``u (t - T/2)`` afterwards. At every time it is therefore on one of the paths that
-    have the whole velocity change from the start and begin up to ``u T / 2`` behind.
+    The thrust keeps its direction in inertial axes. A burn u of the duration T (rad) moves
+    a chaser by ``u t^2 / (2 T)`` until t <= T, and by ``u (t - T/2)`` afterwards. At every
+    time it is therefore on one of the paths that have the whole velocity change from the
+    start and begin up to ``u T / 2`` behind. The gravity differs between the real path and
+    the last one of them by at most 3 rad^-2 times their distance ``u (T - t)^2 / (2 T)``.
+    This changes the velocity by at most the share ``T^2 / 2``, which is added to the error.
     """
 
     acceleration: float
@@ -37,9 +40,15 @@ class ShortBurn:
                 "A burn needs an acceleration and an error below its length"
             )
 
-    def lag(self, burn):
-        """Return how far behind (m) the paths of a burn (m/rad) begin at most."""
-        return np.linalg.norm(burn) * np.asarray(burn) / (2 * self.acceleration)
+    def lag(self, burns):
+        """Return how far the paths of burns (..., 3) in m/rad begin behind at most.
+
+        Outputs: the lag of the position (m) and that of the velocity (m/rad). The second
+        one belongs to the first, because the reference frame turns by 1 rad/rad.
+        """
+        sizes = np.linalg.norm(burns, axis=-1, keepdims=True)
+        lag = sizes * burns / (2 * self.acceleration)
+        return lag, np.stack([lag[..., 1], -lag[..., 0], 0 * lag[..., 2]], axis=-1)
 
     def __call__(self, box, burn):
         """Return the box of the starts for a relative state box (m, m/rad)."""
@@ -47,10 +56,14 @@ class ShortBurn:
             np.array([*map(float, side)]) for side in (box.lower, box.upper)
         )
         if np.any(burn):
-            lag, wrong = self.lag(burn), self.error * np.linalg.norm(burn)
-            late = 4 * self.error * (1 + self.error) * np.linalg.norm(lag)
-            lower += np.concatenate([-np.maximum(lag, 0) - late, burn - wrong])
-            upper += np.concatenate([-np.minimum(lag, 0) + late, burn + wrong])
+            size = np.linalg.norm(burn)
+            share = self.error + (size / self.acceleration) ** 2 / 2
+            behind = -np.concatenate(self.lag(burn))
+            late = 4 * share * (1 + share) * np.linalg.norm(behind[:3])
+            wrong = np.repeat([late, late + share * size], 3)
+            burn = np.concatenate([np.zeros(3), burn])
+            lower += burn + np.minimum(behind, 0) - wrong
+            upper += burn + np.maximum(behind, 0) + wrong
             lower, upper = np.nextafter(lower, -np.inf), np.nextafter(upper, np.inf)
         return IntervalBox(tuple(lower.tolist()), tuple(upper.tolist()))
 
@@ -77,14 +90,23 @@ class _FleetPaths:
             if pair.first != TARGET:
                 sign[chasers.index(pair.first)] = -1.0
             far, beside = self._chosen(pair, start)
-            sets.append(self._set(pair.paths, far, pair.required_m, sign))
+            times = np.array(pair.times_s)[far]
+            sets.append((times, *self._set(pair.paths, far, pair.required_m, sign)))
             if len(beside):
                 body = pair.body
-                sets.append(self._set(body.paths, beside, body.required_m, sign))
+                times = np.repeat(body.windows_s[:, 0], body.parts)[beside]
+                sets.append(
+                    (times, *self._set(body.paths, beside, body.required_m, sign))
+                )
         *sets, corners = zip(*sets)
-        self.centers, self.spreads, self.slopes, self.needed, self.signs = map(
-            np.concatenate, sets
-        )
+        (
+            self.starts,
+            self.centers,
+            self.spreads,
+            self.slopes,
+            self.needed,
+            self.signs,
+        ) = map(np.concatenate, sets)
         self.corners = TurnedCorners(*map(np.concatenate, zip(*corners)))
 
     @staticmethod
@@ -103,7 +125,7 @@ class _FleetPaths:
                 windows.update(range(near.start, near.stop))
         if not windows:
             return far, []
-        parts = len(pair.body.paths.bend_m) // len(pair.body.windows_s)
+        parts = pair.body.parts
         return far, [parts * w + part for w in sorted(windows) for part in range(parts)]
 
     @staticmethod
@@ -134,11 +156,24 @@ class _FleetPaths:
             corners,
         )
 
-    def thinned(self, step):
-        """Return the paths with every step-th set only."""
+    def thinned(self, share):
+        """Return the paths with a share of the sets.
+
+        The multiples of the golden ratio spread the chosen sets evenly over the windows and
+        over the parts of the body.
+        """
+        ratio = (math.sqrt(5) - 1) / 2
+        return self._where(ratio * np.arange(len(self.needed)) % 1 < share)
+
+    def before(self, time_s):
+        """Return the paths with the sets that begin before a time (s) only."""
+        return self._where(self.starts < time_s)
+
+    def _where(self, chosen):
+        """Return the paths with the chosen sets."""
         few = object.__new__(_FleetPaths)
         for name, value in vars(self).items():
-            setattr(few, name, value[slice(None, None, step)])
+            setattr(few, name, value[chosen])
         return few
 
     def moved(self, change):
@@ -164,42 +199,47 @@ class _FleetPaths:
 class LastBurn:
     """Find small burns after which a fleet without thrust is proved to stay clear.
 
-    A pair of spacecraft must stay clear from the first time at which it is proved clear
-    without a burn. For a chaser that misses the body of the target at the stop, this is the
-    stop itself. The burns come from a sequence of linear programs on the binary64 paths
-    of the last proof, which make the largest burn small, measured by the sum of its
-    absolute components. Only the next proof decides whether the burns are good enough. If
-    they are not, the search starts again from its paths.
+    A pair of spacecraft that is apart at the stop must stay clear from then on. Any other
+    pair must stay clear from the first time at which it is proved clear without a burn.
+    The burns come from a sequence of linear programs on the binary64 paths of the last
+    proof, which make the largest burn small, measured by the sum of its absolute
+    components. Only the next proof decides whether the burns are good enough. If they are
+    not, the search starts again from its paths.
 
     Inputs: ``solve(cost, table, limits)`` returns the variables x >= 0 with the least cost
     under ``table @ x <= limits``, or None. ``effect`` is the ShortBurn that ``prove`` uses.
-    ``trust`` is the largest first change of a component (m/rad) in a program.
     """
 
     proofs, programs = 6, 40
+    # The largest change of a component (m/rad) in the first program.
+    trust = 100.0
     # The share of the uncertainty that is added to it, because the motion is not quite
     # linear in the burns. It doubles with every attempt.
     reserve = 0.03
     # The room (m) beyond the needed distance, times the number of the attempt. It is also
     # the accuracy to which the linear programs must reach their goal.
     margin_m = 0.01
-    # The common pushes that may start a search (m/rad), and the share of the sets that
-    # choose among them.
-    pushes, thinning = (100.0, 200.0, 400.0), 4
+    # A search compares its starts with this share of the sets. It ends when that many of
+    # them have led to burns.
+    share, enough = 0.25, 3
+    # The time (s) after the stop in which the fleet leaves the target.
+    near_s = 300.0
+    # The sizes of the common pushes (m/rad) and the number of them that start a search.
+    pushes, tried = (100.0, 200.0, 400.0), 5
     # Programs in a row that may miss the largest violation by a tenth or more.
     patience = 8
 
-    def __init__(self, solve, effect, trust=100.0):
-        """Store the linear solver, the ShortBurn and the first trust region."""
-        self.solve, self.effect, self.trust = solve, effect, float(trust)
+    def __init__(self, solve, effect):
+        """Store the linear solver and the ShortBurn."""
+        self.solve, self.effect = solve, effect
 
     def __call__(self, chasers, prove, duration_s):
         """Return the burns, an array (chasers, 3) in m/rad, and the proof with them.
 
         Inputs: the names of the chasers, ``prove`` that returns the FleetClearance for
         burns at the start, and the time (s) that the proof must cover. Raises ValueError
-        when no burns are found, when a proof ends earlier, or when a pair is not proved
-        clear at any time without a burn.
+        when no burns are found, when a proof ends earlier, or when a pair is not apart at
+        the stop and never proved clear without a burn.
         """
         burns = np.zeros((len(chasers), 3))
         fleet = prove(burns)
@@ -228,26 +268,42 @@ class LastBurn:
     def _search(self, paths, fleet, chasers, present, attempt):
         """Return the smallest burns found from several starts, or None.
 
-        A part of the sets is enough to compare the starts.
+        The way past the body of the target is found first, and then changed a little for
+        the rest of the drift. Only if no start leads to burns so, the whole drift counts at
+        once. A part of the sets is enough to compare the starts.
         """
-        few = paths.thinned(self.thinning)
+        few = paths.thinned(self.share)
+        near = few.before(self.near_s)
         starts = [present, self._ranked(fleet, chasers, present)]
-        starts += self._pushed(few, fleet, present, attempt)
-        found = [self._descend(few, present, start, attempt) for start in starts]
-        for start in sorted((f for f in found if f is not None), key=self._size):
-            burns = self._descend(paths, present, start, attempt)
-            if burns is not None:
-                return burns
+        starts += self._pushed(near, fleet, present, attempt)
+        for parts in ((near, few), (few,)):
+            found = []
+            for burns in starts:
+                for part in parts:
+                    if burns is not None:
+                        burns = self._descend(part, present, burns, attempt)
+                if burns is not None:
+                    found.append(burns)
+                if len(found) == self.enough:
+                    break
+            for burns in sorted(found, key=self._size):
+                burns = self._descend(paths, present, burns, attempt)
+                if burns is not None:
+                    return burns
         return None
 
     @staticmethod
     def _first(pair):
         """Return the index of the interval from which on a pair must stay clear.
 
-        Raises ValueError when the pair is not proved clear at any time without a burn.
+        That is the first one if the two are apart at the stop, and otherwise the first one
+        that is proved clear without a burn. Raises ValueError when there is none.
         """
-        body = pair.body
+        body, paths = pair.body, pair.paths
         if body is not None and body.proved_m[0] > body.required_m:
+            return 0
+        reach = np.linalg.norm(np.abs(paths.spreads_m[0, 0]).sum(axis=1))
+        if np.linalg.norm(paths.centers_m[0, 0]) - reach > pair.required_m:
             return 0
         if not any(pair.clear):
             raise ValueError("Two spacecraft are never proved clear without a burn")
@@ -287,7 +343,7 @@ class LastBurn:
         return burns
 
     def _pushed(self, paths, fleet, present, attempt):
-        """Return the best burns with one push of the whole fleet, if it helps.
+        """Return the best burns with one common push of the whole fleet.
 
         The pushes go away from the target, across, and between these directions. They
         lead past the body where the small changes of a program end in front of it.
@@ -296,17 +352,19 @@ class LastBurn:
         if body is None:
             return []
         places = [p.paths.centers_m[0, 0] for p in fleet.pairs if p.first == TARGET]
-        middle = np.mean(places, axis=0)
-        axes = np.linalg.svd(middle[:, None])[0][:, 1:]
-        away, *sides = np.linalg.solve(
-            body.paths.velocity_rad[-1, 1], np.column_stack([middle, axes])
-        ).T
-        away /= max(np.linalg.norm(away), 1e-9)
-        sides = [side / np.linalg.norm(side) for side in (*sides, *(-s for s in sides))]
-        aims = [away, *sides, *((away + side) / math.sqrt(2) for side in sides)]
+        away = np.mean(places, axis=0)[:, None]
+        axes = np.hstack([away, np.linalg.svd(away)[0][:, 1:]])
+        axes = np.linalg.solve(body.paths.velocity_rad[-1, 1], axes).T
+        axes /= np.maximum(np.linalg.norm(axes, axis=1, keepdims=True), 1e-9)
+        aims = [
+            np.array(parts) @ axes / np.linalg.norm(parts)
+            for parts in product((0, 1), (-1, 0, 1), (-1, 0, 1))
+            if any(parts)
+        ]
         pushes = [present + size * aim for size in self.pushes for aim in aims]
-        worst = [self._slack(paths, present, push, attempt)[1].min() for push in pushes]
-        return [pushes[int(np.argmax(worst))]]
+        few = paths.thinned(self.share)
+        worst = [self._slack(few, present, push, attempt)[1].min() for push in pushes]
+        return [pushes[index] for index in np.argsort(worst)[::-1][: self.tried]]
 
     def _slack(self, paths, present, burns, attempt):
         """Return how the room of every set changes with the burns, and the room (m).
@@ -321,8 +379,11 @@ class LastBurn:
         spread += self.effect.error * np.abs(rows).sum(axis=3) @ longer
         slack = along - spread * (1 + 2 ** (attempt - 1) * self.reserve)
         slack -= paths.needed[:, None] + attempt * self.margin_m
-        later = self._lags(burns) - self._lags(present)
-        return rows, slack - (np.abs(paths.signs) @ later)[:, None]
+        (place, speed), (first, slow) = map(self.effect.lag, (burns, present))
+        later = np.linalg.norm(place, axis=1) - np.linalg.norm(first, axis=1)
+        slack -= (np.abs(paths.signs) @ later)[:, None]
+        faster = np.abs(speed) - np.abs(slow)
+        return rows, slack - np.einsum("necb,cb->ne", np.abs(rows), faster)
 
     def _descend(self, paths, present, burns, attempt):
         """Return the smallest burns found from a start, or None.
@@ -346,10 +407,6 @@ class LastBurn:
                 break
             burns, trust = following, 0.8 * trust
         return best
-
-    def _lags(self, burns):
-        """Return how far behind the path of each chaser begins (m)."""
-        return np.array([np.linalg.norm(self.effect.lag(burn)) for burn in burns])
 
     def _program(self, rows, slack, burns, trust):
         """Set up one linear program and return the next burns, or None.

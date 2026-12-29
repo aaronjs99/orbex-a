@@ -28,8 +28,9 @@ class RecordedPassiveSafety:
     At each chosen update all engines are taken to stop. The start is then the box that the
     navigation of the mission had proved. Two spacecraft are clear when they cannot touch
     in any attitude: their centres are farther apart than the sum of the radii of the
-    spheres around them. The grippers of the chasers are stowed inside these spheres, as
-    during the approach. Nothing is proved about spacecraft whose spheres overlap.
+    spheres around them. A chaser is also clear of the target when its sphere misses the
+    body of the target, which turns with the rotation that the navigation had proved. The
+    grippers of the chasers are stowed inside their spheres, as during the approach.
 
     Inputs:
         metadata: ``result.metadata`` of ``mission_data.json``.
@@ -60,7 +61,7 @@ class RecordedPassiveSafety:
 
         Inputs: the index of the update and the number of orbits to prove. With
         ``last_burn`` also the smallest burns that keep the fleet clear are searched. A
-        burn changes the velocity at once.
+        burn starts at the stop and uses the thrust that every direction allows.
         Outputs: ``FleetClearance.as_dict`` with the update and its time (s), and
         ``last_burn`` with the velocity changes (m/s) in the reference frame and the proof
         after them, or the reason why there is none. Raises ValueError when the navigation

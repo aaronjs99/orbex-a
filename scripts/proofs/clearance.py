@@ -9,6 +9,7 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import math
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import combinations, pairwise, starmap
@@ -117,6 +118,11 @@ class BodyClearance:
     required_m: float
     proved_m: np.ndarray
     paths: AdmittedPaths
+
+    @property
+    def parts(self) -> int:
+        """Return the number of parts of the body."""
+        return len(self.paths.bend_m) // len(self.windows_s)
 
     def during(self, start_s, end_s):
         """Return the slice of the windows that meet an interval, None if it is longer."""
@@ -255,7 +261,7 @@ class FleetCoastClearance:
         at ``q`` (rad), ``relative_boxes`` the position (m) and its derivative (m/rad) of
         every chaser in the reference frame. With ``pose``, the TargetPose at ``q``, a
         chaser may also be proved clear beside the target, for as long as the rotation of
-        the target is proved. The proof may end before ``duration_s`` (s).
+        the target is proved, which may be never. The proof may end before ``duration_s``.
         Raises ValueError when not even the first step can be proved, or when the air
         anywhere on the proved coast is too dense for the bound between two output times.
         """
@@ -283,7 +289,10 @@ class FleetCoastClearance:
             start, widths, drag, self._times(duration_s), partial=True
         )
         times = tuple(sample.time_s for sample in samples)
-        turning = None if pose is None else self.body(q, target_box, pose)
+        turning = None
+        if pose is not None:
+            with suppress(ValueError):
+                turning = self.body(q, target_box, pose)
         with _ARB_LOCK, flint.ctx.workprec(128):
             maps = _DifferenceMaps(samples, turn, widths, flint)
             bend = _Bend(model, samples, self.disturbance_m_s2)

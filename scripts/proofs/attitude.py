@@ -517,7 +517,7 @@ class _RateError:
             shared = (base + width * (limit * gain * rest + defects[0])).upper()
             if reached < rest and (max(turns) + shared).upper() < angle:
                 break
-            rest, angle = max(rest, reached), max(angle, (max(turns) + shared).upper())
+            rest, angle = reached, (max(turns) + shared).upper()
         else:
             raise _ProofUnresolved("Attitude error bounds do not close on a piece")
         self.transition = tuple(
