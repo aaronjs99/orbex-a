@@ -73,7 +73,7 @@ class TurningBody:
     # may start centimeters beside the body, where a long window hides the room.
     first, longest, growth = Fraction(1, 8000), Fraction(1, 1000), Fraction(9, 8)
     # The windows end after this time (rad), or earlier with the proof of the rotation.
-    span = Fraction(1, 4)
+    span = Fraction(31, 100)
 
     def __init__(self, parts, inertia, model, clock):
         """Store the corners (parts, corners, 3) as binary64 numbers and the models."""

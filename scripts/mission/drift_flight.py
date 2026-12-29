@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 from orbexa.models.dynamics.attitude import body_rate_derivative
 from orbexa.models.dynamics.relative import acceleration
-from orbexa.proofs.clearance import TARGET, nearest_direction
+from orbexa.proofs.clearance import TARGET
 from scipy.integrate import solve_ivp
 from scipy.spatial.transform import Rotation
 
@@ -17,25 +17,23 @@ class DriftFlight:
     """Simulate the true drift of a fleet and compare its distances with the proof.
 
     Inputs: the ``NonlinearRelativeDynamics`` and the ``NonlinearTargetTruth`` of the
-    simulation, the realization of the thrusters, and the corners (parts, corners, 3) of
-    the target (m, body axes).
+    simulation, and the realization of the thrusters.
     """
 
     # Times per interval between two output times of the proof, and per window beside the
     # target.
     samples, window_samples = 20, 2
 
-    def __init__(self, truth, target, actuator, parts):
+    def __init__(self, truth, target, actuator):
         """Store the simulated spacecraft."""
-        self.truth, self.target = truth, target
-        self.actuator, self.parts = actuator, parts
+        self.truth, self.target, self.actuator = truth, target, actuator
 
     def __call__(self, relative_states, stop):
         """Return the smallest distance (m) of every pair and its least excess (m).
 
-        The excess is the simulated distance minus the proved one in the same interval. A
-        chaser beside the target also gets the smallest room (m) between its sphere and the
-        body of the target, and the least excess of that distance.
+        The excess is the simulated distance minus the proved one in the same interval. If
+        the rotation of the target was proved, every chaser also gets the smallest room (m)
+        between its sphere and the body of the target, and the least excess of that distance.
 
         Inputs: the true relative state of every chaser at the stop, and the DriftStop.
         """
@@ -125,13 +123,8 @@ class DriftFlight:
         turns = self._attitude(q, target, times[-1, -1])(times.ravel())[:4].T
         turns = Rotation.from_quat(turns)
         points = turns.inv().apply(places.reshape(-1, 3))
-        ends = np.repeat(points[:, None], len(self.parts), axis=0)
-        ends = np.repeat(ends, 2, axis=1)
-        corners = np.tile(self.parts, (len(points), 1, 1))
-        aims = nearest_direction(ends, np.zeros((*ends.shape, 1)), corners)
-        gap = np.einsum("na,na->n", aims, ends[:, 0])
-        gap -= np.einsum("na,nca->nc", aims, corners).max(axis=1)
-        gap = gap.reshape(len(times), -1).min(axis=1)
+        gap = [*map(self.target.geometry.signed_distance, points)]
+        gap = np.reshape(gap, times.shape).min(axis=1)
         return {
             "smallest_room_beside_target_m": float(gap.min() - body.required_m),
             "least_excess_beside_target_m": float((gap - body.proved_m).min()),

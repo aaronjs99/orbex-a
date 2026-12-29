@@ -545,10 +545,7 @@ class NonlinearMissionRunner:
         hold = exact(self.config.anom_step) / self.config.tube.feedback_substeps
         self.executor.actuator.begin_hold(stop.q, hold)
         flight = DriftFlight(
-            self.executor.point_truth,
-            self.truth_target,
-            self.executor.actuator,
-            self.drift_end.proof.body.parts,
+            self.executor.point_truth, self.truth_target, self.executor.actuator
         )
         self.failure_events.append(
             {

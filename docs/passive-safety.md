@@ -68,7 +68,7 @@ stop. Each interval takes the better of the two.
 
 **Beside the target** the same straight line is compared with the body. The rotation of the
 target is proved from the attitude and the spin that the navigation had bounded at the stop,
-for up to four minutes. This time is cut into windows of 0.1 to 1 s. In each window every convex
+for up to five minutes. This time is cut into windows of 0.1 to 1 s. In each window every convex
 part of the body lies in the hull of its corners, which are known up to a small turn. A direction
 separates the part from the chaser if the whole line reaches farther along it than all corners,
 by more than the radius of the chaser. Gilbert's algorithm finds this direction too. If the

@@ -145,8 +145,8 @@ class PairClearance:
 
     ``times_s`` are the output times (s). ``proved_m`` holds one lower bound (m) for each
     interval between two of them, and ``required_m`` is the distance that the two need.
-    ``paths`` are the sets behind the bounds. ``body`` is the BodyClearance of a chaser that
-    starts beside the target, if the rotation of the target is known.
+    ``paths`` are the sets behind the bounds. ``body`` is the BodyClearance of a chaser from
+    the target if the rotation of the target is proved, and otherwise None.
     """
 
     first: str
@@ -222,7 +222,7 @@ class FleetCoastClearance:
         steps_s: first and longest interval between two output times (s). The intervals
             grow, because the spacecraft pass each other closely only near the start. The
             last one may be a fifth longer.
-        body: the ``TurningBody`` of the target, for chasers that start beside it.
+        body: the ``TurningBody`` of the target, for chasers inside its sphere.
     """
 
     # J2 and drag move the perigee and the apogee. The proof is refused if an orbit leaves
@@ -260,8 +260,8 @@ class FleetCoastClearance:
         Inputs: ``target_box`` holds the target's inertial position (m) and velocity (m/s)
         at ``q`` (rad), ``relative_boxes`` the position (m) and its derivative (m/rad) of
         every chaser in the reference frame. With ``pose``, the TargetPose at ``q``, a
-        chaser may also be proved clear beside the target, for as long as the rotation of
-        the target is proved, which may be never. The proof may end before ``duration_s``.
+        chaser may also be proved clear beside the target, in the intervals in which the
+        TurningBody proves the rotation. The proof may end before ``duration_s``.
         Raises ValueError when not even the first step can be proved, or when the air
         anywhere on the proved coast is too dense for the bound between two output times.
         """

@@ -72,11 +72,10 @@ class ShortBurn:
 class _FleetPaths:
     """The admitted paths of all pairs of a ``FleetClearance`` in one set of arrays.
 
-    Only the intervals from the first one in which a pair is clear count, so a chaser that
-    touches the target may leave first. An interval in which a chaser is not far enough
-    from the target has two kinds of sets with the same number in ``interval``: the one of
-    the center of the target, and those ``beside`` its body. One kind must be clear. The
-    paths move linearly with the burns.
+    The intervals of each pair count from a given first one on. If a chaser is not far
+    enough from the target in one of them, it has two kinds of sets with the same number in
+    ``interval``: the one of the center of the target, and those ``beside`` its body. One
+    kind must be clear. The paths move linearly with the burns.
     """
 
     def __init__(self, fleet, chasers, first):
@@ -242,11 +241,10 @@ class LastBurn:
     # The largest change of a component (m/rad) in the first program, and the change of a
     # component or of the cost that ends a search.
     trust, step = 100.0, 0.005
-    # The cost (m/rad) of 1 m by which the largest violation misses the goal.
-    penalty = 100.0
-    # Programs in a row that may bring almost no gain, and the violation (m) up to which the
-    # best burns are then improved further.
-    patience, nearly_m = 8, 0.5
+    # The cost (m/rad) of 1 m by which the largest violation misses the goal. A burn of
+    # 1000 m/rad moves a chaser by 1 m within the first second, so it is cheaper to miss
+    # nothing.
+    penalty = 1000.0
     # The share of the uncertainty that is added to it, because the motion is not quite
     # linear in the burns. It doubles with every attempt.
     reserve = 0.03
@@ -307,6 +305,8 @@ class LastBurn:
         """
         few = paths.thinned(self.share)
         near, found = few.before(self.near_s), []
+        if not len(near.needed):
+            near = few
         starts = [present, self._ranked(fleet, chasers, present, present)]
         for start in starts + self._pushed(near, fleet, present, attempt):
             burns = self._descend(near, present, start, attempt)
@@ -428,10 +428,8 @@ class LastBurn:
     def _descend(self, paths, present, burns, attempt):
         """Return the smallest burns found from a start, or None.
 
-        The first programs go from one result to the next with smaller and smaller steps,
-        because the way past the body may lead through worse burns. The other ones start
-        from the best burns and keep a step only if it lowers the cost. If it does not, the
-        next step is a quarter as long.
+        Every program starts from the best burns so far. Its result is kept only if it lowers
+        the cost. If it does not, the next step is a quarter as long.
 
         Inputs: the paths, the burns that belong to them, the start of the search and the
         number of the attempt.
@@ -444,26 +442,15 @@ class LastBurn:
             cost = self.penalty * missing + self._size(burns)
             return _Trial(cost, burns, missing, rows, slack)
 
-        best = last = tried(burns)
-        trust, waited = self.trust, 0
-        while waited < self.patience:
-            burns = self._program(last, trust)
-            if burns is None or np.abs(burns - last.burns).max() < self.step:
-                break
-            last, trust = tried(burns), 0.8 * trust
-            waited = 0 if last.cost < 0.99 * best.cost else waited + 1
-            best = min(best, last, key=lambda trial: trial.cost)
-        if best.missing_m > self.nearly_m:
-            return None
-        trust = self.trust / 4
+        best, trust = tried(burns), self.trust
         for _ in range(self.programs):
             burns = self._program(best, trust)
             if burns is None or np.abs(burns - best.burns).max() < self.step:
                 break
-            last = tried(burns)
-            gain = best.cost - last.cost
+            trial = tried(burns)
+            gain = best.cost - trial.cost
             if gain > 0:
-                best = last
+                best = trial
             else:
                 trust = np.abs(burns - best.burns).max() / 4
             if 0 < gain < self.step and not best.missing_m:

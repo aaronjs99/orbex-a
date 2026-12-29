@@ -266,8 +266,8 @@ class DriftEnd:
         """Return the next update (rad) of a plan to try as a stop, or None.
 
         The search covers the part of the plan that is proved without measurements and in
-        which the rotation of the target is proved. The updates that leave the room come
-        first. The others follow if no drift is proved after one of those.
+        which the rotation of the target is proved, if it is known. The updates that leave
+        the room come first. The others follow if no drift is proved after one of those.
 
         Inputs: the plan, the estimate at anomaly q (rad) and the update ``soon`` (rad) at
         which the next proof may be ready.
@@ -276,7 +276,8 @@ class DriftEnd:
         end = self.rehearsal.known_end(plan, boxes)
         if end is None:
             end = self.rehearsal.proved_end(plan, q, boxes, tuple(boxes))
-        limit = min(end, self.navigation.attitude_flow.segments[-1].anomaly[1])
+        rotation = self.navigation.attitude_flow
+        limit = end if rotation is None else min(end, rotation.segments[-1].anomaly[1])
         roomy, last = (
             q + (anomaly - q) // self.update * self.update
             for anomaly in (min(limit, end - self.room), limit)
@@ -303,7 +304,8 @@ class DriftEnd:
                 for key, box in self.rehearsal.forecast(plan, later, chasers).items()
             }
             target = self.forecaster.target(estimate, later - q).endpoint
-            pose = self.navigation.attitude_flow.pose_at(later)
+            rotation = self.navigation.attitude_flow
+            pose = None if rotation is None else rotation.pose_at(later)
 
             def prove(burns):
                 """Return the FleetClearance after changes of the velocities (m/rad)."""
