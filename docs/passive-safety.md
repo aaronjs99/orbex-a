@@ -92,6 +92,28 @@ from the assumed one, and the position by less than 1 mm. During the burn the ch
 22 cm away from the assumed path. The proof does not include these two differences of the
 position.
 
+## Stopping the engines in time
+
+A fleet that gets no measurements any more flies its stored plan, and later plans become
+harder to prove because the errors grow. At some point no plan is left. With the study option
+`drift_end_orbits`, the fleet stops its engines before that (`DriftEnd`,
+`scripts/mission/drift_end.py`).
+
+As soon as no chaser has had a measured position for one update, the mission looks for the
+last update on its stored plan after which a drift is proved to stay clear for the declared
+number of orbits. It rehearses the plan to that update as if no measurement came
+([rehearsal](fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements)),
+predicts the target, and proves the drift from the boxes there. It tries the end of the plan
+first and then halves the time. The fleet flies on until the update that it found, because
+the sensors may return. There it looks again. If no later update has such a drift but the
+present state has one, the engines stop. If the present state has none either, the fleet flies
+on and looks again after a quarter of the plan. A new stored plan always starts a new search.
+
+The mission then ends with the event `ENGINES_STOPPED`. It holds the proof of the drift and,
+for every pair, the distances of a simulated drift from the true states. The search runs
+between two updates and its time is not counted. In a flight it would run beside the stored
+plan, as the [planning](fleet-fallback.md#planning-ahead-of-the-motion) does.
+
 ## Results from the recorded missions
 
 All engines are taken to stop at the start of every 20th update, from the first to the

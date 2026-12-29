@@ -172,6 +172,12 @@ class FleetCoastClearance:
         self.disturbance_m_s2 = float(disturbance_m_s2)
         self.steps_s = tuple(map(float, steps_s))
 
+    @property
+    def period_s(self):
+        """Return the period (s) of the reference orbit."""
+        axis, mu = self.clock.semi_major_axis_m, self.clock.mu_m3_s2
+        return 2 * math.pi * math.sqrt(axis**3 / mu)
+
     def __call__(self, q, target_box, relative_boxes, duration_s):
         """Return the ``FleetClearance`` for engines that stop at anomaly ``q``.
 

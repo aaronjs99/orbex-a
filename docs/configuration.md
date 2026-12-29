@@ -194,6 +194,10 @@ default. These also need an explanation:
   after every so many updates how long its stored plan is proved if all sensors fail at that
   moment. This changes nothing in the flight
   ([rehearsal](fleet-fallback.md#how-long-a-stored-plan-lasts-without-measurements)).
+- `drift_end_orbits` (0 by default): with a positive number, a fleet that stays without any
+  measurement stops its engines while its drift is still proved to stay clear for this many
+  orbits. That ends the mission
+  ([stopping in time](passive-safety.md#stopping-the-engines-in-time)).
 - `near_target_radius_m` (30 m by default): the distance from the target's center of
   mass below which the planner uses its near-target methods. The planner raises it for a
   large target or chaser; see [scenario inputs](../config/README.md).

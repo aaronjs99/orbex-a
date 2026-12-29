@@ -5,15 +5,14 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
-import math
 from dataclasses import fields
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
 from orbexa.control.last_burn import LastBurn
+from orbexa.mission.drift_end import fleet_coast_clearance
 from orbexa.models.dynamics.reference_frame import ReferenceClockFrame, exact
 from orbexa.models.dynamics.relative import ExponentialAtmosphere, NonlinearModelBounds
-from orbexa.proofs.clearance import FleetCoastClearance
 from orbexa.solvers.linear import solve_linear_program
 
 
@@ -51,22 +50,10 @@ class RecordedPassiveSafety:
         clock = _declared(ReferenceClockFrame, metadata["reference_clock"])
         self.clock, self.burn_error = clock, float(burn_error)
         self.history = metadata["navigation_history"]
-        self.period_s = (
-            2 * math.pi * math.sqrt(clock.semi_major_axis_m**3 / clock.mu_m3_s2)
+        self.proof = fleet_coast_clearance(
+            model, clock, design, disturbance_m_s2=disturbance_m_s2
         )
-        chaser = design.chaser.body_radius_m
-        target = max(
-            math.hypot(*map(float, vertex))
-            for component in design.geometry.components
-            for vertex in component.vertices_body_m
-        )
-        self.proof = FleetCoastClearance(
-            model,
-            clock,
-            target_distance_m=1.000001 * (target + chaser),
-            peer_distance_m=2 * chaser,
-            disturbance_m_s2=disturbance_m_s2,
-        )
+        self.period_s = self.proof.period_s
 
     def __call__(self, update, orbits, *, last_burn=False):
         """Return the record of engines that stop at the start of an update.
