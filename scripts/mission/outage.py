@@ -5,6 +5,8 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+import time
+
 from orbexa.mission.safety.endpoint import FleetInitialSet
 from orbexa.models.dynamics.reference_frame import exact
 
@@ -44,7 +46,8 @@ class OutageRetreat:
         Inputs: ``estimate`` is the navigation estimate at the runtime clock.
         ``certificate_sink`` receives the witness of a new plan. With ``last`` the plan
         is exchanged only if its proof ends within one update. That is the last resort
-        when the plans are made ahead of the motion and none was in time.
+        when the plans are made ahead of the motion and none was in time. The fleet needs
+        the new plan at once, so the time of this search counts as feedback.
         Outputs: the record of the change or of its refusal, or None when the fleet is
         measured or the active plan lasts long enough.
         """
@@ -69,18 +72,25 @@ class OutageRetreat:
             "previous_plan_id": plan.fingerprint,
             "previous_plan_proved_until_q": str(end),
         }
+        started, stages = time.perf_counter(), self.rehearsal.executor.stages
         try:
-            retreat, preparation = self.safety.prepare_ahead(
-                runtime,
-                FleetInitialSet.observed(estimate),
-                estimate,
-                certificate_sink=certificate_sink,
-                accept=self.rehearsal.condition(q, boxes, silent),
-                beyond=end + self.update,
-            )
-            runtime.exchange(retreat, self.safety.setting.observations(estimate))
+            with stages.during("UPDATE_START" if last else stages.stage):
+                retreat, preparation = self.safety.prepare_ahead(
+                    runtime,
+                    FleetInitialSet.observed(estimate),
+                    estimate,
+                    certificate_sink=certificate_sink,
+                    accept=self.rehearsal.condition(q, boxes, silent),
+                    beyond=end + self.update,
+                )
+                runtime.exchange(retreat, self.safety.setting.observations(estimate))
         except (ValueError, ArithmeticError) as error:
-            return dict(record, status="RETREAT_REFUSED", reason=str(error))
+            return dict(
+                record,
+                status="RETREAT_REFUSED",
+                reason=str(error),
+                wall_s=time.perf_counter() - started,
+            )
         return dict(
             record,
             status="RETREAT_INSTALLED",
@@ -88,4 +98,5 @@ class OutageRetreat:
             exact_end=str(retreat.certificate.end),
             proved_until_q=str(self.rehearsal.known(retreat, silent).end),
             preparation=preparation,
+            wall_s=time.perf_counter() - started,
         )

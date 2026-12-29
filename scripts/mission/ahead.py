@@ -50,9 +50,12 @@ class AheadPlanner:
     region. Otherwise it stays on the stored plan. A retreat may leave the new path only
     after the next plan can take over. When the optimized route is refused and the stored
     plan is too short for another job, the job proves a retreat that starts at once, so
-    that the stored plan does not run out. One job runs at a time. ``records`` holds the
-    wall time and the outcome of every job, so a mission in this mode depends on the speed
-    of the computer.
+    that the stored plan does not run out. One job runs at a time.
+
+    ``records`` holds the time and the outcome of every job, so a mission in this mode
+    depends on the speed of the computer. Every chaser rehearses its own part of a plan,
+    so the ``wall_s`` of a job counts only the longest part of each rehearsal. Its
+    ``saved_wall_s`` is the measured time of the other parts.
 
     For a chaser that gets no measurements a job starts from the box to which the stored
     plan leads without them, and the new plan must last without them. The fleet does not
@@ -81,6 +84,8 @@ class AheadPlanner:
         self.scenario, self.safety, self.planner = scenario, safety, planner
         self.navigation, self.rehearsal, self.updates = navigation, rehearsal, updates
         self.job, self.records, self._charged_s = None, [], 0.0
+        # The anomaly (rad) of the last start, which has charged every older rehearsal.
+        self._started_q = -math.inf
         self._slow, self._retreat_updates = False, updates
 
     def charge(self, wall_s):
@@ -153,8 +158,9 @@ class AheadPlanner:
         if silent:
             flight = self.rehearsal.flight(active, q, boxes, silent)
             proved = flight.end
-            if flight.start == q:
-                self._charged_s += flight.wall_s
+            if flight.start > self._started_q:
+                self._charged_s += self.rehearsal.wait_s(flight, q)
+        self._started_q = q
         started, saved_s = time.perf_counter(), self.rehearsal.saved_s
         reference = self.scenario.reference
         count = reference.horizon_steps_for_phase(phase)
@@ -242,8 +248,9 @@ class AheadPlanner:
                 )
             except (ValueError, ArithmeticError) as error:
                 record["renewal_reason"] = str(error)
+        record["saved_wall_s"] = self.rehearsal.saved_s - saved_s
         record["wall_s"] = self._charged_s + time.perf_counter() - started
-        record["wall_s"] -= self.rehearsal.saved_s - saved_s
+        record["wall_s"] -= record["saved_wall_s"]
         self._charged_s = 0.0
         used = record["wall_s"] / record["available_s"]
         record["in_time"] = used <= 1

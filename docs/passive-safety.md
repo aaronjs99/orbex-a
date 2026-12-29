@@ -155,8 +155,8 @@ too early, judged by the longest trial so far, is tried only if no later one is 
 
 **The stop.** The fleet flies on until the update that was found, because the sensors may
 return. If no later one is known by then, the engines stop. The proof is valid only if its boxes
-contain the navigation boxes of that moment, and this is checked. Otherwise the fleet flies on
-and the search starts again.
+contain the navigation boxes of that moment, and this is checked. Otherwise the fleet flies on,
+rehearses its plan again from the present boxes, and the search starts again.
 
 **No new plan after that.** Once such an update is known, the fleet stays on its plan and drops
 every plan that was [made ahead](fleet-fallback.md#planning-ahead-of-the-motion). A new plan
@@ -194,9 +194,10 @@ it proved three stops, and each proof was ready too late, once by 1.2 s. A trial
 and only one ran at a time. Proofs made afterwards from the same mission show a safe stop at each
 of 13 moments between the failure and the end, with a last burn of at most 17 cm/s. The third
 mission flew with faster proofs, which take 6 to 24 s of processor time for these 13 moments
-instead of 8 to 116 s, and with a process on every chaser. It proved 30 stops, all too late,
-because every process first waited 25 s for a rehearsal of the whole fleet. Now each chaser
-rehearses only its own part, and once for all trials. No mission has flown with this change yet.
+instead of 8 to 116 s, and with a process on every chaser. It proved 30 stops, all too late. For
+the first 13 every process had waited 25.5 s for a rehearsal of the whole fleet. The other 17
+belong to retreats that were proved for less than 10 s. Now each chaser rehearses only its own
+part, and once for all trials. No mission has flown with this change yet.
 
 ## Results from the recorded missions
 
