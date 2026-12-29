@@ -241,8 +241,9 @@ class DriftEnd:
         if not self._unmeasured(q, estimate):
             self._known, self._busy_s = None, 0.0
             return None
+        later = self._trials(plan).latest(q)
         stop = None if self._known is None else self._known.stops.get(q)
-        if stop is not None:
+        if stop is not None and (later is None or later.q == q):
             if stop.covers(estimate):
                 return stop.drift
             self._known = None
@@ -287,10 +288,7 @@ class DriftEnd:
             started = time.perf_counter()
             after = math.ceil((self._busy_s + self._longest_s) / update_s)
             soon = q + max(1, after) * self.update
-            last = self._last(plan, estimate, q, soon)
-            # One slow trial must not end the search: the last update can always be tried.
-            first = max(q + self.update, min(soon, last))
-            later = self._known.choose(first, last, self.update)
+            later = self._choose(plan, estimate, q, soon)
             if later is None:
                 self._busy_s = float(update_s)
                 break
@@ -315,25 +313,33 @@ class DriftEnd:
             )
         self._busy_s -= float(update_s)
 
-    def _last(self, plan, estimate, q, soon):
-        """Return the last update (rad) after q (rad) at which a drift may start.
+    def _choose(self, plan, estimate, q, soon):
+        """Return the next update (rad) of a plan to try as a stop, or None.
 
-        Up to it the plan is proved without measurements, and so is the rotation of the
-        target. The room before the end of the plan is left if the known stop leaves it, or,
-        without one, if a proof can be ready before it. ``soon`` is the update (rad) at
+        The search covers the part of the plan that is proved without measurements and in
+        which the rotation of the target is proved. The updates that leave the room come
+        first. The others follow if no drift is proved after one of those.
+
+        Inputs: the plan, the estimate at anomaly q (rad) and the update ``soon`` (rad) at
         which the next proof may be ready.
         """
         boxes = estimate.relative_state_box_by_agent
         end = self.rehearsal.known_end(plan, boxes)
         if end is None:
             end = self.rehearsal.proved_end(plan, q, boxes, tuple(boxes))
-        known, late = self._known.latest(), end - self.room
-        if late >= (soon if known is None else known.q):
-            end = late
         rotation = self.navigation.attitude_flow
-        if rotation is not None:
-            end = min(end, rotation.segments[-1].anomaly[1])
-        return q + (end - q) // self.update * self.update
+        limit = end if rotation is None else min(end, rotation.segments[-1].anomaly[1])
+        roomy, last = (
+            q + (anomaly - q) // self.update * self.update
+            for anomaly in (min(limit, end - self.room), limit)
+        )
+        known = self._known.latest()
+        later = self._known.choose(soon, roomy, self.update)
+        if later is None and (known is None or known.q > roomy):
+            # One slow trial must not end the search: the last update can always be tried.
+            first = max(q + self.update, min(soon, last))
+            later = self._known.choose(first, last, self.update)
+        return later
 
     def _proved(self, plan, estimate, q, later):
         """Return the boxes, the target box and the FleetClearance of a stop, or None.

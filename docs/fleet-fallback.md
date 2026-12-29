@@ -311,7 +311,8 @@ a time:
    the bodies, clearances and error bounds are the same, and the fuel covers the plan.
    Otherwise the fleet stays on the stored plan. With `drift_end_orbits`, a fleet without
    measurements also stays on it once a
-   [safe stop](passive-safety.md#stopping-the-engines-in-time) is known.
+   [safe stop](passive-safety.md#stopping-the-engines-in-time) is known that leaves time for
+   another plan.
 
 The forecast is not a proof about the later state. Safety does not need one: the stored
 plan is proved to its own end, and the check with the real observations decides whether

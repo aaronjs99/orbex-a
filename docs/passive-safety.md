@@ -129,10 +129,10 @@ every plan that was [made ahead](fleet-fallback.md#planning-ahead-of-the-motion)
 might end without a safe stop, and the time between the end of its computation and its start is
 too short for a proof. This holds while no chaser is measured. If the flight leaves the
 rehearsal, for example because a hold needed wider bounds, the search starts again and new plans
-are allowed. So that such a plan is still in time, the search leaves n updates before the end of
-the present plan, where n is `planning_ahead_updates`. If the plan ends too soon for that, it
-tries these updates too, but such a stop does not keep the fleet from a new plan. If the search
-never finds an update, the mission ends as without the option.
+are allowed. So that such a plan is still in time, the search first leaves out the last n updates
+of the present plan, where n is `planning_ahead_updates`. It tries them when it has found no
+drift before them, but a stop there does not keep the fleet from a new plan. If the search never
+finds an update, the mission ends as without the option.
 
 **The arrival clock runs on.** A blind fleet can stay within 2 cm of its docking points. Then
 an arrival attempt begins although no plan can meet the arrival limits, and the last missed
