@@ -47,6 +47,17 @@ class PassiveSafetyCommand:
             default=1e-8,
             help="Bound on any acceleration that the plant leaves out",
         )
+        parser.add_argument(
+            "--last-burn",
+            action="store_true",
+            help="Also find the smallest burns after which the drift stays clear",
+        )
+        parser.add_argument(
+            "--burn-error",
+            type=float,
+            default=0.005,
+            help="Bound on the error of a last burn as a share of its length",
+        )
         parser.add_argument("--output-dir", type=Path)
         args = parser.parse_args(argv)
         output = args.output_dir or (
@@ -84,12 +95,13 @@ class PassiveSafetyCommand:
             json.loads(approach.read_text())["result"]["metadata"],
             design,
             disturbance_m_s2=args.disturbance_m_s2,
+            burn_error=args.burn_error,
         )
         updates = args.updates or range(0, len(study.history), args.every)
         stops = []
         for update in updates:
             try:
-                stops.append(study(update, args.orbits))
+                stops.append(study(update, args.orbits, last_burn=args.last_burn))
             except ValueError as error:
                 stops.append({"update": update, "refused": str(error)})
             print(study.line(stops[-1]), flush=True)
@@ -98,6 +110,7 @@ class PassiveSafetyCommand:
             "approach_sha256": file_digest(approach),
             "spacecraft_sha256": file_digest(vehicle),
             "disturbance_m_s2": args.disturbance_m_s2,
+            "burn_error": args.burn_error if args.last_burn else None,
             "orbit_s": study.period_s,
             "stops": stops,
         }

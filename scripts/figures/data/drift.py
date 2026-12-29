@@ -15,7 +15,10 @@ from orbexa.proofs.clearance import TARGET
 
 
 class DriftFigure:
-    """One column per stop of the engines, coloured where two spacecraft may touch."""
+    """One column per stop of the engines, coloured where two spacecraft may touch.
+
+    A second plot shows the largest last burn if the record contains such burns.
+    """
 
     filename = "engines_off.png"
     kinds = ("chaser and target", "two chasers")
@@ -50,31 +53,68 @@ class DriftFigure:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         path = self.output_dir / self.filename
         times = np.array([stop["time_s"] for stop in self.stops])
+        burns = [stop.get("last_burn", {}).get("largest_m_s") for stop in self.stops]
+        rows = 1 if all(burn is None for burn in burns) else 2
         width = 0.42 * np.diff(times).min()
         with plt.rc_context(_STYLE):
-            figure, axis = artifact_subplots(figsize=(10, 4.6))
-            for kind, name in enumerate(self.kinds):
-                spans = [
-                    (time + (kind - 0.5) * width, start / 60, (end - start) / 60)
-                    for time, stop in zip(times, self.stops)
-                    for start, end in self.gaps(stop, kind)
-                ]
-                if spans:
-                    x, bottom, height = zip(*spans)
-                    axis.bar(
-                        x, height, width, bottom, color=chaser_color(kind), label=name
-                    )
-            axis.set_ylim(0, max(stop["proved_s"] for stop in self.stops) / 60)
-            axis.set_xlim(times[0] - 2 * width, times[-1] + 2 * width)
-            axis.set_xlabel("Time at which all engines stop (s)")
-            axis.set_ylabel("Time after the stop (min)")
-            axis.set_title("Times in which contact is not excluded", loc="left")
-            axis.grid(axis="y")
-            axis.set_axisbelow(True)
-            if axis.get_legend_handles_labels()[0]:
-                axis.legend(
-                    frameon=False, loc="lower right", bbox_to_anchor=(1, 1), ncols=2
-                )
+            figure, axes = artifact_subplots(
+                rows,
+                figsize=(10, 4.6 + 2.4 * (rows - 1)),
+                squeeze=False,
+                sharex=True,
+                height_ratios=(2, 1)[:rows],
+            )
+            axes = axes[:, 0]
+            self._gaps(axes[0], times, width)
+            if rows == 2:
+                self._burns(axes[1], times, burns, width)
+            axes[0].set_xlim(times[0] - 2 * width, times[-1] + 2 * width)
+            axes[-1].set_xlabel("Time at which all engines stop (s)")
             figure.tight_layout()
             figure.savefig(path, dpi=self.dpi)
         return [(path, "Times in which a fleet without thrust is not proved clear")]
+
+    def _gaps(self, axis, times, width):
+        """Draw the times (min) in which contact is not excluded without a burn."""
+        for kind, name in enumerate(self.kinds):
+            spans = [
+                (time + (kind - 0.5) * width, start / 60, (end - start) / 60)
+                for time, stop in zip(times, self.stops)
+                for start, end in self.gaps(stop, kind)
+            ]
+            if spans:
+                x, bottom, height = zip(*spans)
+                axis.bar(x, height, width, bottom, color=chaser_color(kind), label=name)
+        axis.set_ylim(0, max(stop["proved_s"] for stop in self.stops) / 60)
+        axis.set_ylabel("Time after the stop (min)")
+        axis.set_title("Times in which contact is not excluded", loc="left")
+        axis.grid(axis="y")
+        axis.set_axisbelow(True)
+        if axis.get_legend_handles_labels()[0]:
+            axis.legend(
+                frameon=False, loc="lower right", bbox_to_anchor=(1, 1), ncols=2
+            )
+
+    @staticmethod
+    def _burns(axis, times, burns, width):
+        """Draw the largest burn (cm/s) of each stop, and a cross where none was found."""
+        sizes = np.array([np.nan if burn is None else 100 * burn for burn in burns])
+        axis.bar(times, sizes, width, color=chaser_color(2))
+        missing = times[np.isnan(sizes)]
+        if len(missing):
+            axis.plot(
+                missing,
+                0 * missing,
+                "x",
+                color="0.4",
+                clip_on=False,
+                label="none found",
+            )
+            axis.legend(frameon=False, loc="lower right", bbox_to_anchor=(1, 1))
+        axis.set_ylim(bottom=0)
+        axis.set_ylabel("Velocity change (cm/s)")
+        axis.set_title(
+            "Largest last burn after which the fleet stays clear", loc="left"
+        )
+        axis.grid(axis="y")
+        axis.set_axisbelow(True)
