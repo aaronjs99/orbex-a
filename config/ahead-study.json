@@ -1,6 +1,6 @@
 {
   "schema": "orbexa.nonlinear-study.v1",
-  "study_id": "nonlinear-envisat-ahead-2026-12-26-v2",
+  "study_id": "nonlinear-envisat-ahead-2026-12-29-v3",
   "options": {
     "deployment": {
       "carrier_center_lvlh_m": [0.0, 0.0, 300.0],
@@ -124,7 +124,27 @@
       "chaser_sigma_m2_kg": 0.058,
       "target_spin_deg_s": 2.4,
       "seed": 1503341
+    },
+    {
+      "case_id": "no-return",
+      "initial_eccentricity": 0.001,
+      "target_sigma_m2_kg": 0.023,
+      "chaser_sigma_m2_kg": 0.058,
+      "target_spin_deg_s": 2.4,
+      "seed": 1503341,
+      "options": {
+        "sensor": {
+          "dropout_bursts_s": [
+            [
+              970,
+              10000
+            ]
+          ]
+        },
+        "arrival_attempts": 6,
+        "drift_end_orbits": 1
+      }
     }
   ],
-  "description": "The central case of the Envisat study with plans that are computed ahead of the motion. A plan starts 14 updates (about 13.4 s) after its observations, and the fleet flies its stored plan in every hold. The horizons grow to 16 points, so a plan covers its own flight and the next computation. The deployment is slower, because the laws of the stored plan track a smaller acceleration. The feedback uses 64 holds per update near the target, and every packet waits 0.25 s for the computation of a command. The result depends on the speed of the computer. This is a development case."
+  "description": "The central case of the Envisat study with plans that are computed ahead of the motion. A plan starts 14 updates (about 13.4 s) after its observations, and the fleet flies its stored plan in every hold. The horizons grow to 16 points, so a plan covers its own flight and the next computation. The deployment is slower, because the laws of the stored plan track a smaller acceleration. The feedback uses 64 holds per update near the target, and every packet waits 0.25 s for the computation of a command. In no-return every sensor fails 970 s after the release, about 26 s before the arrival, and stays off; the fleet stops its engines while its drift is proved clear for one orbit. The result depends on the speed of the computer. These are development cases."
 }
