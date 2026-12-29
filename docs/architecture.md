@@ -140,6 +140,7 @@ files.
 | `mission/coordination/allocation/policies/`, `mission/coordination/allocation/demo.py` | Greedy, Hungarian and auction policies; optional plotting and demonstration stay outside controller imports |
 | `control/fallback/fuel.py` | `FleetFuelBudget`: exact same-event, same-hardware remaining-fuel budget for finite successor selection; admission independently rechecks the debit and complete reserve |
 | `proofs/reachability.py`, `proofs/orbital.py` | Interval, held-input and flow records; `OrbitalHoldProofService` refines the nominal endpoint while retaining its swept witness |
+| `proofs/coast.py`, `proofs/clearance.py`, `proofs/turning_body.py`, `control/last_burn.py` | `CoastSensitivityProof`, `FleetCoastClearance`, `TurningBody`: proof of when no two spacecraft can touch after all engines stop; `LastBurn`: small last burns that keep them clear |
 | `control/fallback/refuge.py`, `control/fallback/plan.py` | `RefugeController`, `FleetFallbackPlan`: finite feedback authority, complete route construction and retained certificates |
 | `control/fallback/polynomial.py`, `control/fallback/geometry.py` | Exact polynomial peer bounds, occupied-component projections and whole-fleet separation |
 | `control/fallback/records.py`, `control/fallback/runtime.py` | Immutable proposal/decision/resource records and `FleetAdmissionRuntime` transactions, current-state checks and fuel accounting |
@@ -151,6 +152,7 @@ files.
 | `mission/execution/blackout.py` | Finite causal observation propagation while the installed backup executes |
 | `mission/execution/rehearsal.py` | `BlindRehearsal`: how long the installed backup is proved if all sensors fail now. `OutageRehearsal`: accepts a new backup only if it is proved long enough without measurements for every chaser that gets none |
 | `mission/outage.py` | `OutageRetreat`: checks the installed backup when measurements stop and changes to a retreat with a longer proof if it would end early |
+| `mission/drift_end.py`, `mission/drift_flight.py` | `DriftEnd`: a fleet without measurements stops its engines at an update from which its drift is proved clear; `DriftFlight` simulates the last burns and the drift |
 | `control/actuation.py`, `control/pointing.py`, `control/tubes/sensed.py` | Declared actuator support/realization, thrust direction bound of a turning bus, exact sensed sliding-tube algebra, stage checks, feedback evaluation and physical tube witnesses |
 | `mission/execution/coordinator.py`, `mission/execution/contracts.py`, `mission/approach/state.py` | `NonlinearDenseExecutor`: admission, physical commit and failure ordering; explicit execution outcomes and controller estimate state |
 | `common/metering.py`, `mission/execution/stages.py`, `mission/execution/collection.py` | `StageClock` and `CommandSchedule`: computing time of each stage and spacecraft, and margin of each command, with one computer for the fleet or one on each spacecraft; `UpdateCollections`: garbage collections only between the updates of a flight that computes its feedback in time |
@@ -163,6 +165,7 @@ files.
 | `studies/api.py`, `studies/request.py`, `evidence/source.py`, `cli/run_nonlinear.py` | Guarded study entry for new and resumed arms, prospective request/declaration, coherent source/input freezing and the claim of one run directory by one process |
 | `studies/batch.py`, `cli/run_batch.py` | `StudyBatch`: runs the open arms of a study in separate processes and continues them after an interruption |
 | `studies/catalog.py`, `cli/results.py` | `RunRecord`, `RunCatalog`: outcome, host, solver versions and deadline misses of the recorded runs, and removal of named runs |
+| `studies/passive.py`, `cli/passive_safety.py` | `RecordedPassiveSafety`: the same proofs from the saved navigation boxes of a recorded mission |
 | `studies/execution.py`, `studies/records.py`, `studies/metrics.py` | `StudyArmExecution`, `StudyTelemetry`, atomic records and outcome metrics; setup, approach, completion, resumption and failure retention remain separate stages |
 | `evidence/snapshots.py`, `common/pickling.py` | `MissionSnapshotStore`: saved mission state from which another process continues a stopped run; process-bound objects are stored by name |
 | `evidence/computations.py`, `common/computation.py` | `ComputationJournal`: results of the steps after the capture, which a resumed run takes in the same order instead of computing them again |

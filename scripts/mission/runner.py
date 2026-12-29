@@ -533,7 +533,9 @@ class NonlinearMissionRunner:
             for key in ("lower", "upper")
         )
         error = self.executor.actuation_prior.error_for_component_limits((limit, 0, 0))
-        return ShortBurn(limit, float(max(error)) / limit)
+        return ShortBurn(
+            limit, float(max(error)) / limit, float(self.clock.eccentricity)
+        )
 
     def _engines_stopped(self, estimate):
         """Return whether the fleet stops its engines now, and record the event."""

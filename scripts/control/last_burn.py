@@ -21,18 +21,22 @@ class ShortBurn:
     """A burn with constant thrust that starts when all other engines stop.
 
     ``acceleration`` (m/rad^2) is its least strength. Every component of the velocity change
-    is wrong by at most the share ``error`` of its length.
+    is wrong by at most the share ``error`` of its length. ``eccentricity`` is that of the
+    reference orbit.
 
     The thrust keeps its direction in inertial axes. A burn u of the duration T (rad) moves
     a chaser by ``u t^2 / (2 T)`` until t <= T, and by ``u (t - T/2)`` afterwards. At every
     time it is therefore on one of the paths that have the whole velocity change from the
     start and begin up to ``u T / 2`` behind. The gravity differs between the real path and
-    the last one of them by at most 3 rad^-2 times their distance ``u (T - t)^2 / (2 T)``.
-    This changes the velocity by at most the share ``T^2 / 2``, which is added to the error.
+    the last one of them by at most g times their distance ``u (T - t)^2 / (2 T)``. A central
+    body has g <= 2 / (1 - e) rad^-2 on an orbit of eccentricity e. With 3 in place of 2 the
+    bound also covers J2 and a target beside its reference orbit. This changes the velocity
+    by at most the share ``g T^2 / 6``, which is added to the error.
     """
 
     acceleration: float
-    error: float = 0.0
+    error: float
+    eccentricity: float
 
     def __post_init__(self):
         """Raise ValueError for an acceleration or a share outside its range."""
@@ -58,7 +62,8 @@ class ShortBurn:
         )
         if np.any(burn):
             size = np.linalg.norm(burn)
-            share = self.error + (size / self.acceleration) ** 2 / 2
+            gradient = 3 / (1 - self.eccentricity)
+            share = self.error + gradient * (size / self.acceleration) ** 2 / 6
             behind = -np.concatenate(self.lag(burn))
             late = 4 * share * (1 + share) * np.linalg.norm(behind[:3])
             wrong = np.repeat([late, late + share * size], 3)
