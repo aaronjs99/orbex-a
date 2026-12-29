@@ -139,7 +139,8 @@ class DriftEnd:
     only from the update at which its process has finished it, and a new plan ends the
     trials of the last one. The class computes each trial at once and measures its time,
     so a mission with this search depends on the speed of the computer. ``trials`` records
-    all of them. One that was ended early has the ``ready_q`` None.
+    all of them. One that was ended early, or that takes longer than the rest of the plan,
+    has the ``ready_q`` None.
 
     Once a stop is known, the fleet stays on its plan, and the search goes on for a later
     one. If the measurements never return and the states stay in the forecast, the flight
@@ -258,7 +259,9 @@ class DriftEnd:
             process = self._busy_s.index(start_s)
             started = time.perf_counter()
             soon = self._reached(q, start_s + longest_s, end)
-            later = self._choose(flight.end, q, soon)
+            later = self._choose(
+                flight.end, q, end + self.update if soon is None else soon
+            )
             if later is None:
                 self._busy_s = [max(busy, update_s) for busy in self._busy_s]
                 break
@@ -268,7 +271,7 @@ class DriftEnd:
             ready_q = self._reached(q, start_s + wall_s, end)
             self._known.stops[later] = (
                 DriftStop(later, ready_q, *stop)
-                if stop is not None and ready_q <= later
+                if stop is not None and ready_q is not None and ready_q <= later
                 else None
             )
             self.trials.append(
@@ -277,7 +280,7 @@ class DriftEnd:
                     "process": process,
                     "tried_q": str(later),
                     "proved": stop is not None,
-                    "ready_q": str(ready_q),
+                    "ready_q": None if ready_q is None else str(ready_q),
                     "start_s": start_s,
                     "wall_s": wall_s,
                 }
@@ -287,15 +290,15 @@ class DriftEnd:
     def _reached(self, q, wall_s, end):
         """Return the first update (rad) after q that starts at least wall_s (s) later.
 
-        If none up to the anomaly end (rad) does, this is the first update after the end.
+        If none up to the anomaly end (rad) does, this is None.
         """
         later, elapsed = q + self.update, self.navigation.clock.elapsed_bounds
         while later <= end:
             wall_s -= elapsed(later - self.update, later).lower[0]
             if wall_s <= 0:
-                break
+                return later
             later += self.update
-        return later
+        return None
 
     def _choose(self, end, q, soon):
         """Return the next update (rad) of a plan to try as a stop, or None.

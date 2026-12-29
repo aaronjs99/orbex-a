@@ -771,6 +771,11 @@ five times, from update 1057 to update 1075, for 13 to 32 s each. The records of
 not count this time as feedback. For these updates they list no late command with a computer on
 each spacecraft, which is wrong. Later missions count it.
 
+Another entry of these records is wrong too. A trial that took longer than the rest of its plan has
+the first update after that plan as `ready_q`, although it was not finished then. This concerns the
+first and the last trial of the second mission and seven of the first 13 trials of the third one.
+The times above are computed from the start and the computing time of each trial, which are right.
+
 ## Held-out comparison of the four arms
 
 Study `nonlinear-envisat-heldout-2026-12-25-v2`, commit `0ef8689`, inputs
