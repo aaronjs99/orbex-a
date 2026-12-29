@@ -175,6 +175,20 @@ class AttitudeSegment:
 
 
 @dataclass(frozen=True)
+class TargetPose:
+    """Attitude and body rate of the target at one time, each with a bound.
+
+    The physical body-to-reference rotation differs from the 3x3 matrix ``rotation`` by at
+    most ``error`` in the operator norm. The box ``body_rate`` contains the body rate
+    (rad/s).
+    """
+
+    rotation: tuple
+    error: Fraction
+    body_rate: IntervalBox
+
+
+@dataclass(frozen=True)
 class AttitudeFlowCertificate(CanonicalRecord):
     """Outcome of an attitude enclosure over one exact-width target flow.
 
@@ -214,6 +228,47 @@ class AttitudeFlowCertificate(CanonicalRecord):
         if not found:
             raise ValueError("The proved attitude does not cover the requested anomaly")
         return found[0]
+
+    def body_rate_at(self, query):
+        """Return the box that contains the body rate (rad/s) at an anomaly (rad).
+
+        Raises ValueError outside the proved flow.
+        """
+        import flint
+
+        segment = self.segment_at(query)
+        with _ARB_LOCK, flint.ctx.workprec(128):
+            ar = _Arithmetic(flint)
+            nominal = ar.box(segment.nominal_rate(query, query, ar))
+        return IntervalBox(
+            tuple(lo - e for lo, e in zip(nominal.lower, segment.rate_error)),
+            tuple(hi + e for hi, e in zip(nominal.upper, segment.rate_error)),
+        )
+
+    def pose_at(self, query):
+        """Return the TargetPose at an anomaly (rad).
+
+        Raises ValueError outside the proved flow.
+        """
+        import flint
+
+        segment = self.segment_at(query)
+        with _ARB_LOCK, flint.ctx.workprec(128):
+            ar = _Arithmetic(flint)
+            nominal = segment.nominal_rotation(query, query, ar)
+            rotation = tuple(
+                tuple(Fraction(float(value.mid())) for value in row) for row in nominal
+            )
+            rounding = _norm(
+                tuple(
+                    value - ar.scalar(center)
+                    for row, centers in zip(nominal, rotation)
+                    for value, center in zip(row, centers)
+                )
+            )
+            # Two rotations by an angle a apart differ by at most a in the operator norm.
+            error = _outward(ar.scalar(segment.angle) + rounding)
+        return TargetPose(rotation, error, self.body_rate_at(query))
 
     def nominal_box(self, start, end, arithmetic):
         """Return the nominal rotation over [start, end] and the largest error angle.
@@ -555,6 +610,8 @@ class AttitudeFlowEncloser:
         inertia,
         model,
         clock,
+        *,
+        partial=False,
     ):
         """Return an ``AttitudeFlowCertificate`` from an attitude and rate support.
 
@@ -565,8 +622,9 @@ class AttitudeFlowEncloser:
         ``TargetEphemerisCertificate`` with exact start and width whose fingerprints
         match ``model`` and ``clock``. ``inertia`` is a 3x3 exact matrix (kg m^2).
         Outputs: PROVEN when every piece closes, UNAVAILABLE without python-flint and
-        UNRESOLVED otherwise. Wrong dimensions, a negative error or an invalid inertia
-        raise ValueError.
+        UNRESOLVED otherwise. With ``partial`` the flow may end before the piece that does
+        not close, so its segments may cover only the first part of ``target_flow``. Wrong
+        dimensions, a negative error or an invalid inertia raise ValueError.
         """
         observed = tuple(tuple(map(exact, row)) for row in rotation_reference)
         error = exact(operator_error)
@@ -639,6 +697,7 @@ class AttitudeFlowEncloser:
                     model,
                     clock,
                     _Arithmetic(flint),
+                    partial,
                 )
         except (ValueError, ArithmeticError, _ProofUnresolved) as failure:
             return outcome(EnclosureStatus.UNRESOLVED, str(failure))
@@ -650,11 +709,12 @@ class AttitudeFlowEncloser:
         )
 
     def _pieces(
-        self, observed, error, rate_box, target_flow, inertia, model, clock, ar
+        self, observed, error, rate_box, target_flow, inertia, model, clock, ar, partial
     ):
         """Return the proved segments and the bound on the angular acceleration.
 
-        Raises ValueError or _ProofUnresolved when a piece cannot be proved.
+        Raises ValueError or _ProofUnresolved when a piece cannot be proved, or with
+        ``partial`` when the first one cannot.
         """
         import numpy as np
         from scipy.spatial.transform import Rotation
@@ -732,20 +792,25 @@ class AttitudeFlowEncloser:
                     tuple(a - b for a, b in zip(gravity(field, rotation, angle), push))
                 )
 
-            errors, excess = bounds.advance(
-                rate,
-                seconds,
-                half,
-                (
-                    self._turn(state[:4], begin[:4]),
-                    _norm(tuple(a - b for a, b in zip(state[4:], begin[4:]))),
-                ),
-                (
-                    (2 * _norm(residual[:4]) / size.sqrt()).upper(),
-                    _norm(residual[4:]),
-                ),
-                outside,
-            )
+            try:
+                errors, excess = bounds.advance(
+                    rate,
+                    seconds,
+                    half,
+                    (
+                        self._turn(state[:4], begin[:4]),
+                        _norm(tuple(a - b for a, b in zip(state[4:], begin[4:]))),
+                    ),
+                    (
+                        (2 * _norm(residual[:4]) / size.sqrt()).upper(),
+                        _norm(residual[4:]),
+                    ),
+                    outside,
+                )
+            except _ProofUnresolved:
+                if partial and segments:
+                    break
+                raise
             nominal_acceleration = tuple(
                 a(offset) + b for a, b in zip(euler(rate), push)
             )

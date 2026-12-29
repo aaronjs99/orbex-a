@@ -16,6 +16,7 @@ from orbexa.common.intervals import IntervalBox
 from orbexa.models.dynamics.reference_frame import exact
 from orbexa.models.dynamics.relative import acceleration
 from orbexa.proofs.clearance import TARGET, FleetClearance, FleetCoastClearance
+from orbexa.proofs.turning_body import TurningBody
 from scipy.integrate import solve_ivp
 
 
@@ -29,17 +30,20 @@ def fleet_coast_clearance(model, clock, design, *, disturbance_m_s2=1e-8):
     ``SpacecraftMissionDesign`` and a bound on any acceleration that the plant leaves out.
     """
     chaser = design.chaser.body_radius_m
-    target = max(
-        math.hypot(*map(float, vertex))
-        for component in design.geometry.components
-        for vertex in component.vertices_body_m
-    )
+    parts = [component.vertices_body_m for component in design.geometry.components]
+    target = max(math.hypot(*map(float, vertex)) for part in parts for vertex in part)
     return FleetCoastClearance(
         model,
         clock,
         target_distance_m=1.000001 * (target + chaser),
         peer_distance_m=2 * chaser,
         disturbance_m_s2=disturbance_m_s2,
+        body=TurningBody(
+            parts,
+            design.geometry.metadata["mass_properties"]["inertia_kg_m2"],
+            model,
+            clock,
+        ),
     )
 
 
