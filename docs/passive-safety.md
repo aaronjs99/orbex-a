@@ -48,6 +48,9 @@ known matrices, and $M$ and $e$ are bounded by the proof. The navigation knows $
 centimeters, although it knows the orbit of the target only to meters. The error of the orbit
 itself cancels.
 
+The box is made 0.5 m and 5 cm/s wider than needed on each side. When the proof is repeated for
+other small burns, the starts are usually still inside, and the enclosed orbits are used again.
+
 **Between two output times** the vector stays close to its chord. It bows by at most
 $h^2/8$ times its largest second derivative, with $h$ the length of the interval. This
 derivative is bounded by the gravity gradient times the distance, the drag of both
@@ -83,7 +86,7 @@ holds.
 
 Along the orbit, a small velocity change moves a spacecraft a long way: 1 cm/s shifts it by
 about 180 m in every orbit. If a drift is not clear, one short burn of each chaser at the
-stop may be enough to make it clear. `LastBurn` looks for the smallest such burns.
+stop may be enough to make it clear. `LastBurn` looks for such burns and keeps them small.
 
 Every pair that is apart at the stop must stay clear from then on. If the spheres of two
 spacecraft touch and nothing shows that they are apart, the pair must stay clear from the first
@@ -99,8 +102,9 @@ one of the two proofs that has more room at the present burns.
 ends in front of the body, although there is a way around it. The search therefore has several
 starts: no burn, a drift in the present order along the orbit, and 51 common pushes of the whole
 fleet, away from the target and to its sides. From each start the first five minutes are solved
-first, and then the whole drift. After three successes the search stops and uses the smallest
-burns.
+first, and then the whole drift. The first burns that satisfy the constraints of the whole drift
+are used. Most starts lead to the same way past the body, and the rest of the drift is solved only
+once for each way.
 
 *The proof decides.* The programs use ordinary floating-point numbers and prove nothing. The burns
 that they find go through the complete proof above. If it fails, the search goes on from its paths
@@ -134,14 +138,17 @@ the target, and proves the drift from the boxes there. The boxes of the chasers 
 first, because the thruster errors of the flight are not those of the rehearsal. If the drift is
 not clear, the trial also looks for a [last burn](#a-small-last-burn) of each chaser.
 
-**The search does not hold up the flight.** It has a computer process of its own, next to those
-for the commands and for the plans, and works on one trial at a time while the fleet flies. A
-proof counts only from the update at which this process has finished it. The simulation does not
-run such a process. It computes each trial at once while the simulated clock stands still,
-measures its time, and lets the result wait for that long. In a flight the search would need a
-further processor of this speed. A proof that is ready only after its own stop is of no use and
-is dropped. An update that may come too early, judged by the longest trial so far, is tried only
-if no later one is left.
+**The search does not hold up the flight.** It has one process on the computer of every chaser,
+next to those for the commands and for the plans. Each process tries one update at a time while
+the fleet flies. A trial takes 5 s if no burn is needed, but some take 25 s, so it helps to try
+several updates at once. A result counts only from the update at which its process has finished it,
+for the flight and for the choice of the next trial. When the fleet gets a new plan, the running
+trials end, because they belong to the old one. The simulation does not run such processes. It
+computes each trial at once while the simulated clock stands still, measures its time, and lets
+the result wait for that long. In a flight the search would need a further processor of this speed
+on each chaser. The exchange of the results is not simulated. A proof that is ready only after its
+own stop is of no use and is dropped. An update that may come too early, judged by the longest
+trial so far, is tried only if no later one is left.
 
 **The stop.** The fleet flies on until the update that was found, because the sensors may
 return. If no later one is known by then, the engines stop. The proof is valid only if its boxes
@@ -166,8 +173,8 @@ deadline ends the mission before any stop. The case `no-return` therefore allows
 The mission then ends with the event `ENGINES_STOPPED`. It holds the last burns, the proof of the
 drift and the distances of a simulated drift (`scripts/mission/drift_flight.py`). This simulation
 starts from the true states, makes the burns with the simulated thrusters and turns the simulated
-target. `drift_trials` in the mission data lists every trial with its computing time and the
-update at which its result was ready. The engines do not start again, even if the sensors return
+target. `drift_trials` in the mission data lists every trial with its process, its computing time
+and the update at which its result was ready. The engines do not start again, even if the sensors return
 during the drift.
 
 **A mission that did this.** The case `no-return` of `config/observer-outage-study.json`
@@ -180,9 +187,11 @@ same state.
 **Two missions that did not.** The eight chasers of Envisat lost all sensors 970 s after the
 release, and [both missions failed](claims.md#envisat-when-the-sensors-never-return). In the first
 one the search did not know the body of the target yet and proved nothing. In the second one it
-proved three stops, and each proof was ready too late, once by 1.2 s. A trial took 18 to 52 s. Proofs
-made afterwards from the same mission show a safe stop at each of 13 moments between the failure
-and the end, with a last burn of at most 17 cm/s.
+proved three stops, and each proof was ready too late, once by 1.2 s. A trial took 18 to 52 s, and
+only one ran at a time. Proofs made afterwards from the same mission show a safe stop at each of 13
+moments between the failure and the end, with a last burn of at most 17 cm/s. The search has since
+become faster: for the same 13 moments one trial takes 5 to 24 s of processor time instead of 8 to
+116 s. No mission has flown with this search yet.
 
 ## Results from the recorded missions
 
