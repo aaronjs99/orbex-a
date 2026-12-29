@@ -9,12 +9,15 @@ Copyright: Aaron John Sabu
 from __future__ import annotations
 
 import math
+from contextlib import suppress
 from dataclasses import dataclass, replace
-from itertools import combinations, pairwise
+from functools import cached_property
+from itertools import combinations, pairwise, starmap
 
 import numpy as np
 from orbexa.common.intervals import _ARB_LOCK, _Arithmetic
 from orbexa.proofs.coast import CoastSensitivityProof
+from orbexa.proofs.turning_body import TurnedCorners
 
 TARGET = "target"
 
@@ -33,16 +36,20 @@ def _windows(times_s, clear):
     return tuple(windows)
 
 
-def nearest_direction(centers, spreads):
+def nearest_direction(centers, spreads, corners=None):
     """Return the direction in which each set of admitted vectors is farthest from zero.
 
     Every set is the convex hull of two ends, and an end is a center plus the columns of
-    its spread, each times a number between -1 and 1. The direction points to the element
-    of the set that is nearest to zero, which Gilbert's algorithm approximates. It is
-    shorter than a unit vector by more than its rounding.
+    its spread, each times a number between -1 and 1. With ``corners``, the set holds the
+    differences between these vectors and the points of a convex body. The direction points
+    to the element of the set that is nearest to zero, which Gilbert's algorithm
+    approximates. It is shorter than a unit vector by more than its rounding.
 
-    Inputs: ``centers`` has the shape (sets, 2, 3) and ``spreads`` (sets, 2, 3, columns).
+    Inputs: ``centers`` has the shape (sets, 2, 3), ``spreads`` (sets, 2, 3, columns) and
+    ``corners`` (sets, corners, 3).
     """
+    if corners is None:
+        corners = np.zeros((len(centers), 1, 3))
 
     def closer(point, other):
         """Return the point nearest to zero on the line from a point to another one."""
@@ -52,16 +59,28 @@ def nearest_direction(centers, spreads):
         share = np.clip(share / np.where(square > 0, square, 1.0), 0.0, 1.0)
         return point + share * along
 
-    point = closer(centers[:, 0], centers[:, 1])
-    direction = point
+    middle = corners.mean(axis=1)
+    point = closer(centers[:, 0] - middle, centers[:, 1] - middle)
+    direction, left = point.copy(), np.arange(len(point))
     for _ in range(40):
+        # A set is left out when its bound is within a tenth of a millimeter of the best.
         reach = np.einsum("na,neac->nec", point, spreads)
         ends = centers - np.einsum("neac,nec->nea", spreads, np.sign(reach))
+        rows = np.arange(len(left))
         end = np.argmin(np.einsum("na,nea->ne", point, ends), axis=1)
-        point = closer(point, ends[np.arange(len(ends)), end])
+        corner = np.argmax(np.einsum("na,nca->nc", point, corners), axis=1)
+        other = ends[rows, end] - corners[rows, corner]
+        length = np.linalg.norm(point, axis=-1)
+        far = length**2 - np.sum(point * other, axis=-1) > 1e-4 * length
+        if not far.any():
+            break
+        left, centers, spreads, corners = (
+            part[far] for part in (left, centers, spreads, corners)
+        )
+        point = closer(point[far], other[far])
         # A set that contains zero has no such direction, so the last useful one is kept.
-        useful = np.linalg.norm(point, axis=-1, keepdims=True) > 1e-6
-        direction = np.where(useful, point, direction)
+        useful = np.linalg.norm(point, axis=-1) > 1e-6
+        direction[left[useful]] = point[useful]
     length = np.linalg.norm(direction, axis=-1, keepdims=True)
     return (1 - 1e-12) * direction / np.where(length > 0, length, 1.0)
 
@@ -74,34 +93,87 @@ class AdmittedPaths:
     columns ``spreads_m`` (intervals, 2, 3, columns) as in ``nearest_direction``, and
     ``velocity_rad`` (intervals, 2, 3, 3), by which a change of the start velocity (m/rad,
     in the reference frame) moves the center. ``bend_m`` is the distance by which the path
-    can bend from the line between the ends. These numbers are not proved.
+    can bend from the line between the ends. ``corners`` are the TurnedCorners of the body
+    that the path must miss, or None for a sphere. These numbers are not proved.
     """
 
     centers_m: np.ndarray
     spreads_m: np.ndarray
     velocity_rad: np.ndarray
     bend_m: np.ndarray
+    corners: TurnedCorners | None = None
+
+
+@dataclass(frozen=True)
+class BodyClearance:
+    """Proved distance of a chaser's center from the turning body of the target.
+
+    ``windows_s`` (windows, 2) are the starts and the ends of short windows (s) that follow
+    each other from the stop on. ``proved_m`` holds one lower bound (m) for each of them,
+    and ``required_m`` is the radius of the chaser. ``paths`` has a set for each window and
+    part of the body, window by window.
+    """
+
+    windows_s: np.ndarray
+    required_m: float
+    proved_m: np.ndarray
+    paths: AdmittedPaths
+
+    @property
+    def parts(self) -> int:
+        """Return the number of parts of the body."""
+        return len(self.paths.bend_m) // len(self.windows_s)
+
+    def during(self, start_s, end_s):
+        """Return the slice of the windows that meet an interval, None if it is longer."""
+        if end_s > self.windows_s[-1, 1]:
+            return None
+        first = np.searchsorted(self.windows_s[:, 1], start_s, side="right")
+        return slice(int(first), int(np.searchsorted(self.windows_s[:, 0], end_s)))
+
+    def margin_m(self, start_s, end_s):
+        """Return the least room (m) beside the body in an interval, or -inf."""
+        windows = self.during(start_s, end_s)
+        if windows is None:
+            return -math.inf
+        return float(self.proved_m[windows].min()) - self.required_m
 
 
 @dataclass(frozen=True)
 class PairClearance:
     """Proved distance between the centres of two spacecraft without thrust.
 
-    ``proved_m`` holds one lower bound (m) for each interval between two output times, and
-    ``required_m`` is the distance that the two need. ``paths`` are the sets behind the
-    bounds.
+    ``times_s`` are the output times (s). ``proved_m`` holds one lower bound (m) for each
+    interval between two of them, and ``required_m`` is the distance that the two need.
+    ``paths`` are the sets behind the bounds. ``body`` is the BodyClearance of a chaser from
+    the target if the rotation of the target is proved, and otherwise None.
     """
 
     first: str
     second: str
+    times_s: tuple
     required_m: float
     proved_m: tuple
     paths: AdmittedPaths
+    body: BodyClearance | None = None
+
+    @cached_property
+    def margins_m(self) -> tuple:
+        """Return for each interval the proved room (m) between the two.
+
+        It is the larger one of the room between the spheres around them and the room
+        between the chaser and the body of the target. A negative one proves nothing.
+        """
+        margins = [bound - self.required_m for bound in self.proved_m]
+        if self.body is not None:
+            beside = starmap(self.body.margin_m, pairwise(self.times_s))
+            margins = map(max, margins, beside)
+        return tuple(margins)
 
     @property
     def clear(self) -> tuple:
-        """Return for each interval whether the proved distance is large enough."""
-        return tuple(bound > self.required_m for bound in self.proved_m)
+        """Return for each interval whether the two are proved clear."""
+        return tuple(margin > 0 for margin in self.margins_m)
 
 
 @dataclass(frozen=True)
@@ -130,6 +202,7 @@ class FleetClearance:
                     "spacecraft": (pair.first, pair.second),
                     "required_m": pair.required_m,
                     "smallest_proved_m": max(0.0, min(pair.proved_m)),
+                    "smallest_margin_m": min(pair.margins_m),
                     "clear_windows_s": _windows(self.times_s, pair.clear),
                 }
                 for pair in self.pairs
@@ -149,6 +222,7 @@ class FleetCoastClearance:
         steps_s: first and longest interval between two output times (s). The intervals
             grow, because the spacecraft pass each other closely only near the start. The
             last one may be a fifth longer.
+        body: the ``TurningBody`` of the target, for chasers inside its sphere.
     """
 
     # J2 and drag move the perigee and the apogee. The proof is refused if an orbit leaves
@@ -164,6 +238,7 @@ class FleetCoastClearance:
         peer_distance_m,
         disturbance_m_s2=1e-8,
         steps_s=(5.0, 60.0),
+        body=None,
     ):
         """Store the declarations."""
         self.model, self.clock = model, clock
@@ -171,6 +246,7 @@ class FleetCoastClearance:
         self.peer_distance_m = float(peer_distance_m)
         self.disturbance_m_s2 = float(disturbance_m_s2)
         self.steps_s = tuple(map(float, steps_s))
+        self.body = body
 
     @property
     def period_s(self):
@@ -178,12 +254,14 @@ class FleetCoastClearance:
         axis, mu = self.clock.semi_major_axis_m, self.clock.mu_m3_s2
         return 2 * math.pi * math.sqrt(axis**3 / mu)
 
-    def __call__(self, q, target_box, relative_boxes, duration_s):
+    def __call__(self, q, target_box, relative_boxes, duration_s, pose=None):
         """Return the ``FleetClearance`` for engines that stop at anomaly ``q``.
 
         Inputs: ``target_box`` holds the target's inertial position (m) and velocity (m/s)
         at ``q`` (rad), ``relative_boxes`` the position (m) and its derivative (m/rad) of
-        every chaser in the reference frame. The proof may end before ``duration_s`` (s).
+        every chaser in the reference frame. With ``pose``, the TargetPose at ``q``, a
+        chaser may also be proved clear beside the target, in the intervals in which the
+        TurningBody proves the rotation. The proof may end before ``duration_s``.
         Raises ValueError when not even the first step can be proved, or when the air
         anywhere on the proved coast is too dense for the bound between two output times.
         """
@@ -211,20 +289,31 @@ class FleetCoastClearance:
             start, widths, drag, self._times(duration_s), partial=True
         )
         times = tuple(sample.time_s for sample in samples)
+        turning = None
+        if pose is not None:
+            with suppress(ValueError):
+                turning = self.body(q, target_box, pose)
         with _ARB_LOCK, flint.ctx.workprec(128):
             maps = _DifferenceMaps(samples, turn, widths, flint)
             bend = _Bend(model, samples, self.disturbance_m_s2)
             pairs = []
             for first, second in combinations(boxes, 2):
+                relative = boxes[second] - boxes[first]
                 bounds, paths = maps.distances(
-                    boxes[second] - boxes[first],
+                    relative,
                     ar.interval(sigma[second]) - ar.interval(sigma[first]),
                     bend,
                 )
-                required = (
-                    self.target_distance_m if first == TARGET else self.peer_distance_m
+                required, body = self.peer_distance_m, None
+                if first == TARGET:
+                    required = self.target_distance_m
+                    if turning is not None:
+                        # Two chasers need two radii.
+                        radius = self.peer_distance_m / 2
+                        body = maps.beside(relative, *turning, radius, bend)
+                pairs.append(
+                    PairClearance(first, second, times, required, bounds, paths, body)
                 )
-                pairs.append(PairClearance(first, second, required, bounds, paths))
         return FleetClearance(times, tuple(pairs))
 
     def _times(self, duration_s):
@@ -429,6 +518,41 @@ class _DifferenceMaps:
                     all_mapped[index] = all_straight[index]
         bounds, *paths = mapped
         return tuple(bounds), AdmittedPaths(*map(np.array, paths))
+
+    def beside(self, relative, windows_s, corners, radius_m, bend):
+        """Return the BodyClearance of a chaser on the path of its first velocity.
+
+        Inputs: ``relative`` as in ``distances``, the windows and the TurnedCorners of
+        ``TurningBody``, and the radius of the chaser (m).
+        """
+        place, rate, start, spread = (
+            np.array([[float(part(v)) for v in row] for row in m.tolist()])
+            for m, part in (
+                (self.place, self.flint.arb.mid),
+                (self.place_rate, self.flint.arb.mid),
+                (relative, self.flint.arb.mid),
+                (relative, self.flint.arb.rad),
+            )
+        )
+        maps = place + rate * windows_s[..., None, None]
+        centers, spreads = (maps @ start)[..., 0], maps * spread[:, 0]
+        reach = np.linalg.norm(np.abs(centers) + np.abs(spreads).sum(axis=3), axis=2)
+        farthest = bend.guard * np.maximum.accumulate(reach.max(axis=1))
+        bends = np.array(
+            [bend(t**2 / 2, far) for t, far in zip(windows_s[:, 1], farthest)]
+        )
+        parts = len(corners.angles) // len(windows_s)
+        sets = (centers, spreads, maps[..., 3:], bends)
+        paths = AdmittedPaths(
+            *(np.repeat(part, parts, axis=0) for part in sets), corners
+        )
+        aims = nearest_direction(paths.centers_m, paths.spreads_m, corners.centers_m)
+        along = np.einsum("na,nea->ne", aims, paths.centers_m)
+        along -= np.abs(np.einsum("na,neac->nec", aims, paths.spreads_m)).sum(axis=2)
+        room = along.min(axis=1) - paths.bend_m - corners.support(aims)
+        return BodyClearance(
+            windows_s, radius_m, room.reshape(-1, parts).min(axis=1), paths
+        )
 
     def _bounds(self, places, factors, bend, *, since_start):
         """Return the bounds (m) of a description of the path and its ``AdmittedPaths``.

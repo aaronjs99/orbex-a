@@ -11,12 +11,12 @@ from dataclasses import dataclass
 from fractions import Fraction
 from itertools import pairwise
 
-import numpy as np
 from orbexa.common.intervals import IntervalBox
+from orbexa.control.last_burn import LastBurn
 from orbexa.models.dynamics.reference_frame import exact
-from orbexa.models.dynamics.relative import acceleration
-from orbexa.proofs.clearance import TARGET, FleetClearance, FleetCoastClearance
-from scipy.integrate import solve_ivp
+from orbexa.proofs.clearance import FleetClearance, FleetCoastClearance
+from orbexa.proofs.turning_body import TurningBody
+from orbexa.solvers.linear import solve_linear_program
 
 
 def fleet_coast_clearance(model, clock, design, *, disturbance_m_s2=1e-8):
@@ -29,91 +29,21 @@ def fleet_coast_clearance(model, clock, design, *, disturbance_m_s2=1e-8):
     ``SpacecraftMissionDesign`` and a bound on any acceleration that the plant leaves out.
     """
     chaser = design.chaser.body_radius_m
-    target = max(
-        math.hypot(*map(float, vertex))
-        for component in design.geometry.components
-        for vertex in component.vertices_body_m
-    )
+    parts = [component.vertices_body_m for component in design.geometry.components]
+    target = max(math.hypot(*map(float, vertex)) for part in parts for vertex in part)
     return FleetCoastClearance(
         model,
         clock,
         target_distance_m=1.000001 * (target + chaser),
         peer_distance_m=2 * chaser,
         disturbance_m_s2=disturbance_m_s2,
+        body=TurningBody(
+            parts,
+            design.geometry.metadata["mass_properties"]["inertia_kg_m2"],
+            model,
+            clock,
+        ),
     )
-
-
-class DriftFlight:
-    """Simulate the true drift of a fleet and compare its distances with the proof."""
-
-    # Times per interval between two output times of the proof.
-    samples = 20
-
-    def __init__(self, truth):
-        """Store the ``NonlinearRelativeDynamics`` of the simulated spacecraft."""
-        self.truth = truth
-
-    def __call__(self, q, target_state, relative_states, fleet):
-        """Return the smallest distance (m) of every pair and its least excess (m).
-
-        The excess is the simulated distance minus the proved one in the same interval.
-
-        Inputs: the anomaly (rad) of the stop, the true inertial state of the target, the
-        true relative state of every chaser there, and the FleetClearance of the drift.
-        """
-        chasers = np.array(list(relative_states.values()))
-        starts = [target_state, *self.truth.clock.to_inertial(chasers, q, target_state)]
-        times = np.array(fleet.times_s)
-        times = np.linspace(times[:-1], times[1:], self.samples + 1, axis=1)
-        sigma = (
-            self.truth.parameters["sigma_target"],
-            self.truth.parameters["sigma_chaser"],
-        )
-        places = {
-            key: self._path(start, sigma[index > 0], times)
-            for index, (key, start) in enumerate(
-                zip((TARGET, *relative_states), starts)
-            )
-        }
-        result = []
-        for pair in fleet.pairs:
-            distance = np.linalg.norm(places[pair.second] - places[pair.first], axis=2)
-            smallest = distance.min(axis=1)
-            result.append(
-                {
-                    "spacecraft": (pair.first, pair.second),
-                    "smallest_m": float(smallest.min()),
-                    "least_excess_m": float((smallest - pair.proved_m).min()),
-                }
-            )
-        return result
-
-    def _path(self, start, sigma, times):
-        """Return the inertial positions (m) at an array of times (s) after the stop.
-
-        Inputs: the inertial state at the stop and the drag parameter (m^2/kg).
-        """
-        truth = self.truth
-
-        def rhs(_, state):
-            """Return the derivative of the inertial state with respect to time."""
-            force = acceleration(
-                state, truth.model, truth.parameters, truth.arithmetic, sigma
-            )
-            return [*state[3:], *force]
-
-        path = solve_ivp(
-            rhs,
-            (0.0, times[-1, -1]),
-            start,
-            method="DOP853",
-            dense_output=True,
-            rtol=1e-13,
-            atol=1e-9,
-        )
-        if not path.success:
-            raise RuntimeError("The simulated drift failed: " + str(path.message))
-        return np.moveaxis(path.sol(times.ravel())[:3].reshape(3, *times.shape), 0, 2)
 
 
 @dataclass(frozen=True)
@@ -121,18 +51,24 @@ class DriftStop:
     """An update after which a fleet is proved to drift without contact.
 
     The FleetClearance ``drift`` starts at the anomaly ``q`` (rad) from the relative state
-    ``boxes`` of the chasers and the inertial state box ``target``. The proof is ready at
-    the update ``ready_q`` (rad), which is not after the stop.
+    ``boxes`` of the chasers and the inertial state box ``target``. There every chaser
+    makes one of the ``burns`` (m/rad) with the ``acceleration`` (m/rad^2). The proof is
+    ready at the update ``ready_q`` (rad), which is not after the stop.
     """
 
     q: Fraction
     ready_q: Fraction
     boxes: dict
     target: IntervalBox
+    burns: dict
+    acceleration: float
     drift: FleetClearance
 
     def covers(self, estimate):
-        """Return whether the proof starts from boxes that contain an estimate."""
+        """Return whether the proof starts from boxes that contain an estimate.
+
+        The rotation of the target needs no check, because no thruster changes it.
+        """
         boxes = estimate.relative_state_box_by_agent
         return (
             self.q == estimate.exact_event_q
@@ -188,6 +124,8 @@ class StopTrials:
 class DriftEnd:
     """Stop all engines of an unmeasured fleet at an update with a proved drift.
 
+    Every chaser may make one short burn at the stop, if the drift is not clear without.
+
     A stored plan ends after some minutes, and without measurements the next one may not
     exist. A drift needs no plan. While no chaser has a measured position, this class looks
     on the stored plan for late updates after which a drift is proved to stay clear for
@@ -207,24 +145,22 @@ class DriftEnd:
     without this room is used if there is no better one, but it does not refuse a new plan.
     """
 
-    # Shares of the declared time that are proved one after the other. A drift past the
-    # target fails at the first one already.
-    shares = (0.04, 0.2, 1.0)
     # The forecast boxes get wider by this share, because the thruster errors of the flight
     # are not those of the rehearsal.
     reserve = Fraction(1, 20)
 
     def __init__(
-        self, forecaster, rehearsal, navigation, proof, *, orbits, update, room
+        self, forecaster, rehearsal, navigation, proof, burn, *, orbits, update, room
     ):
         """Store the parts.
 
         Inputs: the FallbackForecaster of the target, the OutageRehearsal, the navigation
-        filter, the FleetCoastClearance, the number of orbits for which a drift must stay
-        clear, one update (rad), and the number of updates that a stop leaves of a plan.
+        filter, the FleetCoastClearance, the ShortBurn of the chasers, the number of orbits
+        for which a drift must stay clear, one update (rad), and the number of updates that
+        a stop leaves of a plan.
         """
         self.forecaster, self.rehearsal = forecaster, rehearsal
-        self.navigation, self.proof = navigation, proof
+        self.navigation, self.proof, self.burn = navigation, proof, burn
         self.duration_s, self.update = float(orbits * proof.period_s), exact(update)
         self.room = room * self.update
         # The time (s) for which the process is still busy, and its longest trial.
@@ -232,7 +168,7 @@ class DriftEnd:
         self.trials, self._known = [], None
 
     def __call__(self, runtime, estimate):
-        """Return the FleetClearance of the drift if the engines stop now, or None.
+        """Return the DriftStop if the engines stop now, or None.
 
         Inputs: the runtime with the stored plan and the navigation estimate at its clock.
         Without a stop the process then works for the flight time of one update.
@@ -245,7 +181,7 @@ class DriftEnd:
         stop = None if self._known is None else self._known.stops.get(q)
         if stop is not None and (later is None or later.q == q):
             if stop.covers(estimate):
-                return stop.drift
+                return stop
             self._known = None
         self._known = self._trials(plan)
         self._work(plan, estimate, q)
@@ -292,21 +228,21 @@ class DriftEnd:
             if later is None:
                 self._busy_s = float(update_s)
                 break
-            proved = self._proved(plan, estimate, q, later)
+            stop = self._proved(plan, estimate, q, later)
             wall_s = time.perf_counter() - started
             self._busy_s += wall_s
             self._longest_s = max(self._longest_s, wall_s)
             ready_q = self._reached(q, self._busy_s, end)
             self._known.stops[later] = (
-                DriftStop(later, ready_q, *proved)
-                if proved is not None and ready_q <= later
+                DriftStop(later, ready_q, *stop)
+                if stop is not None and ready_q <= later
                 else None
             )
             self.trials.append(
                 {
                     "exact_start": str(q),
                     "tried_q": str(later),
-                    "proved": proved is not None,
+                    "proved": stop is not None,
                     "ready_q": str(ready_q),
                     "wall_s": wall_s,
                 }
@@ -330,8 +266,8 @@ class DriftEnd:
         """Return the next update (rad) of a plan to try as a stop, or None.
 
         The search covers the part of the plan that is proved without measurements and in
-        which the rotation of the target is proved. The updates that leave the room come
-        first. The others follow if no drift is proved after one of those.
+        which the rotation of the target is proved, if it is known. The updates that leave
+        the room come first. The others follow if no drift is proved after one of those.
 
         Inputs: the plan, the estimate at anomaly q (rad) and the update ``soon`` (rad) at
         which the next proof may be ready.
@@ -356,10 +292,10 @@ class DriftEnd:
         return later
 
     def _proved(self, plan, estimate, q, later):
-        """Return the boxes, the target box and the FleetClearance of a stop, or None.
+        """Return the fields of a DriftStop from its ``boxes`` on, or None.
 
         Inputs: the plan, the estimate at anomaly q (rad) and the anomaly of the stop. None
-        means that no drift is proved.
+        means that no drift is proved, not even after a last burn.
         """
         chasers = tuple(estimate.relative_state_box_by_agent)
         try:
@@ -368,11 +304,22 @@ class DriftEnd:
                 for key, box in self.rehearsal.forecast(plan, later, chasers).items()
             }
             target = self.forecaster.target(estimate, later - q).endpoint
-            for share in self.shares:
-                duration_s = share * self.duration_s
-                drift = self.proof(later, target, boxes, duration_s)
-                if drift.windows_s != ((0.0, duration_s),):
-                    return None
+            rotation = self.navigation.attitude_flow
+            pose = None if rotation is None else rotation.pose_at(later)
+
+            def prove(burns):
+                """Return the FleetClearance after changes of the velocities (m/rad)."""
+                starts = {
+                    key: self.burn(boxes[key], burn)
+                    for key, burn in zip(chasers, burns)
+                }
+                return self.proof(later, target, starts, self.duration_s, pose)
+
+            search = LastBurn(solve_linear_program, self.burn)
+            burns, drift = search(chasers, prove, self.duration_s)
         except (ValueError, ArithmeticError):
             return None
-        return boxes, target, drift
+        if drift.windows_s != ((0.0, self.duration_s),):
+            return None
+        burns = dict(zip(chasers, burns))
+        return boxes, target, burns, self.burn.acceleration, drift

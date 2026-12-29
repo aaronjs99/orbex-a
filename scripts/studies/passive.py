@@ -9,10 +9,11 @@ from dataclasses import fields
 
 import numpy as np
 from orbexa.common.intervals import IntervalBox
-from orbexa.control.last_burn import LastBurn
+from orbexa.control.last_burn import LastBurn, ShortBurn
 from orbexa.mission.drift_end import fleet_coast_clearance
 from orbexa.models.dynamics.reference_frame import ReferenceClockFrame, exact
 from orbexa.models.dynamics.relative import ExponentialAtmosphere, NonlinearModelBounds
+from orbexa.proofs.attitude import TargetPose
 from orbexa.solvers.linear import solve_linear_program
 
 
@@ -27,8 +28,9 @@ class RecordedPassiveSafety:
     At each chosen update all engines are taken to stop. The start is then the box that the
     navigation of the mission had proved. Two spacecraft are clear when they cannot touch
     in any attitude: their centres are farther apart than the sum of the radii of the
-    spheres around them. The grippers of the chasers are stowed inside these spheres, as
-    during the approach. Nothing is proved about spacecraft whose spheres overlap.
+    spheres around them. A chaser is also clear of the target when its sphere misses the
+    body of the target, which turns with the rotation that the navigation had proved. The
+    grippers of the chasers are stowed inside their spheres, as during the approach.
 
     Inputs:
         metadata: ``result.metadata`` of ``mission_data.json``.
@@ -42,14 +44,13 @@ class RecordedPassiveSafety:
 
         Raises ValueError unless ``burn_error`` lies between 0 and 1.
         """
-        if not 0 <= burn_error < 1:
-            raise ValueError("The error of a last burn must be a share of its length")
+        limits = [min(-row["lower"], row["upper"]) for row in metadata["input_bounds"]]
+        self.burn = ShortBurn(min(limits), burn_error)
         plant = metadata["nonlinear_physical_bounds"]
         atmosphere = _declared(ExponentialAtmosphere, plant["atmosphere"])
         model = _declared(NonlinearModelBounds, plant | {"atmosphere": atmosphere})
         clock = _declared(ReferenceClockFrame, metadata["reference_clock"])
-        self.clock, self.burn_error = clock, float(burn_error)
-        self.history = metadata["navigation_history"]
+        self.clock, self.history = clock, metadata["navigation_history"]
         self.proof = fleet_coast_clearance(
             model, clock, design, disturbance_m_s2=disturbance_m_s2
         )
@@ -60,7 +61,7 @@ class RecordedPassiveSafety:
 
         Inputs: the index of the update and the number of orbits to prove. With
         ``last_burn`` also the smallest burns that keep the fleet clear are searched. A
-        burn changes the velocity at once.
+        burn starts at the stop and uses the thrust that every direction allows.
         Outputs: ``FleetClearance.as_dict`` with the update and its time (s), and
         ``last_burn`` with the velocity changes (m/s) in the reference frame and the proof
         after them, or the reason why there is none. Raises ValueError when the navigation
@@ -69,38 +70,40 @@ class RecordedPassiveSafety:
         state = self.history[update]
         if state["status"] != "VALID":
             raise ValueError("The navigation has no valid state at this update")
-        boxes = state["relative_state_boxes"]
+        q = exact(state["exact_q"])
+        boxes = {
+            key: self._box(box) for key, box in state["relative_state_boxes"].items()
+        }
+        target, rate = (
+            self._box(state[name])
+            for name in ("target_ephemeris_box", "target_angular_velocity_box")
+        )
+        pose = TargetPose(
+            state["target_orientation_matrix"],
+            state["target_orientation_operator_error"],
+            rate,
+        )
         duration_s, proofs = orbits * self.period_s, []
 
         def prove(burns):
             """Return the FleetClearance after a change of the velocities (m/rad)."""
-            errors = self.burn_error * np.linalg.norm(burns, axis=1, keepdims=True)
             chasers = {
-                key: self._burned(box, burn - error, burn + error)
-                for (key, box), burn, error in zip(boxes.items(), burns, errors)
+                key: self.burn(box, burn)
+                for (key, box), burn in zip(boxes.items(), burns)
             }
-            target = state["target_ephemeris_box"]
-            proofs.append(
-                self.proof(
-                    exact(state["exact_q"]),
-                    IntervalBox(tuple(target["lower"]), tuple(target["upper"])),
-                    chasers,
-                    duration_s,
-                )
-            )
+            proofs.append(self.proof(q, target, chasers, duration_s, pose))
             return proofs[-1]
 
         record = {"update": update, "time_s": state["physical_time_box"]["lower"][0]}
         if not last_burn:
             return record | prove(np.zeros((len(boxes), 3))).as_dict()
         try:
-            search = LastBurn(solve_linear_program, self.burn_error)
+            search = LastBurn(solve_linear_program, self.burn)
             burns, fleet = search(list(boxes), prove, duration_s)
         except ValueError as error:
             if not proofs:
                 raise
             return record | proofs[0].as_dict() | {"last_burn": {"refused": str(error)}}
-        q = exact(state["exact_q"])
         rate = self.clock.interval_bounds((q, q))["rate_s_inv"].upper[0]
         changes = float(rate) * burns
         burn = {
@@ -110,13 +113,9 @@ class RecordedPassiveSafety:
         return record | proofs[0].as_dict() | {"last_burn": burn | fleet.as_dict()}
 
     @staticmethod
-    def _burned(box, least, most):
-        """Return a recorded box after a velocity change between two vectors (m/rad)."""
-        lower, upper = np.array(box["lower"], float), np.array(box["upper"], float)
-        if np.any(most):
-            lower[3:] = np.nextafter(lower[3:] + least, -np.inf)
-            upper[3:] = np.nextafter(upper[3:] + most, np.inf)
-        return IntervalBox(tuple(lower.tolist()), tuple(upper.tolist()))
+    def _box(record):
+        """Return the IntervalBox of a record."""
+        return IntervalBox(tuple(record["lower"]), tuple(record["upper"]))
 
     def line(self, stop):
         """Return one line of text about a record of ``__call__`` or its refusal."""

@@ -868,10 +868,10 @@ flight the fleet did not [leave the target first](#leaving-the-target).
 rotation, and its uncertainty grows without measurements. In a trial in which the fleet left
 the target first, the flight ended 274 s after the failure, because the angular acceleration
 in this prediction exceeded its declared bound. All seven retreats until then were ready in
-time. With near retreats only, the same outage ended the flight after 87.5 s. A fleet that is
-far enough from the target no longer needs this prediction: it can
-[stop its engines in time](passive-safety.md#stopping-the-engines-in-time) and drift. One
-mission [did so](claims.md#the-same-satellite-when-the-sensors-never-return) 110 s after the
+time. With near retreats only, the same outage ended the flight after 87.5 s. The fleet can instead
+[stop its engines in time](passive-safety.md#stopping-the-engines-in-time) and drift. Far from
+the target it no longer needs this prediction, and beside the target only for the first minutes.
+One mission [did so](claims.md#the-same-satellite-when-the-sensors-never-return) 110 s after the
 failure.
 
 ## Evidence boundary

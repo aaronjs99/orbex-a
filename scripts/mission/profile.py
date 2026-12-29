@@ -93,8 +93,9 @@ class NonlinearStudyOptions:
     arrival_attempts: int = 1
     # Rehearse a loss of all sensors after every so many updates; zero never does.
     blind_rehearsal_updates: int = 0
-    # A fleet that stays without measurements stops its engines while its drift is proved
-    # clear for this many orbits; zero never stops them. It needs plans ahead.
+    # A fleet that stays without measurements stops its engines while its drift, if needed
+    # after one short burn, is proved clear for this many orbits; zero never stops them. It
+    # needs plans ahead.
     drift_end_orbits: float = 0.0
     initial_target_orientation_error: float = 0.02
     target_rate_bound_rad_s: float = 0.08

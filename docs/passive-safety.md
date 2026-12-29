@@ -4,8 +4,8 @@ What happens if all engines of the fleet stop, and nobody can steer any more? Th
 describes a proof that the spacecraft then stay clear of each other for whole orbits, a
 search for a small last burn that makes it possible, and what both show for the recorded
 missions. The code is `scripts/proofs/clearance.py` (`FleetCoastClearance`),
-`scripts/control/last_burn.py` (`LastBurn`) and `scripts/studies/passive.py`. The command is
-`orbexa-passive-safety`.
+`scripts/proofs/turning_body.py` (`TurningBody`), `scripts/control/last_burn.py` (`LastBurn`)
+and `scripts/studies/passive.py`. The command is `orbexa-passive-safety`.
 
 A [stored fallback plan](fleet-fallback.md) needs thrust, fuel and a prediction of the
 errors, and it ends after some minutes. A drift needs nothing, and it is the last resort
@@ -19,12 +19,17 @@ of the stop: the inertial state of the target, and the state of every chaser rel
 It holds for every state in this box, every drag parameter of the declared intervals, and
 every further acceleration up to a declared bound (`1e-8 m/s^2` by default).
 
-Two spacecraft are *clear* when the distance between their centres of mass is larger than the
-sum of the radii of the spheres around them. They then cannot touch in any attitude, so the
-rotation of the target does not matter. The grippers of the chasers are stowed inside the
-spheres, as during the approach. With a chaser radius of 0.55 m this distance is
-21.1 m for Envisat, 5.5 m for the small satellite and 1.1 m for two chasers. Inside it the
-proof says nothing: a chaser may be next to the target without touching it.
+Two spacecraft are *clear* when one of two proofs shows it:
+
+- **By spheres.** The distance between their centers of mass is larger than the sum of the
+  radii of the spheres around them. They then cannot touch in any attitude, so the rotation of
+  the target does not matter. With a chaser radius of 0.55 m this distance is 21.1 m for
+  Envisat, 5.5 m for the small satellite and 1.1 m for two chasers.
+- **Beside the target.** The sphere around the chaser misses the body of the target itself,
+  which turns. The sphere around Envisat is almost empty, and the fleet works inside it. This
+  proof needs the rotation of the target, so it covers only the first minutes after the stop.
+
+The grippers of the chasers are stowed inside their spheres, as during the approach.
 
 ## The proof
 
@@ -40,7 +45,7 @@ $$
 
 where $d$ is the difference of their starts and of their drag parameters. $F$ and $Q$ are
 known matrices, and $M$ and $e$ are bounded by the proof. The navigation knows $d$ to
-centimetres, although it knows the orbit of the target only to metres. The error of the orbit
+centimeters, although it knows the orbit of the target only to meters. The error of the orbit
 itself cancels.
 
 **Between two output times** the vector stays close to its chord. It bows by at most
@@ -61,9 +66,18 @@ belongs to the largest distance since then. The bound uses only the start box of
 spacecraft and not the maps of the whole fleet, so it is the better one shortly after the
 stop. Each interval takes the better of the two.
 
+**Beside the target** the same straight line is compared with the body. The rotation of the
+target is proved from the attitude and the spin that the navigation had bounded at the stop,
+for up to five minutes. This time is cut into windows of 0.1 to 1 s. In each window every convex
+part of the body lies in the hull of its corners, which are known up to a small turn. A direction
+separates the part from the chaser if the whole line reaches farther along it than all corners,
+by more than the radius of the chaser. Gilbert's algorithm finds this direction too. If the
+rotation cannot be proved, only the spheres count.
+
 **The result** is a lower bound on the distance of every pair for every interval, and the
-time windows in which all pairs are clear. If a step cannot be proved, the proof ends there
-and the record states until when it holds.
+time windows in which all pairs are clear. In each interval the better one of the two proofs
+counts. If a step cannot be proved, the proof ends there and the record states until when it
+holds.
 
 ## A small last burn
 
@@ -71,26 +85,35 @@ Along the orbit, a small velocity change moves a spacecraft a long way: 1 cm/s s
 about 180 m in every orbit. If a drift is not clear, one short burn of each chaser at the
 stop may be enough to make it clear. `LastBurn` looks for the smallest such burns.
 
+Every pair that is apart at the stop must stay clear from then on. If the spheres of two
+spacecraft touch and nothing shows that they are apart, the pair must stay clear from the first
+time on at which it is proved clear without a burn.
+
 The admitted distance vectors move almost linearly with the burns. For fixed directions of
 the bounds, the needed distances are therefore linear constraints on the burns, and a linear
 program finds the smallest burns that keep them. The directions are then chosen again, and
-the program is repeated until the burns do not change. The search starts from the present
-burns and from burns that let the chasers drift apart along the orbit in their present order.
-Every pair must stay clear from the first time on at which it is proved clear without a burn.
-A chaser that stops beside the target may thus leave it first.
+the program is repeated until the burns hardly change. In every interval the program uses the
+one of the two proofs that has more room at the present burns.
 
-The programs use ordinary floating-point numbers and prove nothing. The burns that they find
-go through the complete proof above, with every velocity box moved by the burn. If the proof
-fails, the search goes on from its paths with a larger reserve, for six proofs at most. What
-is recorded is always the last proof.
+*The way past the body.* Beside a large target the smallest change of a drift that hits it often
+ends in front of the body, although there is a way around it. The search therefore has several
+starts: no burn, a drift in the present order along the orbit, and 51 common pushes of the whole
+fleet, away from the target and to its sides. From each start the first five minutes are solved
+first, and then the whole drift. After three successes the search stops and uses the smallest
+burns.
 
-*What the proof assumes about a burn.* It changes the velocity at once, and each component
-is wrong by at most 0.5% of the length of the burn (`--burn-error`). A real burn takes some
-seconds: the largest one below, 43 cm/s, takes 4 s at the thrust limit. If the time of the stop
-is the middle of this burn, the velocity at its end differs by less than 0.001% of the burn
-from the assumed one, and the position by less than 1 mm. During the burn the chaser is up to
-22 cm away from the assumed path. The proof does not include these two differences of the
-position.
+*The proof decides.* The programs use ordinary floating-point numbers and prove nothing. The burns
+that they find go through the complete proof above. If it fails, the search goes on from its paths
+with a larger reserve, for six proofs at most. What is recorded is always the last proof.
+
+*What the proof assumes about a burn.* All chasers start their burns at the stop. The thrust is
+constant, keeps its direction in inertial space and has the least strength that the thrusters
+reach in every direction, 0.108 m/s² in the recorded missions. Each component is wrong by at most
+0.5% of the length of the burn (`--burn-error`), or in a flight by the declared error of the
+thrusters. A burn of 30 cm/s then lasts 2.8 s, and the chaser ends it 42 cm behind the place that
+a sudden change of the velocity would give. The start boxes of the proof are widened by this
+distance, by the turn of the reference frame during the burn and by the change of gravity along
+it.
 
 ## Stopping the engines in time
 
@@ -108,7 +131,8 @@ and in which the rotation of the target is proved. It tries the last update of t
 first, and then always the middle of the longest time without a trial. Once a drift is proved,
 only later updates are tried. Each trial flies the plan to that update in a rehearsal, predicts
 the target, and proves the drift from the boxes there. The boxes of the chasers get 5% wider
-first, because the thruster errors of the flight are not those of the rehearsal.
+first, because the thruster errors of the flight are not those of the rehearsal. If the drift is
+not clear, the trial also looks for a [last burn](#a-small-last-burn) of each chaser.
 
 **The search does not hold up the flight.** It has a computer process of its own, next to those
 for the commands and for the plans, and works on one trial at a time while the fleet flies. A
@@ -139,10 +163,12 @@ an arrival attempt begins although no plan can meet the arrival limits, and the 
 deadline ends the mission before any stop. The case `no-return` therefore allows
 [further attempts](arrival-policy.md#further-attempts).
 
-The mission then ends with the event `ENGINES_STOPPED`. It holds the proof of the drift and,
-for every pair, the distances of a simulated drift from the true states. `drift_trials` in the
-mission data lists every trial with its computing time and the update at which its result was
-ready. The engines do not start again, even if the sensors return during the drift.
+The mission then ends with the event `ENGINES_STOPPED`. It holds the last burns, the proof of the
+drift and the distances of a simulated drift (`scripts/mission/drift_flight.py`). This simulation
+starts from the true states, makes the burns with the simulated thrusters and turns the simulated
+target. `drift_trials` in the mission data lists every trial with its computing time and the
+update at which its result was ready. The engines do not start again, even if the sensors return
+during the drift.
 
 **A mission that did this.** The case `no-return` of `config/observer-outage-study.json`
 loses all sensors 674 s after the release, 2.0 m from the center of the small satellite. The
@@ -160,44 +186,38 @@ boxes of two missions that kept their engines on.
 **[Envisat, central mission](claims.md#record-of-the-central-mission), eight chasers, 43
 stops.**
 
-| Stop, after the release | When contact with the target is not excluded | Largest last burn that ends this |
+| Stop, after the release | Time in which contact with the target is not excluded | Largest last burn that ends this |
 |---|---|---|
-| 19 to 96 s | never; the chasers stay at least 28 m from the center of the target | none needed |
-| 115 to 404 s | for 1 to 2 minutes, when the fleet passes the target; 8 minutes after the first of these stops, 18 s after the last | 0.1 cm/s at 115 s, 11 cm/s at 250 s, 43 cm/s at 404 s |
-| 423 to 827 s | from the stop until the fleet has left the sphere of Envisat: 2 to 11 minutes, and 19 to 31 minutes for the stops at 500 to 538 s | none can end this |
+| 19 to 96 s | none; the chasers stay at least 28 m from the center of the target | none needed |
+| 115 to 481 s | 0.3 to 4 minutes, when the fleet passes the target; it begins 8 minutes after the first of these stops and 40 s after those at 423 to 461 s | 0.1 to 12 cm/s |
+| 500 to 538 s | 15 to 27 minutes, while the fleet drifts slowly near the target | 4 to 16 cm/s |
+| 558 to 827 s | 6 to 11 minutes; 20 minutes after the stop at 635 s | 5 to 20 cm/s; 30 cm/s for the stop at 692 s |
 
-After that the fleet is proved clear until the end of the orbit, with four exceptions. After
-the stops at 404 and 423 s it comes near the target again after half an orbit, for 2 to 3
-minutes. After those at 635 and 654 s the last 12 minutes and the last minute are not proved.
-Burns of 43, 35, 0.1 and 0.03 cm/s remove these too. Two chasers are always proved clear of
-each other.
+Two chasers are always proved clear of each other, with and without the burns.
 
-**So after each of the 43 stops, one burn of at most 43 cm/s is enough:** every pair of
-spacecraft is then proved clear for the whole orbit, or from the time on at which it has left
-the sphere of the target. From 442 s on almost no burn is needed. The needed burn grows while
-the fleet closes in, because less and less time is left to miss the target.
+**So after each of the 43 stops, one burn of at most 31 cm/s is enough:** from the stop on, no
+two spacecraft can touch for the whole orbit. This holds also in the last minutes of the
+approach, when the eight chasers fly beside the body of Envisat, deep inside the sphere around it.
 
 **[Small satellite that lost all sensors near the
 arrival](claims.md#the-same-loss-of-all-sensors-when-the-fleet-leaves-first), two chasers, 48
-stops.** The same holds here with burns of at most 12 cm/s. Without a burn, the time in which
-contact is not excluded lasts at most 5 minutes after a stop.
+stops.** After 24 of the stops no burn is needed. After the others 7.7 cm/s are enough, and
+without a burn the time in which contact is not excluded lasts at most 4 minutes.
 
 All sensors are out from 674 to 760 s, and the fleet leaves the target on stored plans. For
 stops in this time five orbits were proved, which are 8.4 hours.
 
 | Stop | Without a burn | Burn for five clear orbits |
 |---|---|---|
-| 692 and 712 s | proved clear from 11 s after the stop | none needed |
-| 731 s | proved clear | none needed |
+| 673 s | contact with the target is not excluded for one minute | 3.2 cm/s |
+| 692, 712 and 731 s | proved clear | none needed |
 | 750 and 760 s | proved clear of the target; the two chasers may meet after 3.7 hours and after 5.3 hours | 0.3 cm/s and 0.2 cm/s |
 
-A fleet that leaves the target first can therefore stop its engines about a minute after it
-has lost all sensors. It then needs no further plan, no fuel and no prediction of the
-target's rotation for many hours.
+At each of these moments the fleet can therefore stop its engines. It then needs no further
+plan, no fuel and no prediction of the target's rotation for many hours.
 
-The approach itself is not safe without a burn. From 115 s on the fleet flies toward the
-target, so a drift passes it. Until it has moved away, only a stored plan or a last burn keeps
-it safe.
+The approach itself is not safe without a burn. From 115 s on the fleet of Envisat flies toward
+the target, so a drift passes it. Only a stored plan or a last burn keeps it safe.
 
 ```bash
 orbexa-passive-safety data/nonlinear/central/adaptive-dynamic/<run id> --every 20 --orbits 1 --last-burn
@@ -205,13 +225,16 @@ orbexa-passive-safety data/nonlinear/central/adaptive-dynamic/<run id> --every 2
 
 The command writes `engines-off.json`, with the proved distances and windows of every pair,
 and `engines_off.png`, which shows for each stop when contact is not excluded and the largest
-burn. A time without a proof is gray. One proof of an orbit takes about 5 s for two chasers
-and 10 s for eight, and a search for burns needs two to six proofs.
+burn. A time without a proof is gray. One proof of an orbit takes about 5 s, and a search for
+burns about 10 s for two chasers and half a minute to a minute for eight.
 
 ## Limits
 
-- *Not excluded* does not mean that a contact happens. The sphere of Envisat has a radius of
-  20.6 m, but most of it is empty.
+- *Not excluded* does not mean that a contact happens. The bounds are worst cases.
+- The search finds small burns, but it does not prove that no smaller ones exist. Its result
+  depends on the start that leads past the body first.
+- The jets of a last burn beside the target may hit it. The force on the target and the heat are
+  not modeled.
 - The results of the two recorded missions above were computed after the flights. With
   `drift_end_orbits` a mission computes the proof while it flies. Whether a proof is ready in
   time then depends on the speed of the computer.
@@ -221,7 +244,6 @@ and 10 s for eight, and a search for burns needs two to six proofs.
 - The error of the start grows with time. The drift after the stop at 731 s is proved clear
   for 7.1 orbits, and after 8.9 orbits nothing is proved any more.
 - One box at the start contains the states of the whole fleet. A larger burn makes it wider and
-  the proof weaker, so over many orbits a larger burn is not always the better one. In a trial
-  over five orbits, from states beside the target, the search found no burns.
+  the proof weaker, so over many orbits a larger burn is not always the better one.
 - The first state of an approach cannot be used: the position of the target is known only to
   5 km before the first measurement.

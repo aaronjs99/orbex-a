@@ -15,7 +15,7 @@ it after an interruption. It also indexes and compares the recorded runs. See
 | `coasts.py` | Certifies drag identification on the arcs between the disposal burns of a saved mission. | `estimation/membership`, `proofs`, `numpy` | `cli` |
 | `execution.py` | Runs the approach of one arm and then the stages after it, saves snapshots in about 5% of the run time and one after the last update, and records a failure together with the approach flown so far. | `common`, `estimation/navigation`, `evidence`, `evidence/records`, `metrics`, `mission`, +8 more | `api` |
 | `metrics.py` | Metrics of one arm: status, safety, tubes, effort, sensor gaps, fuel, the main numbers of detumbling and disposal, and every refusal, also when the arm failed. | `common`, `numpy` | `execution` |
-| `passive.py` | Proves from the navigation states of a saved approach how long the fleet stays clear when all its engines stop, without or after a small last burn. | `common`, `control`, `mission`, `models/dynamics`, `numpy`, `solvers` | `cli` |
+| `passive.py` | Proves from the navigation states of a saved approach how long the fleet stays clear when all its engines stop, without or after a small last burn. | `common`, `control`, `mission`, `models/dynamics`, `numpy`, `proofs`, `solvers` | `cli` |
 | `records.py` | Writes JSON records atomically, and publishes progress only after the proof archive is flushed to disk. | `evidence`, `numpy` | `execution` |
 | `relevance.py` | Compares the drag uncertainty of a study with the bound that drives the tubes of a recorded approach. | `control/tubes`, `numpy` | `cli` |
 | `request.py` | Inputs of one arm and the options that a case changes, checked before any numerical module is loaded. | `common` | `api`, `execution` |

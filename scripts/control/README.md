@@ -16,5 +16,5 @@ the interval in which every chaser keeps one command. See
 | `tubes/` | Dynamic tube: growth, sample-and-hold bounds, checks with sensed states and the data passed to the solver. | `common`, `control/fallback`, `control/terminal`, `models/dynamics`, `numpy`, `python-flint` | `figures/data`, `mission`, `mission/approach`, `mission/execution`, `mission/records`, `solvers/tube` |
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
 | `actuation.py` | Bounds on how far the applied input may differ from the command, and the affine map (gain, axis and bias) from command to applied input that the simulation uses. The map is fixed or turns with the simulated bus. | `common`, `models/dynamics`, `numpy` | `estimation/membership`, `mission`, `mission/execution` |
-| `last_burn.py` | Finds one small burn of every chaser after which the fleet is proved to drift without contact. | `numpy`, `proofs` | `studies` |
+| `last_burn.py` | Finds one small burn of every chaser after which the fleet is proved to drift without contact. | `common`, `numpy`, `proofs` | `mission`, `studies` |
 | `pointing.py` | Bound on the thrust direction error of body-fixed nozzles while the bus turns during a hold. | `models/dynamics` | `mission`, `mission/approach/physical`, `mission/lifecycle/nonlinear` |

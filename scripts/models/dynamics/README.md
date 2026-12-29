@@ -10,7 +10,7 @@ variable instead of time. See [the theory guide](../../../docs/theory.md).
 |---|---|---|---|
 | `__init__.py` | Marks the folder as a Python package; it holds only a docstring. | none | none |
 | `anomaly.py` | Orbital radius and its anomaly derivative under quadratic drag. | `numpy` | `orbital`, `rigid_motion` |
-| `attitude.py` | Quaternion, Euler-angle and body-rate functions and Euler's equation of one rigid body. | `numpy`, `scipy` | `mission/approach/physical`, `mission/attached`, `mission/attached/assembly`, `mission/attached/disposal`, `mission/contact`, `mission/contact/control`, +6 more |
+| `attitude.py` | Quaternion, Euler-angle and body-rate functions and Euler's equation of one rigid body. | `numpy`, `scipy` | `mission`, `mission/approach/physical`, `mission/attached`, `mission/attached/assembly`, `mission/attached/disposal`, `mission/contact`, +8 more |
 | `elements.py` | Unpowered orbital motion in modified equinoctial elements, in which a set of nearby orbits hardly bends. | `relative` | `proofs` |
 | `orbital.py` | Relative motion on an elliptical orbit with quadratic drag, `x' = A(q) x + B u + d(q)`: the controller's prediction model. | `anomaly`, `numpy` | `mission/approach`, `mission/execution` |
 | `parameters.py` | Fixed orbit and drag parameters of the analytical orbit model, and the names of the three that the controller keeps as intervals. | `models/configuration`, `numpy` | `estimation/adaptation`, `mission/approach` |

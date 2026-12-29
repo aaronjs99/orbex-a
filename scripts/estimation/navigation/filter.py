@@ -9,9 +9,7 @@ from collections import deque
 from typing import NamedTuple
 
 from orbexa.common.intervals import (
-    _ARB_LOCK,
     IntervalBox,
-    _Arithmetic,
     _sqrt_upper,
 )
 from orbexa.common.metering import unmetered
@@ -176,23 +174,6 @@ class BoundedNavigationFilter:
         self.meter = unmetered
         self.status, self.reason = "VALID", "Initial declared navigation prior"
 
-    def _coasted_rate(self, end):
-        """Return the body-rate box (rad/s) that the verified attitude flow proves.
-
-        Every motion that starts in the rate box at the last verification stays inside
-        the flow, so its enclosure at the anomaly ``end`` (rad) contains the true rate.
-        """
-        import flint
-
-        segment = self.attitude_flow.segment_at(end)
-        with _ARB_LOCK, flint.ctx.workprec(128):
-            ar = _Arithmetic(flint)
-            nominal = ar.box(segment.nominal_rate(end, end, ar))
-        return IntervalBox(
-            tuple(lo - e for lo, e in zip(nominal.lower, segment.rate_error)),
-            tuple(hi + e for hi, e in zip(nominal.upper, segment.rate_error)),
-        )
-
     def predict(self, flows_by_agent, target_flow):
         """Advance every agent and the target through one proved simultaneous hold.
 
@@ -250,7 +231,10 @@ class BoundedNavigationFilter:
         end = self.q + first.hold_width[1]
         if any(flow.hold_width != first.hold_width for flow in flows_by_agent.values()):
             raise ValueError("Navigation fleet clocks must be simultaneous")
-        coasted = None if self.attitude_flow is None else self._coasted_rate(end)
+        # Every motion that starts in the rate box at the last verification stays inside the
+        # flow, so its enclosure at the end of the hold contains the true rate.
+        flow = self.attitude_flow
+        coasted = None if flow is None else flow.body_rate_at(end)
         old_time, old_q = self.time, self.q
         self.history.append(
             {
