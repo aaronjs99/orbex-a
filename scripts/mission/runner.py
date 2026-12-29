@@ -19,6 +19,7 @@ from orbexa.common.intervals import IntervalBox
 from orbexa.common.serialization import fingerprint
 from orbexa.control.actuation import BusActuatorRealization
 from orbexa.control.fallback.records import PerformanceAttempt
+from orbexa.control.last_burn import ShortBurn
 from orbexa.control.terminal.contact import (
     ContactReachPolicy,
     ContactReferenceKinematics,
@@ -36,7 +37,8 @@ from orbexa.mission.approach.physical.flight import BusAttitudeFlight
 from orbexa.mission.approach.planning import PlanningStep
 from orbexa.mission.approach.state import CoupledMissionState
 from orbexa.mission.arrival import ArrivalAttempts
-from orbexa.mission.drift_end import DriftEnd, DriftFlight, fleet_coast_clearance
+from orbexa.mission.drift_end import DriftEnd, fleet_coast_clearance
+from orbexa.mission.drift_flight import DriftFlight
 from orbexa.mission.execution.collection import UpdateCollections
 from orbexa.mission.execution.coordinator import (
     AffineActuatorRealization,
@@ -436,6 +438,7 @@ class NonlinearMissionRunner:
                 rehearsal,
                 self.navigation,
                 fleet_coast_clearance(self.model, self.clock, design),
+                self._last_burn(),
                 orbits=self.options.drift_end_orbits,
                 update=self.config.anom_step,
                 room=self.options.planning_ahead_updates,
@@ -522,25 +525,42 @@ class NonlinearMissionRunner:
             }
         )
 
+    def _last_burn(self):
+        """Return the ShortBurn that the thrusters of a chaser can make in any direction."""
+        limit = min(
+            abs(float(bound[key]))
+            for bound in self.config.mpc.input_bounds
+            for key in ("lower", "upper")
+        )
+        error = self.executor.actuation_prior.error_for_component_limits((limit, 0, 0))
+        return ShortBurn(limit, float(max(error)) / limit)
+
     def _engines_stopped(self, estimate):
         """Return whether the fleet stops its engines now, and record the event."""
         with self.executor.stages.during("DRIFT_PROOF"):
-            drift = self.drift_end(self.executor.runtime, estimate)
-        if drift is None:
+            stop = self.drift_end(self.executor.runtime, estimate)
+        if stop is None:
             return False
+        rate = self.clock.point(stop.q).rate_s_inv
+        hold = exact(self.config.anom_step) / self.config.tube.feedback_substeps
+        self.executor.actuator.begin_hold(stop.q, hold)
+        flight = DriftFlight(
+            self.executor.point_truth,
+            self.truth_target,
+            self.executor.actuator,
+            self.drift_end.proof.body.parts,
+        )
         self.failure_events.append(
             {
                 "stage": "ENGINES_STOPPED",
                 "actual_exact_q": str(self.truth_target.current_q),
                 "reason": "No chaser is measured, and no later update is known after "
                 "which the fleet is proved to drift without contact",
-                "drift": drift.as_dict(),
-                "simulated_drift": DriftFlight(self.executor.point_truth)(
-                    self.truth_target.current_q,
-                    self.truth_target.inertial_state_at(self.truth_target.current_q),
-                    self.executor.truth_relative_by_agent,
-                    drift,
-                ),
+                "last_burn_m_s": {
+                    key: (rate * burn).tolist() for key, burn in stop.burns.items()
+                },
+                "drift": stop.drift.as_dict(),
+                "simulated_drift": flight(self.executor.truth_relative_by_agent, stop),
             }
         )
         return True

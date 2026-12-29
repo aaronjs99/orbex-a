@@ -194,8 +194,9 @@ class AttitudeFlowCertificate(CanonicalRecord):
 
     ``observed_rotation`` (3x3, body to reference frame) and ``observed_error`` (operator
     norm) are the attitude support at the start, and ``initial_body_rate`` is the
-    body-rate box there (rad/s). When proven, ``segments`` cover the flow without gaps
-    and ``angular_acceleration`` bounds the length of dw/dt over it (rad/s^2).
+    body-rate box there (rad/s). When proven, ``segments`` cover the flow without gaps, or
+    its first part if a partial proof was asked for, and ``angular_acceleration`` bounds
+    the length of dw/dt over them (rad/s^2).
     ``context`` records the model, fingerprints, inertia and assumptions of the claim.
     It must not change after construction, because the fingerprint is computed once.
     """
@@ -701,12 +702,12 @@ class AttitudeFlowEncloser:
                 )
         except (ValueError, ArithmeticError, _ProofUnresolved) as failure:
             return outcome(EnclosureStatus.UNRESOLVED, str(failure))
-        return outcome(
-            EnclosureStatus.PROVEN,
-            "The rate and angle errors close on every piece of the nominal attitude",
-            segments,
-            acceleration,
+        reason = (
+            "The rate and angle errors close on every piece of the nominal attitude"
         )
+        if partial:
+            reason += f" up to the anomaly {float(segments[-1].anomaly[1])}"
+        return outcome(EnclosureStatus.PROVEN, reason, segments, acceleration)
 
     def _pieces(
         self, observed, error, rate_box, target_flow, inertia, model, clock, ar, partial
