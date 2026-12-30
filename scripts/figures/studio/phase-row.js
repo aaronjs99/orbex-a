@@ -23,6 +23,8 @@ export class PhaseRow {
       button.type = 'button'; button.textContent = name;
       button.title = `Jump to ${timeText(phases[number].time)}`;
       button.addEventListener('click', () => this.onJump(this.phases[number].index));
+      // Only for the keyboard: a row that moves under the pointer would lose the click.
+      button.addEventListener('focus', () => { if (button.matches(':focus-visible')) this.reveal(button); });
       return button;
     });
     this.row.replaceChildren(...this.buttons);
@@ -34,7 +36,14 @@ export class PhaseRow {
     if (current === this.current) return;
     this.current = current;
     this.buttons.forEach((button, number) => { if (number === current) button.setAttribute('aria-current', 'true'); else button.removeAttribute('aria-current'); });
-    const chosen = this.buttons[current], row = this.row;
-    if (chosen.offsetLeft < row.scrollLeft || chosen.offsetLeft + chosen.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = chosen.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2;
+    this.reveal(this.buttons[current]);
+  }
+
+  /** Scroll the row so that the whole button shows beside the sticky "Jump to". */
+  reveal(button) {
+    // The first button starts where the label ends.
+    const row = this.row, lead = this.buttons[0].offsetLeft, from = button.offsetLeft - lead;
+    if (from >= row.scrollLeft && button.offsetLeft + button.offsetWidth <= row.scrollLeft + row.clientWidth) return;
+    row.scrollLeft = from - Math.max(0, row.clientWidth - lead - button.offsetWidth) / 2;
   }
 }

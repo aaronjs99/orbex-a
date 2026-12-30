@@ -30,6 +30,8 @@ export class LocalMissionClient {
     this.records = { projection: null, lifecycle: null };
     this.sessionId = null;
     this.connected = false;
+    // heardAt: when the simulator last answered with its state, in ms.
+    this.heardAt = Date.now();
     this.limits = {};
     this.maximumUpdates = null;
     this.poll = null;
@@ -51,6 +53,7 @@ export class LocalMissionClient {
     if (!Number.isInteger(state?.revision) || state.revision < 0 || !statuses.includes(state.status)) throw new Error('Unsupported local simulator state.');
     if (state.execution_model !== 'sensed_nonlinear') throw new Error('This viewer requires the current sensed nonlinear simulator.');
     if (this.sessionId && state.session_id !== this.sessionId) throw new Error('Local simulator restarted; reconnecting');
+    this.heardAt = Date.now();
     if (state.revision <= this.revision) return;
     // A reply holds only the records that changed after the revision it was asked for.
     const { projection_rows: rows, projection = this.records.projection, lifecycle = this.records.lifecycle, ...values } = state;

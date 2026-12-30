@@ -25,8 +25,16 @@ export class MissionPlayer {
     $('newest').addEventListener('click', () => this.follow());
     $('scrub').addEventListener('pointerdown', () => { this.pressedAt = this.time; });
     $('scrub').addEventListener('input', () => { if (this.timeline) this.seek(sampleAtTime(this.timeline.samples, Number($('scrub').value))); });
-    $('scrub').addEventListener('change', () => { if (this.pressedAt === null) return; this.onJump(this.pressedAt); this.pressedAt = null; $('scrub').blur(); });
+    // Safari sends no change for a slider whose value was written while it moved, so the release counts too.
+    for (const name of ['change', 'pointerup', 'pointercancel']) $('scrub').addEventListener(name, () => this.release());
     $('speed').addEventListener('change', () => { if (this.playing) this.begin(); });
+  }
+
+  /** The slider was let go: a move from the time where it was taken is one jump. */
+  release() {
+    if (this.pressedAt === null) return;
+    if (this.time !== this.pressedAt) this.onJump(this.pressedAt);
+    this.pressedAt = null; $('scrub').blur();
   }
 
   get sample() { return this.timeline?.samples[this.index]; }
@@ -122,8 +130,12 @@ export class MissionPlayer {
     $('clock-sample').textContent = `sample ${index + 1} of ${count}`;
     $('newest').hidden = !growing || this.following;
     $('scrub').disabled = $('newest').disabled = locked;
+    const held = document.activeElement, keyed = held.matches(':focus-visible');
     $('play').disabled = locked || count < 2;
     $('first').disabled = $('previous').disabled = locked || index === 0;
     $('last').disabled = $('next').disabled = locked || index === count - 1;
+    // A step button used from the keyboard keeps it beside itself at the end, on a control where Enter does nothing.
+    // After a click or tap the keys belong to the page, so nothing takes the focus then.
+    if (!locked && keyed && held.disabled && ['first', 'previous', 'next', 'last'].includes(held.id)) $('scrub').focus();
   }
 }

@@ -3,7 +3,7 @@
  *
  * Copyright: Aaron John Sabu
  */
-import { $ } from './page.js';
+import { $, showText } from './page.js';
 import { LocalMissionClient, RefusedCommand } from './live-client.js';
 import { distanceText, stopReason, timeText } from './wording.js';
 
@@ -13,7 +13,7 @@ const REPORTED = { idle: 'Ready', starting: 'Starting…', running: 'Computing',
 const ASKED = { run: 'Starting…', pause: 'Pausing…', resume: 'Resuming…', stop: 'Stopping…' };
 const COMMANDS = { run: 'Run', pause: 'Pause', resume: 'Resume', stop: 'Stop' };
 const ACTIVE = ['starting', 'running', 'pausing', 'paused', 'completing'];
-const START_HINT = 'Start it on this computer with \u201cpython serve.py\u201d. This page connects by itself. If it already runs, load this page again.';
+const START_HINT = 'Start it on this computer with \u201cpython serve.py\u201d or \u201corbexa-serve-studio\u201d. This page connects by itself. If it already runs, load this page again.';
 
 export const isActive = status => ACTIVE.includes(status);
 const secondsSince = time => Math.max(0, (Date.now() - time) / 1000);
@@ -29,7 +29,7 @@ export class SimulationControls {
   constructor({ onState, onStatus, onRun, onAsk, onProblem, hasPicture }) {
     Object.assign(this, { onState, onStatus, onRun, onAsk, onProblem, hasPicture });
     this.connected = this.tried = this.edited = this.asking = this.locked = this.refused = false;
-    this.asked = null; this.state = null; this.heardAt = Date.now();
+    this.asked = null; this.state = null; this.rested = false;
     this.client = new LocalMissionClient({
       base: document.body.dataset.liveApiBase || undefined,
       onConnection: value => { this.connected = value; this.tried = true; if (value) this.setLimits(); else if (this.refused) this.onProblem(''); this.paint(); },
@@ -58,10 +58,9 @@ export class SimulationControls {
     this.showValues();
   }
 
-  showValues() { for (const [id, , unit] of KNOBS) { $(id + '-value').textContent = $(id).value + unit; $(id).setAttribute('aria-valuetext', $(id).value + unit); } }
+  showValues() { for (const [id, , unit] of KNOBS) { showText($(id + '-value'), $(id).value + unit); $(id).setAttribute('aria-valuetext', $(id).value + unit); } }
 
   receive(value) {
-    this.heardAt = Date.now();
     if (value.status !== this.status || value.job_id !== this.state?.job_id) this.onProblem('');
     this.state = value;
     if (!this.edited && value.parameters) {
@@ -78,7 +77,7 @@ export class SimulationControls {
   detail() {
     if (!this.connected) {
       if (!this.tried) return 'Looking for the simulator on this computer.';
-      return this.hasPicture() ? `Last data ${timeText(secondsSince(this.heardAt), 0)} ago; the picture and the numbers are old. If the simulator has ended, its computation has ended too. ${START_HINT}` : `No simulator answers this page. ${START_HINT}`;
+      return this.hasPicture() ? `Last data ${timeText(secondsSince(this.client.heardAt), 0)} ago; the picture and the numbers are old. If the simulator has ended, its computation has ended too. ${START_HINT}` : `No simulator answers this page. ${START_HINT}`;
     }
     const { status, message, storage_error: unsaved } = this.state || {}, began = startOf(this.state?.job_id);
     if (this.asked === 'stop') return 'The computation is ending.';
@@ -101,6 +100,8 @@ export class SimulationControls {
   paint() {
     const { connected, status, asked } = this, active = isActive(status) || asked === 'run', lost = !connected && this.tried;
     const focused = document.activeElement.closest('#run-actions, #run-values') && document.activeElement;
+    // Only a keyboard press gets the focus back. After a click or tap the keys belong to the page.
+    const keyed = Boolean(focused?.matches(':focus-visible'));
     const text = !this.tried && !connected ? 'Connecting…' : lost ? this.hasPicture() ? 'Connection lost' : 'Simulator offline' : ASKED[asked] || REPORTED[status] || 'Connecting…';
     $('live-run').hidden = active; $('live-run').disabled = !connected || Boolean(asked) || this.asking || this.locked;
     $('live-pause').hidden = !active; $('live-pause').disabled = !connected || Boolean(asked) || !['running', 'paused'].includes(status);
@@ -113,10 +114,20 @@ export class SimulationControls {
     $('run-values').hidden = active || this.hasPicture() && !this.asking;
     $('run-values').classList.toggle('notice', this.asking);
     $('replace-question').hidden = $('replace-run').hidden = !this.asking;
+    // The question is spoken with the group that takes the focus.
+    if (this.asking) $('run-values').setAttribute('aria-describedby', 'replace-question');
+    else $('run-values').removeAttribute('aria-describedby');
     for (const [id] of KNOBS) $(id).disabled = !connected;
     this.onStatus({ text, detail: this.detail(), bad: lost || !asked && ['stopped', 'failed'].includes(status), active, old: lost || connected && status === 'idle' });
-    // The used control can go away. The state word takes the focus, so that a second Enter does nothing.
-    if (focused && (focused.disabled || !focused.checkVisibility())) $('outcome').focus({ preventScroll: true });
+    // The used control can go away or rest. The state word takes the focus, so that a second Enter does nothing.
+    if (focused && (focused.disabled || !focused.getClientRects().length)) {
+      this.rested = keyed && focused === $('live-pause') && !focused.hidden;
+      $('outcome').focus({ preventScroll: true });
+    } else if (this.rested && !$('live-pause').disabled) {
+      // Pause, or now Resume, takes the focus back once it works again.
+      if (document.activeElement === $('outcome')) $('live-pause').focus({ preventScroll: true });
+      this.rested = false;
+    }
   }
 
   async send(name, body, asked) {
