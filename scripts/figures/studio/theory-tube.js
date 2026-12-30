@@ -29,7 +29,7 @@ export function renderTubeExplainer(container, values) {
 
 function draw(container, values) {
   const svg = container.querySelector('svg');
-  const width = Math.max(200, drawingWidth(container)), height = width < 520 ? 285 : 255;
+  const width = Math.max(200, drawingWidth(svg.parentElement)), height = width < 520 ? 285 : 255;
   const left = 56, right = 22, top = 16, bottom = 40;
   const x = value => left + (value + 1.5) / 3 * (width - left - right);
   const y = value => top + (2.6 - value) / 5.2 * (height - top - bottom);

@@ -27,10 +27,11 @@ export class LocalMissionClient {
     this.connected = false;
     this.limits = {};
     this.maximumUpdates = null;
+    this.poll = null;
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.poll?.abort(); });
   }
 
-  async request(route, options = {}, timeout = 27000) {
-    const controller = new AbortController();
+  async request(route, options = {}, timeout = 27000, controller = new AbortController()) {
     const timer = setTimeout(() => controller.abort(), timeout);
     try {
       const response = await fetch(this.base + route, { ...options, signal: controller.signal, cache: 'no-store' });
@@ -63,6 +64,8 @@ export class LocalMissionClient {
 
   async start() {
     while (true) {
+      // A browser opens only six connections to one address. A page that nobody sees gives its own back, so that Stop gets through.
+      if (document.hidden) await new Promise(resolve => document.addEventListener('visibilitychange', resolve, { once: true }));
       try {
         if (!this.connected) {
           let health;
@@ -87,8 +90,10 @@ export class LocalMissionClient {
           this.onConnection(true);
           continue;
         }
-        this.receive(await this.request(`/state?after=${Math.max(0, this.revision)}&timeout=${this.revision < 0 ? 0 : 20}`));
+        this.poll = new AbortController();
+        this.receive(await this.request(`/state?after=${Math.max(0, this.revision)}&timeout=${this.revision < 0 ? 0 : 20}`, {}, 27000, this.poll));
       } catch (error) {
+        if (this.connected && document.hidden) continue;
         this.connected = false;
         this.onConnection(false, error.message);
         await new Promise(resolve => setTimeout(resolve, 3000));

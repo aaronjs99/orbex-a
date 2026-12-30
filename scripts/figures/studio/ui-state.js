@@ -82,10 +82,12 @@ export class StudioHistory {
     window.addEventListener('pagehide', () => this.save());
   }
   back() {
-    if (this.leaving) { this.leaving = false; return; }
     const close = this.layer;
     this.layer = null;
-    if (close) close(); else this.restore();
+    if (!close && !this.leaving) { this.restore(); return; }
+    close?.();
+    // The entry below the layer still holds the view from before the layer opened.
+    this.leaving = false; this.save();
   }
   restore() {
     this.cancel(); this.restoring = true;
@@ -115,13 +117,16 @@ export class StudioHistory {
     if (this.restoring || this.timer !== null) return;
     this.timer = this.window.setTimeout(() => { this.timer = null; this.save(); }, 750);
   }
-  /** Something opened on top of the page, such as an enlarged figure. */
+  /** Something opened on top of the page, such as an enlarged figure. Only one thing lies on top at a time. */
   openLayer(close) {
     const view = this.capture();
-    if (this.layer || !view) return;
+    if (!view) return;
+    if (this.dropLayer()) { this.layer = close; return; }
     this.save();
     if (this.write('pushState', view, { orbexaLayer: true })) this.layer = close;
   }
+  /** Close what lies on top; what comes next takes over its history entry. */
+  dropLayer() { const close = this.layer; this.layer = null; close?.(); return Boolean(close); }
   /** It was closed without Back, so its history entry goes too. */
   closeLayer() {
     if (!this.layer) return;

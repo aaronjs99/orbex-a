@@ -11,10 +11,11 @@ export function loadProblem(error, subject = 'The mission file') {
     `${subject} is missing or damaged. Try again later.`;
 }
 
-/** Fetch text and report the bytes received so far. It gives up when nothing arrives for half a minute. */
-export async function readText(path, onBytes) {
+/** Fetch text and report the bytes received so far. It gives up on the signal, or when nothing arrives for half a minute. */
+export async function readText(path, onBytes, signal) {
   const controller = new AbortController(), chunks = [];
   let timer, bytes = 0;
+  signal?.addEventListener('abort', () => controller.abort());
   const wait = () => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), SILENCE_LIMIT_MS); };
   try {
     wait();

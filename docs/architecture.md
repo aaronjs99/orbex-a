@@ -28,8 +28,8 @@ one job at a time in a separate worker process. Before a job starts, the service
 the source, the configuration and the spacecraft file into the job directory. The worker
 sends its committed results, and the browser page displays them.
 
-A live run takes three values from the page: release distance, cluster spacing and
-target spin rate. For every other study option it uses the default of
+A live run takes three values from the page: start distance, chaser spacing and
+target spin. For every other study option it uses the default of
 `NonlinearStudyOptions`, not a study file. The page also sets the true spin rate; the
 rest of the truth case is fixed. A live run always has eight chasers. Neither entry
 point implements a second controller or a second physical model.

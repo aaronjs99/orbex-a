@@ -5,8 +5,9 @@ import { renderTheoryFigure } from './theory-figures.js';
 
 /** The Theory place: one chosen document with its figure. It keeps the reading position of each document. */
 export class TheoryPanel {
-  constructor() {
-    this.documents = []; this.shown = ''; this.scroll = new Map();
+  /** onKey gets the keys that are pressed inside a document, because they do not reach the page. */
+  constructor(onKey) {
+    this.onKey = onKey; this.documents = []; this.shown = ''; this.scroll = new Map();
     this.frame = $('theory-frame');
     this.frame.addEventListener('load', () => this.arrived());
     $('theory-retry').addEventListener('click', () => { this.shown = ''; this.show(); });
@@ -51,6 +52,7 @@ export class TheoryPanel {
     try {
       if (!this.shown || theoryKey({ href: this.frame.contentWindow.location.href }) !== this.shown) return;
       this.frame.hidden = false; this.say('');
+      this.frame.contentDocument.addEventListener('keydown', this.onKey);
       this.frame.contentWindow.scrollTo(0, this.scroll.get(this.shown) || 0);
     } catch { this.frame.hidden = false; this.say(''); }
   }

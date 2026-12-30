@@ -5,6 +5,7 @@ Copyright: Aaron John Sabu
 
 from __future__ import annotations
 
+import logging
 import math
 import multiprocessing as mp
 import queue
@@ -18,6 +19,8 @@ from orbexa.service.contracts import LiveParameters, LiveServiceSettings
 from orbexa.service.process import _run_job, _WorkerTree
 from orbexa.service.records import LiveRecords
 from orbexa.service.snapshot import JobSnapshot
+
+LOG = logging.getLogger(__name__)
 
 
 class LiveSimulationService:
@@ -99,7 +102,8 @@ class LiveSimulationService:
         When the state has an output_dir, writes job-status.json there with every
         state value except the records. When the job failed or was cancelled, also
         writes the samples received so far to committed-projection.json, because a
-        killed worker cannot.
+        killed worker cannot. A file that cannot be written, for example on a full
+        disk, is logged and named in storage_error; the state itself stays true.
         """
         with self._condition:
             revision = self._state["revision"] + 1
@@ -107,15 +111,20 @@ class LiveSimulationService:
             self._state.update(changes, revision=revision)
             if self._state.get("output_dir"):
                 directory = Path(self._state["output_dir"])
-                _write_json(directory / "job-status.json", self._state)
-                if (
-                    changes.get("status") in ("failed", "cancelled")
-                    and self._records.projection is not None
-                ):
-                    _write_json(
-                        directory / "committed-projection.json",
-                        self._records.projection,
-                    )
+                self._state["storage_error"] = None
+                try:
+                    _write_json(directory / "job-status.json", self._state)
+                    if (
+                        changes.get("status") in ("failed", "cancelled")
+                        and self._records.projection is not None
+                    ):
+                        _write_json(
+                            directory / "committed-projection.json",
+                            self._records.projection,
+                        )
+                except OSError as error:
+                    LOG.error("Job %s: files not saved: %s", directory.name, error)
+                    self._state["storage_error"] = str(error)
             self._condition.notify_all()
 
     def _stop(self, message):
@@ -235,20 +244,29 @@ class LiveSimulationService:
             self._run_event, self._launch_event = run_event, launch_event
             self._publish(origin="fresh_nonlinear_parameters")
             threading.Thread(
-                target=self._collect, args=(job_id, process, messages), daemon=True
+                target=self._collect, args=(job_id, tree, messages), daemon=True
             ).start()
             launch_event.set()
             return self.state()
 
-    def _collect(self, job_id, process, messages):
+    def _is_current(self, job_id):
+        """Return True while job_id is the current job and nobody has stopped it."""
+        with self._condition:
+            return self._state["job_id"] == job_id and self._state["status"] not in (
+                "cancelled",
+                "idle",
+            )
+
+    def _collect(self, job_id, tree, messages):
         """Consume worker messages for one job and publish them as state changes.
 
         Runs in a daemon thread until the queue is empty and the worker has exited,
         or the job is no longer current or is cancelled or idle. If the worker ends
-        without a "finished" or "error" message, publishes "failed". Closes the
-        queue on exit.
+        without a "finished" or "error" message, publishes "failed". If this thread
+        itself fails, it ends the worker first, so no solver computes unseen. Closes
+        the queue on exit.
         """
-        terminal = False
+        process, terminal = tree.process, False
         try:
             while True:
                 try:
@@ -260,10 +278,7 @@ class LiveSimulationService:
                 # Checking and publishing under one lock keeps this event out of a job
                 # that starts, or a stop that happens, in between.
                 with self._condition:
-                    if self._state["job_id"] != job_id or self._state["status"] in (
-                        "cancelled",
-                        "idle",
-                    ):
+                    if not self._is_current(job_id):
                         return
                     kind = event.get("kind")
                     changes = {
@@ -317,12 +332,10 @@ class LiveSimulationService:
                     if changes:
                         self._publish(**changes)
         finally:
+            if not terminal and self._is_current(job_id):
+                tree.close(cancel=process.is_alive())
             with self._condition:
-                if (
-                    self._state["job_id"] == job_id
-                    and not terminal
-                    and self._state["status"] not in ("cancelled", "idle")
-                ):
+                if not terminal and self._is_current(job_id):
                     self._publish(
                         status="failed",
                         paused=False,

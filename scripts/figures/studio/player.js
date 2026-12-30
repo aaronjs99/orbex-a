@@ -1,5 +1,5 @@
 import { $ } from './page.js';
-import { phaseTitle, sampleAtTime } from './mission-timeline.js';
+import { phaseNames, sampleAtTime } from './mission-timeline.js';
 import { timeText } from './wording.js';
 
 const ICONS = { play: 'm8 4 12 8-12 8Z', pause: 'M8 5v14M16 5v14' };
@@ -9,7 +9,7 @@ export class MissionPlayer {
   /** onChange follows every new sample; onJump(time) gets the time that a jump left; isReady(sample) tells whether a sample can be shown yet. */
   constructor({ onChange, onJump, isReady }) {
     Object.assign(this, { onChange, onJump, isReady });
-    this.timeline = null; this.index = 0; this.hasRelease = false; this.shown = '';
+    this.timeline = null; this.index = 0; this.names = []; this.shown = '';
     this.playing = this.waiting = this.following = this.locked = false;
     this.pressedAt = null;
     $('play').addEventListener('click', () => this.toggle());
@@ -20,20 +20,22 @@ export class MissionPlayer {
     $('newest').addEventListener('click', () => this.follow());
     $('scrub').addEventListener('pointerdown', () => { this.pressedAt = this.time; });
     $('scrub').addEventListener('input', () => { if (this.timeline) this.seek(sampleAtTime(this.timeline.samples, Number($('scrub').value))); });
-    $('scrub').addEventListener('change', () => { if (this.pressedAt !== null) this.onJump(this.pressedAt); this.pressedAt = null; $('scrub').blur(); });
+    $('scrub').addEventListener('change', () => { if (this.pressedAt === null) return; this.onJump(this.pressedAt); this.pressedAt = null; $('scrub').blur(); });
     $('speed').addEventListener('change', () => { if (this.playing) this.begin(); });
   }
 
   get sample() { return this.timeline?.samples[this.index]; }
   get time() { return this.sample?.time ?? 0; }
   get count() { return this.timeline?.samples.length ?? 0; }
+  get phase() { return this.names[this.timeline.phases.findLastIndex(phase => phase.index <= this.index)]; }
+  /** Contact samples are 0.03 to 0.05 s apart, so they need two digits. */
+  get timeText() { return timeText(this.time, this.sample.kind === 'contact' ? 2 : 1) + (this.timeline.physical ? '' : ' replay time'); }
 
   load(timeline, index, hasRelease) {
-    Object.assign(this, { timeline, hasRelease });
+    Object.assign(this, { timeline, names: phaseNames(timeline.phases, hasRelease) });
     this.index = Math.min(index, this.count - 1);
     $('scrub').min = String(timeline.start); $('scrub').max = String(timeline.end);
     $('clock-end').textContent = `of ${timeText(timeline.end)}`;
-    $('clock').title = timeline.physical ? '' : 'Replay time; the physical time was not recorded';
   }
 
   clear() { this.stop(); this.timeline = null; this.index = 0; }
@@ -87,7 +89,7 @@ export class MissionPlayer {
     const time = this.startTime + (now - this.startedAt) / 1000 * Number($('speed').value) / (physical ? 1 : 30);
     let index = this.index;
     while (index < samples.length - 1 && samples[index + 1].time <= time) index++;
-    if (!this.isReady(samples[index])) { this.playing = false; this.waiting = true; index = approachCount - 1; }
+    if (!this.isReady(samples[index])) { this.playing = false; this.waiting = true; this.paintPlay(); index = approachCount - 1; }
     if (index !== this.index) { this.index = index; this.onChange(); }
     if (index < samples.length - 1) return;
     this.stop();
@@ -102,12 +104,12 @@ export class MissionPlayer {
   }
 
   /** Phase, time and sample in one line, for the video. */
-  get caption() { return `${phaseTitle(this.sample.phase, this.hasRelease)}  ·  ${timeText(this.sample.time)}  ·  sample ${this.index + 1} of ${this.count}`; }
+  get caption() { return `${this.phase}  ·  ${this.timeText}  ·  sample ${this.index + 1} of ${this.count}`; }
 
   paint({ growing = false } = {}) {
     const { sample, index, count, locked } = this;
     if (!sample) return;
-    const phase = phaseTitle(sample.phase, this.hasRelease), time = timeText(sample.time);
+    const { phase, timeText: time } = this;
     $('scrub').value = String(sample.time);
     $('scrub').setAttribute('aria-valuetext', `${time}, ${phase}, sample ${index + 1} of ${count}`);
     $('clock').textContent = time;

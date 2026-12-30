@@ -5,6 +5,7 @@ import { SceneVideoExporter, downloadVideo } from './recorder.js';
 import { LifecycleScene } from './lifecycle-scene.js';
 import { lifecycleTimeline, phaseTitle } from './mission-timeline.js';
 import { assemblyRows } from './measurements.js';
+import { LoadError, loadProblem, readRecord } from './loading.js';
 import { $, showRows, showText } from './page.js';
 import { spinText, timeText } from './wording.js';
 
@@ -82,6 +83,10 @@ function setup() {
   orbit.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring),new THREE.LineBasicMaterial({color:'#5bd4bd',transparent:true,opacity:.5})));
 }
 
+const CONTROLS=['life-play','life-first','life-last','life-seek','life-export'];
+// Contact samples are 0.03 to 0.05 s apart, so they need two digits.
+const clockText=sample=>timeText(sample.time,sample.kind==='contact'?2:1);
+
 function paint(){
   const near=views[0],orbit=views[1];
   const sample=samples[index],node=sample.index,contact=sample.kind==='contact';
@@ -94,13 +99,13 @@ function paint(){
   const position=contact?data.finite_contact.target.position_eci_m[node]:data.positions_eci_m[node];
   orbit.marker.position.set(...position.map(x=>x/data.earth_radius_m));
   $('life-seek').value=index;
-  $('life-seek').setAttribute('aria-valuetext',`${timeText(sample.time)}, sample ${index+1} of ${samples.length}`);
-  $('life-clock').textContent=`${timeText(sample.time)} · sample ${index+1} of ${samples.length}`;
+  $('life-seek').setAttribute('aria-valuetext',`${clockText(sample)}, sample ${index+1} of ${samples.length}`);
+  $('life-clock').textContent=`${clockText(sample)} · sample ${index+1} of ${samples.length}`;
   showRows($('life-measurements'),[['Phase',phaseTitle(sample.phase)],...(contact?[
     ['Angular speed',spinText(Math.hypot(...data.finite_contact.target.angular_velocity_body_rad_s[node]))],
     ['Propellant left, all chasers',`${Object.values(data.finite_contact.chasers).reduce((sum,body)=>sum+body.fuel_kg[node],0).toFixed(3)} kg`],
     ['Altitude',`${((Math.hypot(...position)-data.earth_radius_m)/1000).toFixed(2)} km`]]:assemblyRows(data,node))]);
-  showText($('life-contact-count'),contact?`${Object.keys(data.finite_contact.chasers).length} chasers touch the target`:data.attachment_success?`${Object.keys(data.surface_contacts??{}).length} chasers attached`:'Attachment not complete');
+  showText($('life-contact-count'),contact?`${Object.values(data.finite_contact.pads).filter(pad=>Math.hypot(...pad.force_eci_n[node])>0).length} of ${Object.keys(data.finite_contact.pads).length} chasers touch the target`:data.attachment_success?`${Object.keys(data.surface_contacts??{}).length} chasers attached`:'Attachment not complete');
 }
 function stop(){playing=false;$('life-play').textContent='Play';}
 function seek(i){if(exporting)return;stop();index=Math.max(0,Math.min(samples.length-1,Number(i)));paint();}
@@ -116,17 +121,16 @@ try{
   } else {
     if(!path)throw new Error('No saved lifecycle was selected.');
     const url=new URL(path,location.href);if(url.origin!==location.origin)throw new Error('Lifecycle replay requires a local saved dataset.');
-    const response=await fetch(url);if(!response.ok)throw new Error('Saved lifecycle data is unavailable.');
-    data=await response.json();
+    data=await readRecord(url.href);
   }
   if(data.schema!=='orbexa.lifecycle.studio.v1'||!data.time_s?.length)throw new Error('Unsupported lifecycle replay dataset.');
   samples=lifecycleTimeline(data);
   $('life-provenance').textContent=data.synthetic?'Synthetic physics fixture · no ADTMPC approach inferred':data.provenance;
   $('life-scope').textContent=data.scope;
   $('life-raw').href=path || URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));$('life-raw').download='ORBEX-A-lifecycle.json';$('life-seek').max=samples.length-1;
-  setup();paint();
+  setup();paint();for(const id of CONTROLS)$(id).disabled=false;
   if (controlled) window.parent.postMessage({type:'orbexa.lifecycle.ready',session,count:samples.length,firstTime:samples[0].time,lastTime:samples.at(-1).time},location.origin);
   const button=$('life-export'),status=$('life-status'),bar=$('life-progress');button.hidden=!SceneVideoExporter.supported();
-  button.addEventListener('click',async()=>{if(exporting)return;stop();exporting=true;button.disabled=true;bar.hidden=false;status.textContent='Exporting the video. This takes about 20 seconds.';const canvas=document.createElement('canvas');canvas.width=1280;canvas.height=640;const ctx=canvas.getContext('2d');const adapter={renderer:{domElement:canvas},render(){ctx.fillStyle='#010306';ctx.fillRect(0,0,1280,640);views.forEach((v,i)=>{v.renderer.render(v.scene,v.camera);const source=v.renderer.domElement;const scale=Math.min(630/source.width,620/source.height);const w=source.width*scale,h=source.height*scale;ctx.drawImage(source,i*640+(640-w)/2,(640-h)/2,w,h);});}};try{const file=await new SceneVideoExporter().record(adapter,{elapsed_s:samples.map(sample=>sample.time-samples[0].time),phases:samples.map(sample=>sample.phase)},data.synthetic?'Synthetic post-capture physics fixture':'Attachment, detumbling and orbital delivery',{onFrame:i=>{index=i;paint();return{caption:`${phaseTitle(samples[i].phase)} · ${$('life-clock').textContent}`};},onProgress:p=>{bar.value=p;}});downloadVideo(file.blob,`ORBEX-A-physical-lifecycle.${file.extension}`);status.textContent='The video is ready. Look in your downloads.';}catch(error){status.textContent=error.message;}finally{exporting=false;button.disabled=false;bar.hidden=true;}});
+  let cancel=null;button.addEventListener('click',async()=>{if(exporting){cancel.abort();return;}stop();exporting=true;cancel=new AbortController();button.textContent='Cancel export';bar.hidden=false;status.textContent='Exporting the video. This takes about 20 seconds. Keep this page in front.';const canvas=document.createElement('canvas');canvas.width=1280;canvas.height=640;const ctx=canvas.getContext('2d');const adapter={renderer:{domElement:canvas},render(){ctx.fillStyle='#010306';ctx.fillRect(0,0,1280,640);views.forEach((v,i)=>{v.renderer.render(v.scene,v.camera);const source=v.renderer.domElement;const scale=Math.min(630/source.width,620/source.height);const w=source.width*scale,h=source.height*scale;ctx.drawImage(source,i*640+(640-w)/2,(640-h)/2,w,h);});}};try{const file=await new SceneVideoExporter().record(adapter,{elapsed_s:samples.map(sample=>sample.time-samples[0].time),phases:samples.map(sample=>sample.phase)},data.synthetic?'Synthetic post-capture physics fixture':'Attachment, detumbling and orbital delivery',{signal:cancel.signal,onFrame:i=>{index=i;paint();return{caption:`${phaseTitle(samples[i].phase)} · ${$('life-clock').textContent}`};},onProgress:p=>{bar.value=p;}});downloadVideo(file.blob,`ORBEX-A-physical-lifecycle.${file.extension}`);status.textContent='The video is ready. Look in your downloads.';}catch(error){status.textContent=cancel.signal.aborted?'Export cancelled. No file was saved.':error.message;}finally{exporting=false;button.textContent='Export mission video';bar.hidden=true;}});
   function animate(now){if(visible&&!exporting){if(playing&&!controlled){const time=startTime+(now-started)/1000*30;while(index<samples.length-1&&samples[index+1].time<=time)index++;paint();if(index===samples.length-1)stop();}for(const v of views){v.controls.update();v.renderer.render(v.scene,v.camera);}}requestAnimationFrame(animate);}requestAnimationFrame(animate);
-}catch(error){$('life-error').hidden=false;console.error(error);$('life-error').textContent='The attached flight cannot be shown. Its record is missing or damaged, or this browser has no 3D.';for(const id of ['life-play','life-first','life-last','life-seek','life-export'])$(id).disabled=true;if(controlled)window.parent.postMessage({type:'orbexa.lifecycle.error',session,message:error.message},location.origin);}
+}catch(error){$('life-error').hidden=false;console.error(error);$('life-contact-count').textContent='';$('life-error').textContent=error instanceof LoadError?loadProblem(error,'The attached flight'):'This browser cannot show the attached flight. Try another browser.';for(const id of CONTROLS)$(id).disabled=true;if(controlled)window.parent.postMessage({type:'orbexa.lifecycle.error',session,message:error.message},location.origin);}

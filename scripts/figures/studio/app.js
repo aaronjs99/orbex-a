@@ -32,11 +32,11 @@ const growing = () => Boolean(run.job) && isActive(run.snapshot?.status);
 const player = new MissionPlayer({
   onChange: paint,
   onJump: time => history?.save(true, time),
-  isReady: sample => sample.kind === 'approach' || Boolean(lifecycleScene) || frame.ready,
+  isReady: sample => sample.kind === 'approach' || Boolean(lifecycleScene) || frame.ready || Boolean(frame.failed),
 });
 const frame = new LifecycleFrame({ onReady() { paint(); player.resume(); } });
 const phases = new PhaseRow(index => player.jump(index));
-const theory = new TheoryPanel();
+const theory = new TheoryPanel(pressKey);
 const tubeDetail = new TubeDetail($('tube-detail'));
 const jumpOnPlot = index => player.jump(index);
 const charts = [
@@ -44,9 +44,11 @@ const charts = [
   new MetricChart($('occupancy-chart'), METRICS.position_occupancy, 'ratio', 'position_occupancy', jumpOnPlot, { threshold: 1, valueText: ratioText }),
   new MetricChart($('reserve-chart'), METRICS.input_reserve_ratio, 'ratio · preceding interval', 'input_reserve_ratio', jumpOnPlot, { threshold: 1, valueText: ratioText }),
 ];
+const stateBar = document.querySelector('.state-bar');
 const imageViewer = installImageViewer(document, {
-  onOpen() { player.stop(); history?.openLayer(() => imageViewer.close()); },
-  onClose() { history?.closeLayer(); },
+  // Stop stays in sight and usable over an enlarged figure.
+  onOpen(dialog) { player.stop(); if (live) dialog.prepend(stateBar); history?.openLayer(() => imageViewer.close()); },
+  onClose() { if (live) document.querySelector('.state').prepend(stateBar); history?.closeLayer(); },
 });
 const sceneExport = new SceneExport({
   source() {
@@ -61,13 +63,14 @@ const sceneExport = new SceneExport({
 try { scene = new MissionScene($('viewport'), choose, $('chaser-names'), $('fullscreen')); }
 catch (error) {
   console.error(error);
+  document.body.classList.add('no-scene');
   $('scene-error').hidden = false;
-  $('scene-error').textContent = 'The 3D picture is not available in this browser. The measurements and plots still work.';
+  $('scene-error').textContent = 'This browser cannot show the 3D picture. Try another browser. The measurements and plots still work.';
 }
 
 /** Keep the page still while a video is recorded, then return to the moment that was on the screen. */
 function lock(value) {
-  if (value) state.lockedAt = player.index;
+  if (value) { state.lockedAt = player.index; history?.openLayer(() => sceneExport.cancel()); }
   state.locked = player.locked = value;
   for (const name of STUDIO_TABS) $(`tab-${name}`).disabled = value;
   for (const id of ['chaser', 'camera', 'speed', 'fullscreen', ...Object.keys(VIEW_FLAGS)]) $(id).disabled = value;
@@ -75,6 +78,7 @@ function lock(value) {
   player.index = Math.min(state.lockedAt, player.count - 1);
   paint();
   if (run.snapshot) showRun(run.snapshot);
+  history?.closeLayer();
 }
 
 /** The state of the mission in words. The large word stays short; the detail says why, how far or what to do. */
@@ -89,15 +93,15 @@ function showStatus(next) {
 
 /** Without a mission on the screen, one box says what is going on and what to do. */
 function paintPlaceholder() {
-  const empty = !dataset && state.tab !== 'theory';
+  const empty = !dataset && (state.tab !== 'theory' || !catalog);
   $('placeholder').hidden = !empty;
   $('replay').hidden = state.tab !== 'mission' || !dataset;
   $('plots').hidden = state.tab !== 'plots' || !dataset;
-  $('theory').hidden = state.tab !== 'theory';
+  $('theory').hidden = state.tab !== 'theory' || !catalog;
   showText($('outcome-detail'), empty ? '' : status.detail);
   if (!empty) return;
-  const waiting = live && status.active ? 'The first positions appear after a few seconds.' : status.detail;
-  showText($('placeholder-text'), live && state.tab === 'plots' ? 'The plots appear when a run has started.' : waiting || status.text);
+  const waiting = live && status.active && !status.old ? 'The first positions appear after a few seconds.' : status.detail;
+  showText($('placeholder-text'), waiting || status.text);
 }
 
 function paint() {
@@ -113,6 +117,7 @@ function paint() {
   if (shared) lifecycleScene.update(sample, state.selected, options);
   else scene?.update(index, state.selected, options);
   $('viewport').hidden = framed;
+  if (framed) leaveFull();
   frame.show(framed && state.tab === 'mission' ? sample.index : null);
   charts.forEach(chart => chart.update(index, state.selected));
   tubeDetail.update(track, index, options.tubes && !attached);
@@ -123,6 +128,7 @@ function paint() {
 /** What the marks, axes and lengths of the picture mean, and what the plots cover. */
 function paintNotes(sample, index, attached) {
   const [actual, nominal, goal] = $('legend').children;
+  goal.firstElementChild.classList.toggle('tip-key', attached);
   nominal.hidden = attached;
   showText(actual.lastElementChild, attached ? 'Actual body poses' : 'Actual');
   showText(goal.lastElementChild, attached ? 'Pad tip' : 'Goal of the center of mass');
@@ -174,8 +180,9 @@ function choose(selected) {
 
 function showTab(name, { persist = true, document: key } = {}) {
   if (state.locked) return;
+  const over = persist && name !== state.tab && history?.dropLayer();
   state.tab = STUDIO_TABS.includes(name) ? name : 'mission';
-  if (persist && !dataset) state.chosenTab = state.tab;
+  if (persist && !history) state.chosenTab = state.tab;
   document.body.dataset.tab = state.tab;
   if (state.tab !== 'plots') $('mission-video').pause();
   for (const place of STUDIO_TABS) {
@@ -186,16 +193,20 @@ function showTab(name, { persist = true, document: key } = {}) {
   if (state.tab === 'plots') $('plots-transport').append($('transport'));
   if (state.tab === 'theory') { player.stop(); if (key) theory.choose(key); theory.show(); }
   paintPlaceholder(); paint();
-  if (persist) history?.save(true);
+  if (persist) history?.save(!over);
 }
 
+/** Chaser and time stay in the address until their record is on the screen. */
+const addressed = name => new URL(location.href).searchParams.get(name) || '';
+
 function viewLimits() {
-  return { theories: theory.documents.map(theoryKey), chasers: dataset?.tracks.map(track => track.id) || [], start: player.timeline?.start ?? 0, end: player.timeline?.end ?? 0 };
+  if (!dataset) return { theories: theory.documents.map(theoryKey), chasers: [addressed('chaser')], end: Number.MAX_VALUE };
+  return { theories: theory.documents.map(theoryKey), chasers: dataset.tracks.map(track => track.id), start: player.timeline.start, end: player.timeline.end };
 }
 
 function captureView() {
-  if (!catalog || catalog.entries.length && !dataset) return null;
-  return { tab: state.tab, theory: theory.key, chaser: dataset?.tracks[state.selected]?.id || '', camera: $('camera').value, speed: $('speed').value, time: player.time,
+  if (!catalog || state.locked) return null;
+  return { tab: state.tab, theory: theory.key, chaser: dataset ? dataset.tracks[state.selected].id : addressed('chaser'), camera: $('camera').value, speed: $('speed').value, time: dataset ? player.time : addressed('time'),
     ...Object.fromEntries(Object.keys(VIEW_FLAGS).map(id => [id, $(id).checked])) };
 }
 
@@ -225,7 +236,7 @@ function leaveFull() {
 
 async function toggleFull() {
   if (state.full) { leaveFull(); return; }
-  if (state.tab !== 'mission' || !dataset || state.locked) return;
+  if (state.tab !== 'mission' || !dataset || !scene || state.locked) return;
   state.full = true;
   $('studio').classList.add('full'); document.querySelector('.places').inert = true; scene?.scrollsPage(false);
   $('fullscreen').setAttribute('aria-label', 'Leave full screen');
@@ -246,7 +257,7 @@ function sourceLinks({ title, evidence_href: evidence, data_href: data, video_hr
 }
 
 function notesFor(data, attached) {
-  const notes = [...data.notes, 'One mission clock selects saved samples; no intermediate physical states are invented. Paths include later samples. Stars are decorative.', 'Hull dots mark surface points; orange markers mark the goals of the centers of mass.', 'Tubes belong to each recorded nominal center. Occupancy 1 is the boundary; reserve covers the preceding interval.'];
+  const notes = [...data.notes, 'One mission clock selects saved samples; no intermediate physical states are invented. Paths include later samples. Stars are decorative.', 'The target is a declared component model, not flight CAD. Hull dots mark surface points; orange markers mark the goals of the centers of mass.', 'Tubes belong to each recorded nominal center. Occupancy 1 is the boundary; reserve covers the preceding interval.'];
   if (hasRelease()) notes.push('The shared dispenser marks the declared release location. Its shape and placement behind the payload are illustrative; ascent, carrier motion and ejection are outside this replay.');
   if (attached?.finite_contact) notes.push('Finite contact shows actual saved SI target, bus and pad-tip poses. Capture-fixed display axes remain unchanged through rigid attachment; physical states are not interpolated.');
   else if (attached && attached.time_s[0] > data.elapsed_s.at(-1)) notes.push('The interval between the final approach sample and the first attachment sample is retained on the mission clock. The browser holds the last recorded sample until the next recorded state.');
@@ -255,7 +266,7 @@ function notesFor(data, attached) {
 
 function recordedStatus() {
   const { outcome, synthetic } = dataset, physical = entry.physical_outcome;
-  if (synthetic || !physical) return { text: outcome.label, detail: outcome.success ? '' : stopReason(outcome.message), bad: outcome.complete && !outcome.success };
+  if (synthetic || !physical) return { text: outcome.label, detail: outcome.success ? '' : stopReason(outcome.message), bad: !outcome.success };
   if (physical.success) return { text: 'Mission complete', detail: `${physical.attached_chaser_count} chasers attached` };
   return { text: 'Mission unfinished', detail: stopReason(outcome.message || physical.message), bad: true };
 }
@@ -284,16 +295,15 @@ async function openRecording(item) {
   showRows($('provenance'), [['Model', data.model], ['Dynamics scope', data.dynamics_scope], ['Controller', data.controller], ['Raw data SHA-256', item.raw_sha256], ['Outcome', data.outcome.message || data.outcome.label]]);
   scene?.setCamera('mission');
   showStatus(recordedStatus());
-  history.restore();
-  if (state.chosenTab) showTab(state.chosenTab, { persist: false });
-  history.save(); paint();
+  history.restore(); history.save(); paint();
 }
 
 /** Show the newest state that the simulator reports. A run without data yet, or a new one, clears the picture; an ended simulator does not. */
 function showRun(snapshot) {
   run.snapshot = snapshot;
   const { projection: data, lifecycle: attached, job_id: job } = snapshot;
-  if (state.locked || !job) return;
+  if (state.locked) return;
+  if (!job) { if (!dataset) showText($('mission-subtitle'), ''); return; }
   const fresh = job !== run.job;
   if (fresh) {
     clearMission();
@@ -320,7 +330,7 @@ function showRun(snapshot) {
   }
   paintPlaceholder(); paint();
   // The attached flight arrives as one record, so the page plays it from the end of the approach.
-  if (journey) player.play();
+  if (journey && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) player.play();
 }
 
 function openLive() {
@@ -332,26 +342,30 @@ function openLive() {
     onState: showRun,
     onStatus: showStatus,
     onRun() { sceneExport.cancel(); player.stop(); },
+    onAsk(open) { if (open) history.openLayer(() => live.keep()); else history.closeLayer(); },
     onProblem(text) { $('live-problem').hidden = !text; showText($('live-problem'), text); },
   });
 }
 
 /** Load the list of missions and open the first one, or connect to the simulator. "Try again" comes here too. */
 async function open() {
+  if (document.activeElement === $('retry')) $($('outcome').checkVisibility() ? 'outcome' : `tab-${state.tab}`).focus();
   $('retry').hidden = $('load-progress').hidden = true; $('load-amount').textContent = '';
   showStatus({ text: 'Loading…', detail: 'Loading the mission…' });
   try {
-    catalog = await readRecord('catalog.json');
-    catalogText = JSON.stringify(catalog);
-    if (catalog.schema !== 'orbexa.mission.studio.catalog.v1' || !Array.isArray(catalog.entries) || !catalog.entries.length && catalog.live !== true) throw new LoadError('record', 'No recorded mission is in catalog.json');
+    const list = await readRecord('catalog.json');
+    if (list.schema !== 'orbexa.mission.studio.catalog.v1' || !Array.isArray(list.entries) || !list.entries.length && list.live !== true) throw new LoadError('record', 'No recorded mission is in catalog.json');
+    catalog = list; catalogText = JSON.stringify(list);
     theory.load(Array.isArray(catalog.theory) ? catalog.theory : []);
     history ??= new StudioHistory({ window, limits: viewLimits, capture: captureView, apply: restoreView });
+    history.restore();
+    if (state.chosenTab) showTab(state.chosenTab);
+    state.chosenTab = null;
     $('mode').hidden = false;
     const item = catalog.entries[0];
-    if (!item) { history.restore(); openLive(); return; }
-    $('mode').textContent = item.completed_on ? `Recording of ${dateText(item.completed_on)}` : 'Recording';
+    if (!item) { openLive(); return; }
+    $('mode').textContent = item.completed_on ? `Simulation recorded on ${dateText(item.completed_on)}` : 'Recorded simulation';
     $('mission-title').textContent = item.title;
-    if (new URL(location.href).searchParams.get('tab') === 'theory' && !state.chosenTab) history.restore();
     await openRecording(item);
   } catch (error) {
     console.error(error);
@@ -385,7 +399,10 @@ document.querySelector('[role="tablist"]').addEventListener('keydown', event => 
   const name = STUDIO_TABS[event.key === 'Home' ? 0 : event.key === 'End' ? last : (STUDIO_TABS.indexOf(state.tab) + step + last + 1) % (last + 1)];
   showTab(name); $(`tab-${name}`).focus();
 });
-// After a tap or click the keys belong to the page again, not to the button that was pressed.
+// After a tap or click the keys belong to the page again, not to the control that was used.
+let pointed = null;
+document.addEventListener('pointerdown', event => { pointed = event.target; });
+document.addEventListener('change', event => { if (event.target === pointed && event.target.matches('select')) event.target.blur(); });
 document.addEventListener('pointerup', event => {
   const pressed = event.target.closest?.('button, label');
   setTimeout(() => { const active = document.activeElement; if (pressed?.contains(active) && active.matches('button, input[type="checkbox"]')) active.blur(); });
@@ -393,17 +410,25 @@ document.addEventListener('pointerup', event => {
 
 const KEYS = {
   1: () => showTab('mission'), 2: () => showTab('plots'), 3: () => showTab('theory'),
-  f: toggleFull, p: () => live?.pause(), s: () => live?.stop(),
+  f: toggleFull,
 };
+const LIVE_KEYS = { p: () => live.pause(), s: () => live.stop() };
 const REPLAY_KEYS = { ' ': () => player.toggle(), ArrowLeft: () => player.step(-1), ArrowRight: () => player.step(1), Home: () => player.jump(0), End: () => player.jump(Infinity) };
-document.addEventListener('keydown', event => {
-  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || imageViewer.isOpen() || isTypingTarget(event.target)) return;
-  if (event.key === 'Escape') { leaveFull(); return; }
+
+/** The keys of the page, also when the focus is inside a theory document. */
+function pressKey(event) {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === 'Escape' && !imageViewer.isOpen()) { leaveFull(); live?.keep(); return; }
+  // Pause and Stop work wherever the focus is. Only the list of documents looks for a letter itself.
+  const command = live && !event.shiftKey && !event.target.closest?.('#theory-select') && LIVE_KEYS[event.key.toLowerCase()];
+  if (command) { event.preventDefault(); if (!event.repeat) command(); return; }
+  if (imageViewer.isOpen() || isTypingTarget(event.target)) return;
   if (event.key === 'R' && event.shiftKey && !event.repeat && state.tab === 'mission') { event.preventDefault(); live?.run(); return; }
   if (event.shiftKey || event.key === ' ' && isPressTarget(event.target)) return;
   const act = state.tab !== 'theory' && dataset && REPLAY_KEYS[event.key] || !event.repeat && KEYS[event.key.toLowerCase()];
   if (act) { event.preventDefault(); act(); }
-});
+}
+document.addEventListener('keydown', pressKey);
 
 function tick(now) {
   player.tick(now);

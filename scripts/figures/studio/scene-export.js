@@ -1,4 +1,5 @@
 import { $ } from './page.js';
+import { loadProblem, readText } from './loading.js';
 import { SceneVideoExporter, downloadVideo, sha256Bytes } from './recorder.js';
 
 /** Export of the replay as a video, bound to the exact saved record that it shows. */
@@ -7,7 +8,7 @@ export class SceneExport {
   constructor({ source, lock, show }) {
     Object.assign(this, { source, lock, show });
     this.abort = this.recordUrl = null;
-    $('export-scene').addEventListener('click', () => this.run());
+    $('export-scene').addEventListener('click', event => this.run(event.detail === 0));
     $('cancel-export').addEventListener('click', () => this.cancel());
   }
 
@@ -27,11 +28,9 @@ export class SceneExport {
   }
 
   async binding({ catalog, catalogText, entry, dataset, lifecycle, timeline }) {
-    const response = await fetch('catalog.json', { cache: 'no-cache', signal: this.abort.signal });
-    if (!response.ok) throw new Error('The list of missions could not be read. Check your connection, then try again.');
-    const bytes = await response.arrayBuffer();
-    if (JSON.stringify(JSON.parse(new TextDecoder().decode(bytes))) !== catalogText) throw new Error('The mission on the site has changed. Load the page again, then export.');
-    return { entry_key: entry.key, catalog_sha256: await sha256Bytes(bytes),
+    const text = await readText('catalog.json', null, this.abort.signal).catch(error => { throw new Error(loadProblem(error, 'The list of missions')); });
+    if (JSON.stringify(JSON.parse(text)) !== catalogText) throw new Error('The mission on the site has changed. Load the page again, then export.');
+    return { entry_key: entry.key, catalog_sha256: await sha256Bytes(text),
       asset_version: catalog.asset_version, approach_raw_sha256: entry.raw_sha256 ?? null,
       dataset_sha256: await sha256Bytes(JSON.stringify(dataset)), timeline_sha256: await sha256Bytes(JSON.stringify(timeline.samples)),
       lifecycle_projection_sha256: lifecycle ? await sha256Bytes(JSON.stringify(lifecycle)) : null,
@@ -40,14 +39,16 @@ export class SceneExport {
       finite_contact_history_sha256: lifecycle?.finite_contact?.source_history_sha256 ?? null };
   }
 
-  async run() {
+  /** byKey: the export was started from the keyboard, so the focus follows the button that takes its place. */
+  async run(byKey) {
     const source = this.source();
     if (!source || this.abort) return;
     const { scene, dataset, timeline, entry, whole, camera } = source;
     this.abort = new AbortController();
     this.lock(true); this.clear();
     $('export-scene').hidden = true; $('cancel-export').hidden = false;
-    $('export-status').textContent = 'Exporting the video. This takes about 20 seconds.';
+    if (byKey) $('cancel-export').focus();
+    $('export-status').textContent = 'Exporting the video. This takes about 20 seconds. Keep this page in front.';
     this.progress(0);
     try {
       const data = whole ? { elapsed_s: timeline.samples.map(sample => sample.time), phases: timeline.samples.map(sample => sample.phase) } : dataset;
@@ -70,6 +71,7 @@ export class SceneExport {
       this.abort = null;
       this.progress(null);
       $('export-scene').hidden = false; $('cancel-export').hidden = true;
+      if (byKey) $('export-scene').focus();
       this.lock(false);
     }
   }

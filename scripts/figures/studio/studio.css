@@ -62,7 +62,7 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .heading{display:flex;flex-direction:column;gap:var(--gap)}
 .state{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--space)}
 .state-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--gap)}
-#outcome{font-size:var(--large);font-weight:600;line-height:1.5;color:var(--accent)}
+#outcome{outline:none;font-size:var(--large);font-weight:600;line-height:1.5;color:var(--accent)}
 .live #outcome{color:var(--text)}
 #outcome.bad{color:var(--danger)}
 #outcome.bad:before{content:"! ";font-weight:700}
@@ -78,6 +78,8 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .notice{padding:var(--gap) var(--space);border:1px solid var(--amber);border-radius:4px}
 .placeholder{display:grid;place-content:center;justify-items:center;gap:var(--space);min-height:min(20rem,50dvh);padding:var(--space);text-align:center;font-size:var(--normal);border:1px solid var(--line);border-radius:4px;background:#010306}
 .placeholder p{max-width:34rem}
+.problem,.placeholder p,#outcome-detail{overflow-wrap:anywhere}
+.no-scene :is(.picture-notes,#fullscreen,#camera,[for=camera],label:has(#paths,#grid,#envelope)){display:none}
 .old-data :is(#measurements,.clock,.chart-reading){color:var(--muted)}
 .old-data :is(.viewport,.charts){filter:grayscale(.85);opacity:.75}
 .run-values{scroll-margin-top:6rem;outline:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:var(--gap) var(--wide)}
@@ -99,6 +101,7 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .replay{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space) var(--wide)}
 .stage{display:flex;flex-direction:column;gap:var(--gap);min-width:0}
 .phases{position:relative;display:flex;gap:var(--gap);overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--outline) transparent;padding-bottom:4px}
+.phases:before{content:"Jump to";flex:none;align-self:center;color:var(--muted)}
 .phases button{flex:none;white-space:nowrap;color:var(--muted);background:none}
 .phases [aria-current]{color:var(--text);border-color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
 .viewport{position:relative;height:clamp(min(12rem,55dvh),calc(100dvh - 28rem),52dvh);border:1px solid var(--line);border-radius:4px;background:#010306;overflow:hidden}
@@ -124,7 +127,8 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .legend i{width:.625rem;height:.625rem}
 .actual-key{background:var(--accent);border-radius:50%}
 .nominal-key{border:2px solid var(--text)}
-.goal-key{background:var(--amber);border-radius:50%}
+.goal-key{border:2px solid var(--amber);transform:rotate(45deg)}
+.tip-key{border:0;transform:none;background:var(--amber);border-radius:50%}
 .side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));align-content:start;align-items:start;gap:var(--space) var(--wide)}
 .side select,.tools select{width:100%}
 .view-options{order:1}
@@ -142,21 +146,26 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 @media(min-width:44em){
   .viewport{height:clamp(min(14rem,60dvh),calc(100dvh - 21rem),60rem)}
   .live .viewport{height:clamp(min(14rem,60dvh),calc(100dvh - 24rem),60rem)}
-  #first{order:0}#previous{order:0}#play{order:1;min-width:4rem}#next,#last{order:1}#scrub{flex:1 1 12rem}#speed{order:2;flex:none}
+  #first{order:0}#previous{order:0}#play{order:1;min-width:4rem}#next,#last{order:1}#scrub{flex:1 1 9rem}#speed{order:2;flex:none}
 }
 @media(min-width:62em){
   .replay{grid-template-columns:minmax(0,1fr) 17rem}
   .side{grid-template-columns:minmax(0,1fr)}
   .view-options{order:0}
 }
-@media(max-height:30em){.title{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--space)}.app main{padding-top:var(--gap)}.viewport,.live .viewport{height:clamp(8rem,calc(100dvh - 14rem),60dvh)}}
+@media(max-height:30em){.title{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--space)}.app main{padding-top:var(--gap)}.viewport,.live .viewport{height:clamp(8rem,calc(100dvh - 14rem),60dvh)}.live .viewport{height:clamp(8rem,calc(100dvh - 15.5rem),60dvh)}}
+/* On a small screen the picture and Play come right after the state and the mode; the longer texts follow them. */
+@media(max-width:43.99em),(max-height:30em){
+  .live[data-tab=mission] main:not(.full) :is(.title,.replay,.stage){display:contents}
+  .live[data-tab=mission] main:not(.full) :is(.state-notes,#show-end,#mission-title,#mission-subtitle,.picture-notes,.side,.keys){order:1}
+}
 
 /* Full screen: only the picture, the replay bar and, in a live run, the state with Stop. */
 .full{position:fixed;inset:0;z-index:20;padding:var(--gap)!important;background:var(--bg);overflow:auto}
 .full .replay{flex:1;display:flex;min-height:0}
 .full .stage{flex:1}
 .full .viewport{flex:1;height:auto!important;min-height:8rem}
-.full :is(.title,.phases,.picture-notes,.side,.keys,.run-values,#outcome-detail,#stop-note,#show-end),body:not(.live) .full .heading{display:none!important}
+.full :is(.title,.phases,.picture-notes,.side,.keys,.run-values,#stop-note,#show-end),body:not(.live) .full .heading,body:not(.old-data) .full .state:not(:has(.bad)) #outcome-detail{display:none!important}
 
 /* Plots and Theory */
 .plots,.theory{display:flex;flex-direction:column;gap:var(--space)}
@@ -178,6 +187,8 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .plot-gallery:empty{display:none}
 .plot-gallery img{display:block;width:100%;height:auto}
 .plot-gallery a{cursor:zoom-in}
+.live .figure-viewer .state-bar{padding:var(--gap) var(--space)}
+.live .figure-viewer .figure-viewer-image{max-height:calc(94dvh - 9rem)}
 .plot-gallery span{display:block;padding:var(--gap) 0;overflow-wrap:anywhere}
 video{display:block;width:100%;max-height:70dvh;background:#010306}
 .record-source{max-width:62rem}
@@ -188,8 +199,9 @@ kbd{font:inherit;padding:0 var(--gap);border:1px solid var(--outline);border-rad
 @media(hover:none){.keys{display:none}}
 .theory iframe{width:100%;height:75dvh;border:0;background:var(--bg)}
 #theory-diagram{width:100%;max-width:68rem;margin:0 auto}
-#theory-diagram svg{display:block;width:100%;height:auto}
-#theory-diagram text{fill:var(--muted);font:13px var(--font)}
+#theory-diagram:empty{display:none}
+#theory-diagram svg{display:block;width:100%;height:auto;margin:0 auto}
+#theory-diagram text{fill:var(--muted);font:12px var(--font)}
 #theory-diagram .solid{fill:#1c2b3a;stroke:#7d91a4;stroke-width:1}#theory-diagram .wing{fill:#183751;stroke:#6b9dc0}#theory-diagram .band{fill:#5bd4bd19;stroke:#5bd4bd99;stroke-width:1.5}#theory-diagram .data{fill:none;stroke:var(--accent);stroke-width:2}#theory-diagram .point{fill:var(--accent)}#theory-diagram .bus{fill:#97c3d3;stroke:#d4e7ef}#theory-diagram .node{fill:#162f3d;stroke:#74b9ff}#theory-diagram .contact{stroke:var(--amber);stroke-width:2}#theory-diagram .goal{fill:none;stroke:var(--amber);stroke-width:2}#theory-diagram .threshold{stroke:var(--amber);stroke-dasharray:4 4}#theory-diagram .surface{stroke:#c9d6df;stroke-width:2}
 @media(min-width:62em){.charts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 

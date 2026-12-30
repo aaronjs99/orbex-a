@@ -7,7 +7,7 @@ const newtons = vector => `${Math.hypot(...vector).toFixed(3)} N`;
 /** Measurements of attached flight; they belong to the whole assembly. */
 export function assemblyRows(lifecycle, index) {
   return [['Angular speed', spinText(lifecycle.angular_speed_rad_s[index])], ['Propellant left, all chasers', `${lifecycle.fuel_kg[index].toFixed(3)} kg`],
-    ['Altitude', kilometers(lifecycle.altitude_m[index])], ['Perigee altitude', kilometers(lifecycle.perigee_altitude_m[index])],
+    ['Altitude', kilometers(lifecycle.altitude_m[index])], ['Perigee altitude, momentary orbit', kilometers(lifecycle.perigee_altitude_m[index])],
     ['Applied force', newtons(lifecycle.applied_force_body_n[index])]];
 }
 

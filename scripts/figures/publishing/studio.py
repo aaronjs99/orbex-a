@@ -26,7 +26,7 @@ class StudioEntry:
     """One saved result and optional existing media within the export root.
 
     ``completed_on`` is the day the mission was completed, as an ISO date; the page
-    shows it beside the word Recording.
+    shows it as "Simulation recorded on".
     """
 
     key: str

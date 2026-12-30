@@ -8,7 +8,7 @@ const REPORTED = { idle: 'Ready', starting: 'Starting…', running: 'Computing',
 const ASKED = { run: 'Starting…', pause: 'Pausing…', resume: 'Resuming…', stop: 'Stopping…' };
 const COMMANDS = { run: 'Run', pause: 'Pause', resume: 'Resume', stop: 'Stop' };
 const ACTIVE = ['starting', 'running', 'pausing', 'paused', 'completing'];
-const START_HINT = 'Start it on this computer with \u201cpython serve.py\u201d. This page connects by itself.';
+const START_HINT = 'Start it on this computer with \u201cpython serve.py\u201d. This page connects by itself. If it already runs, load this page again.';
 
 export const isActive = status => ACTIVE.includes(status);
 const secondsSince = time => Math.max(0, (Date.now() - time) / 1000);
@@ -21,21 +21,21 @@ export function startOf(job) {
 
 /** Values, Run, Pause and Stop of the simulator on this computer, and the state that it reports. A command changes no state here; only the report of the simulator does. */
 export class SimulationControls {
-  constructor({ onState, onStatus, onRun, onProblem, hasPicture }) {
-    Object.assign(this, { onState, onStatus, onRun, onProblem, hasPicture });
+  constructor({ onState, onStatus, onRun, onAsk, onProblem, hasPicture }) {
+    Object.assign(this, { onState, onStatus, onRun, onAsk, onProblem, hasPicture });
     this.connected = this.tried = this.edited = this.asking = false;
     this.asked = null; this.state = null; this.samples = 0; this.newestAt = this.heardAt = Date.now();
     this.client = new LocalMissionClient({
       base: document.body.dataset.liveApiBase || undefined,
-      onConnection: value => { this.connected = value; this.tried = true; this.onProblem(''); if (value) this.setLimits(); this.paint(); },
+      onConnection: value => { this.connected = value; this.tried = true; if (value) this.setLimits(); this.paint(); },
       onState: value => this.receive(value),
     });
     for (const [id] of KNOBS) $(id).addEventListener('input', () => { this.edited = true; this.showValues(); });
     $('live-run').addEventListener('click', () => this.run());
     $('live-pause').addEventListener('click', () => this.pause());
     $('live-stop').addEventListener('click', () => this.stop());
-    $('replace-yes').addEventListener('click', () => { this.asking = false; this.start(); });
-    $('replace-no').addEventListener('click', () => { this.asking = false; this.paint(); $('live-run').focus(); });
+    $('replace-yes').addEventListener('click', () => { this.ask(false); this.start(); });
+    $('replace-no').addEventListener('click', () => this.keep());
     $('run-actions').hidden = false;
     this.showValues(); this.paint();
     setInterval(() => { if (!this.connected || isActive(this.state?.status)) this.paint(); }, 1000);
@@ -59,13 +59,15 @@ export class SimulationControls {
     const count = value.projection?.q.length ?? 0;
     this.heardAt = Date.now();
     if (count !== this.samples || value.job_id !== this.state?.job_id) { this.samples = count; this.newestAt = Date.now(); }
-    if (value.status !== this.status) this.onProblem('');
+    if (value.status !== this.status || value.job_id !== this.state?.job_id) this.onProblem('');
     this.state = value;
     if (!this.edited && value.parameters) {
       for (const [id, name] of KNOBS) if (Number.isFinite(value.parameters[name])) $(id).value = value.parameters[name];
       this.showValues();
     }
-    this.onState(value);
+    // A picture that fails is no lost connection: the reported state and Stop stay.
+    try { this.onState(value); }
+    catch (error) { console.error(error); this.onProblem('This page cannot show the run. Load the page again.'); }
     this.paint();
   }
 
@@ -73,17 +75,18 @@ export class SimulationControls {
   detail() {
     if (!this.connected) {
       if (!this.tried) return 'Looking for the simulator on this computer.';
-      return this.hasPicture() ? `Last data ${timeText(secondsSince(this.heardAt), 0)} ago; the picture and the numbers are old. If the simulator has ended, its computation has ended too. ${START_HINT}` : `The simulator is not running. ${START_HINT}`;
+      return this.hasPicture() ? `Last data ${timeText(secondsSince(this.heardAt), 0)} ago; the picture and the numbers are old. If the simulator has ended, its computation has ended too. ${START_HINT}` : `No simulator answers this page. ${START_HINT}`;
     }
-    const status = this.status, began = startOf(this.state?.job_id);
+    const { status, message, storage_error: unsaved } = this.state || {}, began = startOf(this.state?.job_id);
     if (this.asked === 'stop') return 'The computation is ending.';
     if (this.asked === 'run' || !status) return '';
-    if (status === 'idle') return this.hasPicture() ? 'The simulator was started again. The picture shows the earlier run.' : 'Press Run to start. You can change the three values first.';
-    if (status === 'completed') return `${Object.keys(this.state.lifecycle?.surface_contacts || {}).length} chasers attached`;
-    if (status === 'cancelled') return 'The files of this run stay on your computer.';
-    if (['stopped', 'failed'].includes(status)) return `${stopReason(this.state.message)} The exact message is on Plots, under \u201cModel, sources & display notes\u201d.`;
+    if (status === 'idle') return this.hasPicture() ? 'The simulator was started again. The picture shows the earlier run.' : 'Press Run on Mission to start. You can change the three values first.';
+    const files = unsaved ? `The simulator could not save all files of this run: ${unsaved}.` : '';
+    if (status === 'completed') return `${Object.keys(this.state.lifecycle?.surface_contacts || {}).length} chasers attached${files && `. ${files}`}`;
+    if (status === 'cancelled') return files || 'The files of this run stay on your computer.';
+    if (['stopped', 'failed'].includes(status)) return `${stopReason(message)} ${this.state.projection ? 'The exact message is on Plots, under \u201cModel, sources & display notes\u201d.' : `The exact message: ${message || 'none'}`} ${files}`.trim();
     const parts = [], update = this.state.progress?.update, distances = (this.state.projection?.tracks || []).map(track => track.goal_distance_m.at(-1)).filter(Number.isFinite);
-    if (status === 'completing') parts.push(`Approach finished. ${this.state.message}`);
+    if (status === 'completing') parts.push('Approach finished. Now the contact, the end of the spin and the disposal are computed');
     else {
       if (Number.isInteger(update)) parts.push(`Step ${update} of at most ${this.client.maximumUpdates}, ${timeText(secondsSince(this.newestAt), 0)} ago`);
       if (distances.length) parts.push(`farthest chaser ${distanceText(Math.max(...distances))} from its goal`);
@@ -94,28 +97,34 @@ export class SimulationControls {
 
   paint() {
     const { connected, status, asked } = this, active = isActive(status) || asked === 'run', lost = !connected && this.tried;
+    const focused = $('run-actions').contains(document.activeElement) && document.activeElement;
     const text = !this.tried && !connected ? 'Connecting…' : lost ? this.hasPicture() ? 'Connection lost' : 'Simulator offline' : ASKED[asked] || REPORTED[status] || 'Connecting…';
     $('live-run').hidden = active; $('live-run').disabled = !connected || Boolean(asked) || this.asking;
     $('live-pause').hidden = !active; $('live-pause').disabled = !connected || Boolean(asked) || !['running', 'paused'].includes(status);
     $('live-pause').textContent = status === 'paused' ? 'Resume' : 'Pause';
     // Stop stays usable while another command waits for its answer.
     $('live-stop').disabled = !connected || asked === 'stop' || !active;
-    $('stop-note').hidden = !active;
-    if (active || !connected) this.asking = false;
+    $('stop-note').hidden = !active || !connected;
+    if (active || !connected) this.ask(false);
     // With a run on the screen the values come with the question, so the picture keeps its place.
     $('run-values').hidden = active || this.hasPicture() && !this.asking;
     $('run-values').classList.toggle('notice', this.asking);
     $('replace-question').hidden = $('replace-run').hidden = !this.asking;
     for (const [id] of KNOBS) $(id).disabled = !connected;
     this.onStatus({ text, detail: this.detail(), bad: lost || !asked && ['stopped', 'failed'].includes(status), active, old: lost || connected && status === 'idle' });
+    // The pressed button can go away. The state word takes the focus, so that a second Enter does nothing.
+    if (focused && (focused.disabled || focused.hidden)) $('outcome').focus({ preventScroll: true });
   }
 
   async send(name, body, asked) {
     this.asked = asked; this.onProblem(''); this.paint();
-    try { await this.client.command(name, body); }
+    try { await this.client.command(name, body); return true; }
     catch (error) {
       console.error(error);
-      if (this.connected) this.onProblem(`${COMMANDS[asked]} did not work: the simulator ${error instanceof RefusedCommand ? 'refused it' : 'did not answer'}. The state above is what it reports. Try again.`);
+      // A lost answer is not a "no": the command may still have worked.
+      this.onProblem(error instanceof RefusedCommand ? `${COMMANDS[asked]} did not work: the simulator refused it (${error.message}). The state above is what it reports. Try again.` :
+        `The simulator has not answered to ${COMMANDS[asked]}. It can still happen, so look at the state above before you try again.`);
+      return false;
     } finally {
       if (this.asked === asked) this.asked = null;
       this.paint();
@@ -126,13 +135,18 @@ export class SimulationControls {
   run() {
     if ($('live-run').hidden || $('live-run').disabled) return;
     if (!this.hasPicture()) { this.start(); return; }
-    this.asking = true; this.paint(); $('run-values').focus();
+    this.ask(true); this.paint(); $('run-values').focus();
   }
 
-  start() {
-    this.edited = false;
+  ask(value) { if (this.asking !== value) { this.asking = value; this.onAsk(value); } }
+
+  /** Close the question; the run on the screen and the chosen values stay. */
+  keep() { if (this.asking) { this.ask(false); this.paint(); $('live-run').focus(); } }
+
+  /** The chosen values stay on the sliders until the simulator has taken them. */
+  async start() {
     this.onRun();
-    return this.send('run', Object.fromEntries(KNOBS.map(([id, name]) => [name, Number($(id).value)])), 'run');
+    if (await this.send('run', Object.fromEntries(KNOBS.map(([id, name]) => [name, Number($(id).value)])), 'run')) this.edited = false;
   }
 
   pause() {

@@ -24,13 +24,14 @@ export function timeText(seconds, digits = 1) {
 
 // The first match gives the cause; the step limit is named last because it follows most other causes.
 const STOP_REASONS = [
+  [/Two chasers come too close|whole-set peer separation/, 'The chasers would come too close to each other, so the flight did not begin. A larger chaser spacing avoids this.'],
   [/INITIAL_REFUGE_REFUSED/, 'No safe fallback plan was found at the start, so the flight did not begin.'],
   [/ENGINES_STOPPED/, 'The fleet stopped its engines in a drift that keeps clear of the target.'],
   [/MODEL_MEMBERSHIP_REFUTED/, 'The measurements fit none of the declared physical models.'],
   [/ARRIVAL_DEADLINE_MISSED/, 'The fleet missed its fixed arrival time.'],
   [/EXECUTION_REFUSED|ASSUMPTION_VIOLATION/, 'A step could not be proved safe, so the flight stopped before it.'],
   [/exited without|isolation failed/, 'The computation ended without a result.'],
-  [/fuel_exhausted|insufficient.*propellant|propellant.*insufficient/, 'A spacecraft ran out of fuel.'],
+  [/fuel_exhausted|insufficient.*propellant|propellant.*insufficient/, 'A chaser ran out of propellant.'],
   [/^attachment|finite_contact|final_chaser/, 'The chasers did not lock onto the target.'],
   [/^detumbling/, 'The spin of the target was not stopped.'],
   [/^deorbit/, 'The disposal burn did not reach its goal.'],

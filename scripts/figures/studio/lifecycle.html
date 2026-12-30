@@ -11,12 +11,12 @@
 </head>
 <body><main>
   <h1>Attached flight</h1>
-  <p id="life-contact-count" class="quiet"></p>
+  <p id="life-contact-count" class="quiet" role="status">Loading the attached flight…</p>
   <p id="life-error" class="problem" role="alert" hidden></p>
   <div class="life-scenes"><div><h2 class="quiet">Assembly</h2><div id="life-near" class="viewport"></div></div><div><h2 class="quiet">Orbit</h2><div id="life-orbit" class="viewport"></div></div></div>
-  <div class="life-transport"><button type="button" id="life-play" class="primary">Play</button><button type="button" id="life-first">Go to the start</button><button type="button" id="life-last">Go to the end</button><input id="life-seek" type="range" min="0" max="1" step="1" value="0" aria-label="Mission time"><span id="life-clock"></span></div>
+  <div class="life-transport"><button type="button" id="life-play" class="primary" disabled>Play</button><button type="button" id="life-first" disabled>Go to the start</button><button type="button" id="life-last" disabled>Go to the end</button><input id="life-seek" type="range" min="0" max="1" step="1" value="0" aria-label="Mission time" disabled><span id="life-clock"></span></div>
   <dl id="life-measurements" class="measurements"></dl>
-  <div class="export"><button type="button" id="life-export">Export mission video</button><progress id="life-progress" max="100" value="0" aria-label="Export" hidden></progress><p id="life-status" class="quiet" role="status"></p></div>
+  <div class="export"><button type="button" id="life-export" disabled>Export mission video</button><progress id="life-progress" max="100" value="0" aria-label="Export" hidden></progress><p id="life-status" class="quiet" role="status"></p></div>
   <details><summary>Model &amp; record</summary><p id="life-provenance"></p><p id="life-scope"></p><p>Scenes share one recorded state. The force arrow has fixed display length. Earth and stars are illustrative. Entry ends at the declared interface; atmospheric demise is outside this model.</p><p><a id="life-raw" download>Lifecycle data</a></p></details>
 </main></body>
 </html>

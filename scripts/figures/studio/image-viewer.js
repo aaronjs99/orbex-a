@@ -79,7 +79,7 @@ export function installImageViewer(root = document, { onOpen, onClose } = {}) {
     opened = true; doc.documentElement.style.overflow = 'hidden';
     if (!dialog.open) dialog.showModal();
     closeButton.focus({ preventScroll: true });
-    if (entering) onOpen?.();
+    if (entering) onOpen?.(dialog);
     return true;
   }
   function clicked(event) {
@@ -106,7 +106,6 @@ export function installImageViewer(root = document, { onOpen, onClose } = {}) {
       return;
     }
     if (event.key === 'Escape') { event.preventDefault(); close(); }
-    if (event.key === 'Tab') { event.preventDefault(); closeButton.focus(); }
   }
   function enhance(target) {
     for (const picture of target.querySelectorAll('img')) {
