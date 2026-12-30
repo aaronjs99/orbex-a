@@ -18,12 +18,10 @@ export class MissionPlayer {
     this.playing = this.waiting = this.following = this.locked = false;
     this.pressedAt = null;
     $('play').addEventListener('click', () => this.toggle());
-    // After a click or tap the keys belong to the page at once. A keyboard press leaves them on the button.
-    const onPress = (id, act) => $(id).addEventListener('click', event => { if (event.detail) event.currentTarget.blur(); act(); });
-    onPress('first', () => this.jump(0));
-    onPress('last', () => this.jump(Infinity));
-    onPress('previous', () => this.step(-1));
-    onPress('next', () => this.step(1));
+    $('first').addEventListener('click', () => this.jump(0));
+    $('last').addEventListener('click', () => this.jump(Infinity));
+    $('previous').addEventListener('click', () => this.step(-1));
+    $('next').addEventListener('click', () => this.step(1));
     $('newest').addEventListener('click', () => this.follow());
     $('scrub').addEventListener('pointerdown', () => { this.pressedAt = this.time; });
     $('scrub').addEventListener('input', () => { if (this.timeline) this.seek(sampleAtTime(this.timeline.samples, Number($('scrub').value))); });
@@ -132,11 +130,8 @@ export class MissionPlayer {
     $('clock-sample').textContent = `sample ${index + 1} of ${count}`;
     $('newest').hidden = !growing || this.following;
     $('scrub').disabled = $('newest').disabled = locked;
-    const held = document.activeElement;
     $('play').disabled = locked || count < 2;
     $('first').disabled = $('previous').disabled = locked || index === 0;
     $('last').disabled = $('next').disabled = locked || index === count - 1;
-    // A step button that reached its end keeps the keyboard beside it, on a control where Enter does nothing.
-    if (!locked && held.disabled && ['first', 'previous', 'next', 'last'].includes(held.id)) $('scrub').focus();
   }
 }

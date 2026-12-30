@@ -400,8 +400,8 @@ async function open() {
   $('load-progress').hidden = true; $('load-amount').textContent = '';
 }
 
-/** A control that was pressed by key and left the screen hands the focus to the tab of the place that came. */
-function keepFocus(event) { if (event.detail === 0) $(`tab-${state.tab}`).focus(); }
+/** A control that was pressed by key and left the screen hands the focus on: in Mission to the state word, where the replay keys work. */
+function keepFocus(event) { if (event.detail === 0) $(state.tab === 'mission' ? 'outcome' : `tab-${state.tab}`).focus({ preventScroll: true }); }
 
 for (const list of document.querySelectorAll('.chaser-choice')) list.addEventListener('change', () => choose(Number(list.value)));
 $('camera').addEventListener('change', () => { scene?.setCamera($('camera').value); history?.save(true); });
@@ -416,7 +416,7 @@ $('family-evidence').addEventListener('click', event => {
 });
 $('retry').addEventListener('click', open);
 $('show-picture').addEventListener('click', event => { showTab('mission'); keepFocus(event); });
-$('show-end').addEventListener('click', event => { player.jump(Infinity); showTab('mission', { persist: state.tab !== 'mission' }); keepFocus(event); });
+$('show-end').addEventListener('click', () => { player.jump(Infinity); showTab('mission', { persist: state.tab !== 'mission' }); });
 $('fullscreen').addEventListener('click', toggleFull);
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) leaveFull(); });
 document.querySelector('[role="tablist"]').addEventListener('keydown', event => {
@@ -449,8 +449,7 @@ function pressKey(event) {
   // Pause and Stop work wherever the focus is. Only the list of documents looks for a letter itself.
   const command = live && !event.shiftKey && !event.target.closest?.('#theory-select') && LIVE_KEYS[event.key.toLowerCase()];
   if (command) { event.preventDefault(); if (!event.repeat) command(); return; }
-  // The replay slider has no use of its own for the space bar, so it plays and pauses from there too.
-  if (imageViewer.isOpen() || isTypingTarget(event.target) && !(event.key === ' ' && event.target === $('scrub'))) return;
+  if (imageViewer.isOpen() || isTypingTarget(event.target)) return;
   if (event.key === 'R' && event.shiftKey && !event.repeat && state.tab === 'mission') { event.preventDefault(); live?.run(); return; }
   if (event.shiftKey || event.key === ' ' && isPressTarget(event.target)) return;
   const act = state.tab !== 'theory' && dataset && REPLAY_KEYS[event.key] || !event.repeat && KEYS[event.key.toLowerCase()];
