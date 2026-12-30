@@ -74,7 +74,7 @@ execution, W6 the sensor visibility and W7 the identification of drag. WS holds 
 repository standards. These workstreams are closed. The
 [ledger](../../mission-readiness.md#obligation-ledger) names the evidence of each
 obligation, and [claims and records](../../claims.md) holds the missions. W8 is the
-release-candidate studies, W9 the paper results and W10 the release. One item of W10 is left.
+release-candidate studies, W9 the paper results and W10 the release. All items are done.
 
 ## W8 Release-candidate studies (L10–L12)
 
