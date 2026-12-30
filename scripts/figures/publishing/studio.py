@@ -254,7 +254,8 @@ class MissionStudio:
 
                     Links to ``.md`` files become the bundle's theory page, or a span if
                     not included. Other local links that are not existing files in
-                    the bundle become a span.
+                    the bundle become a span. Links to other sites open in a new tab,
+                    because most sites refuse to be shown inside the Studio.
                     """
                     relative, separator, fragment = url.partition("#")
                     if ":" not in relative and relative.endswith(".md"):
@@ -283,7 +284,12 @@ class MissionStudio:
                                 + text
                                 + "</span>"
                             )
-                    return super().link(text, url, title)
+                    link = super().link(text, url, title)
+                    if re.match(r"https?://", url):
+                        link = link.replace(
+                            "<a ", '<a target="_blank" rel="noopener" ', 1
+                        )
+                    return link
 
             markdown = mistune.create_markdown(
                 renderer=DocumentRenderer(escape=True), plugins=["table", "math", "url"]

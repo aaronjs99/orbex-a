@@ -18,13 +18,14 @@ export class LifecycleFrame {
   clear() {
     clearTimeout(this.timer);
     this.data = null; this.ready = false; this.failed = ''; this.session = '';
-    this.frame.removeAttribute('src'); this.frame.hidden = true; $('lifecycle-message').hidden = true;
+    this.frame.hidden = true; $('lifecycle-message').hidden = true;
   }
 
   load(data, session, version) {
     this.clear();
     this.data = data; this.session = String(session);
-    this.frame.src = `lifecycle.html?v=${encodeURIComponent(version || '')}&source=parent&controlled=1&session=${session}`;
+    // Not by src: each new address there would add a step to the browser history.
+    this.frame.contentWindow.location.replace(new URL(`lifecycle.html?v=${encodeURIComponent(version || '')}&source=parent&controlled=1&session=${session}`, window.location.href));
     this.timer = setTimeout(() => { if (!this.ready) this.fail(); }, ANSWER_LIMIT_MS);
   }
 

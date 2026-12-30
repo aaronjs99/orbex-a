@@ -82,30 +82,34 @@ export function isPressTarget(target) {
 export class StudioHistory {
   constructor({ window, limits, capture, apply }) {
     this.window = window; this.limits = limits; this.capture = capture; this.apply = apply;
-    // steps: views to return to that were made under something on top, or while its entry is being left.
-    this.restoring = false; this.timer = null; this.last = null; this.layer = null; this.leaving = false; this.steps = [];
+    this.restoring = false; this.timer = null; this.last = null;
+    // layer closes what lies on top. It has an empty entry of its own, until a step beneath it takes that entry (stepped).
+    this.layer = null; this.stepped = false;
+    // leaving: on the way from one entry to another. before: a view to return to from that time.
+    this.leaving = false; this.before = null; this.address = null;
     window.addEventListener('popstate', () => this.back());
     window.addEventListener('hashchange', () => { if (!this.layer) this.restore(); });
     window.addEventListener('pagehide', () => this.save());
-    this.skipEmpty();
+    // After a reload nothing lies on top any more. The entry below gets the view that was on the screen.
+    if (this.empty) { this.address = window.location.href; this.leave(); }
   }
-  back() {
-    const close = this.layer;
-    this.layer = null;
-    if (!close && !this.leaving) { if (!this.skipEmpty()) this.restore(); return; }
-    close?.();
-    this.leaving = false; this.cancel();
-    // The entry below still holds the view from before; the steps made since then follow it.
-    const view = this.capture();
-    if (view) { this.lay([...this.steps, view]); this.last = view; }
-    this.steps = [];
-  }
-  /** After a reload, or by Forward, an entry can come up whose figure, question or full screen is closed. */
-  skipEmpty() {
-    if (this.window.history.state?.orbexaLayer) this.leave();
-    return this.leaving;
-  }
+  get empty() { return Boolean(this.window.history.state?.orbexaLayer); }
   leave() { this.leaving = true; this.window.history.back(); }
+  back() {
+    const { layer: close, stepped } = this;
+    this.layer = null; this.stepped = false;
+    if (!close && !this.leaving) { if (this.empty) this.leave(); else this.restore(); return; }
+    close?.();
+    // The steps are entries already, so return to the last one. Were they added here, without a press on the page, the Back button of the browser would skip the page.
+    if (stepped) { this.leaving = true; this.window.history.forward(); return; }
+    this.leaving = false; this.cancel();
+    if (this.address) this.window.history.replaceState({ orbexaLayer: false }, '', this.address);
+    const view = this.capture(), { before } = this;
+    this.address = this.before = null;
+    if (!view) return;
+    if (before) this.write('replaceState', before);
+    this.write(before ? 'pushState' : 'replaceState', view); this.last = view;
+  }
   restore() {
     this.cancel(); this.restoring = true;
     try { this.apply(readUiState(this.window.location.href, this.limits())); this.last = this.capture(); }
@@ -115,20 +119,19 @@ export class StudioHistory {
   /** Keep the view. With push, the view before the change becomes one step back; time is its mission time in s. */
   save(push = false, time = null) {
     this.cancel();
-    const view = this.restoring ? null : this.capture(), held = this.layer || this.leaving;
+    const view = this.restoring ? null : this.capture();
     if (!view) return;
-    if (push && this.last) {
-      const before = { ...this.last, time: time ?? view.time };
-      if (held) this.steps.push(before); else this.write('replaceState', before);
-    }
-    if (!this.leaving) this.write(push && !held ? 'pushState' : 'replaceState', view);
+    const before = push && this.last ? { ...this.last, time: time ?? view.time } : null;
     this.last = view;
+    if (this.leaving) { this.before ??= before; return; }
+    const add = push && (!this.layer || this.stepped);
+    if (add && before) this.write('replaceState', before);
+    this.stepped = Boolean(this.layer) && (push || this.stepped);
+    this.write(add ? 'pushState' : 'replaceState', view);
   }
-  /** Put the views into the history, the first in place of the present entry. */
-  lay(views) { views.forEach((view, index) => this.write(index ? 'pushState' : 'replaceState', view)); }
   write(method, view) {
-    const url = writeUiState(this.window.location.href, view, this.limits()), orbexaLayer = Boolean(this.layer);
-    if (url.href === this.window.location.href && orbexaLayer === Boolean(this.window.history.state?.orbexaLayer)) return false;
+    const url = writeUiState(this.window.location.href, view, this.limits()), orbexaLayer = Boolean(this.layer) && !this.stepped;
+    if (url.href === this.window.location.href && orbexaLayer === this.empty) return false;
     try { this.window.history[method]({ orbexaLayer }, '', url.href); return true; }
     catch { return false; /* A browser that denies History writes still has a usable local view. */ }
   }
@@ -145,15 +148,17 @@ export class StudioHistory {
     this.save(); this.layer = close;
     if (!this.write('pushState', view)) this.layer = null;
   }
-  /** Close what lies on top for a view that takes over its entry. False when that view needs an entry of its own. */
+  /** Close what lies on top for a view that takes over its entry. False when a step has that entry. */
   dropLayer() {
-    const close = this.layer;
-    if (!close) return false;
-    this.layer = null; close();
-    if (!this.steps.length) return true;
-    this.lay([...this.steps.slice(1), this.last]); this.steps = [];
-    return false;
+    const { layer: close, stepped } = this;
+    this.layer = null; this.stepped = false; close?.();
+    return Boolean(close) && !stepped;
   }
-  /** It was closed without Back, so its history entry goes too. */
-  closeLayer() { if (this.layer) { this.layer = null; this.leave(); } }
+  /** It was closed without Back, so its empty entry goes too. */
+  closeLayer() {
+    if (!this.layer) return;
+    const { stepped } = this;
+    this.layer = null; this.stepped = false;
+    if (stepped) this.save(); else this.leave();
+  }
 }

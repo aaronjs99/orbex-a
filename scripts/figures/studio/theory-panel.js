@@ -65,6 +65,7 @@ export class TheoryPanel {
     try {
       const key = theoryKey({ href: this.frame.contentWindow.location.href });
       this.frame.contentDocument.addEventListener('keydown', this.onKey);
+      this.frame.contentWindow.addEventListener('pagehide', () => { if (!this.frame.hidden) this.scroll.set(key, this.frame.contentWindow.scrollY); });
       if (!this.shown || key !== this.shown) { if (!this.frame.hidden && this.find(key)) this.follow(key); return; }
       this.frame.hidden = false; this.say('');
       this.frame.contentWindow.scrollTo(0, this.scroll.get(this.shown) || 0);
