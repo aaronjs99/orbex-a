@@ -131,6 +131,9 @@ export class StudioHistory {
     const view = this.restoring ? null : this.capture();
     if (!view) return;
     const before = push && this.last ? { ...this.last, time: time ?? view.time } : null;
+    const address = state => writeUiState(this.window.location.href, state, this.limits()).href;
+    // A choice that changes nothing is no step, also beneath what lies on top.
+    if (before && address(before) === address(view)) push = false;
     this.last = view;
     if (this.leaving) { this.before ??= before; return; }
     const add = push && (!this.layer || this.stepped);

@@ -89,7 +89,7 @@ export class MetricChart {
       const label = this.logarithmic ? narrowLog ? Number((10 ** value).toPrecision(4)).toString() : Number(`1e${value}`).toString() : String(Number(value.toPrecision(6)));
       this.svg.append(node('text', { x: L - 6 * em, y: yy + 4 * em, 'text-anchor': 'end' }, label));
     }
-    const times = physicalClock ? timeTicks(lowQ, highQ, Math.max(1, Math.min(4, Math.floor((W - L - R) / (64 * em))))) : Array.from({ length: 4 }, (_, i) => { const q = lowQ + (highQ - lowQ) * i / 3; return [q, q.toFixed(3)]; });
+    const times = physicalClock ? timeTicks(lowQ, highQ, Math.max(2, Math.min(4, Math.floor((W - L - R) / (64 * em))))) : Array.from({ length: 4 }, (_, i) => { const q = lowQ + (highQ - lowQ) * i / 3; return [q, q.toFixed(3)]; });
     for (const [q, label] of times) {
       const xx = this.x(q);
       this.svg.append(node('path', { d: `M${xx} ${T}V${H - B}`, class: 'chart-grid' }));
@@ -128,6 +128,15 @@ export class MetricChart {
     });
   }
 
+  /** The curve of one chaser in words: its ends, its range and whether it goes over the limit. */
+  course(values) {
+    const known = values.filter(Number.isFinite), say = this.valueText;
+    if (!known.length) return '';
+    const low = known.reduce((a, b) => Math.min(a, b)), high = known.reduce((a, b) => Math.max(a, b));
+    const limit = this.threshold === null ? '' : ` It ${high > this.threshold ? 'goes over' : 'stays within'} the limit of ${this.threshold}.`;
+    return `From ${say(known[0])} to ${say(known.at(-1))}, lowest ${say(low)}, highest ${say(high)}.${limit}`;
+  }
+
   update(index, selected) {
     this.index = index;
     this.selected = selected;
@@ -135,7 +144,7 @@ export class MetricChart {
     const track = this.data.tracks[selected], values = track[this.key];
     showText(this.reading, `${track.label}: ${this.valueText(values[index])}`);
     if (!this.svg) return;
-    this.svg.setAttribute('aria-label', `${this.title}. ${this.reading.textContent}`);
+    this.svg.setAttribute('aria-label', `${this.title}. ${this.reading.textContent}. ${this.course(values)}`);
     const x = this.x(this.clock[index]);
     this.cursor.setAttribute('d', `M${x} ${this.top}V${this.bottom}`);
     if (this.named === selected) return;

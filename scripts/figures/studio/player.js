@@ -25,8 +25,16 @@ export class MissionPlayer {
     $('newest').addEventListener('click', () => this.follow());
     $('scrub').addEventListener('pointerdown', () => { this.pressedAt = this.time; });
     $('scrub').addEventListener('input', () => { if (this.timeline) this.seek(sampleAtTime(this.timeline.samples, Number($('scrub').value))); });
-    $('scrub').addEventListener('change', () => { if (this.pressedAt === null) return; this.onJump(this.pressedAt); this.pressedAt = null; $('scrub').blur(); });
+    // Safari sends no change for a slider whose value was written while it moved, so the release counts too.
+    for (const name of ['change', 'pointerup', 'pointercancel']) $('scrub').addEventListener(name, () => this.release());
     $('speed').addEventListener('change', () => { if (this.playing) this.begin(); });
+  }
+
+  /** The slider was let go: a move from the time where it was taken is one jump. */
+  release() {
+    if (this.pressedAt === null) return;
+    if (this.time !== this.pressedAt) this.onJump(this.pressedAt);
+    this.pressedAt = null; $('scrub').blur();
   }
 
   get sample() { return this.timeline?.samples[this.index]; }

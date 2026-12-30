@@ -49,8 +49,23 @@ export class TheoryPanel {
       if (this.shown === key) this.say(loadProblem(error, 'The document'), true);
       return;
     }
+    if (this.shown !== key) return;
+    // The Back button of the browser can have brought it already. A second load would lose the reading position.
+    if (this.holds(key)) this.reveal();
     // The page's own history already holds the chosen document.
-    if (this.shown === key) this.frame.contentWindow.location.replace(new URL(topic.href, window.location.href));
+    else this.frame.contentWindow.location.replace(new URL(topic.href, window.location.href));
+  }
+
+  /** Whether the frame has this document loaded. */
+  holds(key) {
+    try { return this.frame.contentDocument.readyState === 'complete' && theoryKey({ href: this.frame.contentWindow.location.href }) === key; }
+    catch { return false; }
+  }
+
+  /** Put the chosen document on the screen, where it was left. */
+  reveal() {
+    this.frame.hidden = false; this.say('');
+    this.frame.contentWindow.scrollTo(0, this.scroll.get(this.shown) || 0);
   }
 
   /** The list, the link and the schematic name the document that is on the screen. */
@@ -67,8 +82,7 @@ export class TheoryPanel {
       this.frame.contentDocument.addEventListener('keydown', this.onKey);
       this.frame.contentWindow.addEventListener('pagehide', () => { if (!this.frame.hidden) this.scroll.set(key, this.frame.contentWindow.scrollY); });
       if (!this.shown || key !== this.shown) { if (!this.frame.hidden && this.find(key)) this.follow(key); return; }
-      this.frame.hidden = false; this.say('');
-      this.frame.contentWindow.scrollTo(0, this.scroll.get(this.shown) || 0);
+      this.reveal();
     } catch { this.frame.hidden = false; this.say(''); }
   }
 }

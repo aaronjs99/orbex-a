@@ -5,7 +5,7 @@
  *
  * Copyright: Aaron John Sabu
  */
-import { drawingWidth } from './page.js';
+import { drawingWidth, showText } from './page.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -67,9 +67,9 @@ function draw(container, values) {
   for (const input of container.querySelectorAll('[data-parameter]')) {
     const key = input.dataset.parameter;
     input.value = String(values[key]);
-    container.querySelector(`[data-value="${key}"]`).textContent = values[key].toFixed(2);
+    showText(container.querySelector(`[data-value="${key}"]`), values[key].toFixed(2));
   }
   const membership = container.querySelector('.tube-membership');
-  membership.textContent = inside ? 'Inside tube' : 'Outside tube';
+  showText(membership, inside ? 'Inside tube' : 'Outside tube');
   membership.dataset.inside = String(inside);
 }

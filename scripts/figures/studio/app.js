@@ -106,8 +106,13 @@ function paintPlaceholder() {
   $('theory').hidden = state.tab !== 'theory' || !catalog;
   showText($('outcome-detail'), empty ? '' : status.detail);
   if (!empty) return;
-  const waiting = live && status.active && !status.old ? 'The first positions appear after a few seconds.' : status.detail;
-  showText($('placeholder-text'), waiting || status.text);
+  let box = status.detail;
+  if (live && !status.old) {
+    if (status.active) box = 'The first positions appear after a few seconds.';
+    // A run that ended before its first positions has no picture.
+    else if (live.status) box = `This run has no picture. Press Run on Mission to start a new one. ${status.detail}`;
+  }
+  showText($('placeholder-text'), box || status.text);
 }
 
 function paint() {
@@ -197,8 +202,11 @@ function showTab(name, { persist = true, document: key } = {}) {
   }
   if (state.tab === 'mission') $('lifecycle-frame').after($('transport'));
   if (state.tab === 'plots') $('plots-transport').append($('transport'));
-  if (state.tab === 'theory') { player.stop(); if (key) theory.choose(key); theory.show(); }
-  paintPlaceholder(); paint();
+  if (state.tab === 'theory') player.stop();
+  paintPlaceholder();
+  // Only a document that is on the screen tells its reading position.
+  if (state.tab === 'theory') { if (key) theory.choose(key); theory.show(); }
+  paint();
   if (persist) history?.save(!over);
 }
 
@@ -231,11 +239,19 @@ function restoreView(view) {
   if (scene && scene.mode !== view.camera) scene.setCamera(view.camera);
 }
 
+/** The button names and shows what it does now. */
+function paintFullButton() {
+  const button = $('fullscreen');
+  button.setAttribute('aria-label', state.full ? 'Leave full screen' : 'Full screen');
+  button.title = `${button.getAttribute('aria-label')} (F)`;
+  button.querySelector('path').setAttribute('d', state.full ? 'M8 3v5H3m18 0h-5V3M3 16h5v5m8 0v-5h5' : 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5');
+}
+
 function leaveFull() {
   if (!state.full) return;
   state.full = false;
   $('studio').classList.remove('full'); document.querySelector('.places').inert = false; scene?.scrollsPage(true);
-  $('fullscreen').setAttribute('aria-label', 'Full screen');
+  paintFullButton();
   if (document.fullscreenElement) document.exitFullscreen();
   history?.closeLayer();
 }
@@ -245,7 +261,7 @@ async function toggleFull() {
   if (state.tab !== 'mission' || !dataset || !scene || state.locked) return;
   state.full = true;
   $('studio').classList.add('full'); document.querySelector('.places').inert = true; scene?.scrollsPage(false);
-  $('fullscreen').setAttribute('aria-label', 'Leave full screen');
+  paintFullButton();
   history?.openLayer(leaveFull);
   // Without the browser's own full screen the page still gives the picture all its room.
   try { await $('studio').requestFullscreen(); } catch (error) { console.info(error); }
@@ -357,7 +373,7 @@ function openLive() {
 
 /** Load the list of missions and open the first one, or connect to the simulator. "Try again" comes here too. */
 async function open() {
-  if (document.activeElement === $('retry')) $($('outcome').checkVisibility() ? 'outcome' : `tab-${state.tab}`).focus();
+  if (document.activeElement === $('retry')) $($('outcome').getClientRects().length ? 'outcome' : `tab-${state.tab}`).focus();
   $('retry').hidden = $('load-progress').hidden = true; $('load-amount').textContent = '';
   showStatus({ text: 'Loading…', detail: 'Loading the mission…' });
   try {
@@ -384,6 +400,9 @@ async function open() {
   $('load-progress').hidden = true; $('load-amount').textContent = '';
 }
 
+/** A control that was pressed by key and left the screen hands the focus on: in Mission to the state word, where the replay keys work. */
+function keepFocus(event) { if (event.detail === 0) $(state.tab === 'mission' ? 'outcome' : `tab-${state.tab}`).focus({ preventScroll: true }); }
+
 for (const list of document.querySelectorAll('.chaser-choice')) list.addEventListener('change', () => choose(Number(list.value)));
 $('camera').addEventListener('change', () => { scene?.setCamera($('camera').value); history?.save(true); });
 $('speed').addEventListener('change', () => history?.save(true));
@@ -393,10 +412,10 @@ $('theory-select').addEventListener('change', () => { theory.show(); history?.sa
 $('family-evidence').addEventListener('click', event => {
   const key = new URL($('family-evidence').href).searchParams.get('theory');
   if (!key || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  event.preventDefault(); showTab('theory', { document: key });
+  event.preventDefault(); showTab('theory', { document: key }); keepFocus(event);
 });
 $('retry').addEventListener('click', open);
-$('show-picture').addEventListener('click', () => showTab('mission'));
+$('show-picture').addEventListener('click', event => { showTab('mission'); keepFocus(event); });
 $('show-end').addEventListener('click', () => { player.jump(Infinity); showTab('mission', { persist: state.tab !== 'mission' }); });
 $('fullscreen').addEventListener('click', toggleFull);
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) leaveFull(); });

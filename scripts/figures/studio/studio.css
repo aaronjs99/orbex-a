@@ -29,13 +29,13 @@ select option{background:var(--surface);color:var(--text)}
 input[type=range]{width:100%;min-height:var(--touch);margin:0;accent-color:var(--accent);cursor:pointer;background:none}
 input[type=checkbox]{width:min(1.5rem,32px);height:min(1.5rem,32px);margin:0;accent-color:var(--accent);flex:none}
 progress{width:min(100%,20rem);accent-color:var(--accent)}
-:is(button,select,input,a,summary):focus-visible{outline:2px solid var(--text);outline-offset:2px}
+:is(button,select,input,a,summary):focus-visible,#outcome:focus-visible,.run-values:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 button svg{width:1.25rem;height:1.25rem;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 .primary:disabled{background:none;font-weight:400}
 .stop{border:2px solid var(--danger);color:var(--danger);font-weight:600}
 .stop:disabled{border-color:var(--line)}
-.links a,.record-source a{display:inline-flex;align-items:center;min-height:var(--touch);margin-right:var(--wide)}
+.links a,.record-source a,#export-status a{display:inline-flex;align-items:center;min-height:var(--touch);margin-right:var(--wide)}
 summary{display:flex;align-items:center;min-height:var(--touch);cursor:pointer}
 summary:before{content:"▸";width:1.5rem}
 [open]>summary:before{content:"▾"}
@@ -69,7 +69,7 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .heading{display:flex;flex-direction:column;gap:var(--gap)}
 .state{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--space)}
 .state-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--gap)}
-#outcome{outline:none;font-size:var(--large);font-weight:600;line-height:1.5;color:var(--accent)}
+#outcome{font-size:var(--large);font-weight:600;line-height:1.5;color:var(--accent)}
 .live #outcome{color:var(--text)}
 #outcome.bad{color:var(--danger)}
 #outcome.bad:before{content:"! ";font-weight:700}
@@ -79,6 +79,8 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .state-notes{display:flex;flex-wrap:wrap;gap:0 var(--space)}
 .live #show-end{align-self:start}
 .live .state-bar{position:sticky;top:0;z-index:6;padding:var(--gap) 0;background:var(--bg);border-bottom:1px solid var(--line)}
+/* A focused control scrolls out from under the state bar that stays at the top. */
+.live :is(button,select,input,a,summary):not(.state-bar *){scroll-margin-top:7rem}
 .run-actions{display:flex;gap:24px;max-width:100%}
 .run-actions button{width:5.5rem;flex-shrink:1;min-width:min-content;padding:0 var(--gap)}
 .problem{padding:var(--gap) var(--space);border:1px solid var(--danger);border-radius:4px;color:var(--danger)}
@@ -89,7 +91,7 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .no-scene :is(.picture-notes,.picture-key,#show-picture,#fullscreen,#camera,[for=camera],label:has(#paths,#grid,#envelope)){display:none}
 .old-data :is(#measurements,.clock,.chart-reading){color:var(--muted)}
 .old-data :is(.viewport,.charts){filter:grayscale(.85);opacity:.75}
-.run-values{scroll-margin-top:6rem;outline:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:var(--gap) var(--wide)}
+.run-values{scroll-margin-top:6rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:var(--gap) var(--wide)}
 .run-values p{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:var(--gap) var(--space)}
 .run-values div{display:grid;grid-template-columns:1fr auto;align-items:center}
 .run-values output{font-size:var(--normal);font-variant-numeric:tabular-nums}
@@ -109,7 +111,8 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .stage{display:flex;flex-direction:column;gap:var(--gap);min-width:0}
 .phases{position:relative;display:flex;gap:var(--gap);overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--outline) transparent;padding-bottom:4px}
 .phases:before{content:"Jump to";position:sticky;left:0;z-index:1;flex:none;align-self:stretch;display:flex;align-items:center;padding-right:var(--gap);margin-right:calc(-1*var(--gap));background:var(--bg);color:var(--muted)}
-.phases button{flex:none;white-space:nowrap;color:var(--muted);background:none}
+/* A name breaks into lines rather than run past the space beside "Jump to". */
+.phases button{flex:none;min-width:min-content;max-width:calc(100% - 4rem);color:var(--muted);background:none}
 .phases [aria-current]{color:var(--text);border-color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
 .viewport{position:relative;height:clamp(min(12rem,55dvh),calc(100dvh - 28rem),52dvh);border:1px solid var(--line);border-radius:4px;background:#010306;overflow:hidden}
 .live .viewport{height:clamp(min(12rem,55dvh),calc(100dvh - 34rem),52dvh)}
@@ -172,7 +175,7 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .full .replay{flex:1;display:flex;min-height:0}
 .full .stage{flex:1}
 .full .viewport{flex:1;height:auto!important;min-height:8rem}
-.full :is(.title,.phases,.picture-notes,.side,.keys,.run-values,#stop-note,#show-end),body:not(.live) .full .heading,body:not(.old-data) .full .state:not(:has(.bad)) #outcome-detail{display:none!important}
+.full :is(.title,.phases,.picture-notes,.side,.keys,.run-values,#show-end),body:not(.live) .full .heading,body:not(.old-data) .full .state:not(:has(.bad)) #outcome-detail{display:none!important}
 
 /* Plots and Theory */
 .plots,.theory{display:flex;flex-direction:column;gap:var(--space)}

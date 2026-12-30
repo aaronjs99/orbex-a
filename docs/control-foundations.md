@@ -318,8 +318,8 @@ If actuator tracking error satisfies $|e_{\rm act}|\le E_{\rm act}$ in the
 **same input coordinates**, robust input tightening is
 
 $$
-u_{\min}+R+E_{\rm act}\ \le\ \bar u\ \le\
-u_{\max}-R-E_{\rm act}.
+u_{\mathrm{min}}+R+E_{\rm act}\ \le\ \bar u\ \le\
+u_{\mathrm{max}}-R-E_{\rm act}.
 $$
 
 For example, a one-axis ±1 input limit, ancillary reserve 0.1 and actuator

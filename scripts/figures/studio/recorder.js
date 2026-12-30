@@ -147,7 +147,8 @@ export class SceneVideoExporter {
       if (signal?.aborted) throw new Error('Video export cancelled.');
       stream = canvas.captureStream(30);
       const mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/mp4'].find(type => MediaRecorder.isTypeSupported(type));
-      recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: 5_000_000 });
+      if (!mimeType) throw new Error('This browser cannot record video. Open this page in another browser to export it.');
+      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5_000_000 });
       const blobPromise = new Promise((resolve, reject) => {
         recorder.addEventListener('dataavailable', event => { if (event.data.size) chunks.push(event.data); });
         recorder.addEventListener('stop', () => resolve(new Blob(chunks, { type: recorder.mimeType })));
