@@ -1,4 +1,8 @@
-/** Capture the numerical WebGL view into a local, captioned video. No upload. */
+/*
+ * recorder.js: Record a scene as a captioned video that the browser saves. No upload.
+ *
+ * Copyright: Aaron John Sabu
+ */
 export function downloadVideo(blob, filename) {
   if (!(blob instanceof Blob) || !/^ORBEX-A-[A-Za-z0-9_-]+\.(webm|mp4)$/.test(filename)) throw new Error('Invalid local video export.');
   const url = URL.createObjectURL(blob), anchor = document.createElement('a');
@@ -51,7 +55,8 @@ export function drawTubeDetailInset(context, detail, { width = 480, top = 120, b
   if (!context || detail?.hidden !== false || !source ||
       ![source.width, source.height, context.canvas.width, context.canvas.height, width, top, bottom].every(Number.isFinite) ||
       source.width <= 0 || source.height <= 0 || width <= 0 || top < 0 || bottom < 0) return { visible: false };
-  const padding = 12, header = 60, footer = 34;
+  const widths = /Half widths: .*/.exec(detail.querySelector('.tube-detail-legend')?.textContent)?.[0];
+  const padding = 12, header = 60, footer = widths ? 58 : 34;
   const availableHeight = context.canvas.height - top - bottom;
   const panelWidth = Math.min(width, context.canvas.width * .4,
     (availableHeight - header - footer) * source.width / source.height + 2 * padding);
@@ -73,6 +78,7 @@ export function drawTubeDetailInset(context, detail, { width = 480, top = 120, b
     context.fillText(title, x + padding, y + 48, imageWidth);
     context.drawImage(source, x + padding, y + header, imageWidth, imageHeight);
     context.fillStyle = '#a6bfd4'; context.font = '19px Segoe UI, sans-serif';
+    if (widths) context.fillText(widths, x + padding, y + panelHeight - 36, imageWidth);
     context.fillText('● Actual  ○ Nominal · scene at physical scale', x + padding, y + panelHeight - 12, imageWidth);
   } finally { context.restore(); }
   return { visible: true, selected_chaser: label, title, x, y, width: panelWidth, height: panelHeight,
@@ -118,11 +124,9 @@ export class SceneVideoExporter {
       context.fillText('ORBEX-A  ·  ' + title, 26, 32);
       context.font = '14px Segoe UI, sans-serif';
       context.fillStyle = '#a6bfd4';
-      const elapsed = data.elapsed_s ? `  ·  t = ${data.elapsed_s[index].toFixed(1)} s` : '';
-      const coordinate = data.q ? `q = ${data.q[index].toFixed(4)} rad` : 'Physical lifecycle';
-      context.fillText(`${coordinate}${elapsed}  ·  node ${index + 1}/${values.length}  ·  ${data.phases[index]}`, 26, 696);
+      context.fillText(sample.caption, 26, 696);
       context.textAlign = 'right';
-      context.fillText('Saved states · variable playback compression', 1254, 696);
+      context.fillText('Recorded states · each phase gets the same time', 1254, 696);
       context.textAlign = 'left';
       draws.push({ draw_index: draws.length, media_elapsed_ms: mediaElapsed, timeline_index: index,
         kind: sample?.kind ?? null, index: sample?.index ?? index,
@@ -158,7 +162,7 @@ export class SceneVideoExporter {
       if (!blob.size) throw new Error('The browser produced an empty video.');
       if (groups.some(group => !draws.some(row => row.timeline_index === group.start) ||
           !draws.some(row => row.timeline_index === group.end))) {
-        throw new Error('Video export missed a saved phase endpoint. Try exporting again.');
+        throw new Error('The video has gaps, because this page was in the background or the computer was busy. Keep this page in front and export again.');
       }
       const videoSha256 = await sha256Bytes(blob);
       if (signal?.aborted) throw new Error('Video export cancelled.');

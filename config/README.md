@@ -33,8 +33,8 @@ with 100 mm reach closes the remaining contact gap.
 
 The Studio service reads `envisat.yaml` and the spacecraft file, but not
 `nonlinear-study.json`. A live run uses the defaults of `NonlinearStudyOptions`
-in `mission/profile.py`, the three knob values and one truth case. The truth case is
-fixed except for the true spin rate, which is one of the knob values. A live run always
+in `mission/profile.py`, the three values from the page and one truth case. The truth case is
+fixed except for the true spin rate, which is one of these values. A live run always
 has eight chasers. Its settings therefore differ from the study file; for example,
 `lambda_per_rad` is 300/rad in a live run and 150/rad in the study file.
 

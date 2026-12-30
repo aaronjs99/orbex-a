@@ -163,10 +163,10 @@ side by side, for example the cases of a sweep. `clean --yes` deletes the runs t
 name and refuses a run that is still being written.
 
 `python serve.py` starts the local Studio at `http://127.0.0.1:8881/studio/`. Its
-release distance, spacing and target-spin knobs set the next run; changing one
-stops the current run. The Run button starts a fresh native solver run through a
-loopback API, or continues a paused run. The browser is a viewer; it does not run
-the solver.
+start distance, chaser spacing and target spin set the next run. Run starts a fresh
+native solver run through a loopback API. Pause waits for the running step and Resume
+goes on. Stop ends the solver at once and keeps the files of the run. The browser is a
+viewer; it does not run the solver. The solver also ends when the service ends.
 
 ## Validation
 

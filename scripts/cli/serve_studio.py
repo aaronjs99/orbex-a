@@ -135,14 +135,14 @@ class LocalStudio:
     def _name_api(self, index):
         """Write the address of the API into the body entry of the viewer page."""
         content = index.read_text(encoding="utf-8")
-        if "<body>" not in content:
+        if "<body " not in content:
             raise ValueError(
                 "The current Studio template lacks its explicit body entry"
             )
         index.write_text(
             content.replace(
-                "<body>",
-                f'<body data-live-api-base="http://127.0.0.1:{self.api_server.server_port}">',
+                "<body ",
+                f'<body data-live-api-base="http://127.0.0.1:{self.api_server.server_port}" ',
                 1,
             ),
             encoding="utf-8",

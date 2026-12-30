@@ -1,3 +1,8 @@
+/*
+ * mission-timeline.js: Approach, contact and attached-flight samples on one clock.
+ *
+ * Copyright: Aaron John Sabu
+ */
 const sameTime = (a, b) => Math.abs(a - b) <= 1e-8;
 const vector = (value, n) => Array.isArray(value) && value.length === n && value.every(Number.isFinite);
 
@@ -113,6 +118,15 @@ export function phaseTitle(phase, hasRelease = false) {
     rendezvous: 'Approach', docking: 'Final approach', finite_contact: 'Finite contact', attachment: 'Attachment', detumbling: 'Detumble',
     coast_to_apoapsis: 'Coast', thrust_alignment: 'Align for burn', finite_burn: 'Disposal burn',
     coast_to_entry_interface: 'Entry interface' })[phase] || phase.replaceAll('_', ' ');
+}
+
+/** Names of the phases in order. A name that comes back gets a number, so that two buttons never read the same. */
+export function phaseNames(phases, hasRelease = false) {
+  const titles = phases.map(item => phaseTitle(item.phase, hasRelease)), seen = {};
+  return titles.map(title => {
+    seen[title] = (seen[title] || 0) + 1;
+    return titles.indexOf(title) === titles.lastIndexOf(title) ? title : `${title} ${seen[title]}`;
+  });
 }
 
 export function releaseContextVisible(data, index) {

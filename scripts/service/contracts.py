@@ -13,7 +13,7 @@ from orbexa.common.layout import ProjectLayout
 LIVE_SERVICE = "orbexa-live-v2"
 
 
-LIVE_PROTOCOL_VERSION = 3
+LIVE_PROTOCOL_VERSION = 4
 
 
 ALLOWED_ORIGINS = frozenset(

@@ -1,3 +1,8 @@
+/*
+ * lifecycle-scene.js: 3D contact and attached-flight view from saved poses.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import * as THREE from 'three';
 import { compositeSpacecraft } from './spacecraft.js';
 import { finiteContactRecord, lifecycleTimeline } from './mission-timeline.js';
@@ -56,7 +61,7 @@ export class LifecycleScene {
     this.ids = approach ? approach.tracks.map(track => track.id) : Object.keys(data.finite_contact.chasers);
     this.previousVehicles = host.vehicles;
     this.previousSetCamera = host.setCamera;
-    host.setCamera = mode => this.active ? this.setCamera(mode) : this.previousSetCamera?.call(host, mode);
+    host.setCamera = (mode, options) => this.active ? this.setCamera(mode, options) : this.previousSetCamera?.call(host, mode, options);
     this.group = new THREE.Group(); this.group.visible = false; host.scene.add(this.group);
     this.target = new THREE.Group(); this.group.add(this.target);
     if (data.target.shape !== 'composite_spacecraft') throw new Error('Unsupported physical target geometry.');
@@ -106,15 +111,15 @@ export class LifecycleScene {
     this.active = active; this.group.visible = active;
     if (this.host.model) this.host.model.visible = !active;
     this.host.vehicles = active ? this.buses : this.previousVehicles;
-    if (entering && ['mission', 'overview', 'top'].includes(this.host.mode)) this.setCamera(this.host.mode);
+    if (entering && ['mission', 'overview', 'top'].includes(this.host.mode)) this.setCamera(this.host.mode, { keep: this.host.turned });
     if (leaving) {
       this.host.frameKey = null;
-      if (['overview', 'top'].includes(this.host.mode)) this.previousSetCamera?.call(this.host, this.host.mode);
+      if (['overview', 'top'].includes(this.host.mode)) this.previousSetCamera?.call(this.host, this.host.mode, { keep: this.host.turned });
     }
   }
 
   update(sample, selected, options) {
-    this.sample = sample; this.selected = selected; this.options = options;
+    this.sample = sample; this.selected = this.host.selected = selected; this.options = options;
     const pose = lifecyclePose(this.data, sample.kind, sample.index);
     this.pose = pose; this.target.quaternion.set(...pose.target.quaternion);
     if (this.targetEnvelope) this.targetEnvelope.visible = Boolean(options.envelope);
@@ -140,13 +145,15 @@ export class LifecycleScene {
     return pose;
   }
 
-  setCamera(mode) {
+  setCamera(mode, { keep = false } = {}) {
     this.host.mode = mode;
+    if (!keep) this.host.turned = false;
     const camera = this.host.camera, controls = this.host.controls;
     camera.up.set(0, mode === 'top' ? 1 : 0, mode === 'top' ? 0 : 1);
     const close = ['follow', 'docking'].includes(mode);
     const center = close ? (mode === 'docking' ? this.tips[this.ids[this.selected]].position : this.buses[this.selected].position).clone() : new THREE.Vector3();
-    const direction = mode === 'top' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(-2.1, -2.5, 1.8).normalize();
+    const direction = keep ? camera.position.clone().sub(controls.target).normalize() :
+      mode === 'top' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(-2.1, -2.5, 1.8).normalize();
     const extent = close ? Math.max(.8, 5 * this.data.body_radius_m) : Math.max(1, this.overviewRadius);
     const halfAngle = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(1, camera.aspect));
     const distance = close ? extent * 2 : extent / Math.sin(halfAngle) * 1.2;

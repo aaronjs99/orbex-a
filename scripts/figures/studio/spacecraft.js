@@ -1,3 +1,8 @@
+/*
+ * spacecraft.js: Target model and the star background.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import * as THREE from 'three';
 
 /** The same component declaration used by planning, continuous admission and capture. */

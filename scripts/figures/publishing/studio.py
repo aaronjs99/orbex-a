@@ -23,7 +23,11 @@ from orbexa.evidence.records.results import ADTMPCMissionResult
 
 @dataclass
 class StudioEntry:
-    """One saved result and optional existing media within the export root."""
+    """One saved result and optional existing media within the export root.
+
+    ``completed_on`` is the day the mission was completed, as an ISO date; the page
+    shows it as "Simulation recorded on".
+    """
 
     key: str
     title: str
@@ -32,6 +36,7 @@ class StudioEntry:
     video_href: str | None = None
     evidence_href: str | None = None
     lifecycle_href: str | None = None
+    completed_on: str | None = None
     figures: Sequence[Mapping[str, str]] = ()
 
 
@@ -211,11 +216,16 @@ class MissionStudio:
                 {
                     "key": entry.key,
                     "title": entry.title,
+                    "completed_on": entry.completed_on,
                     "dataset": filename,
+                    "dataset_bytes": (studio / filename).stat().st_size,
                     "data_href": raw,
                     "video_href": video,
                     "evidence_href": evidence,
                     "lifecycle_href": lifecycle,
+                    "lifecycle_bytes": None
+                    if lifecycle is None
+                    else self._target(lifecycle).stat().st_size,
                     "physical_outcome": lifecycle_outcomes.get(entry.key),
                     "figures": figures[entry.key],
                     "raw_sha256": file_digest(studio / raw),
@@ -244,7 +254,8 @@ class MissionStudio:
 
                     Links to ``.md`` files become the bundle's theory page, or a span if
                     not included. Other local links that are not existing files in
-                    the bundle become a span.
+                    the bundle become a span. Links to other sites open in a new tab,
+                    because most sites refuse to be shown inside the Studio.
                     """
                     relative, separator, fragment = url.partition("#")
                     if ":" not in relative and relative.endswith(".md"):
@@ -273,7 +284,12 @@ class MissionStudio:
                                 + text
                                 + "</span>"
                             )
-                    return super().link(text, url, title)
+                    link = super().link(text, url, title)
+                    if re.match(r"https?://", url):
+                        link = link.replace(
+                            "<a ", '<a target="_blank" rel="noopener" ', 1
+                        )
+                    return link
 
             markdown = mistune.create_markdown(
                 renderer=DocumentRenderer(escape=True), plugins=["table", "math", "url"]
