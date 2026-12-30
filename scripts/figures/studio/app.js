@@ -93,13 +93,8 @@ function showStatus(next) {
   showText($('outcome'), next.text);
   $('outcome').classList.toggle('bad', Boolean(next.bad));
   document.body.classList.toggle('old-data', Boolean(next.old && dataset));
-  paintShowEnd();
+  $('show-end').hidden = !next.bad || next.active || next.old || !player.timeline;
   paintPlaceholder();
-}
-
-/** "Show the last moment" is offered for a failed mission while the picture of it is not on the screen. */
-function paintShowEnd() {
-  $('show-end').hidden = !status.bad || status.active || status.old || !player.timeline || state.tab === 'mission' && player.index === player.count - 1;
 }
 
 /** Without a mission on the screen, one box says what is going on and what to do. */
@@ -137,7 +132,6 @@ function paint() {
   frame.show(framed && state.tab === 'mission' ? sample.index : null);
   charts.forEach(chart => chart.update(index, state.selected));
   tubeDetail.update(track, index, options.tubes && !attached);
-  paintShowEnd();
   paintNotes(sample, index, attached);
   history?.schedule();
 }
@@ -455,7 +449,8 @@ function pressKey(event) {
   // Pause and Stop work wherever the focus is. Only the list of documents looks for a letter itself.
   const command = live && !event.shiftKey && !event.target.closest?.('#theory-select') && LIVE_KEYS[event.key.toLowerCase()];
   if (command) { event.preventDefault(); if (!event.repeat) command(); return; }
-  if (imageViewer.isOpen() || isTypingTarget(event.target)) return;
+  // The replay slider has no use of its own for the space bar, so it plays and pauses from there too.
+  if (imageViewer.isOpen() || isTypingTarget(event.target) && !(event.key === ' ' && event.target === $('scrub'))) return;
   if (event.key === 'R' && event.shiftKey && !event.repeat && state.tab === 'mission') { event.preventDefault(); live?.run(); return; }
   if (event.shiftKey || event.key === ' ' && isPressTarget(event.target)) return;
   const act = state.tab !== 'theory' && dataset && REPLAY_KEYS[event.key] || !event.repeat && KEYS[event.key.toLowerCase()];

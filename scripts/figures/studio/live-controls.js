@@ -29,7 +29,7 @@ export class SimulationControls {
   constructor({ onState, onStatus, onRun, onAsk, onProblem, hasPicture }) {
     Object.assign(this, { onState, onStatus, onRun, onAsk, onProblem, hasPicture });
     this.connected = this.tried = this.edited = this.asking = this.locked = this.refused = false;
-    this.asked = null; this.state = null; this.rested = false;
+    this.asked = null; this.state = null;
     this.client = new LocalMissionClient({
       base: document.body.dataset.liveApiBase || undefined,
       onConnection: value => { this.connected = value; this.tried = true; if (value) this.setLimits(); else if (this.refused) this.onProblem(''); this.paint(); },
@@ -100,8 +100,6 @@ export class SimulationControls {
   paint() {
     const { connected, status, asked } = this, active = isActive(status) || asked === 'run', lost = !connected && this.tried;
     const focused = document.activeElement.closest('#run-actions, #run-values') && document.activeElement;
-    // Only a keyboard press gets the focus back. After a click or tap the keys belong to the page.
-    const keyed = Boolean(focused?.matches(':focus-visible'));
     const text = !this.tried && !connected ? 'Connecting…' : lost ? this.hasPicture() ? 'Connection lost' : 'Simulator offline' : ASKED[asked] || REPORTED[status] || 'Connecting…';
     $('live-run').hidden = active; $('live-run').disabled = !connected || Boolean(asked) || this.asking || this.locked;
     $('live-pause').hidden = !active; $('live-pause').disabled = !connected || Boolean(asked) || !['running', 'paused'].includes(status);
@@ -120,14 +118,7 @@ export class SimulationControls {
     for (const [id] of KNOBS) $(id).disabled = !connected;
     this.onStatus({ text, detail: this.detail(), bad: lost || !asked && ['stopped', 'failed'].includes(status), active, old: lost || connected && status === 'idle' });
     // The used control can go away or rest. The state word takes the focus, so that a second Enter does nothing.
-    if (focused && (focused.disabled || !focused.getClientRects().length)) {
-      this.rested = keyed && focused === $('live-pause') && !focused.hidden;
-      $('outcome').focus({ preventScroll: true });
-    } else if (this.rested && !$('live-pause').disabled) {
-      // Pause, or now Resume, takes the focus back once it works again.
-      if (document.activeElement === $('outcome')) $('live-pause').focus({ preventScroll: true });
-      this.rested = false;
-    }
+    if (focused && (focused.disabled || !focused.getClientRects().length)) $('outcome').focus({ preventScroll: true });
   }
 
   async send(name, body, asked) {
