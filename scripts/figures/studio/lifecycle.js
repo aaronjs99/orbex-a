@@ -4,8 +4,10 @@ import { compositeSpacecraft, starField } from './spacecraft.js';
 import { SceneVideoExporter, downloadVideo } from './recorder.js';
 import { LifecycleScene } from './lifecycle-scene.js';
 import { lifecycleTimeline, phaseTitle } from './mission-timeline.js';
+import { assemblyRows } from './measurements.js';
+import { $, showRows, showText } from './page.js';
+import { spinText, timeText } from './wording.js';
 
-const $ = id => document.getElementById(id);
 const views = [];
 const parameters = new URLSearchParams(location.search);
 const session = parameters.get('session');
@@ -34,7 +36,8 @@ function view(container, distance) {
   container.append(renderer.domElement);
   const scene = new THREE.Scene(); scene.add(starField());
   const camera = new THREE.PerspectiveCamera(38,1,.001,1000); camera.up.set(0,0,1); camera.position.set(-distance,-distance,distance*.65);
-  const controls = new OrbitControls(camera,renderer.domElement); controls.enableDamping = true;
+  const controls = new OrbitControls(camera,renderer.domElement); controls.enableDamping = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  renderer.domElement.style.touchAction = 'pan-y'; controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
   scene.add(new THREE.AmbientLight('#c1d3e4',1.9));
   const light = new THREE.DirectionalLight('#e8f3ff',3); light.position.set(-4,-6,8); scene.add(light);
   const resize = () => {const w=container.clientWidth,h=container.clientHeight;if(w&&h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}};
@@ -91,16 +94,13 @@ function paint(){
   const position=contact?data.finite_contact.target.position_eci_m[node]:data.positions_eci_m[node];
   orbit.marker.position.set(...position.map(x=>x/data.earth_radius_m));
   $('life-seek').value=index;
-  $('life-seek').setAttribute('aria-valuetext',`Recorded lifecycle sample ${index+1} of ${samples.length}`);
-  $('life-clock').textContent=`t = ${sample.time.toFixed(2)} s · ${index+1}/${samples.length}`;
-  $('life-phase').textContent=phaseTitle(sample.phase);
-  const spin=contact?Math.hypot(...data.finite_contact.target.angular_velocity_body_rad_s[node]):data.angular_speed_rad_s[node];
-  const fuel=contact?Object.values(data.finite_contact.chasers).reduce((sum,body)=>sum+body.fuel_kg[node],0):data.fuel_kg[node];
-  $('life-spin').textContent=spin.toExponential(3)+' rad/s';
-  $('life-fuel').textContent=fuel.toFixed(3)+' kg';
-  $('life-altitude').textContent=((Math.hypot(...position)-data.earth_radius_m)/1000).toFixed(2)+' km';
-  $('life-perigee').textContent=contact?'Not recorded during contact':(data.perigee_altitude_m[node]/1000).toFixed(2)+' km';
-  $('life-contact-count').textContent=contact?`${Object.keys(data.finite_contact.chasers).length} buses + target · finite contact`:data.attachment_success?`${Object.keys(data.surface_contacts??{}).length} attachments · finite latch`:'Attachment incomplete';
+  $('life-seek').setAttribute('aria-valuetext',`${timeText(sample.time)}, sample ${index+1} of ${samples.length}`);
+  $('life-clock').textContent=`${timeText(sample.time)} · sample ${index+1} of ${samples.length}`;
+  showRows($('life-measurements'),[['Phase',phaseTitle(sample.phase)],...(contact?[
+    ['Angular speed',spinText(Math.hypot(...data.finite_contact.target.angular_velocity_body_rad_s[node]))],
+    ['Propellant left, all chasers',`${Object.values(data.finite_contact.chasers).reduce((sum,body)=>sum+body.fuel_kg[node],0).toFixed(3)} kg`],
+    ['Altitude',`${((Math.hypot(...position)-data.earth_radius_m)/1000).toFixed(2)} km`]]:assemblyRows(data,node))]);
+  showText($('life-contact-count'),contact?`${Object.keys(data.finite_contact.chasers).length} chasers touch the target`:data.attachment_success?`${Object.keys(data.surface_contacts??{}).length} chasers attached`:'Attachment not complete');
 }
 function stop(){playing=false;$('life-play').textContent='Play';}
 function seek(i){if(exporting)return;stop();index=Math.max(0,Math.min(samples.length-1,Number(i)));paint();}
@@ -126,7 +126,7 @@ try{
   $('life-raw').href=path || URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));$('life-raw').download='ORBEX-A-lifecycle.json';$('life-seek').max=samples.length-1;
   setup();paint();
   if (controlled) window.parent.postMessage({type:'orbexa.lifecycle.ready',session,count:samples.length,firstTime:samples[0].time,lastTime:samples.at(-1).time},location.origin);
-  const actions=document.createElement('div');actions.className='replay-actions';const status=document.createElement('span');status.setAttribute('role','status');const button=document.createElement('button');button.textContent='Export mission video';button.disabled=!SceneVideoExporter.supported();actions.append(status,button);document.querySelector('main').append(actions);
-  button.addEventListener('click',async()=>{if(exporting)return;stop();exporting=true;button.disabled=true;const canvas=document.createElement('canvas');canvas.width=1280;canvas.height=640;const ctx=canvas.getContext('2d');const adapter={renderer:{domElement:canvas},render(){ctx.fillStyle='#010306';ctx.fillRect(0,0,1280,640);views.forEach((v,i)=>{v.renderer.render(v.scene,v.camera);const source=v.renderer.domElement;const scale=Math.min(630/source.width,620/source.height);const w=source.width*scale,h=source.height*scale;ctx.drawImage(source,i*640+(640-w)/2,(640-h)/2,w,h);});}};try{const file=await new SceneVideoExporter().record(adapter,{elapsed_s:samples.map(sample=>sample.time-samples[0].time),phases:samples.map(sample=>sample.phase)},data.synthetic?'Synthetic post-capture physics fixture':'Attachment, detumbling and orbital delivery',{onFrame:i=>{index=i;paint();},onProgress:p=>status.textContent=`Exporting recorded lifecycle · ${p}%`});downloadVideo(file.blob,`ORBEX-A-physical-lifecycle.${file.extension}`);status.textContent='Mission video created. Download requested.';}catch(error){status.textContent=error.message;}finally{exporting=false;button.disabled=false;}});
+  const button=$('life-export'),status=$('life-status'),bar=$('life-progress');button.hidden=!SceneVideoExporter.supported();
+  button.addEventListener('click',async()=>{if(exporting)return;stop();exporting=true;button.disabled=true;bar.hidden=false;status.textContent='Exporting the video. This takes about 20 seconds.';const canvas=document.createElement('canvas');canvas.width=1280;canvas.height=640;const ctx=canvas.getContext('2d');const adapter={renderer:{domElement:canvas},render(){ctx.fillStyle='#010306';ctx.fillRect(0,0,1280,640);views.forEach((v,i)=>{v.renderer.render(v.scene,v.camera);const source=v.renderer.domElement;const scale=Math.min(630/source.width,620/source.height);const w=source.width*scale,h=source.height*scale;ctx.drawImage(source,i*640+(640-w)/2,(640-h)/2,w,h);});}};try{const file=await new SceneVideoExporter().record(adapter,{elapsed_s:samples.map(sample=>sample.time-samples[0].time),phases:samples.map(sample=>sample.phase)},data.synthetic?'Synthetic post-capture physics fixture':'Attachment, detumbling and orbital delivery',{onFrame:i=>{index=i;paint();return{caption:`${phaseTitle(samples[i].phase)} · ${$('life-clock').textContent}`};},onProgress:p=>{bar.value=p;}});downloadVideo(file.blob,`ORBEX-A-physical-lifecycle.${file.extension}`);status.textContent='The video is ready. Look in your downloads.';}catch(error){status.textContent=error.message;}finally{exporting=false;button.disabled=false;bar.hidden=true;}});
   function animate(now){if(visible&&!exporting){if(playing&&!controlled){const time=startTime+(now-started)/1000*30;while(index<samples.length-1&&samples[index+1].time<=time)index++;paint();if(index===samples.length-1)stop();}for(const v of views){v.controls.update();v.renderer.render(v.scene,v.camera);}}requestAnimationFrame(animate);}requestAnimationFrame(animate);
-}catch(error){$('life-error').hidden=false;$('life-error').textContent=error.message;for(const id of ['life-play','life-first','life-last','life-seek'])$(id).disabled=true;if(controlled)window.parent.postMessage({type:'orbexa.lifecycle.error',session,message:error.message},location.origin);}
+}catch(error){$('life-error').hidden=false;console.error(error);$('life-error').textContent='The attached flight cannot be shown. Its record is missing or damaged, or this browser has no 3D.';for(const id of ['life-play','life-first','life-last','life-seek','life-export'])$(id).disabled=true;if(controlled)window.parent.postMessage({type:'orbexa.lifecycle.error',session,message:error.message},location.origin);}

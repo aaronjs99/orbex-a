@@ -23,7 +23,11 @@ from orbexa.evidence.records.results import ADTMPCMissionResult
 
 @dataclass
 class StudioEntry:
-    """One saved result and optional existing media within the export root."""
+    """One saved result and optional existing media within the export root.
+
+    ``completed_on`` is the day the mission was completed, as an ISO date; the page
+    shows it beside the word Recording.
+    """
 
     key: str
     title: str
@@ -32,6 +36,7 @@ class StudioEntry:
     video_href: str | None = None
     evidence_href: str | None = None
     lifecycle_href: str | None = None
+    completed_on: str | None = None
     figures: Sequence[Mapping[str, str]] = ()
 
 
@@ -211,11 +216,16 @@ class MissionStudio:
                 {
                     "key": entry.key,
                     "title": entry.title,
+                    "completed_on": entry.completed_on,
                     "dataset": filename,
+                    "dataset_bytes": (studio / filename).stat().st_size,
                     "data_href": raw,
                     "video_href": video,
                     "evidence_href": evidence,
                     "lifecycle_href": lifecycle,
+                    "lifecycle_bytes": None
+                    if lifecycle is None
+                    else self._target(lifecycle).stat().st_size,
                     "physical_outcome": lifecycle_outcomes.get(entry.key),
                     "figures": figures[entry.key],
                     "raw_sha256": file_digest(studio / raw),

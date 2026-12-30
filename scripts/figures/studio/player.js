@@ -1,0 +1,122 @@
+import { $ } from './page.js';
+import { phaseTitle, sampleAtTime } from './mission-timeline.js';
+import { timeText } from './wording.js';
+
+const ICONS = { play: 'm8 4 12 8-12 8Z', pause: 'M8 5v14M16 5v14' };
+
+/** One mission clock: the chosen saved sample, play and step, and the bar that shows them. It never invents a state between two samples. */
+export class MissionPlayer {
+  /** onChange follows every new sample; onJump(time) gets the time that a jump left; isReady(sample) tells whether a sample can be shown yet. */
+  constructor({ onChange, onJump, isReady }) {
+    Object.assign(this, { onChange, onJump, isReady });
+    this.timeline = null; this.index = 0; this.hasRelease = false; this.shown = '';
+    this.playing = this.waiting = this.following = this.locked = false;
+    this.pressedAt = null;
+    $('play').addEventListener('click', () => this.toggle());
+    $('first').addEventListener('click', () => this.jump(0));
+    $('last').addEventListener('click', () => this.jump(Infinity));
+    $('previous').addEventListener('click', () => this.step(-1));
+    $('next').addEventListener('click', () => this.step(1));
+    $('newest').addEventListener('click', () => this.follow());
+    $('scrub').addEventListener('pointerdown', () => { this.pressedAt = this.time; });
+    $('scrub').addEventListener('input', () => { if (this.timeline) this.seek(sampleAtTime(this.timeline.samples, Number($('scrub').value))); });
+    $('scrub').addEventListener('change', () => { if (this.pressedAt !== null) this.onJump(this.pressedAt); this.pressedAt = null; $('scrub').blur(); });
+    $('speed').addEventListener('change', () => { if (this.playing) this.begin(); });
+  }
+
+  get sample() { return this.timeline?.samples[this.index]; }
+  get time() { return this.sample?.time ?? 0; }
+  get count() { return this.timeline?.samples.length ?? 0; }
+
+  load(timeline, index, hasRelease) {
+    Object.assign(this, { timeline, hasRelease });
+    this.index = Math.min(index, this.count - 1);
+    $('scrub').min = String(timeline.start); $('scrub').max = String(timeline.end);
+    $('clock-end').textContent = `of ${timeText(timeline.end)}`;
+    $('clock').title = timeline.physical ? '' : 'Replay time; the physical time was not recorded';
+  }
+
+  clear() { this.stop(); this.timeline = null; this.index = 0; }
+
+  seek(index) {
+    if (!this.timeline || this.locked || Number.isNaN(index)) return;
+    this.stop(); this.following = false;
+    this.index = Math.max(0, Math.min(this.count - 1, index));
+    this.onChange();
+  }
+
+  step(by) { this.seek(this.index + by); }
+
+  /** A move that Back can undo. */
+  jump(index) {
+    if (!this.timeline || this.locked) return;
+    const from = this.time;
+    this.seek(index);
+    if (this.time !== from) this.onJump(from);
+  }
+
+  /** Stay at the newest sample of a run that still grows. */
+  follow() {
+    this.following = true; this.stop();
+    if (this.timeline && !this.locked) { this.index = this.count - 1; this.onChange(); }
+  }
+
+  stop() { this.playing = this.waiting = false; this.paintPlay(); }
+
+  begin() { this.startedAt = performance.now(); this.startTime = this.time; }
+
+  toggle() {
+    if (this.count < 2 || this.locked) return;
+    if (this.playing || this.waiting) { this.stop(); return; }
+    this.play();
+  }
+
+  play() {
+    this.following = false;
+    if (this.index === this.count - 1) this.index = 0;
+    this.playing = this.isReady(this.sample); this.waiting = !this.playing;
+    this.begin(); this.paintPlay(); this.onChange();
+  }
+
+  /** The view of attached flight has arrived. */
+  resume() { if (this.waiting) this.play(); }
+
+  tick(now) {
+    if (!this.playing || !this.timeline) return;
+    const { samples, physical, approachCount } = this.timeline;
+    const time = this.startTime + (now - this.startedAt) / 1000 * Number($('speed').value) / (physical ? 1 : 30);
+    let index = this.index;
+    while (index < samples.length - 1 && samples[index + 1].time <= time) index++;
+    if (!this.isReady(samples[index])) { this.playing = false; this.waiting = true; index = approachCount - 1; }
+    if (index !== this.index) { this.index = index; this.onChange(); }
+    if (index < samples.length - 1) return;
+    this.stop();
+    if ($('loop').checked) this.play();
+  }
+
+  paintPlay() {
+    const icon = this.playing ? 'pause' : 'play';
+    $('play').setAttribute('aria-label', this.waiting ? 'Stop waiting' : this.playing ? 'Pause' : 'Play');
+    if (this.shown !== icon) $('play').querySelector('path').setAttribute('d', ICONS[icon]);
+    this.shown = icon;
+  }
+
+  /** Phase, time and sample in one line, for the video. */
+  get caption() { return `${phaseTitle(this.sample.phase, this.hasRelease)}  ·  ${timeText(this.sample.time)}  ·  sample ${this.index + 1} of ${this.count}`; }
+
+  paint({ growing = false } = {}) {
+    const { sample, index, count, locked } = this;
+    if (!sample) return;
+    const phase = phaseTitle(sample.phase, this.hasRelease), time = timeText(sample.time);
+    $('scrub').value = String(sample.time);
+    $('scrub').setAttribute('aria-valuetext', `${time}, ${phase}, sample ${index + 1} of ${count}`);
+    $('clock').textContent = time;
+    $('clock-phase').textContent = phase;
+    $('clock-sample').textContent = `sample ${index + 1} of ${count}`;
+    $('newest').hidden = !growing || this.following;
+    $('scrub').disabled = $('newest').disabled = locked;
+    $('play').disabled = locked || count < 2;
+    $('first').disabled = $('previous').disabled = locked || index === 0;
+    $('last').disabled = $('next').disabled = locked || index === count - 1;
+  }
+}

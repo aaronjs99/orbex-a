@@ -2,6 +2,20 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { compositeSpacecraft, starField } from './spacecraft.js';
 import { releaseContextVisible } from './mission-timeline.js';
+import { ChaserNames } from './chaser-names.js';
+import { roundStep } from './page.js';
+
+/** A hollow square of fixed screen size: the nominal position that the legend shows. */
+function nominalMark() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 32;
+  const context = canvas.getContext('2d');
+  context.strokeStyle = '#ffffff'; context.lineWidth = 6; context.strokeRect(3, 3, 26, 26);
+  const mark = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3)),
+    new THREE.PointsMaterial({ map: new THREE.CanvasTexture(canvas), size: 11, sizeAttenuation: false, transparent: true, depthTest: false }));
+  mark.renderOrder = 60; mark.frustumCulled = false;
+  return mark;
+}
 
 // A stationary release-location marker, not a propagated carrier or ejection model.
 function releaseDispenser(data) {
@@ -33,7 +47,7 @@ function releaseDispenser(data) {
 
 /** Recorded geometry. Finite chasers use their declared spherical body radius. */
 export class MissionScene {
-  constructor(container, onSelect) {
+  constructor(container, onSelect, nameLayer = null, corner = null) {
     this.container = container;
     this.onSelect = onSelect;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -43,12 +57,23 @@ export class MissionScene {
     this.renderer.domElement.setAttribute('aria-label', 'Recorded chaser and target geometry');
     container.prepend(this.renderer.domElement);
     this.scene = new THREE.Scene();
-    this.scene.add(starField());
+    this.stars = starField();
+    this.scene.add(this.stars);
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.005, 1000);
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
+    this.controls.enableDamping = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.controls.dampingFactor = 0.12;
+    this.controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
+    // A tap that chooses a chaser also starts and ends a movement, but leaves the camera where it is.
+    this.controls.addEventListener('start', () => { this.held = this.camera.position.clone(); });
+    this.controls.addEventListener('change', () => { if (this.held && this.held.distanceTo(this.camera.position) > 1e-9) this.turned = true; });
+    this.controls.addEventListener('end', () => { this.held = null; });
+    this.scrollsPage(true);
+    this.names = nameLayer && new ChaserNames(nameLayer);
+    this.corner = corner;
+    this.nominal = nominalMark();
+    this.turned = false;
     this.controls.minDistance = 0.1;
     this.controls.maxDistance = 150;
     this.scene.add(new THREE.AmbientLight('#b4cadd', 2.0));
@@ -82,9 +107,23 @@ export class MissionScene {
       else object.material?.dispose();
     });
     this.model.clear();
+    this.data = null; this.vehicles = [];
+    this.names?.load([]);
   }
 
-  load(data) {
+  /** On a touch screen an up or down swipe moves the page; without a page behind it, the swipe turns the view. */
+  scrollsPage(value) { this.renderer.domElement.style.touchAction = value ? 'pan-y' : 'none'; }
+
+  /** Show a record. With keepView the camera stays where it is, for a live record that grew. */
+  load(data, { keepView = false } = {}) {
+    const view = keepView && this.data ? { position: this.camera.position.clone(), target: this.controls.target.clone(), mode: this.mode, frameKey: this.frameKey, turned: this.turned } : null;
+    this.build(data);
+    if (!view) return;
+    this.camera.position.copy(view.position); this.controls.target.copy(view.target);
+    Object.assign(this, { mode: view.mode, frameKey: view.frameKey, turned: view.turned });
+  }
+
+  build(data) {
     this.clear();
     this.data = data;
     this.index = 0;
@@ -120,7 +159,8 @@ export class MissionScene {
     this.bounds = bounds;
     this.center = bounds.getCenter(new THREE.Vector3());
     this.extent = Math.max(...bounds.getSize(new THREE.Vector3()).toArray()) * 0.55;
-    const grid = new THREE.GridHelper(Math.max(4, Math.ceil(this.extent * 2)), 20, '#2a4054', '#1b2b3b');
+    this.gridStep_m = roundStep(Math.max(4, this.extent * 2) / 20);
+    const grid = new THREE.GridHelper(this.gridStep_m * 20, 20, '#2a4054', '#1b2b3b');
     this.grid = grid;
     grid.rotation.x = Math.PI / 2;
     grid.position.z = -1;
@@ -177,19 +217,29 @@ export class MissionScene {
         this.target.add(patch);
       }
     }
+    this.model.add(this.nominal);
+    this.names?.load(data.tracks.map(track => track.label));
     this.update(0, 0, this.options);
     this.setCamera(this.mode);
   }
 
-  setCamera(mode) {
+  /** The direction from which the camera looks: turned by hand, or the one of the chosen camera. */
+  direction(mode, keep) {
+    if (keep) return this.camera.position.clone().sub(this.controls.target).normalize();
+    return mode === 'top' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(-2.1, -2.5, 1.8).normalize();
+  }
+
+  /** Point the camera. With keep, a view turned by hand keeps its direction and only follows the scene. */
+  setCamera(mode, { keep = false } = {}) {
     this.mode = mode;
+    if (!keep) this.turned = false;
     if (!this.data) return;
     this.camera.up.set(0, mode === 'top' ? 1 : 0, mode === 'top' ? 0 : 1);
     const bounds = mode === 'mission' ? this.currentBounds() : this.bounds;
     const center = mode === 'docking' && this.data.tracks[this.selected].goal_body && this.data.rotations ? new THREE.Vector3(...this.data.tracks[this.selected].goal_body).applyMatrix4(this.target.matrix) : mode === 'follow' ? new THREE.Vector3(...this.data.tracks[this.selected].states[this.index].slice(0, 3)) : mode === 'overview' || mode === 'mission' ? bounds.getCenter(new THREE.Vector3()) : new THREE.Vector3();
     const extent = mode === 'docking' || mode === 'follow' ? Math.max(1.0,this.data.chaser_body_radius_m*5 || 1.5) : this.extent;
+    const offset = this.direction(mode, keep);
     this.controls.target.copy(center);
-    const offset = mode === 'top' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(-2.1, -2.5, 1.8).normalize();
     let distance = extent * 3.8;
     if (mode === 'overview' || mode === 'mission' || mode === 'top') {
       const right = new THREE.Vector3().crossVectors(this.camera.up, offset).normalize();
@@ -254,7 +304,9 @@ export class MissionScene {
         this.boxes[number].position.set(...track.center[index]);
         this.boxes[number].scale.set(...track.omega[index].map(width => 2 * width));
         this.centers[number].position.set(...track.center[index]);
+        if (number === selected) this.nominal.position.set(...track.center[index]);
       }
+      if (number === selected) this.nominal.visible = Boolean(tube);
     });
     if (this.mode === 'follow' || this.mode === 'docking' && this.data.tracks[selected].goal_body && rotation) {
       const position = this.mode === 'docking' ? new THREE.Vector3(...this.data.tracks[selected].goal_body).applyMatrix4(this.target.matrix) : this.vehicles[selected].position;
@@ -266,7 +318,7 @@ export class MissionScene {
       const size = Math.max(...this.currentBounds().getSize(new THREE.Vector3()).toArray());
       const scale = Math.max(1, this.data.target.bounding_sphere_radius || 1);
       const key = `${this.data.phases[index]}:${Math.ceil(Math.log2(Math.max(1, size / scale)))}`;
-      if (key !== this.frameKey) { this.frameKey = key; this.setCamera('mission'); }
+      if (key !== this.frameKey) { this.frameKey = key; this.setCamera('mission', { keep: this.turned }); }
     }
   }
 
@@ -277,8 +329,14 @@ export class MissionScene {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    if (this.data) this.setCamera(this.mode);
+    if (this.data && !this.turned) this.setCamera(this.mode);
   }
 
-  render() { this.controls.update(); this.renderer.render(this.scene, this.camera); }
+  render() {
+    this.controls.update();
+    // The stars are far away: they turn with the view and never show an edge.
+    this.stars.position.copy(this.camera.position);
+    this.renderer.render(this.scene, this.camera);
+    if (this.data) this.names?.place(this.vehicles, this.selected, this.camera, this.container.clientWidth, this.container.clientHeight, this.corner);
+  }
 }

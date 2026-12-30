@@ -118,11 +118,9 @@ export class SceneVideoExporter {
       context.fillText('ORBEX-A  ·  ' + title, 26, 32);
       context.font = '14px Segoe UI, sans-serif';
       context.fillStyle = '#a6bfd4';
-      const elapsed = data.elapsed_s ? `  ·  t = ${data.elapsed_s[index].toFixed(1)} s` : '';
-      const coordinate = data.q ? `q = ${data.q[index].toFixed(4)} rad` : 'Physical lifecycle';
-      context.fillText(`${coordinate}${elapsed}  ·  node ${index + 1}/${values.length}  ·  ${data.phases[index]}`, 26, 696);
+      context.fillText(sample.caption, 26, 696);
       context.textAlign = 'right';
-      context.fillText('Saved states · variable playback compression', 1254, 696);
+      context.fillText('Recorded states · each phase gets the same time', 1254, 696);
       context.textAlign = 'left';
       draws.push({ draw_index: draws.length, media_elapsed_ms: mediaElapsed, timeline_index: index,
         kind: sample?.kind ?? null, index: sample?.index ?? index,

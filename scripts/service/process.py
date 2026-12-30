@@ -8,9 +8,11 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import importlib.util
+import multiprocessing
 import os
 import signal
 import sys
+import threading
 
 from orbexa.evidence.artifacts import _write_json
 
@@ -150,6 +152,16 @@ class _WorkerTree:
             self.process.join(3)
 
 
+def _end_with_service():
+    """Wait for the service process to end, then end this worker's process group.
+
+    Outside Windows a worker leads its own group, so a service that was killed would
+    leave it and its solvers computing. On Windows the job object ends them.
+    """
+    multiprocessing.parent_process().join()
+    os.killpg(0, signal.SIGTERM)
+
+
 def _run_job(settings, parameters, directory, messages, run_event, launch_event):
     """Worker entry point run in the spawned process.
 
@@ -167,6 +179,7 @@ def _run_job(settings, parameters, directory, messages, run_event, launch_event)
     """
     if os.name != "nt":
         os.setsid()
+        threading.Thread(target=_end_with_service, daemon=True).start()
     launch_event.wait()
     with (
         (directory / "worker.log").open("a", encoding="utf-8", buffering=1) as log,

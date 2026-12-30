@@ -115,6 +115,15 @@ export function phaseTitle(phase, hasRelease = false) {
     coast_to_entry_interface: 'Entry interface' })[phase] || phase.replaceAll('_', ' ');
 }
 
+/** Names of the phases in order. A name that comes back gets a number, so that two buttons never read the same. */
+export function phaseNames(phases, hasRelease = false) {
+  const titles = phases.map(item => phaseTitle(item.phase, hasRelease)), seen = {};
+  return titles.map(title => {
+    seen[title] = (seen[title] || 0) + 1;
+    return titles.indexOf(title) === titles.lastIndexOf(title) ? title : `${title} ${seen[title]}`;
+  });
+}
+
 export function releaseContextVisible(data, index) {
   const phase = data.phases[index];
   return index === 0 && vector(data.deployment?.carrier_center_lvlh_m, 3) ||

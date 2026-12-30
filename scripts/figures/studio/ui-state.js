@@ -62,38 +62,70 @@ export function writeUiState(address, input, limits = {}) {
   return url;
 }
 
-export function isInteractiveTarget(target) {
-  return Boolean(target?.isContentEditable || target?.closest?.('input, select, textarea, button, a, dialog, [contenteditable], [role="slider"], [role="textbox"], [role="combobox"], [role="button"], [role="checkbox"]'));
+/** A place where keys type or move a value, so the keys of the page stay out. */
+export function isTypingTarget(target) {
+  return Boolean(target?.isContentEditable || target?.closest?.('input:not([type="checkbox"]), select, textarea, dialog'));
 }
 
+/** A control that the space bar presses by itself. */
+export function isPressTarget(target) {
+  return Boolean(target?.closest?.('button, a, summary, input[type="checkbox"]'));
+}
+
+/** Browser history of the view. Back undoes one jump or choice, or closes what lies on top, and nothing else. */
 export class StudioHistory {
   constructor({ window, limits, capture, apply }) {
     this.window = window; this.limits = limits; this.capture = capture; this.apply = apply;
-    this.restoring = false; this.timer = null;
-    window.addEventListener('popstate', () => this.restore());
-    window.addEventListener('hashchange', () => this.restore());
+    this.restoring = false; this.timer = null; this.last = null; this.layer = null; this.leaving = false;
+    window.addEventListener('popstate', () => this.back());
+    window.addEventListener('hashchange', () => { if (!this.layer) this.restore(); });
     window.addEventListener('pagehide', () => this.save());
+  }
+  back() {
+    if (this.leaving) { this.leaving = false; return; }
+    const close = this.layer;
+    this.layer = null;
+    if (close) close(); else this.restore();
   }
   restore() {
     this.cancel(); this.restoring = true;
-    try { this.apply(readUiState(this.window.location.href, this.limits())); }
+    try { this.apply(readUiState(this.window.location.href, this.limits())); this.last = this.capture(); }
     finally { this.restoring = false; }
   }
   cancel() { if (this.timer !== null) this.window.clearTimeout(this.timer); this.timer = null; }
-  save(push = false) {
+  /** Keep the view. With push, the view before the change becomes one step back; time is its mission time in s. */
+  save(push = false, time = null) {
     this.cancel();
     if (this.restoring) return;
-    const state = this.capture();
-    if (!state) return;
-    const url = writeUiState(this.window.location.href, state, this.limits());
-    if (url.href === this.window.location.href) return;
+    const view = this.capture();
+    if (!view) return;
+    if (push && this.last) this.write('replaceState', { ...this.last, time: time ?? view.time });
+    this.write(push ? 'pushState' : 'replaceState', view);
+    this.last = view;
+  }
+  write(method, view, extra = {}) {
+    const url = writeUiState(this.window.location.href, view, this.limits());
+    if (url.href === this.window.location.href && !extra.orbexaLayer) return false;
     const previous = this.window.history.state;
-    const value = { ...(previous && typeof previous === 'object' ? previous : {}), orbexaStudio: true };
-    try { this.window.history[push ? 'pushState' : 'replaceState'](value, '', url.href); }
-    catch { /* A browser that denies History writes still has a usable local view. */ }
+    const value = { ...(previous && typeof previous === 'object' ? previous : {}), orbexaStudio: true, ...extra };
+    try { this.window.history[method](value, '', url.href); return true; }
+    catch { return false; /* A browser that denies History writes still has a usable local view. */ }
   }
   schedule() {
     if (this.restoring || this.timer !== null) return;
     this.timer = this.window.setTimeout(() => { this.timer = null; this.save(); }, 750);
+  }
+  /** Something opened on top of the page, such as an enlarged figure. */
+  openLayer(close) {
+    const view = this.capture();
+    if (this.layer || !view) return;
+    this.save();
+    if (this.write('pushState', view, { orbexaLayer: true })) this.layer = close;
+  }
+  /** It was closed without Back, so its history entry goes too. */
+  closeLayer() {
+    if (!this.layer) return;
+    this.layer = null; this.leaving = true;
+    this.window.history.back();
   }
 }

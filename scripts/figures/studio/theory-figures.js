@@ -1,9 +1,12 @@
 /** Explanatory schematics. Dimensions are illustrative, not saved flight data. */
+import { drawingWidth } from './page.js';
 import { renderTubeExplainer } from './theory-tube.js';
 const escaped=value=>String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 const shell=(name,body,width=820,height=180)=>`<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escaped(name)}"><title>${escaped(name)}</title>${body}</svg>`;
 const label=(x,y,text,kind='')=>`<text x="${x}" y="${y}" class="${kind}">${escaped(text)}</text>`;
 const figures=new WeakMap();
+// Below this width a drawing of 820 units would show letters under 12 pixels.
+const SMALL=760;
 
 export function renderTheoryFigure(container,title) {
   if (!figures.has(container)) {
@@ -23,7 +26,7 @@ function drawTheoryFigure(container,title) {
   }
   delete container.dataset.figureKind;
   if (/attached flight|rigid assembly|detumbl/i.test(title)) {
-    const width=Math.max(280,container.clientWidth||820),small=width<620;
+    const width=Math.max(280,drawingWidth(container)),small=width<SMALL;
     const positions=small?[[70,80],[205,80],[137,170]]:[[200,70],[520,70],[360,155]];
     const center=small?[137,110]:[360,100];
     let body=label(18,23,'Common field · illustrative');
@@ -33,7 +36,7 @@ function drawTheoryFigure(container,title) {
     body+=`<circle cx="${center[0]}" cy="${center[1]}" r="5" class="goal"/>`;
     body+=label(18,small?222:207,'Σ mᵢrᵢ = 0  →  common acceleration has zero COM moment');
     if (small) body=body.replace('Σ mᵢrᵢ = 0  →  common acceleration has zero COM moment','Σ mᵢrᵢ = 0  →  zero common-field moment');
-    container.innerHTML=shell('Physical mass-center identity cancels uniform environmental torque; schematic only',body,small?320:width,small?245:230);
+    container.innerHTML=shell('Physical mass-center identity cancels uniform environmental torque; schematic only',body,small?Math.min(width,320):width,small?245:230);
     return;
   }
   const pipeline=/nonlinear|dynamics|navigation|sensing|coordinates/i.test(title);
@@ -45,7 +48,7 @@ function drawTheoryFigure(container,title) {
       contact?['Exterior COM tube','Finite tip extension','Compliant contact','Settled finite bonds','Detumble + orbital burn']:
       backup?['Stored fleet refuge ready','ADTMPC candidate','Nonlinear sweep + successor + fuel','Admit candidate or execute refuge','Archive actual applied hold']:
       ['Nonlinear spacecraft plant','Delayed bounded sensor packets','Navigation sets + parameter membership','Nominal + tube + bandwidth NLP','Independent whole-fleet admission'];
-    const width=Math.max(280,container.clientWidth||820),small=width<620;
+    const width=Math.max(280,drawingWidth(container)),small=width<SMALL;
     const cols=small?1:width<900?2:3,boxWidth=(width-16*(cols+1))/cols,boxHeight=38;
     const rows=Math.ceil(steps.length/cols),height=24+rows*62;
     let body='';
@@ -92,8 +95,8 @@ function drawTheoryFigure(container,title) {
     body=`<rect x="44" y="43" width="190" height="116" class="solid"/><line x1="234" y1="30" x2="234" y2="164" class="surface"/><rect x="310" y="63" width="176" height="78" class="band"/><path d="M398 90 L410 102 L398 114 L386 102 Z" class="goal"/><circle cx="408" cy="107" r="14" class="bus"/><line x1="394" y1="107" x2="234" y2="107" class="contact"/>`;
     body+=label(44,25,'Target hull')+label(330,25,'Terminal tube')+label(525,75,'Terminal reference at tube center')+label(525,108,'Admitted tube meets pose tolerance')+label(525,141,'Carried tip closes nominal gap');
   }
-  const width=container.clientWidth;
-  if(width>0 && width<620){
+  const width=drawingWidth(container);
+  if(width<SMALL){
     const diagramWidth=Math.max(280,width);
     if(solver){
       const x=value=>20+(Math.log10(value)+14)*(diagramWidth-60)/9;

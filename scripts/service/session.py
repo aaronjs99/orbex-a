@@ -258,7 +258,7 @@ class LiveSimulationService:
                         break
                     continue
                 # Checking and publishing under one lock keeps this event out of a job
-                # that starts, or a reset that happens, in between.
+                # that starts, or a stop that happens, in between.
                 with self._condition:
                     if self._state["job_id"] != job_id or self._state["status"] in (
                         "cancelled",
@@ -366,31 +366,17 @@ class LiveSimulationService:
                 )
             return self.state()
 
-    def reset(self):
-        """Stop the current worker and return the state to idle.
+    def stop(self):
+        """Stop the current worker and keep its state, records and files.
 
-        Retained job directories are not deleted.
+        A stop without a running worker changes nothing, so a repeated one is safe.
 
         Outputs:
-            The published idle state.
+            The state, "cancelled" if this call ended a running job.
         """
         with self._operation:
             self._stop(
-                "Reset requested; worker/solver descendants terminated and outputs retained"
-            )
-            self._publish(
-                job_id=None,
-                output_dir=None,
-                status="idle",
-                parameters=None,
-                projection=None,
-                lifecycle=None,
-                progress={},
-                paused=False,
-                success=None,
-                native=None,
-                origin=None,
-                message="Reset; retained job directories are unchanged",
+                "Stopped on request; worker/solver descendants terminated and outputs retained"
             )
             return self.state()
 

@@ -33,7 +33,7 @@ class LoopbackHTTPServer(ThreadingHTTPServer):
 class _LiveHandler(BaseHTTPRequestHandler):
     """Request handler for the loopback live API.
 
-    Serves GET /health and /state and POST /run, /pause and /reset on behalf of
+    Serves GET /health and /state and POST /run, /pause and /stop on behalf of
     the LiveSimulationService stored on the server.
     """
 
@@ -167,7 +167,7 @@ class _LiveHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         """Answer a browser CORS preflight request.
 
-        Replies 204 for /run, /pause, /reset, /state and /health when the Origin is
+        Replies 204 for /run, /pause, /stop, /state and /health when the Origin is
         allowed and only the Content-Type header and GET or POST are requested; 404
         for another path; 403 on PermissionError.
         """
@@ -178,7 +178,7 @@ class _LiveHandler(BaseHTTPRequestHandler):
             if urlsplit(self.path).path not in (
                 "/run",
                 "/pause",
-                "/reset",
+                "/stop",
                 "/state",
                 "/health",
             ):
@@ -246,11 +246,11 @@ class _LiveHandler(BaseHTTPRequestHandler):
             pass
 
     def do_POST(self):
-        """Dispatch POST /run, /pause and /reset.
+        """Dispatch POST /run, /pause and /stop.
 
         The body must be an envelope with exactly protocol_version, session_id and
         payload, matching LIVE_PROTOCOL_VERSION and the current session. Replies 202
-        for /run, 200 for /pause and /reset, 404 for another path, 403 on
+        for /run, 200 for /pause and /stop, 404 for another path, 403 on
         PermissionError, 400 on ValueError, TypeError or OSError, and 409 when the
         envelope does not match the session or the service raises RuntimeError. Closes
         the connection when the body was refused.
@@ -282,10 +282,10 @@ class _LiveHandler(BaseHTTPRequestHandler):
                 if set(value) - {"paused"}:
                     raise ValueError("Supply only paused")
                 return self._reply(200, self.server.service.pause(value.get("paused")))
-            if self.path == "/reset":
+            if self.path == "/stop":
                 if value:
-                    raise ValueError("Reset does not accept parameters")
-                return self._reply(200, self.server.service.reset())
+                    raise ValueError("Stop does not accept parameters")
+                return self._reply(200, self.server.service.stop())
             self._reply(404, {"error": "Unknown endpoint"})
         except PermissionError as error:
             self._reply(403, {"error": str(error)})

@@ -11,16 +11,16 @@ export function localImageURL(value, base) {
 }
 
 const style = `
-.figure-viewer{box-sizing:border-box;width:min(96vw,1800px);max-width:96vw;max-height:94dvh;margin:auto;padding:0;border:1px solid #40576b;border-radius:10px;background:#0b1119;color:#e5edf5;box-shadow:0 24px 100px #000a;font:14px/1.5 "Segoe UI",Arial,sans-serif;overflow:auto}
+.figure-viewer{box-sizing:border-box;width:min(96vw,1800px);max-width:96vw;max-height:94dvh;margin:auto;padding:0;border:1px solid #40576b;border-radius:10px;background:#0b1119;color:#e5edf5;box-shadow:0 24px 100px #000a;font:.875rem/1.5 "Segoe UI",Arial,sans-serif;overflow:auto}
 .figure-viewer:not([open]){display:none}.figure-viewer::backdrop{background:#02070edb;backdrop-filter:blur(5px)}
-.figure-viewer .figure-viewer-header{display:flex;align-items:center;gap:16px;padding:12px 16px;border-bottom:1px solid #263342}.figure-viewer .figure-viewer-title{flex:1;margin:0;font-size:14px;line-height:1.5;font-weight:500;overflow-wrap:anywhere}
-.figure-viewer .figure-viewer-close{flex-shrink:0;border:1px solid #40576b;border-radius:5px;min-width:36px;min-height:36px;background:#142130;color:#e5edf5;font-size:23px;cursor:pointer}.figure-viewer .figure-viewer-close:hover{border-color:#5bd4bd}.figure-viewer .figure-viewer-close:focus-visible{outline:2px solid #5bd4bd;outline-offset:3px}
-.figure-viewer .figure-viewer-image{display:block;width:100%;height:auto;max-height:calc(94dvh - 76px);object-fit:contain;margin:0;background:#0b1119}.figure-viewer .figure-viewer-error{margin:20px;color:#f48f9b}.figure-viewer .figure-viewer-error[hidden]{display:none}
+.figure-viewer .figure-viewer-header{display:flex;align-items:center;gap:16px;padding:8px 16px;border-bottom:1px solid #263342}.figure-viewer .figure-viewer-title{flex:1;margin:0;font-size:1rem;line-height:1.5;font-weight:500;overflow-wrap:anywhere}
+.figure-viewer .figure-viewer-close{flex-shrink:0;border:1px solid #6b8299;border-radius:4px;min-width:48px;min-height:48px;background:#142130;color:#e5edf5;font-size:1.5rem;cursor:pointer}.figure-viewer .figure-viewer-close:hover{border-color:#5bd4bd}.figure-viewer .figure-viewer-close:focus-visible{outline:2px solid #5bd4bd;outline-offset:3px}
+.figure-viewer .figure-viewer-image{display:block;width:100%;height:auto;max-height:calc(94dvh - 66px);object-fit:contain;margin:0;background:#0b1119}.figure-viewer .figure-viewer-error{margin:16px;color:#f48f9b}.figure-viewer .figure-viewer-error[hidden]{display:none}
 @media(prefers-reduced-motion:no-preference){.figure-viewer[open]{animation:figure-arrive .13s ease-out}@keyframes figure-arrive{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}}
-@media(max-width:600px){.figure-viewer{width:98vw;max-width:98vw;border-radius:7px}.figure-viewer .figure-viewer-header{padding:9px 11px}}
+@media(max-width:600px){.figure-viewer{width:98vw;max-width:98vw;border-radius:8px}.figure-viewer .figure-viewer-header{padding:8px}}
 `;
 
-export function installImageViewer(root = document, { onOpen } = {}) {
+export function installImageViewer(root = document, { onOpen, onClose } = {}) {
   const doc = root.nodeType === 9 ? root : root.ownerDocument, win = doc.defaultView;
   if (installations.has(doc)) { const installed = installations.get(doc); installed.attach(root); return installed; }
   let dialog, image, title, error, closeButton, trigger, lockedOverflow, opened = false;
@@ -32,6 +32,7 @@ export function installImageViewer(root = document, { onOpen } = {}) {
     doc.documentElement.style.overflow = lockedOverflow;
     const previous = trigger; trigger = null;
     if (restore) restoreFocus(previous);
+    onClose?.();
   }
   function close({ restoreFocus: restore = true } = {}) {
     if (!opened) return;
@@ -48,7 +49,7 @@ export function installImageViewer(root = document, { onOpen } = {}) {
     closeButton = doc.createElement('button'); closeButton.type = 'button'; closeButton.className = 'figure-viewer-close';
     closeButton.textContent = '×'; closeButton.setAttribute('aria-label', 'Close enlarged figure');
     image = doc.createElement('img'); image.className = 'figure-viewer-image';
-    error = doc.createElement('p'); error.className = 'figure-viewer-error'; error.hidden = true; error.textContent = 'This figure could not be loaded.';
+    error = doc.createElement('p'); error.className = 'figure-viewer-error'; error.hidden = true; error.textContent = 'This figure could not be loaded. Check your connection, then open it again.';
     image.addEventListener('error', () => { error.hidden = false; });
     image.addEventListener('load', () => { error.hidden = true; });
     header.append(title, closeButton); dialog.append(header, image, error); doc.body.append(dialog);
@@ -72,11 +73,13 @@ export function installImageViewer(root = document, { onOpen } = {}) {
       }
     } catch { /* Cross-origin embedding keeps the dialog in this document. */ }
     build();
-    if (!opened) { trigger = opener; lockedOverflow = doc.documentElement.style.overflow; }
+    const entering = !opened;
+    if (entering) { trigger = opener; lockedOverflow = doc.documentElement.style.overflow; }
     title.textContent = String(alt || 'Figure').slice(0, 500); image.alt = title.textContent; error.hidden = true; image.src = href;
     opened = true; doc.documentElement.style.overflow = 'hidden';
     if (!dialog.open) dialog.showModal();
-    closeButton.focus({ preventScroll: true }); onOpen?.();
+    closeButton.focus({ preventScroll: true });
+    if (entering) onOpen?.();
     return true;
   }
   function clicked(event) {
