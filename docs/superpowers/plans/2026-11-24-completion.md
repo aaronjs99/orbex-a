@@ -99,6 +99,8 @@ release-candidate studies, W9 the paper results and W10 the release. One item of
 - [x] The release holds no bundle of run records. The owner keeps them outside the repository,
   and [claims and records](../../claims.md) lists their hashes.
 - [ ] Publish the final Studio recording of the closed mission on the website.
+  The recording is made: `orbex-a-studio-recording-central.zip`, kept with the run records,
+  holds the approach, the attached flight and the entry for the catalog of the website.
 - [x] Tag `v3.0.0`. After that, the repository accepts maintenance fixes only.
 
 ## Open follow-up

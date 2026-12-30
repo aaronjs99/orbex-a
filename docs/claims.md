@@ -5,6 +5,12 @@ identified by its SHA-256, so a reader can check that a file is the one meant he
 records are generated data and are not tracked; [mission readiness](mission-readiness.md)
 says what each result does not show.
 
+The full files of all missions were deleted on 2026-12-30 to save space, after the
+[audit](#audit-of-the-records). For most missions the small files, such as the study metrics,
+the mission report and the manifests, are kept outside the repository. A hash of a deleted
+file still names the file that gave a result, but nobody can check it any more. To repeat a
+result, fly the mission again from the commit and the input files that its section names.
+
 ## Record of the central mission
 
 Study `nonlinear-envisat-2026-12-25-v17`, case `central`, adaptive estimate, dynamic tube,
@@ -556,8 +562,7 @@ begun at update 529 took 12.8 s of the 11.5 s that it had. The fleet flew its st
 next one was ready, and arrived 21 to 24 s later than in the other cases. In case 07 the plan begun
 at update 721 took 13.0 s, but the fleet arrived without it.
 
-The proof archives of these missions were deleted for lack of disk space. The manifests that remain
-name their hashes.
+No file of these missions is kept. This section holds what remains of their results.
 
 | Case | `study-metrics.json`, SHA-256 | `approach/mission_data.json`, SHA-256 |
 |---|---|---|
@@ -1520,15 +1525,15 @@ exceptions are the lower and the upper case of study v14, whose files no longer 
   the history holds. The study of the
   [mission with a declared camera](#the-same-mission-with-a-declared-camera) is the only
   exception. That section states its one additional option.
-- **Files.** The files that remain of a finished mission have the hashes that were noted when
+- **Files.** The files that remained of a finished mission had the hashes that were noted when
   it ended.
 - **Grid.** The twelve arms of the held-out comparison and the four arms of the central case
   are all present, each with status `COMPLETED`, 869 updates and 27,808 holds.
 - **Archives.** In every completed mission the number of holds admitted before the motion
   equals the number of holds completed.
 - **Hashes.** This page cites 235 hashes. A file or its archived copy was found for 220 of
-  them. Nine more belong to proof archives that were deleted for lack of disk space, and the
-  manifests that remain still name them. The other six belong to the
+  them. Nine more belong to proof archives that had been deleted for lack of disk space, and
+  the manifests still named them. The other six belong to the
   [lower and upper case](#approaches-of-the-other-cases) of study v14.
 
 ## Results without a record hash
