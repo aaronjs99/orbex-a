@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>orbexa</name>
-  <version>3.0.0</version>
+  <version>3.1.0</version>
   <description>Adaptive dynamic tube MPC for multi-chaser capture and disposal of a tumbling spacecraft.</description>
   <maintainer email="aaronjs@g.ucla.edu">Aaron John Sabu</maintainer>
   <license>GPL-2.0-only</license>

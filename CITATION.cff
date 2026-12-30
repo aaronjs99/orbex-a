@@ -8,8 +8,8 @@ authors:
   - family-names: Lopez
     given-names: Brett T.
 license: GPL-2.0-only
-version: 3.0.0
-date-released: "2026-12-29"
+version: 3.1.0
+date-released: "2026-12-30"
 repository-code: "https://github.com/aaronjs99/orbex-a"
 preferred-citation:
   type: conference-paper

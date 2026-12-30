@@ -20,6 +20,7 @@ design decisions. They are not evidence for the current mission; that evidence i
 | 2026-12-27 | Missions with measurements between the chasers, with 100 times the range errors and with a loss of all sensors. The option that learned the navigation error was removed ([below](#learned-navigation-error)). |
 | 2026-12-28 | Review of the whole code and of the guides: faults corrected, unused code and development diaries removed. |
 | 2026-12-29 | Version 3.0.0. An engine stop beside the turning body of the target can be proved. The small satellite and, in its fourth flight, [Envisat with eight chasers](claims.md#envisat-when-the-sensors-never-return) stopped their engines in time after a loss of all sensors. |
+| 2026-12-30 | Version 3.1.0. The pages of the Mission Studio were rebuilt after the owner's rules for app screens in `CLAUDE.md`. The Studio service has the command Stop in place of Reset. The simulation is the same as in 3.0.0. |
 
 ## Failed mission of 18 October 2026
 
