@@ -74,7 +74,7 @@ execution, W6 the sensor visibility and W7 the identification of drag. WS holds 
 repository standards. These workstreams are closed. The
 [ledger](../../mission-readiness.md#obligation-ledger) names the evidence of each
 obligation, and [claims and records](../../claims.md) holds the missions. W8 is the
-release-candidate studies, W9 the paper results and W10 the release. One item of W10 is left.
+release-candidate studies, W9 the paper results and W10 the release. All items are done.
 
 ## W8 Release-candidate studies (L10–L12)
 
@@ -98,9 +98,10 @@ release-candidate studies, W9 the paper results and W10 the release. One item of
 - [x] Bump the version to `3.0.0` together with the tag.
 - [x] The release holds no bundle of run records. The owner keeps them outside the repository,
   and [claims and records](../../claims.md) lists their hashes.
-- [ ] Publish the final Studio recording of the closed mission on the website.
-  The recording is made: `orbex-a-studio-recording-central.zip`, kept with the run records,
-  holds the approach, the attached flight and the entry for the catalog of the website.
+- [x] Publish the final Studio recording of the closed mission on the
+  [website](https://orbex-a.aaronjs.me/studio/). It holds the approach and the attached flight,
+  and the site has the viewer and guides of version `3.0.0`. The published files are kept with
+  the run records as `orbex-a-website-3.0.0.zip`.
 - [x] Tag `v3.0.0`. After that, the repository accepts maintenance fixes only.
 
 ## Open follow-up
