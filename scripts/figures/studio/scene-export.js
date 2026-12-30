@@ -13,6 +13,7 @@ export class SceneExport {
   constructor({ source, lock, show }) {
     Object.assign(this, { source, lock, show });
     this.abort = this.recordUrl = null;
+    this.ending = false;
     $('export-scene').addEventListener('click', event => this.run(event.detail === 0));
     $('cancel-export').addEventListener('click', () => this.cancel());
   }
@@ -21,6 +22,8 @@ export class SceneExport {
 
   /** Forget the last export when another mission is on the screen. */
   clear() {
+    // A run that started during the export comes up as the export ends. The result stays, named as the earlier run's.
+    if (this.ending) { $('export-status').prepend('Earlier run: '); return; }
     if (this.recordUrl) URL.revokeObjectURL(this.recordUrl);
     this.recordUrl = null;
     $('export-status').textContent = '';
@@ -77,7 +80,7 @@ export class SceneExport {
       this.progress(null);
       $('export-scene').hidden = false; $('cancel-export').hidden = true;
       if (byKey) $('export-scene').focus();
-      this.lock(false);
+      this.ending = true; this.lock(false); this.ending = false;
     }
   }
 }

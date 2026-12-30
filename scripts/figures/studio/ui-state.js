@@ -87,6 +87,8 @@ export class StudioHistory {
     this.layer = null; this.stepped = false;
     // leaving: on the way from one entry to another. before: a view to return to from that time.
     this.leaving = false; this.before = null; this.address = null;
+    // at: number of the entry that was last written. further: Back passed the entry under what lay on top.
+    this.at = 0; this.further = false;
     window.addEventListener('popstate', () => this.back());
     window.addEventListener('hashchange', () => { if (!this.layer) this.restore(); });
     window.addEventListener('pagehide', () => this.save());
@@ -94,18 +96,23 @@ export class StudioHistory {
     if (this.empty) { this.address = window.location.href; this.leave(); }
   }
   get empty() { return Boolean(this.window.history.state?.orbexaLayer); }
+  /** Number of the current entry. A push counts one up, so a jump over several entries shows. */
+  get depth() { return this.window.history.state?.orbexaDepth || 0; }
   leave() { this.leaving = true; this.window.history.back(); }
   back() {
-    const { layer: close, stepped } = this;
+    const { layer: close, stepped } = this, further = Boolean(close) && !this.leaving && this.at - this.depth > 1;
     this.layer = null; this.stepped = false;
     if (!close && !this.leaving) { if (this.empty) this.leave(); else this.restore(); return; }
     close?.();
+    this.further ||= further;
     // The steps are entries already, so return to the last one. Were they added here, without a press on the page, the Back button of the browser would skip the page.
     if (stepped) { this.leaving = true; this.window.history.forward(); return; }
     this.leaving = false; this.cancel();
-    if (this.address) this.window.history.replaceState({ orbexaLayer: false }, '', this.address);
+    if (this.address) this.window.history.replaceState({ orbexaLayer: false, orbexaDepth: this.depth }, '', this.address);
     const view = this.capture(), { before } = this;
     this.address = this.before = null;
+    // Two or more entries back: show the view that was reached, do not write this one over it.
+    if (this.further) { this.restore(); return; }
     if (!view) return;
     if (before) this.write('replaceState', before);
     this.write(before ? 'pushState' : 'replaceState', view); this.last = view;
@@ -114,6 +121,8 @@ export class StudioHistory {
     this.cancel(); this.restoring = true;
     try { this.apply(readUiState(this.window.location.href, this.limits())); this.last = this.capture(); }
     finally { this.restoring = false; }
+    // A page that is kept still takes no view. closeLayer asks again.
+    if (this.last) this.further = false;
   }
   cancel() { if (this.timer !== null) this.window.clearTimeout(this.timer); this.timer = null; }
   /** Keep the view. With push, the view before the change becomes one step back; time is its mission time in s. */
@@ -132,7 +141,8 @@ export class StudioHistory {
   write(method, view) {
     const url = writeUiState(this.window.location.href, view, this.limits()), orbexaLayer = Boolean(this.layer) && !this.stepped;
     if (url.href === this.window.location.href && orbexaLayer === this.empty) return false;
-    try { this.window.history[method]({ orbexaLayer }, '', url.href); return true; }
+    const orbexaDepth = this.depth + (method === 'pushState' ? 1 : 0);
+    try { this.window.history[method]({ orbexaLayer, orbexaDepth }, '', url.href); this.at = orbexaDepth; return true; }
     catch { return false; /* A browser that denies History writes still has a usable local view. */ }
   }
   schedule() {
@@ -156,7 +166,7 @@ export class StudioHistory {
   }
   /** It was closed without Back, so its empty entry goes too. */
   closeLayer() {
-    if (!this.layer) return;
+    if (!this.layer) { if (this.further) this.restore(); return; }
     const { stepped } = this;
     this.layer = null; this.stepped = false;
     if (stepped) this.save(); else this.leave();
