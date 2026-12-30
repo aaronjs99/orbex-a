@@ -1,3 +1,8 @@
+/*
+ * lifecycle.js: Assembly and orbit views of one saved attached-flight record.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { compositeSpacecraft, starField } from './spacecraft.js';

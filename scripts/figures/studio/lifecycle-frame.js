@@ -1,3 +1,8 @@
+/*
+ * lifecycle-frame.js: Show lifecycle.html when a record has no finite-contact data.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import { $, showText } from './page.js';
 
 const ANSWER_LIMIT_MS = 30_000;

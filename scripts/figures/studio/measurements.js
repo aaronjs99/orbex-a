@@ -1,3 +1,8 @@
+/*
+ * measurements.js: Measurements of the chosen chaser and of the assembly at one sample.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import { METRICS, distanceText, ratioText, spinText } from './wording.js';
 
 const APPROACH_TEXT = { goal_distance_m: distanceText, tube_radius_m: distanceText, position_occupancy: ratioText, sliding_occupancy: ratioText, input_reserve_ratio: ratioText };

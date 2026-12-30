@@ -1,3 +1,8 @@
+/*
+ * lifecycle-scene.js: 3D contact and attached-flight view from saved poses.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import * as THREE from 'three';
 import { compositeSpacecraft } from './spacecraft.js';
 import { finiteContactRecord, lifecycleTimeline } from './mission-timeline.js';

@@ -1,3 +1,8 @@
+/*
+ * figure-gallery.js: List of the exported figures of a mission.
+ *
+ * Copyright: Aaron John Sabu
+ */
 const TITLES = {
   'nonlinear_navigation.png': 'Navigation error',
   'nonlinear_navigation_allowance.png': 'Navigation allowance',

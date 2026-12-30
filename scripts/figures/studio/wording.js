@@ -1,5 +1,10 @@
-/** Words and numbers as the Studio shows them. No page elements and no state. */
-
+/*
+ * wording.js: Words, units and numbers as the Studio shows them.
+ *
+ * No page elements and no state.
+ *
+ * Copyright: Aaron John Sabu
+ */
 /** One name for each measurement, the same on every screen. */
 export const METRICS = Object.freeze({
   goal_distance_m: 'Goal distance', tube_radius_m: 'Tube radius', position_occupancy: 'Position occupancy',

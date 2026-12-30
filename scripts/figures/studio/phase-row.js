@@ -1,3 +1,8 @@
+/*
+ * phase-row.js: Row of the mission phases; a tap jumps to the start of a phase.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import { $ } from './page.js';
 import { phaseNames } from './mission-timeline.js';
 import { timeText } from './wording.js';

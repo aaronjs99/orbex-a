@@ -1,3 +1,8 @@
+/*
+ * live-client.js: Connection to the live service on this computer.
+ *
+ * Copyright: Aaron John Sabu
+ */
 /** Return a copy of the projection whose samples from rows.start on come from the rows. The viewer may still read the old one. */
 function putRows(projection, rows) {
   if (!projection || rows.start > projection.q.length || rows.tracks.length !== projection.tracks.length) throw new Error('Live mission samples are missing; reconnecting');
@@ -65,7 +70,8 @@ export class LocalMissionClient {
   async start() {
     while (true) {
       // A browser opens only six connections to one address. A page that nobody sees gives its own back, so that Stop gets through.
-      if (document.hidden) await new Promise(resolve => document.addEventListener('visibilitychange', resolve, { once: true }));
+      const woke = document.hidden;
+      if (woke) await new Promise(resolve => document.addEventListener('visibilitychange', resolve, { once: true }));
       try {
         if (!this.connected) {
           let health;
@@ -91,7 +97,7 @@ export class LocalMissionClient {
           continue;
         }
         this.poll = new AbortController();
-        this.receive(await this.request(`/state?after=${Math.max(0, this.revision)}&timeout=${this.revision < 0 ? 0 : 20}`, {}, 27000, this.poll));
+        this.receive(await this.request(`/state?after=${Math.max(0, this.revision)}&timeout=${this.revision < 0 || woke ? 0 : 20}`, {}, 27000, this.poll));
       } catch (error) {
         if (this.connected && document.hidden) continue;
         this.connected = false;

@@ -1,4 +1,8 @@
-/** Read a saved record over the network. A failure says what it means for the person. */
+/*
+ * loading.js: Read a saved record, and say in plain words why a read failed.
+ *
+ * Copyright: Aaron John Sabu
+ */
 const SILENCE_LIMIT_MS = 30_000;
 
 export class LoadError extends Error {

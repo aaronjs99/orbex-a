@@ -328,7 +328,7 @@ class LiveSimulationService:
                             name: event[name]
                             for name in ("update", "anomaly", "phase")
                             if name in event
-                        }
+                        } | {"received_unix_s": time.time()}
                     if changes:
                         self._publish(**changes)
         finally:

@@ -1,3 +1,8 @@
+/*
+ * scene-export.js: Video export of the replay with progress and cancel.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import { $ } from './page.js';
 import { loadProblem, readText } from './loading.js';
 import { SceneVideoExporter, downloadVideo, sha256Bytes } from './recorder.js';

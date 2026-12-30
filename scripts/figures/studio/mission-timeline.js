@@ -1,3 +1,8 @@
+/*
+ * mission-timeline.js: Approach, contact and attached-flight samples on one clock.
+ *
+ * Copyright: Aaron John Sabu
+ */
 const sameTime = (a, b) => Math.abs(a - b) <= 1e-8;
 const vector = (value, n) => Array.isArray(value) && value.length === n && value.every(Number.isFinite);
 

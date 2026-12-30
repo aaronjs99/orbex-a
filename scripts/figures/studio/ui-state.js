@@ -1,4 +1,10 @@
-// URL state is presentation only; it never changes a simulation declaration.
+/*
+ * ui-state.js: View state in the page address and in the browser history.
+ *
+ * It never changes a simulation declaration.
+ *
+ * Copyright: Aaron John Sabu
+ */
 export const STUDIO_TABS = Object.freeze(['mission', 'plots', 'theory']);
 export const CAMERA_MODES = Object.freeze(['mission', 'overview', 'docking', 'top', 'follow']);
 export const PLAYBACK_SPEEDS = Object.freeze([1, 10, 30, 100, 300]);
@@ -76,19 +82,30 @@ export function isPressTarget(target) {
 export class StudioHistory {
   constructor({ window, limits, capture, apply }) {
     this.window = window; this.limits = limits; this.capture = capture; this.apply = apply;
-    this.restoring = false; this.timer = null; this.last = null; this.layer = null; this.leaving = false;
+    // steps: views to return to that were made under something on top, or while its entry is being left.
+    this.restoring = false; this.timer = null; this.last = null; this.layer = null; this.leaving = false; this.steps = [];
     window.addEventListener('popstate', () => this.back());
     window.addEventListener('hashchange', () => { if (!this.layer) this.restore(); });
     window.addEventListener('pagehide', () => this.save());
+    this.skipEmpty();
   }
   back() {
     const close = this.layer;
     this.layer = null;
-    if (!close && !this.leaving) { this.restore(); return; }
+    if (!close && !this.leaving) { if (!this.skipEmpty()) this.restore(); return; }
     close?.();
-    // The entry below the layer still holds the view from before the layer opened.
-    this.leaving = false; this.save();
+    this.leaving = false; this.cancel();
+    // The entry below still holds the view from before; the steps made since then follow it.
+    const view = this.capture();
+    if (view) { this.lay([...this.steps, view]); this.last = view; }
+    this.steps = [];
   }
+  /** After a reload, or by Forward, an entry can come up whose figure, question or full screen is closed. */
+  skipEmpty() {
+    if (this.window.history.state?.orbexaLayer) this.leave();
+    return this.leaving;
+  }
+  leave() { this.leaving = true; this.window.history.back(); }
   restore() {
     this.cancel(); this.restoring = true;
     try { this.apply(readUiState(this.window.location.href, this.limits())); this.last = this.capture(); }
@@ -98,19 +115,21 @@ export class StudioHistory {
   /** Keep the view. With push, the view before the change becomes one step back; time is its mission time in s. */
   save(push = false, time = null) {
     this.cancel();
-    if (this.restoring) return;
-    const view = this.capture();
+    const view = this.restoring ? null : this.capture(), held = this.layer || this.leaving;
     if (!view) return;
-    if (push && this.last) this.write('replaceState', { ...this.last, time: time ?? view.time });
-    this.write(push ? 'pushState' : 'replaceState', view);
+    if (push && this.last) {
+      const before = { ...this.last, time: time ?? view.time };
+      if (held) this.steps.push(before); else this.write('replaceState', before);
+    }
+    if (!this.leaving) this.write(push && !held ? 'pushState' : 'replaceState', view);
     this.last = view;
   }
-  write(method, view, extra = {}) {
-    const url = writeUiState(this.window.location.href, view, this.limits());
-    if (url.href === this.window.location.href && !extra.orbexaLayer) return false;
-    const previous = this.window.history.state;
-    const value = { ...(previous && typeof previous === 'object' ? previous : {}), orbexaStudio: true, ...extra };
-    try { this.window.history[method](value, '', url.href); return true; }
+  /** Put the views into the history, the first in place of the present entry. */
+  lay(views) { views.forEach((view, index) => this.write(index ? 'pushState' : 'replaceState', view)); }
+  write(method, view) {
+    const url = writeUiState(this.window.location.href, view, this.limits()), orbexaLayer = Boolean(this.layer);
+    if (url.href === this.window.location.href && orbexaLayer === Boolean(this.window.history.state?.orbexaLayer)) return false;
+    try { this.window.history[method]({ orbexaLayer }, '', url.href); return true; }
     catch { return false; /* A browser that denies History writes still has a usable local view. */ }
   }
   schedule() {
@@ -119,18 +138,22 @@ export class StudioHistory {
   }
   /** Something opened on top of the page, such as an enlarged figure. Only one thing lies on top at a time. */
   openLayer(close) {
-    const view = this.capture();
+    const view = this.capture(), under = this.layer;
     if (!view) return;
-    if (this.dropLayer()) { this.layer = close; return; }
-    this.save();
-    if (this.write('pushState', view, { orbexaLayer: true })) this.layer = close;
+    // What was on top gives its entry to what comes next.
+    if (under) { this.layer = null; under(); this.layer = close; return; }
+    this.save(); this.layer = close;
+    if (!this.write('pushState', view)) this.layer = null;
   }
-  /** Close what lies on top; what comes next takes over its history entry. */
-  dropLayer() { const close = this.layer; this.layer = null; close?.(); return Boolean(close); }
+  /** Close what lies on top for a view that takes over its entry. False when that view needs an entry of its own. */
+  dropLayer() {
+    const close = this.layer;
+    if (!close) return false;
+    this.layer = null; close();
+    if (!this.steps.length) return true;
+    this.lay([...this.steps.slice(1), this.last]); this.steps = [];
+    return false;
+  }
   /** It was closed without Back, so its history entry goes too. */
-  closeLayer() {
-    if (!this.layer) return;
-    this.layer = null; this.leaving = true;
-    this.window.history.back();
-  }
+  closeLayer() { if (this.layer) { this.layer = null; this.leave(); } }
 }

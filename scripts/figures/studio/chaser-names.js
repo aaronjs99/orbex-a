@@ -1,3 +1,8 @@
+/*
+ * chaser-names.js: Name labels of the chasers over the 3D view.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import * as THREE from 'three';
 import { showText } from './page.js';
 

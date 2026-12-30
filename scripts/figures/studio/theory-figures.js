@@ -1,4 +1,10 @@
-/** Explanatory schematics. Dimensions are illustrative, not saved flight data. */
+/*
+ * theory-figures.js: Theory schematics.
+ *
+ * The dimensions are illustrative, not saved flight data.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import { drawingWidth } from './page.js';
 import { renderTubeExplainer } from './theory-tube.js';
 const escaped=value=>String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));

@@ -1,4 +1,11 @@
-/* Five text sizes (12, 14, 16, 20, 24 px at the normal text size) and gaps in steps of 8 px. Sizes in rem follow the text size of the browser. */
+/*
+ * studio.css: Styles of the Studio, attached-flight and theory pages.
+ *
+ * Five text sizes (12, 14, 16, 20, 24 px at the normal text size) and gaps in steps of
+ * 8 px. Sizes in rem follow the text size of the browser.
+ *
+ * Copyright: Aaron John Sabu
+ */
 :root{color-scheme:dark;--bg:#0b1119;--surface:#111923;--text:#e5edf5;--muted:#a3b4c7;--line:#2b3a4b;--outline:#6b8299;--accent:#5bd4bd;--on-accent:#06251f;--blue:#74b9ff;--amber:#f5b567;--danger:#f48f9b;--font:"Segoe UI",Inter,Arial,sans-serif;--tiny:.75rem;--small:.875rem;--normal:1rem;--large:1.25rem;--largest:1.5rem;--gap:.5rem;--space:1rem;--wide:1.5rem;--touch:48px}
 *{box-sizing:border-box}
 html{scrollbar-gutter:stable}
@@ -76,10 +83,10 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .run-actions button{width:5.5rem;flex-shrink:1;min-width:min-content;padding:0 var(--gap)}
 .problem{padding:var(--gap) var(--space);border:1px solid var(--danger);border-radius:4px;color:var(--danger)}
 .notice{padding:var(--gap) var(--space);border:1px solid var(--amber);border-radius:4px}
-.placeholder{display:grid;place-content:center;justify-items:center;gap:var(--space);min-height:min(20rem,50dvh);padding:var(--space);text-align:center;font-size:var(--normal);border:1px solid var(--line);border-radius:4px;background:#010306}
+.placeholder{display:grid;place-content:safe center;overflow:auto;justify-items:center;gap:var(--space);min-height:min(20rem,50dvh);padding:var(--space);text-align:center;font-size:var(--normal);border:1px solid var(--line);border-radius:4px;background:#010306}
 .placeholder p{max-width:34rem}
 .problem,.placeholder p,#outcome-detail{overflow-wrap:anywhere}
-.no-scene :is(.picture-notes,#fullscreen,#camera,[for=camera],label:has(#paths,#grid,#envelope)){display:none}
+.no-scene :is(.picture-notes,.picture-key,#show-picture,#fullscreen,#camera,[for=camera],label:has(#paths,#grid,#envelope)){display:none}
 .old-data :is(#measurements,.clock,.chart-reading){color:var(--muted)}
 .old-data :is(.viewport,.charts){filter:grayscale(.85);opacity:.75}
 .run-values{scroll-margin-top:6rem;outline:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:var(--gap) var(--wide)}
@@ -101,7 +108,7 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 .replay{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space) var(--wide)}
 .stage{display:flex;flex-direction:column;gap:var(--gap);min-width:0}
 .phases{position:relative;display:flex;gap:var(--gap);overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--outline) transparent;padding-bottom:4px}
-.phases:before{content:"Jump to";flex:none;align-self:center;color:var(--muted)}
+.phases:before{content:"Jump to";position:sticky;left:0;z-index:1;flex:none;align-self:stretch;display:flex;align-items:center;padding-right:var(--gap);margin-right:calc(-1*var(--gap));background:var(--bg);color:var(--muted)}
 .phases button{flex:none;white-space:nowrap;color:var(--muted);background:none}
 .phases [aria-current]{color:var(--text);border-color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
 .viewport{position:relative;height:clamp(min(12rem,55dvh),calc(100dvh - 28rem),52dvh);border:1px solid var(--line);border-radius:4px;background:#010306;overflow:hidden}
@@ -157,7 +164,7 @@ body:not([data-tab=mission]) .mission-only,body:not(.live) .live-only,body[data-
 /* On a small screen the picture and Play come right after the state and the mode; the longer texts follow them. */
 @media(max-width:43.99em),(max-height:30em){
   .live[data-tab=mission] main:not(.full) :is(.title,.replay,.stage){display:contents}
-  .live[data-tab=mission] main:not(.full) :is(.state-notes,#show-end,#mission-title,#mission-subtitle,.picture-notes,.side,.keys){order:1}
+  .live[data-tab=mission]:not(.old-data) main:not(.full) .state-notes,.live[data-tab=mission] .heading:has(.bad)~.run-values:has(~.placeholder:not([hidden])),.live[data-tab=mission] main:not(.full) :is(#show-end,#mission-title,#mission-subtitle,.picture-notes,.side,.keys){order:1}
 }
 
 /* Full screen: only the picture, the replay bar and, in a live run, the state with Stop. */

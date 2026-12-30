@@ -1,3 +1,8 @@
+/*
+ * charts.js: Plots at the recorded samples; a tap moves the mission time.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import { roundStep, showText } from './page.js';
 import { timeText } from './wording.js';
 

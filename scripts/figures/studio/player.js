@@ -1,3 +1,8 @@
+/*
+ * player.js: Play, steps, time slider and speed of the replay.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import { $ } from './page.js';
 import { phaseNames, sampleAtTime } from './mission-timeline.js';
 import { timeText } from './wording.js';

@@ -1,4 +1,10 @@
-// Shared by Studio and standalone generated theory pages. No page navigation.
+/*
+ * image-viewer.js: Dialog that enlarges a figure.
+ *
+ * Shared by the Studio and the exported theory pages. It never leaves the page.
+ *
+ * Copyright: Aaron John Sabu
+ */
 const installations = new WeakMap();
 const MESSAGE = 'orbexa.figure.open';
 const imageExtension = /\.(?:png|jpe?g|gif|webp|avif|svg)$/i;

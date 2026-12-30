@@ -1,4 +1,8 @@
-/** Small helpers for page elements. */
+/*
+ * page.js: Small helpers for page elements.
+ *
+ * Copyright: Aaron John Sabu
+ */
 export const $ = id => document.getElementById(id);
 
 export function option(value, title) {

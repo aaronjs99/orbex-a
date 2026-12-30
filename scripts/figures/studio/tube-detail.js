@@ -1,4 +1,10 @@
-/** Magnified local position-error view; the main scene retains physical dimensions. */
+/*
+ * tube-detail.js: Magnified position error of the chosen chaser inside its tube.
+ *
+ * The main scene keeps the physical dimensions.
+ *
+ * Copyright: Aaron John Sabu
+ */
 const lengthLabel = value => !Number.isFinite(value) ? 'Not recorded' : Math.abs(value) < .001 ? `${(value * 1e6).toPrecision(3)} µm` : Math.abs(value) < 1 ? `${(value * 1000).toPrecision(3)} mm` : `${value.toPrecision(3)} m`;
 
 export class TubeDetail {

@@ -1,4 +1,8 @@
-/** Capture the numerical WebGL view into a local, captioned video. No upload. */
+/*
+ * recorder.js: Record a scene as a captioned video that the browser saves. No upload.
+ *
+ * Copyright: Aaron John Sabu
+ */
 export function downloadVideo(blob, filename) {
   if (!(blob instanceof Blob) || !/^ORBEX-A-[A-Za-z0-9_-]+\.(webm|mp4)$/.test(filename)) throw new Error('Invalid local video export.');
   const url = URL.createObjectURL(blob), anchor = document.createElement('a');

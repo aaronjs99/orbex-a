@@ -1,4 +1,10 @@
-/** Adjustable normalized geometry, explicitly separate from recorded flight. */
+/*
+ * theory-tube.js: Adjustable sliding-tube schematic.
+ *
+ * The geometry is normalized and separate from any recorded flight.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import { drawingWidth } from './page.js';
 
 const NS = 'http://www.w3.org/2000/svg';

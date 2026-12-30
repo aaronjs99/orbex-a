@@ -1,3 +1,8 @@
+/*
+ * scene.js: 3D approach view: target, chasers, paths, tubes and cameras.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { compositeSpacecraft, starField } from './spacecraft.js';

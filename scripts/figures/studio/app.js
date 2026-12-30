@@ -1,3 +1,8 @@
+/*
+ * app.js: Open a mission, keep the view state and join the parts of the page.
+ *
+ * Copyright: Aaron John Sabu
+ */
 import { MissionScene } from './scene.js';
 import { MetricChart } from './charts.js';
 import { TubeDetail } from './tube-detail.js';
@@ -36,7 +41,7 @@ const player = new MissionPlayer({
 });
 const frame = new LifecycleFrame({ onReady() { paint(); player.resume(); } });
 const phases = new PhaseRow(index => player.jump(index));
-const theory = new TheoryPanel(pressKey);
+const theory = new TheoryPanel(pressKey, () => history?.save());
 const tubeDetail = new TubeDetail($('tube-detail'));
 const jumpOnPlot = index => player.jump(index);
 const charts = [
@@ -47,8 +52,8 @@ const charts = [
 const stateBar = document.querySelector('.state-bar');
 const imageViewer = installImageViewer(document, {
   // Stop stays in sight and usable over an enlarged figure.
-  onOpen(dialog) { player.stop(); if (live) dialog.prepend(stateBar); history?.openLayer(() => imageViewer.close()); },
-  onClose() { if (live) document.querySelector('.state').prepend(stateBar); history?.closeLayer(); },
+  onOpen(dialog) { player.stop(); if (live) dialog.prepend(stateBar, $('live-problem')); history?.openLayer(() => imageViewer.close()); },
+  onClose() { if (live) { document.querySelector('.state').prepend(stateBar); document.querySelector('.state').append($('live-problem')); } history?.closeLayer(); },
 });
 const sceneExport = new SceneExport({
   source() {
@@ -72,6 +77,7 @@ catch (error) {
 function lock(value) {
   if (value) { state.lockedAt = player.index; history?.openLayer(() => sceneExport.cancel()); }
   state.locked = player.locked = value;
+  live?.lock(value);
   for (const name of STUDIO_TABS) $(`tab-${name}`).disabled = value;
   for (const id of ['chaser', 'camera', 'speed', 'fullscreen', ...Object.keys(VIEW_FLAGS)]) $(id).disabled = value;
   if (value) return;
@@ -243,6 +249,8 @@ async function toggleFull() {
   history?.openLayer(leaveFull);
   // Without the browser's own full screen the page still gives the picture all its room.
   try { await $('studio').requestFullscreen(); } catch (error) { console.info(error); }
+  // It can have been left again before the browser had switched.
+  if (!state.full && document.fullscreenElement) document.exitFullscreen();
 }
 
 function sourceLinks({ title, evidence_href: evidence, data_href: data, video_href: video, figures = [] }) {
@@ -341,7 +349,7 @@ function openLive() {
     hasPicture: () => Boolean(dataset),
     onState: showRun,
     onStatus: showStatus,
-    onRun() { sceneExport.cancel(); player.stop(); },
+    onRun() { player.stop(); },
     onAsk(open) { if (open) history.openLayer(() => live.keep()); else history.closeLayer(); },
     onProblem(text) { $('live-problem').hidden = !text; showText($('live-problem'), text); },
   });
