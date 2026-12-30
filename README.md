@@ -202,6 +202,7 @@ atmospheric demise and regulatory approval are outside this simulation. The
 | `package.xml`, `resource/` | ROS 2 `ament_python` package manifest and resource marker. | none | `colcon`, `setup.py` |
 | `INSTALL.md` | Installation, extras, ROS 2 build and figure commands. | none | readers |
 | `AGENTS.md` | Standing rules for code, documentation and workflow. | none | maintainers |
+| `CLAUDE.md` | General rules for app screens and code. Loads `AGENTS.md`, which wins where they differ. | `AGENTS.md` | maintainers |
 | `CITATION.cff` | Machine-readable citation: the software (version 3.0.0) and the IEEE Aerospace Conference paper. | none | readers |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md` | Project license and the notice for adapted third-party ideas. | none | readers |
 
